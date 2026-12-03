@@ -17,7 +17,7 @@ const TUTORIAL_DIR = joinpath(@__DIR__, "src", "tutorials")
 const TUTORIALS = [
     "laser_spot.jl",
     "integrating_sphere.jl",
-    "dropped_bundle.jl",
+    "pointing_design.jl",
     "diagnostic_windows.jl",
     "beam_errors.jl",
     "retune.jl",
@@ -86,7 +86,7 @@ cp(joinpath(@__DIR__, "..", "BriareusGUI", "src", "qml", "icons", "briareus.svg"
         "Tutorials" => [
             "Laser spot on a foil" => tutorial_page("laser_spot.jl"),
             "Integrating sphere" => tutorial_page("integrating_sphere.jl"),
-            "Freeing a bundle for radiography" => tutorial_page("dropped_bundle.jl"),
+            "Designing a hohlraum pointing" => tutorial_page("pointing_design.jl"),
             "Diagnostic windows in the hohlraum wall" => tutorial_page("diagnostic_windows.jl"),
             "Pointing and power errors" => tutorial_page("beam_errors.jl"),
             "Retuning a drive to a reference shot" => tutorial_page("retune.jl"),

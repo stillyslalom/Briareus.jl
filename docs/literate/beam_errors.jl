@@ -25,11 +25,11 @@ set_theme!(fontsize = 15, linewidth = 2.5)
 
 # ## The hohlraum
 #
-# The hohlraum and pointing are those of the [Freeing a bundle for radiography](@ref)
-# tutorial: 10.1 × 5.75 mm with 3.1 mm entrance holes and a 0.9 mm capsule, and 48 quads
-# at 8 TW with their phase-plate spots. The outer cones are aimed on the axis near the
-# entrance-hole planes and the inner cones across the hohlraum. The mesh is coarser than
-# the default to keep the tutorial quick.
+# The hohlraum and starting pointing are those of the [Designing a hohlraum
+# pointing](@ref) tutorial: 10.1 × 5.75 mm with 3.1 mm entrance holes and a 0.9 mm
+# capsule, and 48 quads at 8 TW with their phase-plate spots. The outer cones are aimed on
+# the axis near the entrance-hole planes and the inner cones across the hohlraum. The mesh
+# is coarser than the default to keep the tutorial quick.
 
 target = hohlraum(length = 10.1, radius = 2.875, leh_radius = 1.55, capsule_radius = 0.9,
                   wall = gold(albedo = 0.85, conversion = 0.8), h = 0.45, capsule_h = 0.12)
@@ -44,7 +44,7 @@ scenario = Scenario(target, quads; observe = :capsule, viewfactor_kw = (; closed
 # ## How the errors of each beam move the drive
 #
 # The incident flux on the capsule is written in real spherical harmonics, ``c_{lm}`` (see
-# the radiography tutorial), and its shape as ``c_{lm}/c_{00}``. The errors of a beam are
+# [Designing a hohlraum pointing](@ref)), and its shape as ``c_{lm}/c_{00}``. The errors of a beam are
 # its displacement transverse to the beam, along the two axes of its elliptical spot, and
 # a fractional power error. The deposition of a beam depends on the errors of that beam
 # only, so [`mode_sensitivity`](@ref) differentiates the contribution of every beam with
@@ -277,14 +277,14 @@ robust_budget = budget_row("robust", robust.x)
 # ## What this checks
 #
 # - The per-beam sensitivities from dual numbers match central differences of full
-#   evaluations (printed above; the test suite checks them to 1e-6).
+#   evaluations (shown above; the test suite checks them to 1e-6).
 # - The linear propagation of independent errors matches a Monte Carlo of full evaluations
 #   to its sampling error in every mode, and so does the propagation of the shared (cone
 #   and target-positioning) errors. The test suite also checks that a group of one beam
 #   reproduces the independent errors exactly, and that a shared target displacement
 #   matches central differences.
 # - With a positioning-only prior, the inverse recovers a known 30 µm target offset from
-#   the mode 1 of a full evaluation (29 ± 3 µm, printed above), and a full evaluation of
+#   the mode 1 of a full evaluation (29 ± 3 µm, shown above), and a full evaluation of
 #   the inferred errors departs from their linear prediction by 0.0003 percentage points.
 #   The test suite also recovers the shared displacement of a cone in one hemisphere,
 #   checks the data-space posterior against the dense solve in error space,

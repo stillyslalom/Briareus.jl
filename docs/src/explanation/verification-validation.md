@@ -33,18 +33,18 @@ out.
 | LEH escape and capsule fractions against a Monte Carlo photon walk over LEH size (N210808 hohlraum); peak-power saving from 3.64 to 3.1 mm against N210307/N210808 | code verification, approximate validation | `test/leh_power_balance.jl`; [Entrance-hole size and the power balance](@ref) |
 | Beam power at any defocus; defocus second moments; oblique-incidence correction | code verification | "beam profile"; [Laser spot on a foil](@ref) |
 | Defocused footprint against the exact f-cone convolution | validation | [Laser spot on a foil](@ref) |
-| Fast deposition against the ray trace, with shadowing and at grazing incidence far from focus | solution verification | "deposition vs ray trace"; [Laser spot on a foil](@ref); [Freeing a bundle for radiography](@ref) |
+| Fast deposition against the ray trace, with shadowing and at grazing incidence far from focus | solution verification | "deposition vs ray trace"; [Laser spot on a foil](@ref); [Designing a hohlraum pointing](@ref) |
 | Legendre and ``Y_{lm}`` recovery; facet integration | code verification | "mode analysis", "spherical harmonics and 3D symmetry" |
-| NIF D2 selection rule; superposition; influence matrix | code verification | "spherical harmonics and 3D symmetry"; [Freeing a bundle for radiography](@ref) |
+| NIF D2 selection rule; superposition; influence matrix | code verification | "spherical harmonics and 3D symmetry"; [Designing a hohlraum pointing](@ref) |
 | Gradients against finite differences | code verification | "hohlraum + gradients", "CBET" |
-| Optimizer against the closed-form least-squares solution | code verification | [Freeing a bundle for radiography](@ref) |
+| Optimizer against the closed-form least-squares solution | code verification | [Designing a hohlraum pointing](@ref) |
 | CBET coupling against an independent Im Γ computation | code verification | "CBET" |
 | CBET transfer against published points | calibration | `calibrate_cbet` |
 | Two-zone CBET against the N221204 HYDRA transfer (PRE 109 Fig. 9, digitized): cone fraction over the pulse, per-cone outer ratios not fitted | calibration | `test/cbet_zones.jl`; `examples/n221204_cbet_calibration.jl` |
 | Hard-sphere direct-drive illumination against Skupsky–Lee separability, Temporal et al. 2014 (one ring; LMJ), Murakami and Nishi 2017 | validation, solution verification | `test/direct_drive.jl` |
 | NIF polar-direct-drive pointing (Barlow et al. 2024's Optimized Config) against an independent plane-wave quadrature; σ₁ compared with Barlow's, not fitted | solution verification, approximate validation | [Polar direct drive: a published NIF pointing](@ref) |
 | Clearance envelopes, wings, worst-case formulas | code verification | "clearance" |
-| Differentiable entrance-hole keep-out against the clearance check | code verification | "clearance"; [Freeing a bundle for radiography](@ref) |
+| Differentiable entrance-hole keep-out against the clearance check | code verification | "clearance"; [Designing a hohlraum pointing](@ref) |
 | Laser deposition against VisRad 21 on NIF hohlraum workspaces | calibration (beam profile), validation (deposition) | research notes, "VisRad deposition parity: hohlraum runs" |
 | N221204 drive history against PRE 109 Fig. 10 and Dante (blind) | approximate validation | `examples/n221204.jl`; research notes, "N221204 time-dependent benchmark" and later sections |
 

@@ -67,7 +67,8 @@ solution verification, validation, calibration), including the comparison of las
 deposition with VisRad 21 and the N221204 benchmark against published data.
 [Polar direct drive: a published NIF pointing](@ref) reproduces a published pointing
 against an independent quadrature. [Retuning a drive to a reference shot](@ref) restores
-the capsule drive of a reference shot through time after a bundle is lost.
+the capsule drive of a reference shot through time when some quads cannot reach their
+former peak power.
 [Radiation in an imported CAD hohlraum](@ref) takes tessellated CAD solids to a
 radiation model. [VisRad interchange](@ref) documents the workspace, pointing and power
 files read and written.
@@ -80,8 +81,8 @@ order, and each ends with "What this checks", the exact references it is held to
 1. [Laser spot on a foil](@ref): a phase-plate spot, defocus and oblique incidence.
 2. [Integrating sphere](@ref): view factors and radiosity in a cavity with an exact
    solution.
-3. [Freeing a bundle for radiography](@ref): capsule drive symmetry in a NIF hohlraum,
-   the port symmetry, and power rebalancing within beam clearance.
+3. [Designing a hohlraum pointing](@ref): capsule drive symmetry in a NIF hohlraum, the
+   port symmetry, and pointing and power balance optimized within beam clearance.
 4. One topic each:
    [Entrance-hole size and the power balance](@ref),
    [Diagnostic windows in the hohlraum wall](@ref),

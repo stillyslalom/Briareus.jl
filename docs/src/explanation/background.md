@@ -43,8 +43,8 @@ with a [`Material`](@ref) (albedo and conversion efficiency) and, for curved wal
 exact surface the mesh approximates. LEHs are [`aperture`](@ref)s, transparent elements
 that record the flux escaping through them. [`hohlraum`](@ref) builds the standard
 cylinder with LEHs and capsule, and [`nif_quads`](@ref) and [`nif_beams`](@ref) give the
-NIF beams with their cones as `group`. The tutorial [Freeing a bundle for
-radiography](@ref) works through a NIF hohlraum; the reference pages are [Geometry and
+NIF beams with their cones as `group`. The tutorial [Designing a hohlraum
+pointing](@ref) works through a NIF hohlraum; the reference pages are [Geometry and
 targets](@ref) and [Beams and facilities](@ref).
 
 ## Laser spots
@@ -215,8 +215,8 @@ centroid rule leaks P0 into P2 at the 0.5% level); [`mode_amplitude`](@ref) give
 rotation-invariant size of each degree, and [`flux_moments`](@ref) the moments of the
 capsule flux of a scenario. [`symmetry_objective`](@ref) and [`optimize_pointing`](@ref)
 null chosen modes at a held drive, and [`hotspot_velocity`](@ref) converts mode 1 to a
-velocity. The tutorials are [Freeing a bundle for radiography](@ref) (the port symmetry,
-mode 1, rebalancing), [Pointing and power errors](@ref) and [From drive asymmetry to
+velocity. The tutorials are [Designing a hohlraum pointing](@ref) (the port symmetry,
+mode 1, power balance and pointing), [Pointing and power errors](@ref) and [From drive asymmetry to
 implosion metrics](@ref); the reference pages are [Mode analysis](@ref),
 [Optimization](@ref) and [Implosion metrics](@ref).
 

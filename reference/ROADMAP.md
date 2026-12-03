@@ -310,7 +310,7 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
 
 Items 34–36 come from the user's review of 2026-11-18, after a study that drops a
 bundle and re-points the remaining quads to hold a reference drive shape (the public
-analog is the dropped-bundle tutorial, `docs/literate/dropped_bundle.jl`).
+analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
 
 34. **Re-pointing studies on the public API.** *State:* the public API has `subset`,
     `GroupPointing` (`relative = true` for a rigid shift per quad),
@@ -451,7 +451,7 @@ analog is the dropped-bundle tutorial, `docs/literate/dropped_bundle.jl`).
       envelope-radius test behind fix 1 costs about 3 ms a dual pass on 184 beams over
       five phases.
 
-    The tutorial's section "A re-pointing study, end to end" uses only exported names for
+    The tutorial's section "A pointing design, end to end" uses only exported names for
     these steps (a96792f): quads held, a power scale per cone, the gates, the ceiling, a
     hardware keep-out and the light on a part as constraints, and a per-beam polish as a
     second call on the beams of the first result (`remake(scenario; parameterization)`).

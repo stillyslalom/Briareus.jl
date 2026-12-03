@@ -74,17 +74,17 @@ end
 # there, beyond its range: Young found the response linear only below about 0.75%.
 # Treat velocities above ~80 km/s from this rule as upper bounds.
 
-# ## A dropped quad and a displaced target
+# ## One quad without power and a displaced target
 #
-# Losing the power of one quad leaves a mode 1 of a few percent, past the linear range, but
-# the comparison between cones still holds. Young et al. found that a dropped inner
-# quad gives about twice the velocity of a dropped outer one on N170827:
+# A quad at zero power leaves a mode 1 of a few percent, past the linear range, but
+# the comparison between cones still holds. Young et al. found that an inner quad without
+# power gives about twice the velocity of an outer one on N170827:
 
 for g in (:inner23, :inner30, :outer44, :outer50)
     vs = [norm(hotspot_velocity(evaluate(scenario, [j == i ? remake(b; power = 0.0) : b
                                                     for (j, b) in enumerate(quads)])))
           for (i, q) in enumerate(quads) if q.group === g]
-    @printf("%-8s quad dropped: %4.0f km/s (%.1f%% mode 1)\n", g, sum(vs) / length(vs),
+    @printf("%-8s quad without power: %4.0f km/s (%.1f%% mode 1)\n", g, sum(vs) / length(vs),
             sum(vs) / length(vs) / 100)
 end
 
@@ -313,11 +313,11 @@ ev = evaluate(scenario, quads)
 #   f to two digits, and ``v_{HS}`` within the 10 km/s rounding of the table
 #   (29.4/42.0/52.2/61.1 against 30/40/50/60). Casey et al.'s ``a = 6 - 1.5\ln T``
 #   gives Hurricane's 3.3 at 6 keV (test suite).
-# - On this hohlraum the dropped inner/outer quad ratio is 1.3–1.6 and the horizontal
-#   target offset ~0.6 km/s/µm, against Young's ~2 and 0.1 for N170827. On Young's
-#   static N170827 setup with his digitized pulses and Green's function, Briareus
-#   reproduces Fig. 10a's mode-1 histories to 0.05–0.21% rms, the dropped-quad
-#   velocities within 6% (ratio 2.2 against 2.07), and the four offset sensitivities
+# - On this hohlraum the inner/outer ratio for one quad without power is 1.3–1.6 and the
+#   horizontal target offset ~0.6 km/s/µm, against Young's ~2 and 0.1 for N170827. On
+#   Young's static N170827 setup with his digitized pulses and Green's function, Briareus
+#   reproduces Fig. 10a's mode-1 histories to 0.05–0.21% rms, the velocities for one quad
+#   without power within 6% (ratio 2.2 against 2.07), and the four offset sensitivities
 #   (0.09/1.30 target, 0.10/1.07 capsule, against 0.1/1.3 and 0.1/1.1 km/s/µm) (test
 #   suite).
 # - Kernel integrals are exact for tabulated kernels against hand integration (a step
