@@ -814,15 +814,15 @@ struct _LazyCurvature
     fan::Dict{NTuple{3,Int},Vector{Tuple{Int,Float64}}}
     q::Float64
     out::Vector{NTuple{4,Float64}}
-    state::AtomicMemory{UInt8}
+    state::Vector{Threads.Atomic{UInt8}}   # AtomicMemory needs Julia 1.11
 end
 
 function Base.getindex(c::_LazyCurvature, k::Integer)
-    (@atomic :acquire c.state[k]) == 0x02 && return c.out[k]
+    c.state[k][] == 0x02 && return c.out[k]
     fit = _triangle_curvature(c.tris, c.normals, c.fan, c.q, cosd(40.0), k)
-    if (@atomicreplace :acquire_release :monotonic c.state[k] 0x00 => 0x01).success
+    if Threads.atomic_cas!(c.state[k], 0x00, 0x01) == 0x00
         c.out[k] = fit
-        @atomic :release c.state[k] = 0x02
+        c.state[k][] = 0x02
     end
     return fit
 end
@@ -834,10 +834,7 @@ function _component_curvature(t::Target, ci, cx)
             tris = cx.geo[ci].tris
             fan, q = _curvature_fan(tris, t.scale)
             n = length(tris)
-            state = AtomicMemory{UInt8}(undef, n)
-            for k in 1:n
-                @atomic :monotonic state[k] = 0x00
-            end
+            state = [Threads.Atomic{UInt8}(0x00) for _ in 1:n]
             _LazyCurvature(tris, t.tri_normal[ks], fan, q, Vector{NTuple{4,Float64}}(undef, n), state)
         end
     end

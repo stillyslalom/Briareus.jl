@@ -315,7 +315,7 @@
             got[i] = lc[ks[i]]
         end
         @test got == full[ks]
-        @test count(k -> (@atomic lc.state[k]) == 0x02, eachindex(full)) == length(ks)
+        @test count(k -> lc.state[k][] == 0x02, eachindex(full)) == length(ks)
         @test Briareus._component_curvature(tl, 1, cxl) === lc
     end
 
