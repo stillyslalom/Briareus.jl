@@ -98,7 +98,7 @@ a thousand evaluations; the dropped-bundle tutorial passes 1,000. Small early ca
 measured as an alternative: they saved evaluations on some of these cases and cost drive
 on others. A problem with hundreds of parameters, whose evaluations take seconds and
 whose start is far from the limits, gains from a cap of about 100, which updates the
-multipliers sooner. A 276-parameter study completed one outer iteration in an hour with
+multipliers sooner. A 276-parameter re-pointing completed one outer iteration in an hour with
 `iterations = 1000`, and six in 40 minutes with 100 (research notes, "The inner
 budget").
 

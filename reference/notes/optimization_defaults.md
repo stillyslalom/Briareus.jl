@@ -11,7 +11,7 @@ by itself produces: a lower bound for a gate. Laser delivery and the hohlraum pl
 the shape from shot to shot by more (§ Drive asymmetry inferred from post-shot capsule
 simulations: Haines 2026: no yield effect for a fixed P2/P0 of −0.01 to +0.015 on one
 design, nominal repeats spanning 0.046, the modelers' repeat uncertainty 0.005), and the
-user's judgment (2026-11-18) is that a study's tolerances can be relaxed within that
+user's judgment (2026-11-18) is that a re-pointing's tolerances can be relaxed within that
 uncertainty without a loss of performance. This section measures what a relaxed gate buys.
 
 **Unit.** A gate bounds `mode_departure`, `δₗ = √((2l+1) Σₘ (c_lm/c_00 − r_lm/r_00)²)`
@@ -167,7 +167,8 @@ narrowed, the drive falls by amounts that are not monotonic in the step (Q12T.ph
 1.4e-4 at 0.01 mm, 1.1e-5 at 0.02 mm), the differences between neighboring designs of
 the flat family. The bounds do not hold these parameters, and no first-order
 derivative at this design predicts that: the overstatement of a wider box's gain
-recorded on a re-pointing study (§ "Constrained re-pointing", "On the study") has the
+recorded on a larger re-pointing problem (§ "Constrained re-pointing", "On a larger
+problem") has the
 same cause, a design that ends short of stationarity, and the corrected multipliers do
 not remove it. `stationarity` now shows it on every result.
 
@@ -215,13 +216,13 @@ tolerance becomes a keyword (not one now; the user's decision).
 
 Confidence: the closed forms are exact; the tutorial's case is one start and one mesh.
 
-## The multi-phase study's hand-written pieces as API (2026-11-19) *derived*
+## Multi-phase re-pointing pieces as API (2026-11-19) *derived*
 
-Roadmap item 34 (the bullet on the quad stage rerun on `PhasedScenario`). A multi-phase
-re-pointing study (six phases, 184 beams in 46 quads, 276 parameters) still wrote eight
-pieces by hand on the phased scenario; each is now public, and the study's start
-rewritten on them (scratch runs, one evaluation, no optimization) reproduces the
-hand-built quantities.
+Roadmap item 34 (the bullet on the quad stage rerun on `PhasedScenario`). A hand-built
+multi-phase re-pointing (six phases, 184 beams in 46 quads, 276 parameters) still wrote
+eight pieces by hand on the phased scenario; each is now public, and its start
+rewritten on them (one evaluation, no optimization) reproduces the hand-built
+quantities.
 
 **Choices.**
 
@@ -272,25 +273,27 @@ hand-built quantities.
   is unchanged: it has never checked the model; extending the check there would make
   existing calls throw and is left to the user).
 
-**The study's start on the API** (scratch, coarse deposition operator, 8 threads).
+**The hand-built start on the API** (coarse deposition operator, 8 threads).
 Variant with windows from a drive history: the phase and reference scenarios from
 `remake(...; history, time)` have the hand construction's albedos, times and moment
-responses exactly; the floors from `mode_uncertainty` equal the study's cache; the
-objective with `power_scales` and the floor vectors is 378.899827494, the study's
+responses exactly; the floors from `mode_uncertainty` equal the hand-built cache; the
+objective with `power_scales` and the floor vectors is 378.899827494, the hand
 construction's value exactly; the 212 constraint rows (184 of them the keep-out's,
 now without a phase in their names) agree with the hand-built constraints' within
 1.2e-16 relative in value and limit, with equal statuses (`drive_ceiling` reads the
-drive itself where the study's cap read its ratio: the ratio of value to limit is
-compared), and match the study's logged start to every printed digit; the picket
-ceilings with `reference_names` on the design's windowed target reproduce the study's
-`limit = picket_irradiance(reference, ...)` route. Variant without windows (one target
-per phase, no history): objective 330.041515363 in both constructions, the same 212
-rows within 1.2e-16 and equal statuses; the phased summary with the run's constraints
-as `gates` and the `mode_uncertainty` results as `floor` reproduces the study's
-logged departures, multiples of the floor and of the gate in every phase.
+drive itself where the hand-built cap read its ratio: the ratio of value to limit is
+compared), and match the logged start of the hand-built run to every printed digit;
+the picket ceilings with `reference_names` on the design's windowed target reproduce
+the hand-built `limit = picket_irradiance(reference, ...)` route. Variant without
+windows (one target per phase, no history): objective 330.041515363 in both
+constructions, the same 212 rows within 1.2e-16 and equal statuses; the phased summary
+with the run's constraints as `gates` and the `mode_uncertainty` results as `floor`
+reproduces the logged departures of the hand-built run, multiples of the floor and of
+the gate in every phase.
 
 Confidence: the API's arithmetic is exact or checked against closed forms in
-`test/phased_study.jl`; the study comparison is one start per variant.
+`test/phased_study.jl`; the comparison with the hand construction is one start per
+variant.
 
 ## Inner-run options, a wall-loss scenario warning and laser delivery figures (2026-11-19) *measured*
 
@@ -335,7 +338,7 @@ strictly convex problem meets. Confidence: exact closed forms; one start.
 ### 2. The inner budget: an evaluation cap per inner run
 
 `iterations` caps an inner run's L-BFGS-B iterations, not its evaluations: a line
-search can take dozens, and an inner run of the multi-phase study spent hundreds of
+search can take dozens, and an inner run of a large multi-phase re-pointing spent hundreds of
 evaluations on 1e-4 of the objective while limits stayed violated (§ "Re-pointing
 tools: the inner budget, the smallest shift, a pulse-shape budget"). The opt-in
 keyword `inner_evaluations` (by default `nothing`, so no cap and unchanged results) ends an
@@ -384,7 +387,7 @@ L-BFGS-B iterations take that many), so the run cannot converge whatever `outer`
 `test/constraints.jl` checks on the closed form that each inner run stays within the
 cap (the callback's evaluations per outer iteration), that the capped run converges to
 the KKT point, and that a cap above every inner run of the default run leaves it
-unchanged. Not run: the multi-phase study itself under a cap (its runs take hours; scratch).
+unchanged. Not run: a large multi-phase re-pointing under a cap (its runs take hours).
 
 ### 3. A warning for a scenario on a history-dependent wall without albedos
 
@@ -424,7 +427,7 @@ dropped-bundle tutorial as a script gives no warning.
 `picket_ceiling(...; lpi = true)` deposits the evaluation's effective beams, so its
 limit depends on the laser–plasma model and the time at which the reference was
 evaluated. Until now the model was checked only on an evaluation of another target
-(§ "The multi-phase study's hand-written pieces as API"); on the reference target
+(§ "Multi-phase re-pointing pieces as API"); on the reference target
 a design evaluated with another model was measured against the reference's limit
 silently. The check now runs on either target, as for `irradiance_ceiling` and
 `mode_gate`: another model, none against one, or a model at another time throws an
@@ -465,7 +468,7 @@ read 2026-11-19), states that the laser performance model predicts total energie
 for full system shots" (the page does not state whether the balance is rms or extreme).
 A relative error ε is ε in the natural log to first order, so tolerances of 0.02–0.05
 span those figures: shapes whose multipliers differ by less than the laser delivers
-distinctly need not be separate pulses. The tolerance is the study's choice.
+distinctly need not be separate pulses. The tolerance is the designer's choice.
 Confidence: the figures are a public statement of the facility itself, **M**; how they map
 onto a per-shape rms is an engineering reading.
 
@@ -771,7 +774,7 @@ with the same package environment.
 freed), φ and z per quad (92 parameters), `asymmetry_objective` with the tutorial's
 goals and an `ApertureKeepOut` penalty (1% contour, minimum 10 µm, weight 1e3).
 Case A: the tutorial's default mesh and its coarse f-cone operator (resolution 0.6,
-reach 0.5, level 0). Case B: a study's size, the hohlraum at h = 0.2 and VisRad's
+reach 0.5, level 0). Case B: a design-scale mesh, the hohlraum at h = 0.2 and VisRad's
 profile (resolution 0.6, reach 1.0, level 0). Steps: the deposition operator, the
 radiation model, one `evaluate`, the objective's value, its gradient by ForwardDiff
 (chunk 12, the chunks serial), the wall time per evaluation of a six-iteration
@@ -887,7 +890,7 @@ quadrature changed in those days).
    itself (or, with `lpi = false`, changes the beams) it deposits as before. The kept
    sums are those of the deposition by the ceiling itself, in the same order
    (`test/picket_fluence.jl`: every measure, overlapping group sets, with and without
-   backscatter, to 1e-12). On the multi-phase study (scratch runs: six phases, 552
+   backscatter, to 1e-12). On a large multi-phase re-pointing (six phases, 552
    parameters, the three picket ceilings on `:average`, plain and tapered cut) the
    Dual{12} depositions and every term's violations, values and partials, are
    unchanged; on Float64 the loop with the kept sums compiles the law differently and the
@@ -921,7 +924,7 @@ quadrature changed in those days).
    depositions 171 to 85 ms on Float64 and 297 to 155 ms on Dual{12} (in one session);
    case B's `evaluate` 5.9 to 3.1 ms, its serial-chunk gradient 112 to 69 ms, the
    optimizer per evaluation 117 to 71 ms and at 8 threads 18.5–18.7 to 12.0–14.0 ms; the
-   multi-phase study's gradients at 8 threads 1.57 to 0.88 s (objective) and 1.87 to
+   multi-phase re-pointing's gradients at 8 threads 1.57 to 0.88 s (objective) and 1.87 to
    1.32 s (the optimizer's augmented Lagrangian), on one thread 6.45 and 7.44 s (10.8
    and 15.7 s with fixes 1–4).
 
@@ -934,9 +937,9 @@ quadrature changed in those days).
    the cached degrees, axis and center), `mean_flux` through it, and `flux_ylm` read the
    scenario's response product with the deposition from the evaluation after the first read,
    instead of each forming it again (a dual matrix product, about 0.4 ms per read per dual
-   pass on the multi-phase study, where a phase's gate, drive floor, drive ceiling and the
+   pass on the multi-phase re-pointing, where a phase's gate, drive floor, drive ceiling and the
    objective read the same products: 16 products a pass before, at most two a phase after).
-   Results are unchanged (the same product, read as a copy). On the study the optimizer's
+   Results are unchanged (the same product, read as a copy). On that problem the optimizer's
    augmented-Lagrangian gradient allocates 2.14 GB instead of 2.34 GB; its time at 8 threads
    moved within the machine's noise that session (1.17 to 1.69 s before, 1.51 to 1.62 s
    after, alternating, another job on the second slot).
@@ -952,7 +955,7 @@ quadrature changed in those days).
    beam's deposition is linear in its power (the profile's shape, cut-off and screens do
    not read it); a model that changed a spot by power would fail the exact test and
    deposit alone, as phases on other points do. Results change at rounding: on the
-   multi-phase study (scratch runs: six phases on two meshes, three each; Float64 and two
+   multi-phase re-pointing (six phases on two meshes, three each; Float64 and two
    Dual{12} chunks, plain and tapered with the kept group sets) the depositions move by
    at most 2.2e-13 of the value of an element (6.4e-16 of the largest), per-beam totals by
    8.5e-16, back sides by 3.1e-16, the kept group sets by 4.6e-16, every term's
@@ -999,7 +1002,7 @@ fixes measured together on 2026-11-20 (case A: 160 ms on one thread, 22–23 ms 
 1–4 by themselves (0.52–0.62 of 0.3.0's) left every result identical to that of 0.3.0; fixes
 6–8, 10 and 11 change depositions at the rounding level only, and fix 9 nothing. The
 keep-out's gradient, 6 times v0.1.0's after fixes 1–4 (the refined rim and the window), is
-0.53 of it after fix 5. On a multi-phase study's evaluation (scratch runs: six phases, 552
+0.53 of it after fix 5. On the evaluation of the multi-phase re-pointing (six phases, 552
 parameters, 17 constraints, 8 threads) the augmented Lagrangian's gradient fell from 7.9 to
 3.6 s (0.45) with fixes 1–4, and the constraints from 0.98 to 0.40 of the objective's
 gradient: before the fixes the keep-out over the six phases and the three picket ceilings'
@@ -1017,18 +1020,17 @@ path (0.3.0: 6.3 times faster at 8 threads than on one, 7.2 at 16, fast and slow
 
 **The end state, on a quiet machine** (2026-11-20, on the tree at the end of that day's
 work, whose commits after fix 11 do not enter an evaluation; the timings of fixes 6–11 above
-were taken while another job held the machine's second slot). The multi-phase study's
-gradients (552 parameters, the same scratch harness, best of several): on one thread the
+were taken while another job held the machine's second slot). The multi-phase
+re-pointing's gradients (552 parameters, the same harness, best of several): on one thread the
 objective's 30.3 s (0.3.0) to 2.29 s and the augmented Lagrangian's 49.7 to 4.98 s; at 8
 threads 0.58 s and 0.78 s, the augmented Lagrangian's against 7.9 s on 0.3.0. The harness
 builds the augmented Lagrangian outside `optimize_pointing`, so its three picket ceilings
 still deposit (15 ms each per dual pass on one thread, the whole of the constraints' cost
 there beside the keep-out's 4.5 ms): inside a run fix 7 removes them, and the run's gradient
 is nearer the objective's. One dual pass of `evaluate` is 47 ms on one thread and 11 ms at
-8. A study script's penalty re-pointing with VisRad's profile (scratch runs, 30 iterations
-at 8 threads, v0.1.0 beside the end state in one session): 0.123 to 0.036 s per evaluation
-at 92 parameters and 0.478 to 0.145 s at 368 (0.148 and 0.711 for 0.3.0, measured the day
-before).
+8. A penalty re-pointing with VisRad's profile (30 iterations at 8 threads, v0.1.0 beside
+the end state in one session): 0.123 to 0.036 s per evaluation at 92 parameters and 0.478 to
+0.145 s at 368 (0.148 and 0.711 for 0.3.0, measured the day before).
 
 **By design, not changed.** Phase 1 (on by default in constrained runs since 2026-11-19)
 adds separate evaluations before the main run, not cost per evaluation; each lowering of
@@ -1132,10 +1134,10 @@ beam a chunk): a cache across the chunks would cut the gradient to about a fifth
 the price of mutable state in the keep-out, not built.
 
 **Constrained runs** (*measured*, 8 threads; another run may have shared the machine).
-A study-sized re-pointing in scratch (a dropped bundle, the kept quads shifted in z and φ, the study's
-hohlraum at h = 0.2 with VisRad's profile, the mode-gate and peak-irradiance hinges, the
-entrance-hole keep-out as a `clearance_floor` at the least clearance of the dropped
-design, active on about 50 beams; 3,000-evaluation budget, which both runs reach):
+A large re-pointing (one beam group at zero power, the remaining quads shifted in z and
+φ, a hohlraum at h = 0.2 with VisRad's profile, the mode-gate and peak-irradiance hinges,
+the entrance-hole keep-out as a `clearance_floor` at the least clearance of the start,
+active on about 50 beams; 3,000-evaluation budget, which both runs reach):
 the designs differ by 0.35 µm rms in aim (1.0 µm at most), the objective by 3.4e-5
 relative, the least clearance by 3e-4 µm; 291 s before, 264 s now.
 The dropped-bundle tutorial's re-pointing under the keep-out's penalty (`second_try`, 20
@@ -1196,14 +1198,14 @@ build), left as the user decided ("Defaults changed (2026-11-19)" §6). *Superse
 a budget-stopped run now returns its least-violating iterate, and the polish's peak
 ends within the ceiling on every start measured.
 
-## A ladder study's hand-written pieces as API (2026-11-20) *derived*
+## Design-ladder pieces as API (2026-11-20) *derived*
 
-Roadmap item 34. The newest script of a multi-phase re-pointing study (a design ladder:
-six phases, 184 beams in 46 quads, one aim shift per quad and one power scale per cone
-and early phase, 100 parameters, 212 constraint rows, 184 of them the entrance-hole
-keep-out's) still wrote pieces by hand that the earlier pass (§ "The multi-phase
-study's hand-written pieces as API") had not covered. Those below are public now. A
-scratch copy of the script with those lines rewritten on the API, run beside a copy of
+Roadmap item 34. A design-ladder script for a multi-phase re-pointing (six phases, 184
+beams in 46 quads, one aim shift per quad and one power scale per cone and early phase,
+100 parameters, 212 constraint rows, 184 of them the entrance-hole keep-out's) still
+wrote pieces by hand that the earlier pass (§ "Multi-phase re-pointing pieces as API")
+had not covered. Those below are public now. A copy of the script with those lines
+rewritten on the API, run beside a copy of
 the original on the same tree (8 threads, the start only, with the start's objective,
 every constraint row and the gates' limits printed to 17 digits), prints the same log
 as the original, identical in every character: the start report, the objective, the 212
@@ -1266,8 +1268,8 @@ instead of per phase and the phases of one mesh keep depositing in one pass (the
 scenario's depositions and modes equal those of the phased scenario built afresh at the
 new resolution to 1e-12, its three phases in one class and one pass. The `deposition_kw`
 of each phase is replaced too: one set of options for every phase. In the script the
-check of a finished design on the finer operator (the study's default resolution, for
-the designed windows) built the six references, the six phases and the ceiling's
+check of a finished design on the finer operator (the default resolution of the
+script, for the windows of the design) built the six references, the six phases and the ceiling's
 scenario again; rewritten, it remakes them (`remake(ps; deposition_kw)` for the phases,
 `remake(scenario; deposition_kw)` for the references and the ceiling), with two
 operators built for the six phases instead of six. Run on a finished design of the
@@ -1293,7 +1295,7 @@ their printed digits in every phase, at the start and at the finished design of 
 
 ### 5. Quads moved past given shifts
 
-The script counted the quads whose largest aim shift from the as-shot beams exceeded
+The script counted the quads whose largest aim shift from the reference beams exceeded
 0.1, 0.2 and 0.3 mm. `pointing_summary(...; moved = (0.1, 0.2, 0.3), moved_by = :quad)`
 records the counts (`moved`, of `ngroups` groups) and shows them in the one-line
 display; `moved_by` is a beam field (`:group` for cones, `:name` for beams) or a
@@ -1308,12 +1310,12 @@ reference, moved, keepout)`: the aims line agrees at its printed digits, at the 
 the start's drive is a fraction of the reference's,
 `fraction × mean_flux(reference) / mean_flux(start)`) are exact only where the drive is
 linear in the beams' powers; with CBET or another power-dependent laser–plasma model a
-single ratio is a first step of an iteration. Left as a few lines of a study (no design
+single ratio is a first step of an iteration. Left as a few lines of a script (no design
 obvious enough for a public name).
 
 ## Least violation, capped inner runs and phase 1's budget (2026-11-20) *measured*
 
-A variant of a multi-phase re-pointing study (scratch runs) whose limits admit no design
+A variant of a large multi-phase re-pointing whose limits admit no design
 exposed three defects of `optimize_pointing(...; constraints)`. Its start met the
 entrance-hole keep-out (a `clearance_floor`) and the peak-irradiance ceiling and lay far
 over the picket's mode gates; the run, phase 1 off and every inner run stopped by the
@@ -1355,7 +1357,7 @@ ALGENCAN raises the penalty tenfold when V = maxᵢ |max(gᵢ, −λᵢ/μ)| has
 Martínez 2014, Algorithm 4.1), a test of the outer method that presumes the subproblem
 solved to its tolerance (step 1 there; the ω_k of Conn, Gould and Toint, SIAM J. Numer.
 Anal. 28, 545, 1991). An inner run stopped by `iterations` or `inner_evaluations` has
-not solved it, and on the study every such run raised the penalty, by 10⁸ in nine
+not solved it, and on the infeasible variant every such run raised the penalty, by 10⁸ in nine
 capped runs, then the verdict. Neither source states a rule for a capped subproblem
 (the theory assumes step 1 succeeds); four were measured on the closed forms of
 `test/constraints.jl` (8 threads; distance relative to the closed-form KKT point):
@@ -1378,7 +1380,7 @@ capped runs, then the verdict. Neither source states a rule for a capped subprob
 | conflict, `iterations = 3`, phase 1 off | `:infeasible_box`, 54 | 268 | 403 | 54 | 268 |
 | conflict, `inner_evaluations = 10` | `:infeasible_box`, 58 | 94 | 91 | 58 | 94 |
 
-The false verdicts are the study's defect on a feasible problem: capped runs that end
+The false verdicts are the same defect on a feasible problem: capped runs that end
 above the limits raise the penalty to its ceiling. Holding the penalty there removes
 them; holding it also within the limits leaves the dual ascent at the first penalty,
 too slow for the run to converge where every inner run is capped (the KKT problem at
@@ -1394,7 +1396,7 @@ engineering reading of the method's premise, not a published rule.
 
 ### 3. Phase 1's budget
 
-Phase 1's single L-BFGS-B run took the inner runs' cap, `iterations`. On the study
+Phase 1's single L-BFGS-B run took the inner runs' cap, `iterations`. On the infeasible
 variant with `iterations = 100` it ended on that cap, neither converged nor stalled: no
 verdict, the display read "no design within the limits", and the main run started from
 the unchanged start (the code adopted phase 1's design only when it met the limits; a
@@ -1430,9 +1432,9 @@ the mock-up of `test/pulse_shapes.jl` (a base pulse at its 2.0 TW limit at 5.2 n
 phases at 1, 2, 3 and 5 ns, the multiplier ramped to 1 by 5.5 ns) multipliers of 1.05,
 1.05, 1.05, 1.03 give 2.036 TW at 5.2 ns, and the corners of the box itself give 2.13 TW
 (between the first two phases, where the base pulse is linear, the product of two rising and
-falling linear pieces, 2.08 TW). On the multi-phase study a scale of the last scaled
-phase carried a cone's pulse past its laser limit between that phase and the peak
-(scratch runs).
+falling linear pieces, 2.08 TW). On a large multi-phase re-pointing a scale of the last
+scaled phase carried a cone's pulse past its laser limit between that phase and the
+peak.
 
 The layers considered were a clip in `scaled_pulse` or the table writer (changes the pulse's
 energy, so the delivered drive is no longer the optimized one: rejected); a check that
@@ -1456,7 +1458,7 @@ Between two phases the line `(1 − w) mᵢ + w mᵢ₊₁` must lie below every
 `(w, L/base(τ))`, which holds if and only if it lies below the vertices of their lower
 convex hull: those points carry the whole condition.
 
-The box excluded what it should not. On a multi-phase re-pointing study (scratch runs) a
+The box excluded what it should not. On that multi-phase re-pointing a
 cone's base pulse rises steeply between the last two scaled phases and peaks at the
 laser's limit inside the `peak` ramp. The box capped the last scale at 1, which is exact
 (the ramp then crosses the base pulse's maximum), and also the scale before it at the
@@ -1505,15 +1507,15 @@ table point on that grid): on 300 random designs for each of three mock-ups (a s
 rise between the last two phases to a peak at the limit inside the ramp, a hump between
 two phases away from both, a 141-point random pulse), a design meets the constraint if
 and only if its sampled pulse stays within the limit (239, 240 and 99 within), and the
-box contains every design within the limit; the analog of the study's case (the
+box contains every design within the limit; the analog of the multi-phase case (the
 earlier scales at 1.06, the last at 0.99, where the former box capped the third at
 1.031) is admitted with its pulse within the limit, and a design over the limit at the
 hump, inside the box, is reported at that point. `test/phased.jl` runs the largest
 scales under the constraint and the box (a linear program, closed form `m_picket = 7/3`,
 `m_step = 1.5`, above the former box's 2.0 for the picket).
 
-On the study (scratch runs, 8 threads; values not recorded here): the per-beam rung
-rerun from its converged design with `pulse_ceiling` and the new box in place of the
+On the large multi-phase re-pointing (8 threads; values not recorded here): its
+per-beam stage, rerun from its converged design with `pulse_ceiling` and the new box in place of the
 hand-made box converged inside the box with every limit met, in 3% fewer evaluations
 than the hand-made run, to the same scales at three decimals and the same written
 pulses; the constraint (48 components for two cone keys on measured pulses) ended
@@ -1521,7 +1523,7 @@ satisfied, its closest component 0.6% below the limit (the last scale set below 
 by its drive floor and the objective, not by the laser's limit). The former box had capped the scale
 before the rise below what the design needs, and every run under it ended infeasible.
 
-### 5. On the study (scratch runs, 8 threads; values not recorded here)
+### 5. On the large multi-phase re-pointing (8 threads; values not recorded here)
 
 - The infeasible variant as first run (phase 1 off, `iterations = 100`, an inner
   evaluation cap): every inner run but one ended on its cap above the limits and held
@@ -1547,7 +1549,7 @@ pointing tolerance), everything else as in §§ 1–3:
   shortfall smaller and the gates and the ceiling several times further over (the
   largest normalized violation, in gate units, ten times the 1 mm run's); the phase-1-off
   run likewise. Neither weighting is the better design: which shortfall to accept is
-  the study's.
+  the designer's.
 - the dropped-bundle tutorial (a script run): its first stage converges in 767
   evaluations instead of 1,590 but at 0.9499 of the 48-quad drive instead of 0.9574 (the
   keep-out held 50 µm clear of the caps instead of 15 µm, against a 10 µm minimum), and

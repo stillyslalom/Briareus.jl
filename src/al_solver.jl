@@ -428,8 +428,8 @@ function _positive_norm(g::AbstractVector{T}, p::Float64) where {T}
 end
 
 # `_RELAX_P` is the p of the smooth largest violation of a relaxation, an engineering
-# default. With it, 4 equal components, as for the gate multiples of a study, give at most
-# 2.2% above their largest.
+# default. With it, 4 equal components, as for the gate multiples of a re-pointing, give
+# at most 2.2% above their largest.
 const _RELAX_P = 64.0
 
 # Compute the relaxation of each constraint that is violated or active at the infeasible

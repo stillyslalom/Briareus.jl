@@ -340,7 +340,7 @@ the centerlines of (1 − s), where s rises from 0 to 1 across the edge as a qui
 smoothstep. The weight is therefore smooth (C²) in the aims of the inner beams as they
 move, and exactly 0 or 1 away from the edge; elements beyond every edge are skipped.
 `corridor = 1.3` mm and `edge = 0.3` mm are engineering defaults. The value 1.3 mm was
-chosen for a re-pointing study (user, 2026-11-18). The edge is wider than an element of a
+chosen for re-pointing (user, 2026-11-18). The edge is wider than an element of a
 0.2 mm deposition map, so that the mean changes smoothly as centroids cross it. Neither
 value is a published criterion.
 
@@ -552,7 +552,7 @@ such as a trough or a foot, the powers of the phase are given by `pulses` and `w
 
 *Derived*; no facility criterion sets the limit. The picket fluence is the measure of
 the published bubble scalings, and holding it at the value of a reference was chosen for
-a re-pointing study (user, 2026-11-18). That study limits first its peak, as an
+re-pointing (user, 2026-11-18). A re-pointing then limits first its peak, as an
 engineering limit on the hottest element of the picket, then the published `:average` in
 the picket, the trough and the second step, with the `:corridor` reported. The model
 predicts the bubble of a design from the ratio of the means to the 0.2 power

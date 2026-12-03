@@ -75,7 +75,7 @@ energy balance better than 5 percent for full system shots" (NIF User Guide, sec
 Laser Performance Operations Model,
 <https://nifuserguide.llnl.gov/home/4-laser-system/48-laser-performance-operations-model>).
 The page does not give a statistic for the balance. A relative error ε is about ε in the
-log, so 0.02–0.05 spans those figures. The tolerance is left to the study.
+log, so 0.02–0.05 spans those figures. The tolerance is left to the designer.
 
 Each class of `n` keys is grouped into `k` groups exactly where the size allows. Every
 partition into `k` groups is enumerated when there are at most `exact_limit` of them (the

@@ -1971,8 +1971,8 @@ as the source and with Briareus's.
   and a 0.1 mm mesh; the probe kits; a TaLIS report kit; the primitive hohlraum + foil
   sample) holds VisRad's power sources at one time (t = 0, constant power) and nothing
   else of VisRad's solution: `[Radiosity Data]` and `[View Factor Data]` read "not up to
-  date" or are empty in every file and in every version the study repository has
-  committed. The JSON workspaces read for "VisRad JSON workspaces (2026-11-16)" are no
+  date" or are empty in every file and in every committed version of the saved
+  runs. The JSON workspaces read for "VisRad JSON workspaces (2026-11-16)" are no
   longer on disk; the layout recorded from them (the test mock) has only the count
   `"Num radiosity up to date"` under `"Radiosity data"`. No radiosity, emission or radiation temperature, incident
   flux on the capsule, view factor, spectral or time-dependent result exists in them.

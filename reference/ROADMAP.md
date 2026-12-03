@@ -38,12 +38,12 @@ constrained runs that stall at their bounds and force staged tolerances (item 36
    conversion of overlapping colors at the flux of each color, and the liner blend in
    `WallLossAlbedo`. *Data:* a radiation-hydrodynamics run of a wall heated, cooled and
    heated again (a prepulse and gap).
-   The wall albedo of a fixed-time scenario also needs a check (scratch study,
-   2026-11-18). A standalone `solve` evaluates `WallLossAlbedo` at the time since the
-   pulse start (0.754 mean over the wall at 1 ns in an ignition-scale picket), while
-   `drive_history` follows the temperature history of each element (0.607 at the same
-   time). A phase scenario uses the per-element albedos of the history through
-   `history_state(target, history, time)`, with the wall mean as an option. `Scenario`
+   The wall albedo of a fixed-time scenario also needs a check. A standalone `solve`
+   evaluates `WallLossAlbedo` at the time since the pulse start (0.754 mean over the
+   wall at 1 ns in an ignition-scale picket), while `drive_history` follows the
+   temperature history of each element (0.607 at the same time). A phase scenario uses
+   the per-element albedos of the history through `history_state(target, history,
+   time)`, with the wall mean as an option. `Scenario`
    and `remake` take its `time` and `albedo`, so one target is used for every phase, with
    the windows intact or burned through. On a public mock-up the drive of the standalone
    solve is 0.85–1.44 of the history's at four times of a pulse, and its P2/P0 is off by
@@ -55,7 +55,7 @@ constrained runs that stall at their bounds and force staged tolerances (item 36
    construction, naming `history_state`; `albedo = :reference` marks the reference
    temperature as intended ("Inner-run options, a wall-loss scenario warning and laser
    delivery figures").
-37. **`drive_history` radiosity convergence** (scratch study, 2026-11-18). A quasi-static
+37. **`drive_history` radiosity convergence.** A quasi-static
     history of a hohlraum with two thin-foil windows (`BurnthroughAlbedo`, a
     `WallLossAlbedo` wall, `wall_history` on, `transition = 0.05`) stopped at 0.1 ns steps
     with "iterative radiosity solve (radiosity) did not converge in 400 iterations" for
@@ -65,7 +65,7 @@ constrained runs that stall at their bounds and force staged tolerances (item 36
     of the release scales as Δ^(b−1), which put the albedo of the wall elements near
     −27, and GMRES does not solve that system at any iteration cap. The planner now runs a
     step to the goal when less than `min_step` would be left; a public mock-up test
-    checks it, and the run of the study completes. *Remains:* steps much shorter than
+    checks it, and the failing run now completes. *Remains:* steps much shorter than
     `min_step` given by the caller on a cooling wall still stiffen the release
     (documented); a bound on the short-step factor in the wall-release kernel would be
     a physics change (user).
@@ -308,9 +308,10 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
 
 ## Re-pointing studies
 
-Items 34–36 come from the user's review of 2026-11-18, after a study that drops a
-bundle and re-points the remaining quads to hold a reference drive shape (the public
-analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
+Items 34–36 address re-pointing a set of quads to hold the drive shape of a reference
+pointing under limits on peak irradiance, clearance and power, possibly over several
+phases of a pulse (the public example is the pointing-design tutorial,
+`docs/literate/pointing_design.jl`).
 
 34. **Re-pointing studies on the public API.** *State:* the public API has `subset`,
     `GroupPointing` (`relative = true` for a rigid shift per quad),
@@ -341,17 +342,16 @@ analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
       objective and every constraint receive, and `in_phase` binds any constraint or
       objective of one evaluation to a phase. `bounds(...; power_max)` caps every beam in
       every phase at the laser's limit, and `optimize_pointing` runs on it with
-      constraints, `from`, `time_limit`, `phase1` and `relaxation`. It replaces the four
-      workarounds of a multi-phase study (beam copies under one name, a call-counting
-      `by`, a carrier scenario, a cache behind a lock). It reproduces that construction
-      to rounding at its saved parameters (552 of them) and takes 0.45 of its time
-      per gradient. *Left:* a scale shared across phases; a runnable example in a
-      tutorial (over a minute of build time); the stages of the study rerun on it.
-    - The quad stage of the multi-phase study was rerun on `PhasedScenario` (scratch
-      runs, 2026-11-19). The start reproduces that of the study to every printed digit,
-      and the run reaches the same design region in 64% of its evaluations. What the
-      study still wrote by hand is now API ("The multi-phase study's hand-written
-      pieces as API"): `drive_ceiling` beside `drive_floor` for a band;
+      constraints, `from`, `time_limit`, `phase1` and `relaxation`. It replaces four
+      workarounds of a hand-built multi-phase re-pointing (beam copies under one name, a
+      call-counting `by`, a carrier scenario, a cache behind a lock). It reproduces that
+      construction to rounding at its saved parameters (552 of them) and takes 0.45 of
+      its time per gradient. *Left:* a scale shared across phases; a runnable example in
+      a tutorial (over a minute of build time).
+    - A quad stage of that multi-phase re-pointing, rerun on `PhasedScenario`, starts at
+      the same values to every printed digit and reaches the same design region in 64%
+      of its evaluations. What the hand-built version still wrote by hand is now API
+      ("Multi-phase re-pointing pieces as API"): `drive_ceiling` beside `drive_floor` for a band;
       `mode_gate(...; fraction, floor, shift)` (a gate at a fraction of the noise
       floor, the floor as a lower bound under gates in physical units, a target
       shape shifted in a_l/a₀ with the model and time check kept) and `shift_modes`;
@@ -360,21 +360,21 @@ analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
       `Phase(...; history, time)` for a phase straight from a drive history;
       `pointing_summary(...; gates, floor)`; `picket_ceiling(...; reference_names)`
       with a reference on another target for the integral measures (`:peak` and
-      `irradiance_ceiling` still refuse one: they follow one element). The study's
-      start rewritten on these reproduces the hand-built objective and its 212
-      constraint rows to 1e-16. `picket_ceiling` with `lpi = true` now checks the
+      `irradiance_ceiling` still refuse one: they follow one element). The start
+      rewritten on these reproduces the hand-built objective and its 212 constraint
+      rows to 1e-16. `picket_ceiling` with `lpi = true` now checks the
       laser–plasma model and time of the reference on the reference target too
       ("Inner-run options, a wall-loss scenario warning and laser delivery figures").
-      *Left:* `shift_objective` on a `PerPhase`. No run of the study or its variants converged within 40 minutes
-      each: an inner run can spend hundreds of evaluations on 1e-4 of the objective
-      while limits stay violated (the iteration cap does not bound evaluations). An
-      opt-in cap on one inner run's evaluations, `inner_evaluations`, now ends such a
-      run and updates the multipliers ("Inner-run options, a wall-loss scenario warning
-      and laser delivery figures"). *Left:* the study rerun under it.
-    - A design ladder was run on the same study (scratch, 2026-11-20). What its script
-      still wrote by hand is now API ("A ladder study's hand-written pieces as API
-      (2026-11-20)"), and the script, rewritten on it, checks each piece against the
-      original:
+      *Left:* `shift_objective` on a `PerPhase`. No run of that problem or its variants
+      converged within 40 minutes each: an inner run can spend hundreds of evaluations
+      on 1e-4 of the objective while limits stay violated (the iteration cap does not
+      bound evaluations). An opt-in cap on one inner run's evaluations,
+      `inner_evaluations`, now ends such a run and updates the multipliers ("Inner-run
+      options, a wall-loss scenario warning and laser delivery figures"). *Left:* a
+      converged run of a problem of that size under the cap.
+    - A design-ladder script for a multi-phase re-pointing wrote further pieces by
+      hand. They are now API ("Design-ladder pieces as API (2026-11-20)"), and the
+      script rewritten on them checks each piece against the hand-written original:
       - the pointing-noise floor as `mode_uncertainty(...).floor`, and gates at a
         multiple of it per degree, `mode_gate(reference, u; fraction = [1, 2, 2, 2])`;
       - `power_scale_objective`, the beam-weighted mean of `(s/s0 − 1)²` over the power
@@ -385,12 +385,12 @@ analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
         `departure_zero`/`departure_nonzero`;
       - `pointing_summary(...; moved, moved_by)`, the quads moved past given shifts.
       *Left:* uniform start scales at a fraction of a reference's drive (exact only for
-      a drive linear in power; a few lines of a study).
+      a drive linear in power; a few lines of a script).
     - A pulse-shape budget is built. `pulse_shape_groups` groups per-key multipliers
       over the phases into a given number of shapes by k-means on the log multipliers
       per class, and it chooses the split between the classes by fit. The fit is exact
       by enumeration or 1-D dynamic programming where the size allows, with seeded
-      restarts otherwise, and it reproduces the grouping of the study. `shape_pulses`
+      restarts otherwise, and it reproduces a grouping found by hand. `shape_pulses`
       and `scaled_pulse` write the shapes out as `PulseShape`s for `write_pulse_table`
       (with `peak`, a peak at the laser's limit is left unscaled), and the `assignment`
       of the grouping is used as the `by` of `PowerScales`. `tolerance` makes the count
@@ -414,9 +414,9 @@ analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
     - Evaluation cost across versions ("Evaluation cost, measured (2026-11-19)").
       VisRad's profile law (5.6× per deposition) and the refined, then smoothed,
       aperture keep-out (about 10× v0.1.0's gradient) had made an evaluation of a
-      study-sized scenario 5× that of the 2026-10-22 tree on one thread (2.7–2.9× at 8
-      threads) and 1.2× that of v0.1.0 (1.3–1.6×). The constraints of a multi-phase study
-      cost as much as its objective. The fixes, in order:
+      large multi-phase scenario 5× that of the 2026-10-22 tree on one
+      thread (2.7–2.9× at 8 threads) and 1.2× that of v0.1.0 (1.3–1.6×). The constraints
+      of a multi-phase re-pointing cost as much as its objective. The fixes, in order:
       - The keep-out is computed once for phases whose beams have the same aims and
         spots, its dual search runs on values, and `deposit` skips zero-power beams and
         points beyond VisRad's cut, with identical results (an evaluation at 0.52–0.62
@@ -434,12 +434,12 @@ analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
         points by bounding ball, no value screen on duals), and the coordinates of a dual
         beam share their partials. A VisRad deposition then costs 0.5 of that with the
         inlined screen.
-      - The moment and Y_lm products of an evaluation are formed once. With every fix, a
-        study-sized evaluation costs 0.18–0.21 of 0.3.0's.
+      - The moment and Y_lm products of an evaluation are formed once. With every fix, an
+        evaluation of that size costs 0.18–0.21 of 0.3.0's.
       - The phases of a phased scenario on one mesh are deposited in one pass, with the
         profile evaluated once per mesh and scaled by the powers of each phase. The
-        gradients of a multi-phase study take 0.37–0.47 of the time before on one and 8
-        threads, with results at rounding.
+        gradients of a multi-phase re-pointing take 0.37–0.47 of the time before on one
+        and 8 threads, with results at rounding.
       - The same coordinate reuse applies to the f-cone model (case A's gradient −14%,
         results at rounding). Since "The dropped-bundle tutorial's long runs under
         rounding (2026-11-20)", the dropped-bundle tutorial quotes the ranges of its long
@@ -490,9 +490,10 @@ analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
     *Check:* each surrogate against `clearance` or `talis_check` on the worst case, as
     the tutorial does for the aperture keep-out (agreement to a few micrometers); a
     re-pointed design that passes `talis_check` without repair by hand.
-36. **Constrained re-pointing stalls at its bounds.** The study's objective matches the
-    capsule modes of a reference drive while holding the peak laser irradiance over the
-    wall's elements at or below the reference pointing's (high irradiance drives the gold
+36. **Constrained re-pointing stalls at its bounds.** The problem is an objective that
+    matches the capsule modes of a reference drive while holding the peak laser
+    irradiance over the wall's elements at or below the reference pointing's (high
+    irradiance drives the gold
     bubble, item 10); started on the final tolerances, its penalty runs ended with
     parameters at their bounds and the objective unmet, and stages set by hand were the way
     around it. *State* (7045105, "Constrained re-pointing: an irradiance ceiling and mode
@@ -505,20 +506,21 @@ analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
     tutorial's case one call meets the four gates under the ceiling from three starts
     (488–765 evaluations before 320335b, which made constrained runs converge at the final
     inner tolerance only, and 1.5–6 times as many since), at 0.4% more drive than the
-    penalty form reaches, staged by hand or not. On the study itself (scratch runs,
-    2026-11-18) one call from the as-shot start meets every gate and the ceiling inside the
-    box, every constraint active, at the drive of the earlier design without a ceiling; the
-    study's penalty form, run the same way, stalls with the peak 7% over the limit and a
-    parameter at its bound (the reward for symmetry inside the gates balances the ceiling's
-    penalty), so the stall came from the penalty form and not from infeasibility. A per-beam
+    penalty form reaches, staged by hand or not. On a larger constrained re-pointing
+    problem where penalty runs had stalled, one call from its start meets every gate and
+    the ceiling inside the box, every constraint active, at the drive of the earlier
+    design without a ceiling; the penalty form, run the same way, stalls with the peak 7%
+    over the limit and a parameter at its bound (the reward for symmetry inside the
+    gates balances the ceiling's penalty), so the stall came from the penalty form and
+    not from infeasibility. A per-beam
     polish (`parameters(p, beams)` hands a quad result to per-beam shifts) moves beams by
     micrometers and the drive not at all. Since bf79dc2 a run continues from a result with
     its multipliers (`from`), stops at a `time_limit` with its best design, reports the
     drive ratio and departures in `pointing_summary`, and a ceiling refuses a reference
     evaluated with another laser–plasma model. *Remains:*
-    - On the study's variants (scratch runs, 2026-11-18) one call converges where the
-      constraints are compatible (the base case, one CBET variant) and runs to its
-      time limit where they are not: with the other CBET variant and with windows the
+    - On variants of that problem, one call converges where the constraints are
+      compatible (the base case, one CBET variant) and runs to its time limit where
+      they are not: with the other CBET variant and on a variant with another wall the
       gates conflict with the entrance-hole keep-out at the reference's clearance, not
       with the ceiling, and with only the outer quads re-pointed the gates conflict with
       the ceiling. Those runs left these items:
@@ -537,13 +539,13 @@ analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
         ceiling and gates agree to 1e-6); this is being diagnosed;
       - a verdict on conflicting constraints: since 83c1f55 `phase1 = true` ends an
         infeasible run with `:infeasible` from a first phase that minimizes only the
-        violations (on the study's two infeasible cases in 15–34 s instead of
+        violations (on two infeasible variants in 15–34 s instead of
         a run to its limit), and `relaxation = true` names how far each conflicting
         constraint must be relaxed, one at a time, for the rest to hold (`Relaxation`; on
-        the study within 2% of the gate multiples found by hand). `phase1` is on by
+        those variants within 2% of the gate multiples found by hand). `phase1` is on by
         default since 2026-11-19 ("Defaults changed (2026-11-19)"; `relaxation`
         stays off). Since 2026-11-20 phase 1 has a separate budget (not the inner runs'
-        `iterations`, which had cut it short of a verdict on a study variant) and
+        `iterations`, which had cut it short of a verdict on one variant) and
         names what ended it ("Least violation, capped inner runs and phase 1's
         budget"). Left: relaxations cost one solve per constraint and can outlast
         the time limit; the stall rule's defaults (1% over 100 evaluations);
@@ -559,7 +561,7 @@ analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
         repeats of it span 0.046, against gates of tenths of a percent from the
         pointing-noise floor. The floor is an aggressive gate (user, 2026-11-18):
         variation in laser delivery moves the shape considerably more but cannot be
-        readily quantified, and the tolerances of a re-pointing study can be relaxed
+        readily quantified, and the tolerances of a re-pointing can be relaxed
         without a loss of performance within that uncertainty. The `mode_gate`
         docstring and the tutorial now present the floor as a lower bound and a
         tolerance per degree in physical units as the usual gate; the tutorial adds a
@@ -596,27 +598,29 @@ analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
       The tutorial's per-beam polish stays capped at 120 evaluations (user,
       2026-11-19; "Defaults changed (2026-11-19)"), and its text states what the cap
       leaves and that a design to hand off runs to convergence;
-    - bound sensitivities overstated the gain of a wider box on the study (about fiftyfold).
+    - bound sensitivities overstated the gain of a wider box on the larger problem (about
+      fiftyfold).
       The cause is the same: a design short of stationarity on a flat family of designs,
       which `stationarity` now shows. They match the closed form and restarts with a bound
       moved on a closed-form problem; on the tutorial, restarts with a bound widened gain
       nothing, while narrowing costs 1.4–6.4e-4 per mm against a reported 1.1–1.9e-4 (at an
       inner tolerance of 1e-12). *Remains:* a direct estimate (a restart with the bound
       moved, through `from`) built in, if wanted;
-    - The ceiling the study means is the maximum irradiance at the picket, and the aim
-      is prediction of the bubble, not a limit standing in for it (user, 2026-11-18).
+    - The ceiling a re-pointing against a reference needs is the maximum irradiance at
+      the picket, and the aim is prediction of the bubble, not a limit standing in for it
+      (user, 2026-11-18).
       Since 74e7ae3 there are `picket_ceiling` (the outer cones' peak picket irradiance on the
       wall, held exactly, or its energy-weighted mean), `PicketLinkedBubble` (the
       bubble's speed follows the pointing inside an evaluation) and
       `bubble_prediction` (picket ratios, tip speed, collision and the P2 swing of a
-      design against its reference). On the study, with picket powers assumed from a
-      public pulse, the peak-power and picket-peak ceilings conflict by 1–4% (each is
+      design against its reference). On the larger problem, with picket powers assumed
+      from a public pulse, the peak-power and picket-peak ceilings conflict by 1–4% (each is
       exceeded by the design that holds the other), neither bounds the mean fluence,
       and the predicted bubble change of either design is under 0.2% in tip speed;
       on a proxy model the re-pointed deposition itself moves the swing's crossing
-      by +0.2 ns, ten times the bubble's part. Left: the study pulse for the
+      by +0.2 ns, ten times the bubble's part. Left: the design pulse for the
       picket powers; which measure to hold, or the time-dependent swing itself in
-      the objective (user); the prediction on the study geometry in a
+      the objective (user); the prediction on the design geometry in a
       time-dependent model.
     - The published bubble scalings use the outer cones' picket fluence on the wall (item
       10). The quantity of the scalings is the outer picket energy, net of backscatter, over
@@ -624,9 +628,10 @@ analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
       Phys. Plasmas 25, 082701 (2018); Izumi et al., Phys. Plasmas 28, 022706 (2021):
       "spatially averaged outer picket fluence over the first 1 ns"). It is not the
       energy-weighted ∫F²dA/∫FdA of `picket_fluence`. The two quantities differ on uneven
-      power scales. On a dropped-bundle study, holding ∫F²dA/∫FdA at the value of the
-      reference cost 16% of the picket drive, while a design at the published quantity of
-      the reference gives 1.10× on it (scratch runs, 2026-11-18). Now ("The published picket
+      power scales. On a re-pointing with one beam group at zero power, holding
+      ∫F²dA/∫FdA at the value of the reference cost 16% of the picket drive, while a
+      design at the published quantity of the reference gives 1.10× on it. Now ("The
+      published picket
       fluence, the trough and the inner-beam corridor") `picket_irradiance` and
       `picket_ceiling` take two more measures. `measure = :average` is the outer power
       absorbed on the named parts over a fixed area, in any phase such as the picket, trough
@@ -645,7 +650,7 @@ analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
       re-pointing would test the choice; whether the corridor's mean or its peak stands for
       Izumi 2023's spikes;
     - For the inner budget, `iterations` caps each inner run, and when set high it leaves
-      the multipliers unchanged for most of a run. On a 276-parameter multi-phase study,
+      the multipliers unchanged for most of a run. On a 276-parameter multi-phase re-pointing,
       `iterations = 1000` completed one outer iteration in an hour (the peak 18% over its
       ceiling at the time limit); `iterations = 100` completed six in 40 min and met every
       limit but one, within 1%. The measurements ("Re-pointing tools: the inner budget, the
@@ -659,9 +664,9 @@ analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
       coarse dropped-bundle test case 100 converged in 766 evaluations against 1,044 (one
       default inner run took 795) at 6e-4 less drive, and 30 needed more than 30 outer
       iterations ("Inner-run options, a wall-loss scenario warning and laser delivery
-      figures"). *Left:* a converged run of the study under the doubling schedule or a cap
-      before any default changes (user). Since 2026-11-20 a capped inner run that ends above
-      the limits no longer raises the penalty (on a study variant every capped run had,
+      figures"). *Left:* a converged run of that problem under the doubling schedule or a
+      cap before any default changes (user). Since 2026-11-20 a capped inner run that ends
+      above the limits no longer raises the penalty (on one variant every capped run had,
       ending the run at the penalty's ceiling after nine, and on a feasible closed form with
       a false verdict), and a run that ends above its limits returns its iterate of least
       violation, with `least_violation`, `last_feasible` and `capped` in the result ("Least
@@ -671,7 +676,8 @@ analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
       and `light_floor`: the limit, at least 1e-3 of the delivered power) are engineering
       defaults (user review).
 
-    *Check:* the study's objective reaches its gates under the exact peak in one call.
+    *Check:* a large multi-phase re-pointing reaches its gates under the exact peak in one
+    call.
 
 ## Coupling and new modes
 
@@ -795,8 +801,8 @@ analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
     et al., Phys. Plasmas 33, 112712 (2026), which also gives the windows as "≈ 3 µm"
     of gold against the Letter's 2.5 µm), the capsule asymmetry of an open gap of given
     width as an uncertainty term, and
-    the windows' l = 4, which neither quad powers nor pointing removed. From a scratch
-    study (2026-11-18):
+    the windows' l = 4, which neither quad powers nor pointing removed. Two questions
+    have measurements:
     - The burnthrough time of a backed foil. The bare heat front (`HeatFront`, Hammer &
       Rosen) puts a 2.5 µm gold window backed by 35 µm of epoxy through at 4.8 ns on the
       ignition-scale pulse whose window-emergent flux Lester et al. (Phys. Rev. E 114,
@@ -836,10 +842,10 @@ analog is the pointing-design tutorial, `docs/literate/pointing_design.jl`).
       through the same gold with another backing (Be emerges 0.9–1.0 ns after epoxy),
       then another gold thickness; the Letter's window flux with its solid angle
       calibrated.
-    - The burned-through windows' symmetry against Lester et al.'s estimate. On the
-      study's pointing, two 2 mm windows of 2 µm gold burned through change the capsule
-      drive by δ2 = 2.5% (c₂₀/c₀₀ +0.58%, c₂,±₂/c₀₀ +0.84 and −0.49%) and δ4 = 0.7%,
-      against their eq. 3 estimate of a −0.9% drive P2 for 2.5 µm. Reconciled
+    - The burned-through windows' symmetry against Lester et al.'s estimate. On a NIF
+      pointing, two 2 mm windows of 2 µm gold burned through change the capsule drive
+      by δ2 = 2.5% (c₂₀/c₀₀ +0.58%, c₂,±₂/c₀₀ +0.84 and −0.49%) and δ4 = 0.7%, against
+      their eq. 3 estimate of a −0.9% drive P2 for 2.5 µm. Reconciled
       ("Backed windows"): eq. 3 is the magnitude of the axial P2 of the windows' flux deficit;
       about the hohlraum axis the drive's P2 is positive, and a public mock-up of that
       scale gives √5 c₂₀/c₀₀ of +0.92 to +1.04% for wall albedos of 0.80–0.88 against

@@ -173,9 +173,10 @@ end
                                 ([0.5], [0.1, 0.0, 0.2, 0.0]), 3.0)
     # the least re-pointing's objective (weights per cone)
     shobj = shift_objective(quads; weight = b -> b.group === :outer44 ? 2.0 : 1.0)
-    # a multi-phase study's pieces: the drive's ceiling, a shifted gate, phases with their
-    # own powers (power scales read inside an objective), a keep-out over every phase,
-    # and a picket ceiling measured on another target than its reference's
+    # the pieces of a multi-phase re-pointing: the drive's ceiling, a shifted gate,
+    # phases with their own powers (power scales read inside an objective), a keep-out
+    # over every phase, and a picket ceiling measured on another target than its
+    # reference's
     dcl = drive_ceiling(ev_ref; fraction = 1.1)
     gsh = mode_gate(ev_ref, fill(0.05, 4); shift = (2 => 0.01, (3, 1) => -0.005))
     pph2 = PhasedScenario(p, Phase(:a, s; power = 4.0), Phase(:b, s; power = 6.0, scaled = false))
@@ -417,9 +418,9 @@ end
                    Briareus._GroupSplit(Vector{Symbol}[], bp[:b], nelements(t), T)]
             @test (@inferred Briareus._deposit_sets(s.deposition, sets, spl)) isa Vector{Briareus.Deposition{T}}
         end
-        # a multi-phase study's pieces: the drive's ceiling, a shifted gate, the power
-        # scales in an objective, a keep-out over every phase, a picket ceiling on another
-        # target than its reference's
+        # the pieces of a multi-phase re-pointing: the drive's ceiling, a shifted gate,
+        # the power scales in an objective, a keep-out over every phase, a picket ceiling
+        # on another target than its reference's
         for x in (xph2, _inf_duals(xph2))
             T = eltype(x)
             ev = evaluate(pph2, x)
@@ -670,8 +671,8 @@ end
             end
             @test _inf_jet_clean(JET.report_call, (s, o, x, c) -> optimize_pointing(s, o; x0 = x, constraints = c),
                                  pph, in_phase(:a, objectives[1]), xph, (in_phase(:a, ceilc), in_phase(:b, gatec)))
-            # a multi-phase study's pieces: no possible errors; no dispatch in reading the
-            # scales
+            # the pieces of a multi-phase re-pointing: no possible errors; no dispatch in
+            # reading the scales
             for x in (xph2, _inf_duals(xph2))
                 ev = evaluate(pph2, x)
                 @test _inf_jet_clean(JET.report_opt, Briareus._read_scales, pph2.param, apply(pph2.param, x).values)

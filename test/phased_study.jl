@@ -1,4 +1,4 @@
-# What a multi-phase re-pointing study writes on the phased scenario: a drive band, gates
+# What a multi-phase re-pointing writes on the phased scenario: a drive band, gates
 # at a fraction of the noise floor (or physical gates above it), a shifted target shape,
 # keep-outs over every phase, the power scales inside an objective and in a table, their
 # beam-weighted regularization, the scenario rebuilt at another deposition resolution, a

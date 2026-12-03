@@ -235,8 +235,8 @@ only, or picket energies for a fluence ceiling), for the reference and the desig
 
 The ceiling is on an absolute irradiance: where the power can fall (power scales,
 [`PowerScales`](@ref), or powers among the parameters) the optimizer can meet it by
-cutting power, at a loss of drive (on a re-pointing study with a power scale per cone
-at most 1, a large one). With a [`drive_floor`](@ref) beside it, the drive is held.
+cutting power, at a loss of drive (a large loss on a re-pointing with a power scale per
+cone at most 1). With a [`drive_floor`](@ref) beside it, the drive is held.
 
 A ceiling on the peak wall irradiance at the value of the reference is an engineering
 limit and is not a published criterion. The published scalings of the growth of the gold
@@ -413,7 +413,7 @@ constraints, because phase 1, the augmented Lagrangian and the least-violation d
 [`PointingResult`](@ref) all trade normalized violations. At 1 mm, a beam 0.1 mm inside
 the keep-out weighs as much as a mode gate exceeded by 10% of itself or a ceiling 10% over
 its limit, with one component per beam. A smaller scale, e.g. a pointing tolerance of
-0.05 mm, makes the same shortfall weigh twenty times more. On a re-pointing study whose
+0.05 mm, makes the same shortfall weigh twenty times more. On a re-pointing whose
 gates conflicted with the keep-out and a ceiling, that change moved the violation from the
 keep-out onto the gates and the ceiling, and each of them ended several times further
 over (research notes, "Least violation, capped inner runs and phase 1's budget", § 6). The
@@ -772,10 +772,10 @@ end
 A floor on the capsule drive, the [`Constraint`](@ref)
 `mean_flux(ev) ≥ fraction × mean_flux(reference)`. [`mean_flux`](@ref) is the solid-angle
 mean of the incident flux on the observed capsule (TW/mm²). `reference` is an
-[`Evaluation`](@ref) of a reference design, such as the pointing before a bundle was
-dropped or the start, in a scenario that observes the capsule. `fraction` (positive, no
+[`Evaluation`](@ref) of a reference design, such as the pointing with every beam at
+power or the start, in a scenario that observes the capsule. `fraction` (positive, no
 default) sets how much of the reference drive the design must keep: no value suits every
-study, as a reference with more beams than the design delivers more drive.
+design, as a reference with more beams than the design delivers more drive.
 
 This floor is the constraint for a design whose power can fall. With power scales
 ([`PowerScales`](@ref)) or powers among the parameters, a ceiling on an absolute
@@ -803,7 +803,7 @@ on an evaluation with another; the reference may be on another target). With a f
 drive is held in a band about the reference drive: `drive_floor(reference; fraction =
 1.0)` and `drive_ceiling(reference; fraction = 1.02)` keep it within 0–2% above, so
 that power scales among the parameters cannot buy shape with drive beyond the band.
-`fraction` (positive, no default) is a choice of the study and is not a facility limit.
+`fraction` (positive, no default) is a choice of the design and is not a facility limit.
 """
 function drive_ceiling(reference::Evaluation; fraction::Real, scale::Union{Nothing,Real} = nothing,
                        name = :drive_ceiling)

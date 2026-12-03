@@ -183,8 +183,8 @@ end
         phased(base, pw = [fill(base(times[k]), 4) for k in names]) =
             PhasedPointing(GroupPointing(quads; by = :quad, fields = (:z,)), names, pw; scaled = names[1:4], by = b -> :all)
         # a steep rise between the last two phases to a peak at the limit inside the ramp (as
-        # on a multi-phase study); a hump between two phases away from both; a pulse of 141
-        # random points, a measured table's density
+        # on a multi-phase re-pointing); a hump between two phases away from both; a
+        # pulse of 141 random points, a measured table's density
         rise = PulseShape([0.0, 1.0, 2.25, 3.75, 4.5, 5.0, 5.15, 5.5, 8.0], [0.1, 0.2, 0.2, 0.6, 1.2, 1.94, 2.0, 1.98, 1.98])
         hump = PulseShape([0.0, 1.0, 1.6, 2.25, 3.0, 3.75, 5.0, 8.0], [0.1, 0.3, 1.9, 0.5, 1.7, 0.6, 1.5, 1.5])
         tr = collect(0.0:0.05:7.0)
@@ -202,7 +202,7 @@ end
             # the hull keeps fewer points than the tables carry
             @test length(c.limit) < length(scaled_pulse(base, tph, ones(4); peak = pk).t)
         end
-        # In the case of the study, the earlier scales are at 1.06 and the last is below 1.
+        # In the multi-phase case, the earlier scales are at 1.06 and the last is below 1.
         # The previous rule kept each scale under the largest base on the interval it
         # governs and so capped the step scale at 2/1.94, while the written pulse stays
         # within the limit.

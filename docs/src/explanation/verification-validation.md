@@ -52,9 +52,9 @@ out.
 
 VisRad 21 computed the laser deposition on workspaces built from Briareus geometry: an
 N210808-like hohlraum (gold wall of radius 3.2 mm and length 11.24 mm, open LEHs, 2388
-wall triangles of about 0.6 mm), its capsule, two window patches, a foil tilted 20°
-and LEH shields, with 192 NIF beams and VisRad's built-in phase plates. One workspace
-is a reference pointing, the other a re-pointing of it. Briareus read each workspace,
+wall triangles of about 0.6 mm), its capsule, separate wall patches, a foil tilted 20°
+and LEH shields, with 192 NIF beams and VisRad's built-in phase plates. The workspaces
+carry two pointings of these beams. Briareus read each workspace,
 built the same target and beams, and compared the Briareus deposition per element with the
 direct laser source VisRad wrote into the file.
 
@@ -68,14 +68,14 @@ surfaces that played no part in the fit, the law matches VisRad's deposition per
 
 - on 32 plates tilted up to 53° and normal plates up to 15 mm past focus, to 0.12–0.27%
   rms;
-- on hohlraum walls, to 0.62% rms (N210808-like, reference pointing), 0.69%
-  (re-pointing) and 0.45% on a 38 000-element wall; on window patches to 0.20%, and on a
-  foil to 0.55%;
+- on hohlraum walls, to 0.62% rms (N210808-like, first pointing), 0.69%
+  (second pointing) and 0.45% on a 38 000-element wall; on the separate wall patches to
+  0.20%, and on a foil to 0.55%;
 - in total wall power, which is 0.07% below VisRad's.
 
 With the tabulated profile this law replaced, the absolute capsule P2 and P4 from the
 depositions of the two codes, through the same Briareus radiosity, agreed to 0.014 and
-0.004 percentage points. The change of P2 from the re-pointing was 0.104% against
+0.004 percentage points. The change of P2 between the two pointings was 0.104% against
 VisRad's 0.092%.
 
 The numbers, the setup and what remains open (VisRad's per-beam renormalization, and its

@@ -1,7 +1,7 @@
 # What drives the gold bubble: irradiance, fluence and pulse epoch (2026-11-18)
 
 ROADMAP items 10 (the P2 swing and the gold bubble) and 36 (constrained re-pointing). A
-re-pointing study holds the peak laser irradiance over the wall's elements at or below a
+constrained re-pointing can hold the peak laser irradiance over the wall's elements at or below a
 reference pointing's, on the ground that high irradiance drives the growth of the gold
 bubble that absorbs the inner beams. This review examines which irradiance measure and which
 pulse epoch the published bubble data tie to its growth, and with what scaling. Applied

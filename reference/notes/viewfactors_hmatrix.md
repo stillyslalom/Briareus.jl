@@ -287,7 +287,7 @@ Mean |row sum − 1| before balancing (curved): 7.6e-4 / 4.6e-4 / 2.0e-4, larges
 
 - On the curved path balancing does not bias the drive: it moves a₂/a₀ toward the
   continuum at every mesh and both albedos (0.161 → 0.091, 0.088 → 0.029,
-  0.036 → 0.020 pp at 0.925) and fixes the study mesh's a₀ (+0.56% → −0.07%; the raw
+  0.036 → 0.020 pp at 0.925) and fixes the a₀ of the 0.45/0.15 mesh (+0.56% → −0.07%; the raw
   excess is the ~8e-4 row-sum error amplified by the wall albedo). The flat-element
   upward bias of the previous entry does not carry over: raw curved factors already
   sit above the reference in a₂/a₀, and balancing pulls them down.
@@ -326,8 +326,8 @@ targets.
 - **GUI presets.** capsule_h 0.3 / 0.16 / 0.09 mm (320 / 980 / 2,880 capsule elements):
   P2 needs ~2,500 capsule elements for 0.02 pp on any capsule mesh (≈ 50/N pp), so the
   fine preset is not 0.12 as first proposed.
-- **Effect on a study.** A backlighter study (N210808 + two diagnostic windows, h 0.45 /
-  capsule_h 0.15, closed, tuned NIF beams) moved by ≤ 0.01 pp in every departure and
+- **Effect on a design.** A closed NIF hohlraum with tuned beams (h 0.45 /
+  capsule_h 0.15) moved by ≤ 0.01 pp in every departure and
   drive between the two capsule meshes; a design optimized on the lat-long capsule
   evaluates at δ2 = 0.015% on the compact one.
 

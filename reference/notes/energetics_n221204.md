@@ -2301,8 +2301,8 @@ is not a lever without new data.
 
 **Sliver steps through a burnthrough.** A quasi-static `drive_history` of a hohlraum with
 two thin gold windows (`BurnthroughAlbedo`, `WallLossAlbedo` wall, `wall_history` and
-`wall_release` on, `transition = 0.05`, 11k elements: a Float32, iterative model) stopped in
-a scratch study with "iterative radiosity solve (radiosity) did not converge in 400
+`wall_release` on, `transition = 0.05`, 11k elements: a Float32, iterative model) stopped
+with "iterative radiosity solve (radiosity) did not converge in 400
 iterations" at 0.1 ns steps; the same run at 0.2 ns steps, or with two more beams,
 converged. The cause was that `transition` planned a step ending 7.8e-6 ns short of one of
 `times`, and that remainder was taken as a separate step. The wall cooled slightly as the
@@ -2315,7 +2315,7 @@ albedo pattern scaled to Δ = 1e-4, 1e-3, 1e-2 and 0.1 ns (albedo minima −9.6,
 0) converged in 80, 22, 11 and 9 iterations. Raising the cap would not help. The fix is in
 the planner: a planned step that would leave less than `min_step` (1e-3 ns) before the next
 of `times` runs to it instead (the transition then advances by at most a `min_step`'s worth
-beyond the tolerance, inside the 1.5× check). With it the study's run completes (108 steps,
+beyond the tolerance, inside the 1.5× check). With it the failing run completes (108 steps,
 shortest 4.7e-3 ns, lowest albedo of any converged step −0.057). Public mock-up
 (`test/burnthrough.jl`, "burnthrough steps leave no sliver"): a 760-element hohlraum with a
 1 µm gold window 2 mm across, NIF quads, a pulse falling from 6 to 2 TW per quad between 0.6

@@ -488,8 +488,8 @@ end
     # re-emits (`wall_release`) during the transition. A planned step that ended a few
     # 1e-6 ns short of one of `times` left that sliver as a separate step; the release
     # kernel's Δ^(b-1) made the cooling wall's albedo about -30 there, and the
-    # unpreconditioned GMRES of a large (iterative) model did not converge (a
-    # multi-phase re-pointing study, 2026-11-18). The remainder now joins the step.
+    # unpreconditioned GMRES of a large (iterative) model did not converge. The
+    # remainder now joins the step.
     kw = (; nz = 12, nphi = 16, capsule_ntheta = 8, capsule_nphi = 12)
     wall = Material(:Au; albedo = WallLossAlbedo(), conversion = 0.8)
     foil = Material(:Au; albedo = BurnthroughAlbedo(; thickness = 1.0), conversion = 0.8)
