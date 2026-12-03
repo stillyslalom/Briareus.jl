@@ -76,7 +76,8 @@ a 16-thread desktop the package loads in a couple of seconds, building the scena
 about 5 s on its first call (mostly compilation) and 1 s after.
 `examples/nif_hohlraum.jl` runs the same case with a ray-trace check. The
 [documentation](https://stillyslalom.github.io/Briareus.jl/dev/) starts with tutorials
-that build up the physics and check each step against an exact result; its home page has
+on indirect drive, direct drive on OMEGA and NIF, backlighters and diagnostics, each
+checked against an exact or independent result; its home page has
 a short glossary (view factor, radiosity, P2/P0, LEH, cone fraction, CBET).
 
 Units are mm, ns, TW (TW·ns = kJ), TW/mm² (`to_Wcm2` multiplies by 10¹⁴) and eV; angles

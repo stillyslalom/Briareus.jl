@@ -59,35 +59,43 @@ The same workflow runs in a desktop window: see [Desktop application](gui.md).
 
 ## Start here
 
-**Evaluating Briareus against VisRad or a design workflow.**
-[For VisRad users](@ref) maps VisRad's concepts and files to Briareus's, states where
-the two codes differ, and walks through porting a VisRad study.
-[Verification and validation](@ref) lists every check by kind (code verification,
-solution verification, validation, calibration), including the comparison of laser
-deposition with VisRad 21 and the N221204 benchmark against published data.
-[Polar direct drive: a published NIF pointing](@ref) reproduces a published pointing
-against an independent quadrature. [Retuning a drive to a reference shot](@ref) restores
-the capsule drive of a reference shot through time when some quads cannot reach their
-former peak power.
-[Radiation in an imported CAD hohlraum](@ref) takes tessellated CAD solids to a
-radiation model. [VisRad interchange](@ref) documents the workspace, pointing and power
-files read and written.
+**Porting work from VisRad.** [For VisRad users](@ref) maps VisRad's concepts and files
+to those of Briareus, states where the two codes differ, and walks through porting a
+VisRad study. [VisRad interchange](@ref) documents the workspace, pointing and power
+files read and written. [Verification and validation](@ref) lists every check by kind
+(code verification, solution verification, validation, calibration), including the
+comparison of laser deposition with VisRad 21 and the N221204 benchmark against
+published data.
 
-**Learning the physics with the code.** [Physics background](@ref) introduces indirect
-drive, laser spots, view factors, drive symmetry and the time dependence of the
-hohlraum, with pointers into the code and further reading. The tutorials build up in
-order, and each ends with "What this checks", the exact references it is held to.
+**Learning the code.** [Physics background](@ref) introduces indirect and direct drive,
+laser spots, view factors, drive symmetry and the time dependence of the hohlraum, with
+pointers into the code and further reading. Every tutorial ends with "What this checks",
+the exact references it is held to. The two fundamentals have exact answers and
+introduce the objects that the others use:
+[Laser spot on a foil](@ref) covers a phase-plate spot, defocus and oblique incidence,
+and [Integrating sphere](@ref) covers view factors and radiosity in a cavity. The others
+are grouped by experiment and can be read in any order.
 
-1. [Laser spot on a foil](@ref): a phase-plate spot, defocus and oblique incidence.
-2. [Integrating sphere](@ref): view factors and radiosity in a cavity with an exact
-   solution.
-3. [Designing a hohlraum pointing](@ref): capsule drive symmetry in a NIF hohlraum, the
-   port symmetry, and pointing and power balance optimized within beam clearance.
-4. One topic each:
-   [Entrance-hole size and the power balance](@ref),
-   [Diagnostic windows in the hohlraum wall](@ref),
-   [Pointing and power errors](@ref),
-   [From drive asymmetry to implosion metrics](@ref).
+- **Indirect drive.** [Designing a hohlraum pointing](@ref) takes a NIF hohlraum from a
+  starting cone pointing, through the symmetry of the ports, to pointing and power
+  balance optimized within beam clearance. In [Pointing a frustraum from a
+  cylinder pointing](@ref), the same cone pointing is transferred to another hohlraum shape.
+  [Entrance-hole size and the power balance](@ref) checks the radiation power balance
+  against a Monte Carlo and published shots, and [Radiation in an imported CAD
+  hohlraum](@ref) takes tessellated CAD solids to a radiation model.
+  [Diagnostic windows in the hohlraum wall](@ref) follows a thin-foil window through
+  burnthrough, and [Retuning a drive to a reference shot](@ref) matches the capsule drive
+  of a reference through time when some quads cannot reach their former power.
+- **Direct drive.** [Direct-drive illumination uniformity on OMEGA](@ref) computes the
+  illumination of a sphere by the 60 OMEGA beams against the separable solution, with
+  power and pointing errors. [Polar direct drive: a published NIF pointing](@ref)
+  reproduces a published pointing against an independent quadrature.
+- **Backlighters and diagnostics.** [Backlighter placement sweep](@ref) places an OMEGA
+  backlighter foil with its beams clear of the hardware, and [Radiation temperature and
+  a synthetic Dante](@ref) computes the signal of the Dante channels and unfolds it.
+- **Uncertainty and implosion response.** [Pointing and power errors](@ref) propagates
+  beam errors to the drive asymmetry, and [From drive asymmetry to implosion
+  metrics](@ref) converts the asymmetry into hot-spot velocity and yield factors.
 
 The reference pages document every exported name.
 
