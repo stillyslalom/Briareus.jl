@@ -135,6 +135,7 @@ Spectra, Dante, imagers and backlighters.
 - [Public diagnostic definitions and the time-dependent Tr area (2026-10-29) *derived*](notes/diagnostics_spectral.md#public-diagnostic-definitions-and-the-time-dependent-tr-area-2026-10-29-derived)
 - [The x-ray pinhole imager model and its public definitions (2026-10-29) *derived*](notes/diagnostics_spectral.md#the-x-ray-pinhole-imager-model-and-its-public-definitions-2026-10-29-derived)
 - [Backlit radiography: the model and its public definitions (2026-11-01) *derived*](notes/diagnostics_spectral.md#backlit-radiography-the-model-and-its-public-definitions-2026-11-01-derived)
+- [Synthetic Dante tutorial: small holes, view angle and the line of sight (2026-12-03) *derived*](notes/diagnostics_spectral.md#synthetic-dante-tutorial-small-holes-view-angle-and-the-line-of-sight-2026-12-03-derived)
 
 ### [notes/implosion_direct_drive.md](notes/implosion_direct_drive.md)
 
@@ -273,7 +274,8 @@ callout in the section states which).
   diagnostics: what is public (2026-10-29); Dante field of view and reference area
   (2026-10-29); Public diagnostic definitions and the time-dependent Tr area (2026-10-29);
   The x-ray pinhole imager model and its public definitions (2026-10-29); Backlit
-  radiography: the model and its public definitions (2026-11-01).
+  radiography: the model and its public definitions (2026-11-01); Synthetic Dante
+  tutorial: small holes, view angle and the line of sight (2026-12-03).
 
 **Hydrodynamics coupling**
 - Capsule drive hand-over and CompactLES stage 0 (2026-10-24).

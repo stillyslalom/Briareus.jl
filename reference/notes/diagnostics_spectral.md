@@ -1580,3 +1580,39 @@ Checks (`test/radiography.jl`, independent references):
   shared source).
 - Gates: a Gaussian gate inside the emission records w √(π/4 ln 2)/τ of it and one at
   the pulse's start half that, to 1e-6; a square gate w/τ to 1e-3.
+
+## Synthetic Dante tutorial: small holes, view angle and the line of sight (2026-12-03) *derived*
+
+The tutorial "Radiation temperature and a synthetic Dante" (`docs/literate/synthetic_dante.jl`)
+uses only exported API; the response refit stays in `examples/dante_channels.jl`. No
+value here is fitted, and no shot data enter it.
+- **Planckian voltages by an independent quadrature.** Voltages from a trapezoid over
+  each channel's `E`, `R` grid of the normalized Planck shape (written in the tutorial,
+  not `_planck_shape`), through a hole at 37°; exact answer T F(T)^¼ with
+  `planck_fraction` over 50 eV – 20 keV. 3.1 mm hole: the table of "Dante channel
+  responses and the unfold" is reproduced (smooth and no-M-band-start traditional
+  exact to 1e-3 eV; default start 105.17 at 100 eV, misfit 90; within 0.07 eV from
+  250 eV up).
+- **Small holes and the M-band start.** The default start (1 GW/sr/eV at 2.5 keV) is
+  absolute, and the signal scales with the hole area. Through a 1.2 mm hole (area 1/6.7
+  of the 3.1 mm hole): 126.02 at 100 eV (misfit 6e2), 150.26 at 150 (misfit 8), 199.20
+  at 200, 250.43 at 250, 300.18 at 300, 350.11 at 350 (exact 99.87, 149.94, 199.96,
+  249.98, 299.98, 349.99). A start amplitude scaled by the area ratio gives the 3.1 mm
+  results to the last printed digit. Relevance: OMEGA-sized holes (**L** for the size,
+  illustrative).
+- **Driven hohlraum** (10.1 × 5.75 mm, 3.1 mm LEHs, capsule 0.9 mm, h = 0.3 mm, 5204
+  elements; 48 quads at 8 TW on the example cone pointing; `gold()`, static gray solve).
+  Capsule Tr (mean incident flux) 274.9 eV, wall and caps 263.8 eV; `dante1()` Tr 288.1
+  eV. Spectral split (42 groups): with `nif_mband()`, `mband_albedo` (0.55) thermalized,
+  15.3% above 1.8 keV, unfolds 287.61 (traditional) and 288.12 (smooth), color
+  temperature 272.9; Planckian split 8.9%, 287.38 and 288.10, color 266.8. Group sums
+  against the gray intensity 1.3e-14; the traditional unfold carries 0.7–1.0% less
+  intensity (50 eV – 20 keV) than the input, the smooth one 4e-4 more.
+- **Line of sight, two methods.** `dante(dante1(), sol).intensity` (400² parallel rays
+  over the 60 mm field) 13.6413 TW/sr against `line_of_sight_power` 13.6463 (−3.6e-4);
+  through the hole only (`field_of_view = nothing`) 13.6427.
+- **View angle** (through the lower LEH at the azimuth of Dante 1, 0–60°): Tr 153 eV on
+  the axis (capsule 34% of the projected hole, the rest the dark far LEH), above the
+  capsule Tr from 22° to 57°, only wall in view from about 27°, 288–289 eV at 35–47°.
+  Over azimuth at 36.75°: 286.3–289.9 eV.
+

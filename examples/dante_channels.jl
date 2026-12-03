@@ -2,7 +2,10 @@
 # parameters of `src/dante_response.jl` to the curves digitized from Rubery et al., RSI
 # 2023 (`data/rubery2023_dante.csv`), checks channel 2 against its published calibration,
 # lists the channels' bands and unfolds Planckians. Research notes, "Dante channel
-# responses and the unfold (2026-10-24)".
+# responses and the unfold (2026-10-24)". The tutorial "Radiation temperature and a
+# synthetic Dante" (docs/literate/synthetic_dante.jl) repeats the bands, the channel 2
+# check and the unfold of Planckians with exported API only, and adds a synthetic signal
+# from a driven hohlraum; the refit stays here.
 #
 #   julia --project=. examples/dante_channels.jl
 
