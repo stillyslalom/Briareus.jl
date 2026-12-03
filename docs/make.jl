@@ -27,6 +27,7 @@ const TUTORIALS = [
     "polar_direct_drive.jl",
     "omega_direct_drive.jl",
     "backlighter_sweep.jl",
+    "frustum_pointing.jl",
 ]
 
 const PAGE_TIMES = Dict{String,Float64}()
@@ -96,6 +97,7 @@ cp(joinpath(@__DIR__, "..", "BriareusGUI", "src", "qml", "icons", "briareus.svg"
             "Polar direct drive: a published NIF pointing" => tutorial_page("polar_direct_drive.jl"),
             "Direct-drive illumination uniformity on OMEGA" => tutorial_page("omega_direct_drive.jl"),
             "Backlighter placement sweep" => tutorial_page("backlighter_sweep.jl"),
+            "Pointing a frustraum from a cylinder pointing" => tutorial_page("frustum_pointing.jl"),
         ],
         "Explanation" => [
             "Physics background" => "explanation/background.md",

@@ -159,6 +159,7 @@ Target construction, frames, the GUI and compile latency.
 - [Halfraum ends and starters (2026-11-02) *derived*](notes/gui_cad.md#halfraum-ends-and-starters-2026-11-02-derived)
 - [Hohlraum profiles: frustraums and multi-section walls (2026-11-02) *derived*](notes/gui_cad.md#hohlraum-profiles-frustraums-and-multi-section-walls-2026-11-02-derived)
 - [Frustraum cone pointing: derived (2026-11-03) *derived*](notes/gui_cad.md#frustraum-cone-pointing-derived-2026-11-03-derived)
+- [Frustraum pointing tutorial: clearance, power balance and drive (2026-12-03) *derived*](notes/gui_cad.md#frustraum-pointing-tutorial-clearance-power-balance-and-drive-2026-12-03-derived)
 - [Visibility default on the GUI presets (2026-11-03) *measured*](notes/gui_cad.md#visibility-default-on-the-gui-presets-2026-11-03-measured)
 
 ### [notes/optimization_repointing.md](notes/optimization_repointing.md)
@@ -227,7 +228,8 @@ callout in the section states which).
   windowed and CAD cavities (2026-10-25); Compact capsule rows at capsule_h = h/3
   (2026-10-25); Halfraum ends and starters (2026-11-02); Hohlraum profiles: frustraums
   and multi-section walls (2026-11-02) (the frustraum starter's public dimensions);
-  Frustraum cone pointing: derived (2026-11-03).
+  Frustraum cone pointing: derived (2026-11-03); Frustraum pointing tutorial: clearance,
+  power balance and drive (2026-12-03).
 
 **Design, errors and shot review**
 - Beam-error budgets (2026-10-17); Retuning to a reference drive (2026-10-17); Implosion

@@ -423,6 +423,10 @@ checked against the page image of Fig. 1.
 
 ## Frustraum cone pointing: derived (2026-11-03) *derived*
 
+> **Derivation moved (2026-12-03).** `examples/frustraum_pointing.jl` became the tutorial
+> `docs/literate/frustum_pointing.jl`, which gives the same table; its further checks are
+> in "Frustraum pointing tutorial: clearance, power balance and drive (2026-12-03)".
+
 BriareusGUI's NIF presets in a frustraum part's entrance holes (`FRUSTRAUM_CONE_POINTING`,
 `preset_pointing`); derivation `examples/frustraum_pointing.jl`, test
 `BriareusGUI/test/test_profiles.jl`. Sources read 2026-11-03.
@@ -503,3 +507,36 @@ does not move any result by more than 3e-5 relative or 0.03 pp. The 1–6% row s
 rims belong to bored entrance holes and gaps (the bored cavity of "Partial visibility"),
 which `cad_target` and `visrad_target` already sample; on flush holes the largest row-sum
 error is the wall's 0.66% at the coarse size.
+
+## Frustraum pointing tutorial: clearance, power balance and drive (2026-12-03) *derived*
+
+The tutorial "Pointing a frustraum from a cylinder pointing"
+(`docs/literate/frustum_pointing.jl`) replaces `examples/frustraum_pointing.jl` as the
+derivation of `FRUSTRAUM_CONE_POINTING` ("Frustraum cone pointing: derived"); method,
+targets (h = 0.2 mm) and the derived table are unchanged. No value here is fitted.
+- **Operator against the ray trace.** The `DepositionOperator` fractions used in the
+  bisection differ from the ray trace (nspot = 121, ncone = 13) by −1.9e-5, +3.7e-5,
+  +3.9e-5 and +4.8e-5 of the half-length (23.5°, 30°, 44.5°, 50°). Wall share 1 to 1e-6.
+- **Clearance, keep-out against `clearance`.** On the derived frustraum pointing, with
+  `ApertureKeepOut` defaults and `clearance(...; peak_fraction = 0.01, wings = [])` on the
+  cap meshes (same envelope and error set): 0.0655 / 0.0681, 0.0692 / 0.0714, 0.0665 /
+  0.0657, 0.2291 / 0.2268 mm (keep-out / clearance), within 3 µm. Worst-case power on the
+  caps at most 1.2e-6 TW per quad (44.5°); the nominal ray trace puts 7.6e-11 TW of the
+  192 TW of the upper quads on the caps.
+- **Drive** (48 quads at 8 TW, `gold()` 0.8 / 0.9, ablator capsule, ray-traced
+  deposition at nspot = 121; static, view factors balanced as `hohlraum` targets are by
+  default). Wall and caps: cylinder 219.3 mm², frustraum 316.8 mm². Fractions of the
+  345.6 TW x-ray source absorbed in the wall and caps / escaping the LEHs / absorbed by the
+  capsule: cylinder 0.632 / 0.247 / 0.121, frustraum 0.666 / 0.164 / 0.170. Wall Tr 263.8
+  and 243.8 eV, capsule Tr 275.0 and 250.8 eV. Capsule P2/P0 −0.157 and −0.080, P4/P0
+  +0.001 and −0.024 at the equal-power split (inner fraction 1/3). The energy balance closes
+  to 1e-14 of the source; the inner-cone and outer-cone solutions sum to the full solve to
+  2.4e-14 of P0.
+- **The cone split that zeroes P2** (linear in the split): 0.086 on the cylinder, 0.078 on
+  the frustraum; dP2/df about −0.62 and −0.31. A static, untuned example; not a design
+  value (**L** for the attribution of the halved slope to the case-to-capsule ratio, 3.8
+  against 3.2 at the waist).
+- **Footprint shape.** Incidence from the wall normal 90° − θ on the cylinder; on the
+  frustraum 90° − θ + 23° for the outer beams on the upper half (63° for 50°) and
+  90° − θ − 23° for the inner beams on the lower half (43° for 23.5°): broader outer and
+  narrower inner footprints at the same centroids.
