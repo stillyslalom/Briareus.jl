@@ -900,3 +900,71 @@ what bears on a view-factor drive model:
   paper states that integrated simulations predict neither the coupling nor the shape,
   and that the flux asymmetry is inferred from in-flight and stagnation images, not
   measured: none of its drive numbers is a measurement of the drive.
+
+## Symmetric OMEGA illumination: the direct-drive tutorial (2026-12-02) *derived*
+
+The tutorial `docs/literate/omega_direct_drive.jl` (60 beams of `omega_beams(cones = :all)`,
+aimed at the center, collimated, `omega_spot(:SG4)`, an 860 µm sphere, icospheres n = 20 and
+30, l ≤ 30). Its references are the Skupsky–Lee separable solution (as in
+`test/direct_drive.jl`, "Hard-sphere direct-drive illumination"), a closed form for random
+power imbalance derived below, and a direct plane-wave quadrature (the one of the
+polar-direct-drive tutorial, with circular spots). No published number is fitted.
+
+**Sources read for this section.**
+- *Igumenshchev et al., PoP 19, 056314 (2012)* (OSTI 1043686, full text): the beam radius
+  R_b is the radius enclosing 95% of the beam energy; standard OMEGA implosions use
+  R_target ≈ R_beam; nominal targets are 860 µm in diameter; the deposition nonuniformity
+  (rms, time-averaged over the pulse, with the OMEGA port geometry and a corona; Fig. 8, a
+  figure only) rises significantly as R_b/R_t falls from 0.8 to 0.7, and the paper puts
+  the optimum near 0.8 once CBET is included. **H** for the text; the values of Fig. 8 were
+  not digitized.
+- *Igumenshchev et al., PoP 24, 056307 (2017)* (OSTI 1351534, accepted manuscript, text
+  extracted from the Word file): typical OMEGA errors σ_rms ≈ 10 µm pointing, 10% beam
+  power balance and 5 ps timing; target offsets ~10–20 µm for cryogenic targets and
+  < 5 µm for room-temperature ones; imbalance correction factors accurate to 1–2% of the
+  beam power; mispointing measured to ~5 µm; the discrete-beam illumination of OMEGA
+  "introduces a dominant mode ℓ = 10". **H** for the numbers; **M** for the mode number,
+  whose symbol was an equation object that the extraction dropped (the text reads
+  "dominant mode … = 10").
+- Not obtained: LLE presentations and LLE Review PDFs on lle.rochester.edu (Marshall APS
+  2002–2003, Regan APS 2004, LLE Review 98) returned 404 to an automated fetch. Search
+  snippets attribute to them a time-averaged low-mode nonuniformity near 1% rms with SG4,
+  a breakdown by source, and a target-positioning requirement of about 5 µm for σ_rms below
+  1%; none of these was read, and none is used. Froula et al., PRL 108, 125003 (2012):
+  publisher copy refused (403).
+
+**Inputs.** SG4 from `omega_spot` (r₀ = 0.36 mm, n = 4.2, OMEGA Users' Guide 2014). Its 95%
+radius is 417 µm, R_b/R_t = 0.971 on the 860 µm sphere. Ma16 (polar-direct-drive review
+§4.1 item 10) gives the SG4 profile as r₀ = 308 µm, n = 3.66 (Forties and Marshall 2005);
+the two differ and are not reconciled here (**L** on which is current). SG5-850 and
+SG5-650 are the measured fits of "Far field" (Theobald).
+
+**Results** (σ in % of the mean; n = 30 unless noted).
+- *Separable solution.* G_l > 1e-6 only at l = 6, 10, 12, 16, 18, 20, 22, …, 30. SG4:
+  σ_rms (l ≤ 30) 0.18740% separable; Briareus 0.1864 (n = 20), 0.1869 (n = 30), 0.18731
+  extrapolated (−5.1e-4 relative). max_l |Δσ_l| = 9.9e-6 (n = 20), 3.6e-6 (n = 30; ratio
+  2.75), 8.0e-6 extrapolated (the per-degree extrapolation is not asymptotic at these
+  meshes). Absorbed fraction 0.962809 against the enclosed fraction 0.962836. Largest
+  degrees l = 10 (0.177%), 18 (0.048%), 16 (0.025%), in line with Ig17's dominant ℓ = 10.
+- *Order and size scan* (separable, R_b/R_t 0.6–1.3, orders 2, 3, 4.2, 6). Sharp minima
+  where a₁₀ = 0: R_b/R_t ≈ 1.07 (order 3), 0.855 (4.2), 0.71 (6); order 2 has none in the
+  range. Briareus at R_b/R_t = 0.7, 0.85, 1.0, 1.15 within 1.6% of the separable σ_rms.
+  SG5-850: R_b/R_t 0.95, σ 0.279% (separable 0.280); SG5-650: 0.77, 0.602% (0.608).
+- *f/6.7 cone* (`ncone = 13`, focus at the center): σ 0.1759% against 0.1869% collimated;
+  absorbed 0.9629 against 0.9628.
+- *Power imbalance, closed form.* With c^(i) the coefficients of beam i and r = c/c₀₀, the
+  linear change of the shape is Σᵢ δᵢ (c^(i) − r c^(i)₀₀)/c₀₀. For identical centered beams,
+  c^(i)_lm = a_l 4π/(2l+1) Y_lm(Uᵢ), and the addition theorem gives
+  E[δσ_l²] = σ_P² |a_l/a₀|² (1 − G_l²)/[(2l+1) N] (the G_l² term is the normalization by
+  c₀₀). Briareus single-beam coefficients sum to the full deposition to 3.4e-15 and give,
+  per unit σ_P, 0.1745, 0.1336, 0.0656, 0.0152 at l = 1–4 against 0.1745, 0.1337, 0.0657,
+  0.0152; max_l |Δ| = 8.5e-5. Total added rms 0.231 σ_P, 57% of the power in l = 1, 33% in
+  l = 2. Monte Carlo (4000 draws, exact σ): √E[σ²] 0.499 / 1.162 / 2.312% at σ_P = 2 / 5 /
+  10% against the linear 0.497 / 1.166 / 2.310%; 90th percentile about 1.3 × the mean.
+- *Pointing and offset* (40 random trials per level, seed fixed): 10 µm rms pointing gives
+  σ_rms 0.776% (rms over trials), l = 1 amplitude |c₁|/c₀₀ 0.426%; 20 µm gives 1.518%,
+  0.844%. A target offset gives nearly pure l = 1: 2.147% at 10 µm, 4.276% at 20 µm.
+- *Perturbed realization against the quadrature* (20 µm pointing, 5% imbalance, 20 µm
+  offset): σ_rms 4.5397% quadrature, 4.5380% (n = 30), 4.5397% extrapolated; max_l |Δσ_l|
+  2.9e-5 (n = 20), 1.3e-5 (n = 30). The quadrature matches the separable solution for the
+  nominal beams to 8.7e-8.

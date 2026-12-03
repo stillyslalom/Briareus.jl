@@ -147,6 +147,7 @@ Implosion metrics, hydrodynamics hand-over, direct drive and the corona.
 - [Corona absorption operator (2026-10-27) *measured*](notes/implosion_direct_drive.md#corona-absorption-operator-2026-10-27-measured)
 - [Corona deposition per radius and drive proxies (2026-11-02) *measured*](notes/implosion_direct_drive.md#corona-deposition-per-radius-and-drive-proxies-2026-11-02-measured)
 - [Drive asymmetry inferred from post-shot capsule simulations: Haines 2026 (2026-11-18) *published; figure values read by eye*](notes/implosion_direct_drive.md#drive-asymmetry-inferred-from-post-shot-capsule-simulations-haines-2026-2026-11-18-published-figure-values-read-by-eye)
+- [Symmetric OMEGA illumination: the direct-drive tutorial (2026-12-02) *derived*](notes/implosion_direct_drive.md#symmetric-omega-illumination-the-direct-drive-tutorial-2026-12-02-derived)
 
 ### [notes/gui_cad.md](notes/gui_cad.md)
 

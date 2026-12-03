@@ -25,6 +25,7 @@ const TUTORIALS = [
     "leh_power_balance.jl",
     "implosion_metrics.jl",
     "polar_direct_drive.jl",
+    "omega_direct_drive.jl",
     "backlighter_sweep.jl",
 ]
 
@@ -93,6 +94,7 @@ cp(joinpath(@__DIR__, "..", "BriareusGUI", "src", "qml", "icons", "briareus.svg"
             "Entrance-hole size and the power balance" => tutorial_page("leh_power_balance.jl"),
             "From drive asymmetry to implosion metrics" => tutorial_page("implosion_metrics.jl"),
             "Polar direct drive: a published NIF pointing" => tutorial_page("polar_direct_drive.jl"),
+            "Direct-drive illumination uniformity on OMEGA" => tutorial_page("omega_direct_drive.jl"),
             "Backlighter placement sweep" => tutorial_page("backlighter_sweep.jl"),
         ],
         "Explanation" => [
