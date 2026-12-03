@@ -91,8 +91,8 @@ A response (Green's) function of time, piecewise linear through the table and ze
 outside it, callable as `k(t)`. A time may repeat once to make a step. Units are the
 observable per percent of drive mode per ns (km/s per % per ns for the hot-spot
 velocity, Young et al. 2020; µm per % per ns for a hot-spot P2 kernel, Masse et al.
-2019). Briareus does not include the published kernels: they are platform specific and
-appear only as figures.
+2019). The published kernels are platform specific and appear only as figures. One is
+included, digitized: the mode-1 kernel of N170827 (`young2020_kernel`).
 """
 struct ResponseKernel
     t::Vector{Float64}
@@ -236,16 +236,24 @@ function shape_amplification(P2::Real)
 end
 
 const _NORA_TABLE1 = Ref{Any}(nothing)
+const _NORA_LOCK = ReentrantLock()
+
+function _nora_table1()
+    lock(_NORA_LOCK) do
+        tab = _NORA_TABLE1[]
+        if tab === nothing
+            d = _data_table("nora2023_table1.csv")
+            ks = [k for k in keys(d) if k !== :theta]
+            p2 = [parse(Float64, replace(String(k)[4:end], "m" => "-")) / 100 for k in ks]
+            tab = (; theta = d.theta, p2, v = reduce(hcat, [getproperty(d, k) for k in ks]))
+            _NORA_TABLE1[] = tab
+        end
+        tab
+    end
+end
 
 function shape_amplification(P2::Real, theta::Real)
-    tab = _NORA_TABLE1[]
-    if tab === nothing
-        d = _data_table("nora2023_table1.csv")
-        ks = [k for k in keys(d) if k !== :theta]
-        p2 = [parse(Float64, replace(String(k)[4:end], "m" => "-")) / 100 for k in ks]
-        tab = (; theta = d.theta, p2, v = reduce(hcat, [getproperty(d, k) for k in ks]))
-        _NORA_TABLE1[] = tab
-    end
+    tab = _nora_table1()
     θ = mod(Float64(theta), 360.0)
     θ = θ > 180 ? 360 - θ : θ
     θ = min(θ, 180 - θ)
@@ -556,63 +564,4 @@ function (p::VelocityPenalty)(ev::Evaluation)
         J += (100 * p.per_percent * p.amplification)^2 * 3 * (var[2] + var[3] + var[4])
     end
     return p.weight * J / p.scale^2
-end
-
-"""
-    young2020_green() -> NamedTuple
-    young2020_kernel() -> ResponseKernel
-
-The mode-1 Green's function of NIF shot N170827 (km/s of final hot-spot velocity per % of
-flux mode 1 per ns) from 59 2D capsule-only HYDRA impulse runs in Young et al., Phys.
-Plasmas 27, 082702 (2020), Fig. 5, digitized twice (`data/young2020_fig5.csv`, sources and
-reading errors in its header). `young2020_green()` has columns `t` (ns, 0.25–7.875 every
-0.125), `panel_b` and `panel_d` (`NaN` where the curve is hidden under another stroke);
-`young2020_kernel()` is their mean, or either one where the other is missing, as a
-`ResponseKernel` for `hotspot_velocity(history; kernel)`. The kernel is negative in the
-foot and dominated by the rise and peak. Its integral is ~117 km/s per %, the
-constant-mode-1 sensitivity on this platform, against 100 for
-`HOTSPOT_VELOCITY_PER_PERCENT`. The kernel is platform specific: that of N170601 is almost
-identical, and that of N180128 puts more weight on the rise.
-"""
-young2020_green() = _data_table("young2020_fig5.csv")
-
-@doc (@doc young2020_green)
-function young2020_kernel()
-    d = young2020_green()
-    g = [isnan(b) ? c : isnan(c) ? b : (b + c) / 2 for (b, c) in zip(d.panel_b, d.panel_d)]
-    keep = .!isnan.(g)
-    return ResponseKernel(d.t[keep], g[keep])
-end
-
-"""
-    young2020_pulses() -> NamedTuple
-
-The requested laser power per beam of NIF shot N170827 (TW), `(; inner, outer)` as
-`PulseShape`s (inner for 23.5° and 30°, outer for 44.5° and 50°), from Young et al., Phys.
-Plasmas 27, 082702 (2020), Fig. 2e, digitized (`data/young2020_fig2e.csv`, 0.25–7.75 ns
-every 0.125, reading error ~0.03 TW). The pulses are passed to
-`with_pulses(beams, pulses, t; by)` with
-`by = b -> startswith(String(b.group), "inner") ? :inner : :outer`.
-"""
-function young2020_pulses()
-    d = _data_table("young2020_fig2e.csv")
-    pulse(v) = (k = .!isnan.(v); PulseShape(d.t[k], v[k]))
-    return (; inner = pulse(d.inner), outer = pulse(d.outer))
-end
-
-"""
-    young2020_dropped_quads() -> NamedTuple
-
-Flux mode 1 (%, the norm of the l = 1 vector) on the capsule of N170827 with one quad
-dropped from each cone and the requested pulses, in the LLNL static view-factor model
-(radii at 85%, albedos 0.8/0.3), from Young et al., Phys. Plasmas 27, 082702 (2020),
-Fig. 10a, digitized (`data/young2020_fig10a.csv`, sources in its header). The columns are
-`t` (ns, 0.25–7.75 every 0.125), `inner23`, `inner30`, `outer44`, `outer50` (`NaN` where
-hidden). Fig. 10c's hot-spot velocities (km/s, read off the markers ±2) are in `velocity`
-(requested pulses) and `velocity_delivered`, in the same cone order.
-"""
-function young2020_dropped_quads()
-    d = _data_table("young2020_fig10a.csv")
-    return (; d..., cones = (:inner23, :inner30, :outer44, :outer50),
-            velocity = (316.9, 336.9, 169.7, 145.9), velocity_delivered = (347.5, 358.0, 203.2, 181.2))
 end

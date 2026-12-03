@@ -119,29 +119,33 @@ end
 
 # ---------------------------------------------------------------- unconverted light
 
-# The lens distance (mm upstream of the 3ω focus) of `unconverted_deposition` and
-# `talis_check` (their default).
-const _LENS_DISTANCE = 7700.0
-
 """
-    unconverted_footprint(harmonic) -> NamedTuple
+    unconverted_footprint(harmonic; mode = :nominal) -> NamedTuple
 
 The unconverted-light footprint drawn for `harmonic` 1 (1ω) or 2 (2ω) at the 3ω
 best-focus plane: `edge` (mm from the 3ω axis to its near edge), `size` (side, mm),
 `focus` (its focus, mm beyond the 3ω focus) and `lens` (the lens distance, mm before the
-3ω focus). These are `nif_unconverted`'s nominal footprints (1ω: 22 mm at 4.8 mm; 2ω:
-12 mm at 2.9 mm), the geometry `unconverted_deposition` deposits with; `talis_check`'s
-1ω rule uses the same square grown to its 10% contour (near edge 4.45 mm).
+3ω focus). With `mode = :nominal` these are the footprints of `nif_unconverted` (1ω: 22 mm
+at 4.8 mm; 2ω: 12 mm at 2.9 mm), the geometry `unconverted_deposition` deposits with. For
+1ω, `mode = :talis_10pct` gives the 10% contour that `talis_check` measures to (near edge
+4.45 mm) and `mode = :talis_worst` that contour grown by the default error set and
+required clearance, both from `Briareus.omega1_contour`. The 2ω footprint has only the
+nominal mode.
 """
-function unconverted_footprint(h::Integer)
+function unconverted_footprint(h::Integer; mode::Symbol = :nominal)
     1 <= h <= 2 || throw(ArgumentError("unconverted light is harmonic 1 or 2"))
+    if h == 1
+        c = Briareus.omega1_contour(; mode)
+        return (edge = c.edge, size = c.size, focus = c.focal_shift, lens = Briareus.NIF_LENS_DISTANCE)
+    end
+    mode === :nominal || throw(ArgumentError("the 2ω footprint has only the :nominal mode"))
     uc = nif_unconverted()[h]
-    return (edge = uc.edge, size = uc.footprint, focus = uc.focal_shift, lens = _LENS_DISTANCE)
+    return (edge = uc.edge, size = uc.footprint, focus = uc.focal_shift, lens = Briareus.NIF_LENS_DISTANCE)
 end
 
 const _NIF_TABLE = Ref{Any}(nothing)
 function _nif_table()
-    _NIF_TABLE[] === nothing && (_NIF_TABLE[] = Briareus._nif_beam_table())
+    _NIF_TABLE[] === nothing && (_NIF_TABLE[] = Briareus.GUIAPI.nif_beam_table())
     return _NIF_TABLE[]
 end
 
@@ -151,7 +155,7 @@ end
 Whether beam `b` has an unconverted-light footprint to draw: a NIF beam or quad (by its
 quad name), as for `unconverted_deposition` and `talis_check`.s 1ω rules.
 """
-has_unconverted(b::Beam) = Briareus._is_nif(b)
+has_unconverted(b::Beam) = Briareus.GUIAPI.is_nif(b)
 
 """
     unconverted_beamlets(b::Beam) -> Vector
@@ -164,12 +168,12 @@ without a footprint, [`has_unconverted`](@ref)).
 """
 function unconverted_beamlets(b::Beam)
     has_unconverted(b) || return Tuple{Vec3,Vec3,Vec3}[]
-    bl = Briareus._omega1_beamlets(b, nothing, _nif_table())
+    bl = Briareus.GUIAPI.omega1_beamlets(b, nothing, _nif_table())
     return bl === nothing ? Tuple{Vec3,Vec3,Vec3}[] : Tuple{Vec3,Vec3,Vec3}[Tuple(Vec3.(x)) for x in bl]
 end
 
 """
-    unconverted_square(beamlet, harmonic, s) -> NTuple{4,Vec3}
+    unconverted_square(beamlet, harmonic, s; mode = :nominal) -> NTuple{4,Vec3}
 
 Corners of a beamlet's ([`unconverted_beamlets`](@ref)) unconverted-light footprint of
 `harmonic` at axial position `s` (mm past its 3ω best focus): the square of
@@ -177,8 +181,8 @@ Corners of a beamlet's ([`unconverted_beamlets`](@ref)) unconverted-light footpr
 center and its side shrinking linearly to the unconverted focus, as
 `unconverted_deposition` models it.
 """
-function unconverted_square((k, f, ô), h::Integer, s::Real)
-    fp = unconverted_footprint(h)
+function unconverted_square((k, f, ô), h::Integer, s::Real; mode::Symbol = :nominal)
+    fp = unconverted_footprint(h; mode)
     c = (fp.edge + fp.size / 2) * (1 + s / fp.lens)
     a = fp.size / 2 * abs(1 - s / fp.focus)
     q̂ = cross(k, ô)
@@ -187,7 +191,7 @@ function unconverted_square((k, f, ô), h::Integer, s::Real)
 end
 
 """
-    unconverted_light(b::Beam, harmonic; length) -> (; vertices, faces, outlines, axes)
+    unconverted_light(b::Beam, harmonic; length, mode = :nominal) -> (; vertices, faces, outlines, axes)
 
 What the 3D view draws of beam `b`'s unconverted light of `harmonic` (1 or 2), per
 beamlet: the converging square beam (`vertices`, `faces`: index triples) from `length`
@@ -195,14 +199,16 @@ mm before the aim to `length` mm past it, drawn through the target, since unconv
 light mostly passes it and only the deposition resolves its shadows, the
 footprint square at
 the 3ω best-focus plane (`outlines`, segments) and the footprint's center line
-(`axes`, segments). Empty for a beam without a footprint.
+(`axes`, segments). Empty for a beam without a footprint. `mode` is the contour of the 1ω
+footprint ([`unconverted_footprint`](@ref)); the 2ω footprint is always the nominal one.
 """
-function unconverted_light(b::Beam, h::Integer; length::Real)
+function unconverted_light(b::Beam, h::Integer; length::Real, mode::Symbol = :nominal)
+    mode = h == 1 ? mode : :nominal
     verts, faces = Vec3[], NTuple{3,Int}[]
     outlines, axes = NTuple{2,Vec3}[], NTuple{2,Vec3}[]
     for bl in unconverted_beamlets(b)
         s0, s1 = -(length + b.defocus), length - b.defocus
-        A, B = unconverted_square(bl, h, s0), unconverted_square(bl, h, s1)
+        A, B = unconverted_square(bl, h, s0; mode), unconverted_square(bl, h, s1; mode)
         o = Base.length(verts)
         append!(verts, A)
         append!(verts, B)
@@ -210,11 +216,139 @@ function unconverted_light(b::Beam, h::Integer; length::Real)
             j = mod1(i + 1, 4)
             push!(faces, (o + i, o + j, o + 4 + j), (o + i, o + 4 + j, o + 4 + i))
         end
-        S = unconverted_square(bl, h, 0.0)
+        S = unconverted_square(bl, h, 0.0; mode)
         for i in 1:4
             push!(outlines, (S[i], S[mod1(i + 1, 4)]))
         end
         push!(axes, (sum(A) / 4, sum(B) / 4))
     end
     return (; vertices = verts, faces, outlines, axes)
+end
+
+# ---------------------------------------------------------------- 1ω closest approach
+
+"""
+    closest_approach_surface(approach::Omega1Approach; span = 6.0)
+        -> (; outline, vertices, faces, caliper, budget)
+
+What the 3D view draws of a 1ω closest approach (`Briareus.omega1_closest_approach`): the
+side or sides of the 1ω beamlet nearest the hardware point, and nothing else of the beam.
+
+- `outline` — segments around those sides of the 10% contour at the focal plane of the
+  approach, cut to `span` mm either side of the station of the hardware point
+- `vertices`, `faces` — the same sides moved out by the transverse errors, the rule
+  tolerance at the hardware point and the required clearance: the plane that hardware
+  must stay outside in the worst case (index triples)
+- `caliper` — the segment from the hardware point to the closest point of the contour,
+  in the plane across the beamlet in which the rule measures
+- `budget` — lines of text from the nominal distance to the margin, one per term
+"""
+function closest_approach_surface(a::Omega1Approach; span::Real = 6.0)
+    span > 0 || throw(ArgumentError("the span must be positive"))
+    k, f, ô = a.beamlet
+    q̂ = cross(k, ô)
+    f = f + a.focus_shift * k
+    c = a.contour
+    b = a.budget
+    grow = b.pointing + b.target_offset + b.hardware_tolerance + b.rotation_tol + b.required
+    # each side as its outward direction and the direction along it
+    sides = ((0x01, -ô, q̂), (0x02, ô, q̂), (0x04, -q̂, ô), (0x08, q̂, ô))
+    corner(s, out, along, sgn, g) = begin
+        h = c.h0 * abs(1 - s / c.focal_shift)
+        f + s * k + c.c0 * (1 + s / c.lens_distance) * ô + (h + g) * out + sgn * (h + g) * along
+    end
+    outline, verts, faces = NTuple{2,Vec3}[], Vec3[], NTuple{3,Int}[]
+    s0, s1 = a.s_star - span, a.s_star + span
+    for (bit, out, along) in sides
+        a.face_mask & bit == 0 && continue
+        p = (corner(s0, out, along, -1, 0.0), corner(s0, out, along, 1, 0.0),
+             corner(s1, out, along, 1, 0.0), corner(s1, out, along, -1, 0.0))
+        for i in 1:4
+            push!(outline, (p[i], p[mod1(i + 1, 4)]))
+        end
+        o = length(verts)
+        push!(verts, corner(s0, out, along, -1, grow), corner(s0, out, along, 1, grow),
+              corner(s1, out, along, 1, grow), corner(s1, out, along, -1, grow))
+        push!(faces, (o + 1, o + 2, o + 3), (o + 1, o + 3, o + 4))
+    end
+    line(label, v) = @sprintf("%-22s %+8.3f mm", label, v)
+    budget = [line("nominal", a.nominal), line("focus ($(a.focus_shift) mm)", -b.focus_delta),
+              line("pointing", -b.pointing), line("target position", -b.target_offset),
+              line("hardware tolerance", -b.hardware_tolerance), line("rule tolerance", -b.rotation_tol),
+              line("required clearance", -b.required), line("margin", a.margin)]
+    return (; outline, vertices = verts, faces, caliper = (a.x_hw, a.x_beam), budget)
+end
+
+"""
+Angular radius (degrees) of the ring that marks an open port in the 3D view. The ring is a
+mark and does not show the size of the optic.
+"""
+const PORT_MARK_ANGLE = 3.0
+
+"""
+    reflection_cone(x::Omega1Reflection; length = 10.0, required = 20.0, tolerance = 0.5, n = 32)
+        -> (; incident, reflected, port, ring, vertices, faces, half_angle)
+
+What the 3D view draws of the specular 1ω reflection behind a management row
+(`Briareus.omega1_reflection`): the `incident` ray into the reflecting point, the
+`reflected` axis and the direction to the threatened open `port` (segments of `length`
+mm), and the cone about the reflected axis that an open port must stay outside
+(`vertices`, `faces`), of half-angle `required` plus twice the rule `tolerance` plus the
+normal spread of the facet. `ring` marks the port: a circle of segments about the port
+direction at the end of the `port` segment, [`PORT_MARK_ANGLE`](@ref) in angular radius as
+seen from the reflecting point. The ring lies inside the cone when the port is threatened.
+"""
+function reflection_cone(x::Omega1Reflection; length::Real = 10.0, required::Real = 20.0,
+                         tolerance::Real = 0.5, n::Integer = 32)
+    (length > 0 && n >= 3) || throw(ArgumentError("need a positive length and n ≥ 3"))
+    half = required + 2 * tolerance + x.spread
+    0 < half < 90 || throw(ArgumentError("the cone half-angle must lie between 0 and 90 degrees"))
+    p = x.point
+    r = x.reflected
+    u = normalize(cross(r, abs(r[3]) < 0.9 ? Vec3(0, 0, 1) : Vec3(1, 0, 0)))
+    v = cross(r, u)
+    verts = Vec3[p]
+    for i in 0:n-1
+        φ = 2π * i / n
+        push!(verts, p + length * (cosd(half) * r + sind(half) * (cos(φ) * u + sin(φ) * v)))
+    end
+    faces = [(1, 1 + i, 1 + mod1(i + 1, n)) for i in 1:n]
+    d = normalize(x.port)
+    pu = normalize(cross(d, abs(d[3]) < 0.9 ? Vec3(0, 0, 1) : Vec3(1, 0, 0)))
+    pv = cross(d, pu)
+    rim(i) = p + length * (cosd(PORT_MARK_ANGLE) * d + sind(PORT_MARK_ANGLE) * (cos(2π * i / n) * pu + sin(2π * i / n) * pv))
+    ring = [(rim(i), rim(i + 1)) for i in 0:n-1]
+    return (; incident = (p - length * x.incident, p), reflected = (p, p + length * r),
+            port = (p, p + length * x.port), ring, vertices = verts, faces, half_angle = half)
+end
+
+"""
+    daylight_view(approach::Omega1Approach; zoom = 4.0) -> (; center, direction, up, width)
+
+The orthographic view down the beamlet of a 1ω closest approach: the camera looks along
+the beamlet, so the 1ω square is seen edge-on in the plane in which the rule measures, and
+the gap seen between hardware and the contour is the transverse distance. `center` is
+midway along the caliper, `up` the direction across the nearest side, and `width` the
+extent of the view (mm), `zoom` times the length of the caliper and at least 1 mm.
+"""
+function daylight_view(a::Omega1Approach; zoom::Real = 4.0)
+    k, _, ô = a.beamlet
+    up = a.face_mask & 0x03 != 0 ? cross(k, ô) : ô
+    return (; center = (a.x_hw + a.x_beam) / 2, direction = k, up,
+            width = max(zoom * norm(a.x_hw - a.x_beam), 1.0))
+end
+
+"""
+    grazing_view(approach::Omega1Approach; zoom = 4.0) -> (; center, direction, up, width)
+
+The orthographic view along the nearest side of the 1ω beamlet of a closest approach and
+across the beam: the side is seen edge-on with the beam running up the view, so the
+profile of the hardware is seen against the contour along the beam. `direction` lies in
+the side, at right angles to the caliper and to the beamlet.
+"""
+function grazing_view(a::Omega1Approach; zoom::Real = 4.0)
+    k, _, ô = a.beamlet
+    along = a.face_mask & 0x03 != 0 ? cross(k, ô) : ô
+    return (; center = (a.x_hw + a.x_beam) / 2, direction = along, up = k,
+            width = max(zoom * norm(a.x_hw - a.x_beam), 1.0))
 end

@@ -1,9 +1,15 @@
 # Roadmap
 
 Open work only. Each item states where it stands, what remains and what data would settle
-it. What has been done is in the git history and in `reference/research-notes.md`, under
+it. What has been done is in the git history and in the research notes
+(`reference/notes/`; `reference/research-notes.md` lists every section by file), under
 the sections named here. Items marked *(survey)* come from the code survey of 2026-11-02;
 those under "Correctness" were read in the code, the rest are leads to confirm first.
+
+Items are grouped by theme, and an item keeps its number for as long as it is open: code
+comments, data headers and the literature reviews cite items by number. A closed item
+leaves a gap (1, 3 and 5 are closed), and a new item takes the next free number wherever
+its theme puts it (34–36 under "Re-pointing studies", 37 under "Correctness").
 
 **Priorities** (user review, 2026-11-18). First, the hohlraum physics against shot data:
 the gold bubble (item 10), CBET (item 11), then the energetics and the wall and spectral
@@ -104,8 +110,10 @@ notes describe them generically. Check them before listing a run as missing.
    more than 5 minutes on 16 threads; the comparison there used `:centroid` visibility.
 8. **VisRad import and export: what is skipped.** Each case is warned about or refused;
    most need a sample workspace that uses the feature.
-   - Beams: unconverted light (read VisRad's green/red powers into the ratios of
-     `unconverted_deposition`; the import still takes 3ω only); time-dependent powers
+   - Beams: the green and red powers under the absolute and blue-relative models and
+     the color multipliers are read (`visrad_unconverted`) but unchecked against a computed
+     workspace, and the application holds one ratio per color, so differing fractions
+     become their power-weighted mean; time-dependent powers
      (power mode ≠ 0; VisRad's time unit is seconds), energy-normalized beams, named
      pulse shapes; DPR beams; pointing method 1 and target-mount or diagnostic-port
      frames; objects placed by a key point other than the centroid; quad beams pointed
@@ -725,9 +733,6 @@ analog is the dropped-bundle tutorial, `docs/literate/dropped_bundle.jl`).
     - Removing a part keeps the survivors' places when their remaining placement steps
       are relations; one left with relative steps (Offset, Rotate) keeps its placement
       fields and may move (`Controllers.remove_parts!`).
-    - The design docs keep built phases against their own rule (remove each phase once it
-      lands; `assemblies-design.md` "Today", `frames-design.md` phases 1–3 and phase 5,
-      done by the foil starter).
 23. **GUI: workflow gaps** *(survey)*.
     - Modes stop at l = 4 in the tables, weights and retune.
     - Beams: spot shape, f-number, wavelength and port are saved but not editable; aims
@@ -744,8 +749,7 @@ analog is the dropped-bundle tutorial, `docs/literate/dropped_bundle.jl`).
       `unit = :quad`: the rows, the 192-beam preset, the optimizer) and a per-quad power
       (the rows; a pulse table's cone and quad columns, `Controllers.PULSE_UNITS`; the
       retune's result), and a click on its beams selects it while its row is closed.
-      Left: in the core `GroupPointing`'s default stays `unit = :beam` (the window opts
-      in; `hybride_mock_pointing` uses the quad's azimuth already), and `with_pulses`,
+      Left: in the core, `with_pulses`,
       `cone_fraction_pulses` and the pulse tables are per beam (the N221204 benchmark
       fires 192 beams on them): the per-quad reading is the window's;
       a quad's four beams pointed apart ("split quads" in the pointing sense) have no
@@ -759,8 +763,6 @@ analog is the dropped-bundle tutorial, `docs/literate/dropped_bundle.jl`).
     structured entries (`qml/common/help.js`), never page paragraphs)*.
     - Controls outside the survey's list still without tooltips: Target, Component,
       Frames and placement-step properties, the model tree's dialogs, Look from port.
-    - The documentation's screenshots (`docs/src/assets/gui`, `dev/gui_screenshots.jl`)
-      predate the Diagnostics tab, the Help window and the menus of 2026-11-13.
 25. **GUI density and layout (user review, 2026-10-29).** The aim is Office-ribbon
     density, but not all the way, with the 3D view first. *Left:* the next pass on what
     still takes room once the user has used it. The principle is to keep frequent
@@ -884,7 +886,46 @@ analog is the dropped-bundle tutorial, `docs/literate/dropped_bundle.jl`).
     gap"); a cheaper predictor for ACA give-ups (~20% of assembly) and near-field
     quadrature reuse; an `HMatrix` has no direct solve; `storage = Float64` densifies an
     `HMatrix` without warning; `Keyframes` build a deposition operator at every time.
-33. **Code health** *(survey)*. GUI radiography is untested (it records nothing yet).
-    `TabulatedCurve` interpolates as v₁ + w (v₂ − v₁), not through `_interp`: switching
-    changes its values at the last bit, so it waits for a change that remeasures the
-    Dante responses.
+33. **Code health** *(survey; cleanup of 2026-11-25)*. GUI radiography is untested (it
+    records nothing yet). `TabulatedCurve` interpolates as v₁ + w (v₂ − v₁), not through
+    `_interp`: switching changes its values at the last bit, so it waits for a change that
+    remeasures the Dante responses. Left open by the cleanup of 2026-11-25:
+    - **Include order.** 31 pairs of files still refer forward (45 before `pulses.jl`
+      left `history.jl`, `lpi.jl` moved ahead of its users and five small helpers moved
+      to earlier files), counted by name over `src/`. They are functions only, except
+      `DanteResponse` and `PlacementReport`. What remains is mutual by design: the
+      constraints and the keep-outs, the optimizer and the constrained solver, the
+      workspace and JSON readers of VisRad, `dante.jl` and `dante_response.jl`,
+      `frames.jl` and `placement.jl`. Removing those means merging or re-cutting files.
+    - **Export surface** (owner's decision). `Briareus` exports 514 names after the 27
+      of `Briareus.Benchmarks` left. Submodules for the 29 VisRad names and the 33
+      diagnostic names would leave about 450, so the plan's goal of under 250 needs a
+      triage of the whole API, which is not a mechanical change.
+    - **Declined, with the reasons** (2026-11-25; the items of the cleanup plan that are
+      closed without the change).
+      - *A type parameter for `Scenario.lpi`.* The plan wanted `Scenario{P,M,L}` so that
+        the reference-model check of a constraint could be inferred. `_ReferenceModel{L}`
+        gives the check the type on the constraint side, and it passes JET `report_opt`
+        with `lpi::Any`. A parameter on the scenario would compile the optimizer and the
+        gradient drivers once per model type, and every `remake(s; lpi)` and every CBET
+        schedule given as a closure is a new type. "Compile latency (2026-10-25)"
+        measured that cost on the history march, 52 s of inference in the suite.
+      - *Type parameters for `Scenario.model` and `Evaluation.scenario`.* The fields
+        that an objective takes through `ev.scenario` (the target, the contracted
+        responses) are concretely typed, so they are inferred through the abstract
+        field. JET `report_opt` finds no dispatch in `asymmetry_objective` on Float64 or
+        duals, and one call of `symmetry_objective` on a cached evaluation takes 0.17 µs
+        and 112 bytes. The model is used only when the full flux is built, once per
+        scenario. The parameters would compile every objective once per scenario type
+        for no measurable gain.
+      - *The exact ellipse distance in `ApertureKeepOut` and `SphereKeepOut`.* Measured:
+        the first-order distance never overstates a clearance and falls short by at
+        most 6 µm for clearances up to 0.2 mm and 29 µm up to 0.5 mm ("The ellipse
+        distance of the keep-outs (2026-11-25)").
+      - *Merging the line parser of the VisRad readers into `read_csv`.* `read_csv`
+        scans the whole file by character, since a quoted field may hold line breaks,
+        takes the first line that is not a comment as the header and keeps quoted text
+        as written. The VisRad readers work by line, find the header after a preamble
+        of free text, strip quoted fields and accept columns separated by blanks in the
+        result tables. One function for both would hold two parsers. The digitized
+        tables of data/ do share one loader (`_data_table`).

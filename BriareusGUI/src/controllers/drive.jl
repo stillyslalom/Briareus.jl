@@ -226,7 +226,10 @@ function _render_image(dr::DriveState)
     t = sol.model.target
     cam = OrthoCamera(req.direction; up = req.up, center = req.center, width = req.width,
                       nx = req.nx)
-    img = render(t, radiance(sol), cam)
+    # A line of sight through a closing entrance-hole lip is weighted by the open fraction
+    # of the lip in the solution (1 in the static drive, which has no time). A target
+    # without such a lip gives the same image with and without the open fractions.
+    img = render(t, radiance(sol), cam; sol.transmission)
     h = cam.width / 2
     x = range(-h, h; length = cam.nx)
     y = range(-h, h; length = cam.ny)
@@ -455,10 +458,10 @@ _observed_part(s::Scenario) = (o = _observed_parts(s); isempty(o) ? nothing : fi
 _lookup_foil(lk) = lk !== nothing && lk.kind === :foil ? lk.foil : nothing
 
 # The cavities of the design whose view factors the drive balances separately (core
-# `RadiationModel(...; closed)` with one element set per cavity; reference/
-# assemblies-design.md, "Per-cavity balancing as built"): one per hohlraum part in the
+# `RadiationModel(...; closed)` with one element set per cavity; research notes,
+# "Per-cavity balancing"): one per hohlraum part in the
 # calculations, its closed volume (its profile about its axis, ends included) placed by
-# its frame (`_cavity_volumes`, session.jl). Which elements a cavity holds is decided on
+# its frame (`_cavity_volumes`, session_drive.jl). Which elements a cavity holds is decided on
 # the drive's target (`_cavity_elements`), and whether it is closed by rays
 # (`_closed_cavities`).
 struct _CavityVolume
@@ -742,7 +745,7 @@ function _evaluate_drive(s::Scenario, beams, lookup, spot_radius::Real; ratio = 
                          d.delivered + u.omega1.delivered + u.omega2.delivered)
         conv = Dict(c.name => c.conversion for c in colors)
         source = d.element .+ conv[:omega1] .* u.omega1.element .+ conv[:omega2] .* u.omega2.element
-        flux = Briareus._radiative(s) ? Briareus._observed_flux(s, source) : nothing
+        flux = Briareus.GUIAPI.has_radiation(s) ? Briareus.GUIAPI.observed_flux(s, source) : nothing
         ev = Evaluation(s, ev.beams, ev.effective, tot, Ref{Union{Nothing,Vector{Float64}}}(flux))
         share(x, h) = (; absorbed = sum(x.per_beam), delivered = x.delivered, conversion = conv[h])
         uc = (; omega1 = share(u.omega1, :omega1), omega2 = share(u.omega2, :omega2), u.skipped)

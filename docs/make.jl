@@ -65,9 +65,14 @@ end
 
 tutorial_page(file) = joinpath("tutorials", splitext(file)[1] * ".md")
 
+# The logo of the documentation is the icon of the desktop application (written by
+# `make_icons.jl`), copied into the assets (gitignored) so that one file is kept.
+cp(joinpath(@__DIR__, "..", "BriareusGUI", "src", "qml", "icons", "briareus.svg"),
+   joinpath(@__DIR__, "src", "assets", "logo.svg"); force = true)
+
 @phase "makedocs" makedocs(;
     sitename = "Briareus.jl",
-    modules = [Briareus],
+    modules = [Briareus, Briareus.Benchmarks],
     authors = "Alex Ames",
     repo = Remotes.GitHub("stillyslalom", "Briareus.jl"),
     format = Documenter.HTML(; prettyurls = get(ENV, "CI", "false") == "true", edit_link = "main",
@@ -94,6 +99,7 @@ tutorial_page(file) = joinpath("tutorials", splitext(file)[1] * ".md")
             "Physics background" => "explanation/background.md",
             "For VisRad users" => "explanation/visrad.md",
             "Verification and validation" => "explanation/verification-validation.md",
+            "Scripting reference for language models" => "llms.md",
         ],
         "Reference" => [
             "Geometry and targets" => "reference/geometry.md",
@@ -107,9 +113,11 @@ tutorial_page(file) = joinpath("tutorials", splitext(file)[1] * ".md")
             "Implosion metrics" => "reference/implosion.md",
             "Laser–plasma models" => "reference/lpi.md",
             "Shot review" => "reference/review.md",
+            "Outages and review packets" => "reference/outages.md",
             "Diagnostic definitions" => "reference/diagnostics.md",
             "Input and output" => "reference/io.md",
             "VisRad interchange" => "reference/visrad.md",
+            "Published data" => "reference/benchmarks.md",
         ],
     ],
     checkdocs = :exports,

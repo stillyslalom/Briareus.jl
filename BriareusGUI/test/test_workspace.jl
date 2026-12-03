@@ -28,6 +28,7 @@
     s2 = DesignSession()
     load_session!(s2, path)
     @test session_state(s2) == session_state(s)
+    @test s2.view.omega1_contour[] === :nominal                   # a choice of the window, not saved
     @test s2.beams.beams[] == s.beams.beams[]                # ports and aims exact
     @test s2.beams.enabled[] == s.beams.enabled[] && s2.beams.cluster[] == s.beams.cluster[]
     @test hohlraum_windows(s2.target) == hohlraum_windows(s.target) && s2.target.mesh[] == s.target.mesh[]
@@ -44,12 +45,55 @@
     bad = joinpath(mktempdir(), "other.toml")
     write(bad, "format = \"something else\"\n")
     @test_throws ArgumentError load_session!(DesignSession(resolution = :coarse), bad)
-    write(bad, "format = \"BriareusGUI session\"\nversion = 99\n")
-    @test_throws ArgumentError load_session!(DesignSession(resolution = :coarse), bad)
+    # Only the current schema loads: the error names the version found and the one supported.
+    refused(v) = "session version $v is not supported: this program loads version $(Controllers.SESSION_VERSION) only"
+    for v in (99, Controllers.SESSION_VERSION - 1)
+        write(bad, "format = \"BriareusGUI session\"\nversion = $v\n")
+        @test_throws ArgumentError(refused(v)) load_session!(DesignSession(resolution = :coarse), bad)
+    end
+    write(bad, "format = \"BriareusGUI session\"\n")
+    @test_throws ArgumentError(refused("none")) load_session!(DesignSession(resolution = :coarse), bad)
+    old = session_state(s)
+    old["version"] = Controllers.SESSION_VERSION - 1
+    @test_throws ArgumentError(refused(Controllers.SESSION_VERSION - 1)) restore!(s2, old)
+    @test session_state(s2) == session_state(s)                   # refused before anything is set
+end
+
+# A session file of the current schema, kept in the repository: the current code loads it
+# as the design it was saved from, and saves that design as the same file. A change of
+# what a session file holds fails this test until the version and the file change with it.
+include("session_fixture.jl")
+
+@testset "the session file of the current schema (no GL)" begin
+    file = joinpath(@__DIR__, "data", "session_v$(Controllers.SESSION_VERSION).briar.toml")
+    saved = TOML.parsefile(file)
+    @test saved["version"] == Controllers.SESSION_VERSION
+    s = _fixture_design()
+    f = joinpath(mktempdir(), "again.briar.toml")
+    save_session(f, s)
+    @test _same_state(TOML.parsefile(f), saved)
+    s2 = DesignSession(starter = :none, resolution = :coarse)
+    load_session!(s2, file)
+    @test _same_state(session_state(s2), session_state(s))
+    ts, bt = s2.target, s2.beams
+    @test [p.name for p in ts.parts[]] == [:hohlraum, :capsule, :frame_1, :shield, :mount]
+    @test only(ts.parts[][1].windows).phi == 60 && ts.parts[][1].values[:leh_closure] == 1
+    @test ts.parts[][4].frame === Symbol("hohlraum.leh_top") && ts.parts[][4].assembly === :mount &&
+          :shield in ts.excluded[]
+    @test piece_role(ts.parts[][1], :cap_bottom) === :none
+    @test bt.aim_frame[] == [:tcc, :tcc, Symbol("hohlraum.leh_bottom"), Symbol("hohlraum.leh_bottom")]
+    @test bt.enabled[] == [true, true, true, false] && bt.unconverted[][2] == (true, false)
+    @test all(i -> isapprox(bt.beams[][i].aim, to_chamber(bt.frames[][bt.aim_frame[][i]], bt.aim_local[][i]); atol = 1e-12),
+              eachindex(bt.beams[]))
+    @test s2.drive.beam_model[] === :visrad && s2.drive.cavity[] && s2.drive.films[] == Set([:hohlraum_window_1])
+    @test s2.time.pulses[].kind === :shape && s2.time.chart[] === :energy && isempty(s2.time.diagnostics[])
+    @test s2.sweep.subject[] === :shield && s2.sweep.step[] == 0.25 && s2.sweep.los[]
+    @test s2.view.cut_kind[] === :plane && :frame_1 in s2.view.triads[] && s2.view.camera[].ortho
+    @test nelements(ts.target[]) == nelements(s.target.target[]) && !can_undo(s2)
 end
 
 # The window as it was left (the camera, the drive's view and the Time chart): saved with
-# the session and restored, older sessions with the defaults, never an undo step.
+# the session and restored, never an undo step.
 @testset "the window saved with the session (no GL)" begin
     s = DesignSession(resolution = :coarse)
     reset_history!(s)
@@ -69,7 +113,7 @@ end
     @test s2.view.camera[] == pose && s2.drive.view[] === :image && s2.drive.image_request[] == req
     @test s2.time.chart[] === :energy && !can_undo(s2)
     st = session_state(s2)
-    @test st["version"] == Controllers.SESSION_VERSION == 13 && st == session_state(s)
+    @test st["version"] == Controllers.SESSION_VERSION == 14 && st == session_state(s)
     # an undo takes back the edit and leaves the window as it is
     edit_part!(s2.target, 1, :length, "10.6")
     record!(s2)
@@ -79,13 +123,16 @@ end
     @test !record!(s2)
     @test undo!(s2) && s2.target.parts[][1].values[:length] == 10.1
     @test s2.view.camera[] == pose2 && s2.drive.view[] === :map && s2.time.chart[] === :energy
-    # a session from before version 13: the default camera, the 3D view, the Pulses chart
-    old = session_state(s)
-    old["version"] = 12
-    delete!(old, "window")
-    restore!(s2, old)
+    # an empty window section: the default camera, the 3D view, the Pulses chart
+    w = session_state(s)
+    w["window"] = Dict{String,Any}()
+    restore!(s2, w)
     @test s2.view.camera[] === nothing && s2.drive.view[] === :scene && s2.drive.image_request[] === nothing
     @test s2.time.chart[] === :pulses
+    # a state with no window section leaves the window as it is
+    set_view!(s2.drive, :map)
+    restore!(s2, delete!(session_state(s), "window"))
+    @test s2.drive.view[] === :map && s2.view.camera[] === nothing
     # an image view without its camera (a diagnostic's image is not saved) opens on the 3D view
     w = session_state(s)
     delete!(w["window"], "image")
@@ -593,12 +640,79 @@ include(joinpath(pkgdir(Briareus), "test", "vrw_fixture.jl"))
     p2 = s2.drive.profile[]
     @test p2 == prof
     @test session_state(s2) == session_state(s)
-    # sessions from before the choice load with the f-cone
-    state = session_state(s)
-    delete!(state["drive"], "beam_model")
-    delete!(state["drive"], "profile")
-    restore!(s2, state)
-    @test s2.drive.beam_model[] === :fcone && s2.drive.profile[].envelope === nothing
+end
+
+@testset "VisRad red and green cones on import (no GL)" begin
+    # the red cone of the first beam and the green cone of the second, switched on in
+    # the rows of the synthetic workspace (red/green model 2: fractions of the total)
+    cols = (rg_model = 20, on_green = 22, on_red = 23, power_green = 31)      # of the beam row
+    ls = split(synthetic_workspace(), '\n')
+    rows = [i for (i, l) in enumerate(ls) if length(split(l)) in (52, 53) && tryparse(Float64, split(l)[2]) !== nothing]
+    for (j, e) in (1 => (:on_red => 1,), 2 => (:rg_model => 2, :on_green => 1, :power_green => 0.02))
+        f = collect(String, split(ls[rows[j]]))
+        for (n, v) in e
+            f[cols[n]] = string(v)
+        end
+        ls[rows[j]] = "    " * join(f, "     ")
+    end
+    src = joinpath(mktempdir(), "lit.vrw")
+    write(src, join(ls, '\n'))
+    s = DesignSession(resolution = :coarse)
+    import_visrad_workspace!(s, src)
+    @test s.beams.unconverted[] == [(true, false), (false, true), (false, false)]
+    @test participates(s.beams, 1, 1) && !participates(s.beams, 1, 2) && participates(s.beams, 2, 2)
+    r1, r2 = s.drive.unconverted_ratio[]
+    @test r1 ≈ 0.05 / 0.9 && r2 ≈ 0.02 / 0.93
+    u = unconverted_ratios(s)
+    @test u.omega1 ≈ [0.05 / 0.9, 0, 0] && u.omega2 ≈ [0, 0.02 / 0.93, 0]
+    @test occursin("1ω light on 1 beams", s.status[]) && occursin("2ω light on 1 beams", s.status[])
+    # beams whose fractions differ: the mean weighted by the 3ω power
+    uc = (; ratio = (; omega1 = [0.1, 0.2, 0.0], omega2 = [0.0, 0.0, 0.0]))
+    note = Controllers._set_visrad_ratio!(s.drive, uc, [(; power = 1.0), (; power = 3.0), (; power = 2.0)])
+    @test s.drive.unconverted_ratio[][1] ≈ (0.1 + 0.6) / 4 && s.drive.unconverted_ratio[][2] ≈ r2
+    @test occursin("0.1 to 0.2", note) && occursin("power-weighted mean", note)
+end
+
+@testset "comparison with the deposition a VisRad workspace saves (no GL)" begin
+    dir = mktempdir()
+    src = joinpath(dir, "parity.vrw")
+    qcad = [10.0, 0.0, 2.5, 7.25]                                  # TW/cm² on the four facets
+    write(src, synthetic_workspace() * "\n" * power_source_section(["CAD_0" => qcad]))
+    s = DesignSession(resolution = :coarse)
+    @test visrad_parity(s) === nothing
+    set_color!(s, :visrad_residual)
+    @test occursin("imported from a VisRad workspace", s.status[])
+    import_visrad_workspace!(s, src; include = o -> o.name == "CAD_0")
+    @test visrad_parity(s) === nothing                              # no drive yet
+    set_color!(s, :visrad_residual)
+    build_scenario!(s)
+    res = s.drive.result[]
+    @test res !== nothing
+    t = res.evaluation.scenario.target
+    r = visrad_parity(s)
+    ec = [e for e in elements(t, :CAD_0) if t.elem_side[e] == 1]
+    mine = element_values(res, :laser)
+    # The VisRad facet of an element of the window's mesh is the one whose plane holds its
+    # centroid, found without the nearest-centroid search of the comparison.
+    tv = visrad_target(read_visrad_workspace(src); select = o -> o.name == "CAD_0")
+    facet(c) = argmin(k -> abs(sum(tv.elem_normal[k] .* (c - tv.elem_centroid[k]))), 1:4)
+    theirs = [1e12 * qcad[facet(t.elem_centroid[e])] for e in ec]
+    @test r !== nothing && length(ec) >= 4 && nelements(tv) == 4
+    @test r[ec] ≈ mine[ec] .- theirs rtol = 1e-9
+    @test all(isnan, r[setdiff(1:nelements(t), ec)])
+    # the summary of the Drive tab: the object, its powers on both sides and the element
+    # agreement, as the core comparison gives them
+    row = only(visrad_parity_rows(s))
+    @test row.object == "CAD_0" && row.n == length(ec)
+    @test isapprox(row.power_briareus, sum(res.evaluation.deposition.element[ec]); rtol = 1e-12)
+    @test isapprox(row.power_visrad, sum(qcad[k] / 100 * tv.elem_area[k] for k in 1:4); rtol = 1e-12)
+    # without saved power sources there is no comparison
+    src0 = joinpath(dir, "none.vrw")
+    write(src0, synthetic_workspace())
+    import_visrad_workspace!(s, src0; include = o -> o.name == "CAD_0")
+    build_scenario!(s)
+    @test visrad_parity(s) === nothing && occursin("saves no laser deposition", s.status[])
+    @test isempty(visrad_parity_rows(s))
 end
 
 @testset "VisRad workspaces in the window (no GL)" begin
@@ -608,6 +722,8 @@ end
     s = DesignSession(resolution = :coarse)
     @test_throws ArgumentError export_visrad_workspace(s, joinpath(dir, "out.vrw"))
     import_visrad_workspace!(s, src)
+    # no red or green cone is on in this file: no unconverted light takes part
+    @test !any(any, s.beams.unconverted[]) && unconverted_ratios(s) === nothing
     ts = s.target
     # the objects, in one assembly named after the file (its frame at TCC)
     objs = ts.parts[][1:end-1]
@@ -1043,8 +1159,7 @@ end
     s2 = DesignSession(resolution = :coarse)
     s2.deliver[] = g -> put!(queue, g)
     s2.spawn[] = true
-    empty!(Controllers._VRW_PARTS)                            # as in a new window
-    empty!(Controllers._PART_MEMO)
+    clear_caches!()                                           # as in a new window
     load_session!(s2, f)
     @test s2.target.pending[] == Set([:CAD_0]) && length(elements(s2.target.target[], :CAD_0)) == 4
     drain_until(() -> isempty(s2.target.pending[]), queue)
@@ -1059,6 +1174,49 @@ end
     while isready(queue)                                      # the dropped job's delivery
         take!(queue)()
     end
+end
+
+@testset "bounded caches of CAD and targets (no GL)" begin
+    # the cache keeps its most recently used entries: a lookup makes an entry the most recent
+    c = Controllers._LRU{Int,String}(3)
+    foreach(k -> (c[k] = string(k)), 1:3)
+    @test length(c) == 3 && get(c, 1, nothing) == "1" && get(c, 9, nothing) === nothing
+    c[4] = "4"                                               # 2 is the least recent
+    @test !haskey(c, 2) && all(k -> haskey(c, k), (1, 3, 4)) && length(c) == 3
+    @test c[3] == "3"
+    c[5] = "5"                                               # then 1
+    @test !haskey(c, 1) && c.order == [4, 3, 5]
+    c[4] = "four"                                            # stored again: no entry dropped
+    @test c[4] == "four" && length(c) == 3 && c.order == [3, 5, 4]
+    delete!(c, 3)
+    @test !haskey(c, 3) && c.order == [5, 4] && isempty(empty!(c)) && isempty(c.order)
+    # the CAD caches are bounded and typed
+    caches = (Controllers._VRW_PARTS, Controllers._VRW_CACHE, Controllers._STL_CACHE,
+              Controllers._STL_SOLIDS, Controllers._TARGETS)
+    @test all(x -> x isa Controllers._LRU && x.kept > 0 && isconcretetype(valtype(x.data)), caches)
+    @test all(x -> keytype(x.data) !== Any, caches)
+    # `_cached` computes an entry once and takes it from the cache afterwards
+    n = Ref(0)
+    lru = Controllers._LRU{Int,Vector{Int}}(2)
+    f(k) = Controllers._cached(() -> (n[] += 1; [k]), lru, k)
+    @test f(1) == [1] && f(1) === f(1) && n[] == 1
+    @test f(2) == [2] && f(3) == [3] && n[] == 3 && !Controllers._iscached(lru, 1)
+    @test f(1) == [1] && n[] == 4                             # dropped, so computed again
+    # a build fills the caches, and clear_caches! empties every one of them
+    dir = mktempdir()
+    stl = joinpath(dir, "plate.stl")
+    write_stl(stl, cylinder_mesh(0.5, -0.5, 0.5; nz = 2, nphi = 16))
+    s = DesignSession(resolution = :coarse)
+    @test add_part!(s.target, :mesh; name = :plate, file = stl, z = 8.0)
+    filled = (Controllers._PART_MEMO, Controllers._STL_CACHE, Controllers._TARGETS)
+    @test all(!isempty, filled)
+    @test all(k -> k isa Controllers._StlKey, Controllers._STL_CACHE.order)
+    t = s.target.target[]
+    @test clear_caches!() === nothing
+    @test all(isempty, (filled..., caches..., Controllers._FIT_MEMO))
+    # The design is unchanged, and the next edit reads and meshes the file again.
+    @test s.target.target[] === t && edit_part!(s.target, part_index(s.target, :plate), :z, "8.5")
+    @test all(!isempty, filled) && :plate in component_names(s.target.target[])
 end
 
 @testset "target builds and capsule fits in the background (no GL)" begin
@@ -1118,7 +1276,6 @@ end
         drain_until(() -> target_ready(ts), queue)
         record!(s)
         empty!(Controllers._TARGETS)                          # built again, on a worker
-        empty!(Controllers._TARGETS_ORDER)
         @test undo!(s) && part_index(ts, :Rectangle_0) !== nothing && ts.building[]
         drain_until(() -> target_ready(ts), queue)
         @test :Rectangle_0 in component_names(ts.target[])

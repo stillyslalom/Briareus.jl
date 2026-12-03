@@ -3,8 +3,8 @@
 Briareus.jl — view-factor radiation and laser-pointing design (a VisRad replacement/
 complement) for indirect-drive hohlraums and backlighter foils. [README.md](README.md):
 scope and facility-data sources. [reference/ROADMAP.md](reference/ROADMAP.md): open work.
-`reference/research-notes.md`: every physics default and measured constant, with its source
-and confidence; `reference/litreview/`: literature reviews by topic. Read the relevant
+`reference/notes/` (index of section titles: `reference/research-notes.md`): every physics
+default and measured constant, with its source and confidence; `reference/litreview/`: literature reviews by topic. Read the relevant
 notes section before changing a default or a calibrated number.
 
 ## Commands
@@ -123,9 +123,16 @@ of runtests.jl's outer `@testset` (one top-level expression: its locals live to 
 ## Layout
 
 `src/Briareus.jl` includes the files in dependency order (the list there is the map):
-roughly geometry, meshes and BVH → targets and CAD fitting → beams, facilities,
-deposition → view factors (`viewfactors.jl`, `storage.jl`, `hmatrix.jl`) → radiation →
-analysis, imaging, optimization → time dependence (`history.jl`, `spectral.jl`, Dante,
-`dynamics.jl`) → clearance, backlighters, uncertainty, implosion → LPI, VisRad and CSV
-I/O, CBET. `examples/` holds the facility studies (`n221204.jl` is the shot benchmark);
-`BriareusGUI/` is the GUI subpackage.
+roughly shared helpers (`utils.jl`, `csv.jl`), geometry, meshes and BVH → albedo models,
+materials, targets and CAD fitting → beams, pulses, facilities, deposition, the
+laser–plasma protocol (`lpi.jl`) → view factors
+(`viewfactors.jl`, `storage.jl`, `hmatrix_tree.jl`, `hmatrix.jl`) → radiation → analysis,
+imaging, optimization (`pointing.jl`, `scenario.jl`, `objectives.jl`, `optimizer.jl`,
+`constraints.jl`, `al_solver.jl`) → time dependence (`spectral.jl`, `history.jl`, Dante,
+`dynamics.jl`) → clearance, backlighters, uncertainty, implosion → bubble, VisRad and
+I/O, CBET. Two submodules come last. `Briareus.Benchmarks` (`benchmarks.jl`) holds the
+published shot data and fitted fixtures, which are not exported from `Briareus`: a new
+digitized table goes there. `Briareus.GUIAPI` (`gui_api.jl`) lists every internal that
+the application uses; the application calls no other `Briareus._name`. `examples/` holds
+the facility studies (`n221204.jl` is the shot benchmark); `BriareusGUI/` is the GUI
+subpackage.

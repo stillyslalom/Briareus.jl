@@ -57,6 +57,7 @@ ApplicationWindow {
     }
     function openClearanceExport() { fileDialog.run("export_clearance") }
     function openTalisExport() { fileDialog.run("export_talis") }
+    function openCorridorExport() { corridorDialog.open() }
     function openDiagnostics() { diagnosticsDialog.open() }
     function openStl() { stlDialog.open() }
 
@@ -80,9 +81,15 @@ ApplicationWindow {
         const key = popupRequest
         if (key === "") return
         // "window": no popup (an image of the toolbar)
-        const dialogs = { retune: retuneDialog, port: portDialog, transform: transformDialog }
+        const dialogs = { retune: retuneDialog, port: portDialog, sight: sightDialog, transform: transformDialog }
         if (key.startsWith("topics")) { helpTopics.openAt(key.substring(7)); openPopup = helpTopics }
         else if (key === "help") { helpTopics.openAt("start.keys"); openPopup = helpTopics }
+        else if (key.startsWith("cadprep")) {
+            // the guided CAD preparation, at a step ("cadprep:2")
+            cadPrepDialog.open()
+            cadSteps.currentIndex = parseInt(key.substring(8) || "0")
+            openPopup = cadPrepDialog
+        }
         else if (key === "group") { tree.openGroupDialog(); openPopup = tree.groupDialog }
         else if (key.startsWith("rowmenu:")) {
             // the row menu of the model tree for a node id, such as a beam row, a frame or
@@ -196,6 +203,9 @@ ApplicationWindow {
                 onTriggered: resultsDialog.open()
             }
             Action { text: "Export target as STL…"; onTriggered: exportStlDialog.open() }
+            Action { text: "Export Julia script…"; onTriggered: exportScriptDialog.open() }
+            Action { text: "Export 1ω review report…"; onTriggered: reviewReportDialog.open() }
+            Action { text: "Compare with design…"; onTriggered: compareDialog.open() }
             MenuSeparator {}
             Action { text: "Save view as image…"; onTriggered: saveViewDialog.open() }
             MenuSeparator {}
@@ -234,6 +244,7 @@ ApplicationWindow {
         AutoMenu {
             title: "&Target"
             Action { text: "Properties"; onTriggered: Julia.br_select("target") }
+            Action { text: "Prepare CAD target…"; onTriggered: cadPrepDialog.open() }
             AutoMenu {
                 title: "Mesh"
                 Action { text: "Coarse"; checkable: true; checked: app.targetResolution === "coarse"; onTriggered: Julia.br_set_resolution("coarse") }
@@ -271,6 +282,9 @@ ApplicationWindow {
             Action { text: "Fit all"; onTriggered: Julia.br_fit_all() }
             Action { text: "Fit selection"; onTriggered: Julia.br_fit_selection() }
             Action { text: "Look from port…"; onTriggered: portDialog.open() }
+            Action { text: "Look from diagnostic…"; onTriggered: sightDialog.open() }
+            Action { text: "Clear diagnostic overlay"; onTriggered: Julia.br_clear_sight() }
+            Action { text: "Clear design comparison"; onTriggered: Julia.br_clear_comparison() }
             Action {
                 text: "Look along selected beam"
                 enabled: ["group", "quad", "beam"].indexOf(app.selKind) >= 0
@@ -302,6 +316,11 @@ ApplicationWindow {
                 Action { text: "Color by cone"; checkable: true; checked: app.beamColor === "group"; onTriggered: Julia.br_beam_color("group") }
                 Action { text: "Color by clearance"; checkable: true; checked: app.beamColor === "clearance"; onTriggered: Julia.br_beam_color("clearance") }
                 Action { text: "Color by TaLIS"; checkable: true; checked: app.beamColor === "talis"; onTriggered: Julia.br_beam_color("talis") }
+                Action { text: "Color by rules-of-engagement tier"; checkable: true; checked: app.beamColor === "roe"; onTriggered: Julia.br_beam_color("roe") }
+                MenuSeparator {}
+                Action { text: "1ω light: nominal footprint"; checkable: true; checked: app.omega1Contour === "nominal"; onTriggered: Julia.br_omega1_contour("nominal") }
+                Action { text: "1ω light: 10% contour of the TaLIS rules"; checkable: true; checked: app.omega1Contour === "talis_10pct"; onTriggered: Julia.br_omega1_contour("talis_10pct") }
+                Action { text: "1ω light: worst-case contour"; checkable: true; checked: app.omega1Contour === "talis_worst"; onTriggered: Julia.br_omega1_contour("talis_worst") }
             }
             AutoMenu {
                 title: "Color target by"
@@ -309,6 +328,10 @@ ApplicationWindow {
                 Action { text: "Absorbed laser"; checkable: true; checked: app.colorBy === "laser"; onTriggered: Julia.br_set_color("laser") }
                 Action { text: "X-ray radiosity"; checkable: true; checked: app.colorBy === "radiosity"; onTriggered: Julia.br_set_color("radiosity") }
                 Action { text: "Incident x-ray flux"; checkable: true; checked: app.colorBy === "incident"; onTriggered: Julia.br_set_color("incident") }
+                MenuSeparator {}
+                Action { text: "1ω disposition"; checkable: true; checked: app.colorBy === "omega1_disposition"; onTriggered: Julia.br_set_color("omega1_disposition") }
+                Action { text: "1ω clearance margin"; checkable: true; checked: app.colorBy === "omega1_margin"; onTriggered: Julia.br_set_color("omega1_margin") }
+                Action { text: "Absorbed laser, Briareus − VisRad"; checkable: true; checked: app.colorBy === "visrad_residual"; enabled: app.visradSource !== ""; onTriggered: Julia.br_set_color("visrad_residual") }
             }
             MenuSeparator {}
             Action {
@@ -599,6 +622,33 @@ ApplicationWindow {
         nameFilters: ["STL mesh (*.stl)", "All files (*)"]
         onAccepted: Julia.br_export_stl(selectedFile.toString())
     }
+    FileDialog {
+        id: compareDialog
+        title: "Compare with a saved design or VisRad workspace"
+        nameFilters: ["Designs (*.briar *.vrw)", "All files (*)"]
+        onAccepted: Julia.br_compare_design(selectedFile.toString())
+    }
+    FolderDialog {
+        id: reviewReportDialog
+        title: "Folder for the 1ω review report (HTML, CSV and one SVG slice per tight pair)"
+        onAccepted: Julia.br_tl_review(selectedFolder.toString())
+    }
+    FileDialog {
+        id: corridorDialog
+        title: "Export the keep-out map as SVG"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "svg"
+        nameFilters: ["SVG drawing (*.svg)", "All files (*)"]
+        onAccepted: Julia.br_cm_export(selectedFile.toString())
+    }
+    FileDialog {
+        id: exportScriptDialog
+        title: "Export the design as a Julia script"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "jl"
+        nameFilters: ["Julia script (*.jl)", "All files (*)"]
+        onAccepted: Julia.br_export_script(selectedFile.toString())
+    }
     // VisRad workspaces import a design, and the export writes its beams into a copy of the
     // imported one.
     FileDialog {
@@ -773,6 +823,82 @@ ApplicationWindow {
         }
         onAccepted: Julia.br_look_from_port(portTheta.text, portPhi.text)
     }
+    // the guided preparation of a CAD target, in three steps
+    Dialog {
+        id: cadPrepDialog
+        title: "Prepare CAD target"
+        anchors.centerIn: parent
+        width: 620
+        standardButtons: Dialog.Close
+        property string report: ""
+        onAboutToShow: { cadSteps.currentIndex = 0; report = Julia.br_cad_prep(0) }
+        ColumnLayout {
+            anchors.fill: parent
+            TabBar {
+                id: cadSteps
+                Layout.fillWidth: true
+                TabButton { text: "1. Orient and split" }
+                TabButton { text: "2. Detect" }
+                TabButton { text: "3. Assign and preview" }
+                onCurrentIndexChanged: cadPrepDialog.report = Julia.br_cad_prep(currentIndex)
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                opacity: 0.7; font.pixelSize: 11
+                text: ["The facets of each STL part face out of a closed solid, or toward the target center " +
+                       "for an open sheet. A part of several bodies is split into one part per connected piece.",
+                       "Cavities, capsules, sheets and hardware are found from the geometry (rays from each part " +
+                       "and from the target center). The suggestions are heuristics to confirm.",
+                       "The suggested roles are given (a CAD capsule is fitted with a sphere), and the curved " +
+                       "surfaces that the drive fits to the parts with a role are listed."][cadSteps.currentIndex]
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 220
+                TextArea {
+                    readOnly: true
+                    font.family: "monospace"; font.pixelSize: 11
+                    text: cadPrepDialog.report
+                }
+            }
+            RowLayout {
+                Button {
+                    text: ["Split every part into its pieces", "Detect again", "Give the suggested roles"][cadSteps.currentIndex]
+                    onClicked: cadPrepDialog.report = Julia.br_cad_prep_act(cadSteps.currentIndex)
+                }
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: "Next"
+                    enabled: cadSteps.currentIndex < 2
+                    onClicked: cadSteps.currentIndex += 1
+                }
+            }
+        }
+    }
+    // the view along a diagnostic line of sight, with the parts that enter it selected
+    Dialog {
+        id: sightDialog
+        title: "Look from diagnostic"
+        anchors.centerIn: parent
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        property var sights: []
+        onAboutToShow: sights = Julia.br_diagnostic_sights()
+        ColumnLayout {
+            Label { text: sightDialog.sights.length === 0 ? "No diagnostic of this facility gives a line of sight"
+                                                          : "Diagnostic" }
+            ComboBox {
+                id: sightBox
+                Layout.preferredWidth: 320
+                visible: sightDialog.sights.length > 0
+                model: sightDialog.sights.map(s => s.split("\t")[1])
+            }
+            Label { text: "Hardware within the target positioning error of the view is selected,\n" +
+                          "and the image the diagnostic sees is laid over the 3D view."
+                    opacity: 0.7; font.pixelSize: 11 }
+        }
+        onAccepted: if (sights.length > 0) Julia.br_look_from_diagnostic(sights[sightBox.currentIndex].split("\t")[0])
+    }
     // the directories diagnostic definitions are read from (saved for later sessions)
     // and the problems found in their definitions (check_diagnostics)
     Dialog {
@@ -842,6 +968,12 @@ ApplicationWindow {
                 const path = app.grabPath
                 Julia.br_grab_started()
                 body.grabToImage(function (img) { img.saveToFile(path) })
+            }
+            // a picture of the 3D view for a report (the Daylight views of the 1ω review)
+            if (app.canvasGrabPath !== undefined && app.canvasGrabPath !== "") {
+                const cpath = app.canvasGrabPath
+                Julia.br_canvas_grab_started()
+                canvas.grabToImage(function (img) { img.saveToFile(cpath) })
             }
             if (r === 2) {
                 win.close()

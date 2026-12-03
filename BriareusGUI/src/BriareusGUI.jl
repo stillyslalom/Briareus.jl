@@ -15,7 +15,15 @@ The package is also the `briareus` command (a Pkg app, `[apps.briareus]` in its
 
     briareus                       # the window on a fresh design
     briareus design.briar          # on a saved session
+    briareus design.briar --tab talis   # on a saved session, showing a results tab
     briareus --shortcut            # add Briareus to the desktop and the applications menu
+    briareus talis design.vrw --out talis.csv --json      # the TaLIS checks, no window
+    briareus review-1w design.briar --out review/         # the 1ω review packet (HTML, SVG)
+    briareus roe design.briar --out roe/                  # the beam rules of engagement
+    briareus run script.jl                                # a script with Briareus loaded
+
+`briareus --help` lists the commands. The commands that take a design read a saved
+session or a VisRad workspace (`.vrw`) and need no graphics context.
 
 A shortcut runs a script that shows a splash while the package loads and writes the
 command's output to `BriareusGUI.log_path()`.
@@ -39,13 +47,21 @@ module Controllers
 using Briareus
 using Observables
 using Printf
-using LinearAlgebra: dot, norm, normalize, cross, eigen, Symmetric
+using LinearAlgebra: dot, norm, normalize, cross, eigen, Symmetric, qr, ColumnNorm
 import TOML
 using SHA: sha256
 using ZipArchives: ZipWriter, ZipReader, zip_newfile, zip_commitfile, zip_findlast_entry, zip_readentry
 
 include("controllers/shared.jl")
-include("controllers/target_setup.jl")
+include("controllers/mesh_spec.jl")           # element sizes
+include("controllers/part_spec.jl")           # windows and parts as specifications, their components
+include("controllers/cad_cache.jl")           # part meshes, CAD files, targets and their caches
+include("controllers/target_setup.jl")        # the setup, its build and summary
+include("controllers/windows.jl")             # window edits
+include("controllers/parts.jl")               # part edits, hohlraum sections
+include("controllers/part_frames.jl")         # user frames, placement steps, moves and turns
+include("controllers/roles.jl")               # part and piece roles, the capsule fit
+include("controllers/starters.jl")            # starters
 include("controllers/assemblies.jl")          # assemblies and membership in the model tree
 include("controllers/beam_table.jl")
 include("controllers/user_frames.jl")         # port frames' ports, the coordinate transform
@@ -53,26 +69,39 @@ include("controllers/drive.jl")
 include("controllers/optimizer.jl")
 include("controllers/review.jl")
 include("controllers/talis.jl")
+include("controllers/corridor.jl")            # the keep-out map of the 3D view
+include("controllers/roe.jl")                 # the beam rules of engagement
 include("controllers/beam_geometry.jl")
 include("controllers/view.jl")
 include("controllers/cutaway.jl")            # the cut regions and clipped triangles
 include("controllers/sweep.jl")               # placement sweeps
 include("controllers/session.jl")             # links the parts
+include("controllers/cad_prep.jl")            # the guided preparation of a CAD target
+include("controllers/session_drive.jl")       # the scenario, cavities, VisRad workspaces, exports
+include("controllers/session_retune.jl")      # pulses retuned to a reference drive
+include("controllers/session_tasks.jl")       # optimization, checks, new targets
 include("controllers/timeline.jl")            # pulses, drive histories, the time cursor
+include("controllers/timeline_diagnostics.jl") # recorded diagnostics, the history export
 include("controllers/workspace.jl")           # session files, undo and redo
+include("controllers/script_export.jl")       # the session as a Julia script
 include("controllers/placement_triad.jl")     # the 3D view's placement triad
 
 export display_number
 export import_visrad_workspace!, export_visrad_workspace, export_results, retune_pulses,
-       retune_to_reference!, session_state, restore!, save_session, load_session!, cad_source, relink_cad!,
+       visrad_parity, visrad_parity_rows, ROEState, roe_tiers, roe_beam_text, start_roe!, roe_stale,
+       roe_stands_for, roe_summary, diagnostic_sights, look_from_diagnostic, sight_image,
+       CAD_PREP_STEPS, CAD_PREP_LABELS, cad_prep_rows, split_cad_part!, suggest_cad_roles, apply_cad_roles!,
+       curvature_preview, roe_marks, roe_port_drawing, roe_outage_rows, roe_outage_text, pick_outage!, clear_outage!,
+       retune_to_reference!, session_state, restore!, save_session, load_session!, session_script,
+       write_session_script, cad_source, relink_cad!,
        reload_cad_sources!, EditHistory, record!, undo!,
        redo!, can_undo, can_redo, reset_history!
 export TargetSetup, MeshSpec, MESH_PRESETS,
        MESH_RESOLUTIONS, build_target, new_target!,
        set_resolution!, edit_mesh!, target_summary, component_names, surface_names,
-       target_ready, await_target!, BACKGROUND_TRIANGLES, LEH_CLOSURE_FIELDS, set_leh_closure!,
+       target_ready, await_target!, BACKGROUND_TRIANGLES, clear_caches!, LEH_CLOSURE_FIELDS, set_leh_closure!,
        is_lip, shown_component, with_lips
-export PartSpec, PART_KINDS, PART_KIND_LABELS, PART_FIELDS, PART_SIZE_FIELDS, part_component,
+export PartSpec, PartGeometry, PART_KINDS, PART_KIND_LABELS, PART_FIELDS, PART_SIZE_FIELDS, part_component,
        part_axis, part_center, add_part!, remove_part!, remove_parts!, replaced_parts, remove_nodes!,
        edit_part!, set_part_flag!, part_index,
        FRAME_LABELS, part_frame_def, is_port_frame, user_frames, frame_users, add_frame!,
@@ -137,10 +166,18 @@ export ReviewState, REVIEW_QUALITY, REVIEW_VIEWS, review_batch, default_selectio
        clearance_rows, worst_rows, review_brief, export_clearance, review_stale
 export TaLISState, TALIS_PIVOTS, TALIS_RULE_LABELS, TALIS_TOLERANCE_NOTE, TALIS_SCOPE_NOTE, set_talis_role!,
        set_talis_pivot!, edit_talis!, talis_kwargs, start_talis!, cancel_talis!, talis_rows,
+       DISPOSITION_MODES, DISPOSITION_COLORS, DISPOSITION_RANGE, disposition_kwargs, set_disposition_filter!,
+       disposition_of, disposition_status, disposition_info, focus_talis_row!, clear_talis_focus!,
+       talis_focus_text, talis_view!, pinch_approaches, set_talis_pinch!, pick_disposition!, disposition_label, slice_drawing, slice_text,
        talis_rule_rows, talis_notes, talis_brief, export_talis, talis_stale,
        talis_role
+export PORT_MARK_ANGLE, OMEGA1_CONTOURS, set_omega1_contour!
+export CorridorState, CORRIDOR_COLORS, CORRIDOR_OPACITY, corridor_kwargs, update_corridor!, clear_corridor!,
+       corridor_stale, corridor_text, corridor_surface, corridor_sight_lines, corridor_omitted, show_corridor!, set_corridor_radius!,
+       set_corridor_surface!, edit_corridor!, export_corridor_svg, corridor_extent, corridor_drawing
 export BEAM_STYLES, BeamPath, beam_path, beam_paths, beam_volume, beam_hit_distance,
        has_unconverted, unconverted_footprint, unconverted_beamlets, unconverted_square,
+       closest_approach_surface, reflection_cone, daylight_view, grazing_view,
        unconverted_light
 export ViewState, COLOR_MODES, COLOR_LABELS, BEAM_COLORINGS, PALETTE, component_colors,
        default_cut, set_cut!, is_cut, CUT_KINDS, set_cut_plane!, cut_offset, CutRegion,
@@ -176,33 +213,44 @@ include("canvas/scene_canvas.jl")
 include("canvas/placement_triad.jl")   # the placement triad on the selected part
 include("canvas/map_canvas.jl")
 include("canvas/time_canvas.jl")
-include("qt/shell.jl")
+include("qt/platform.jl")               # Qt and GLFW guards, glyph and canvas warm-up, the window icon
+include("qt/models.jl")                 # the rows of the item models
+include("qt/dirty.jl")                  # the dirty domains of the panels
+include("qt/refresh.jl")                # the shell, and what QML shows of the session
+include("qt/callbacks.jl")              # the tick and the functions QML calls
+include("qt/window.jl")                 # `briareus`
+include("app/commands.jl")             # the headless commands of `briareus`
 include("app/app.jl")                  # the `briareus` command and its shortcuts
 
 using PrecompileTools: @setup_workload, @compile_workload
 
 # The window's first frames on its screen type, which the workload cannot render (no GL
 # context): the `precompile` signatures dev/gui_first_frame.jl records, each resolved
-# against the loaded packages by name. Signatures that no longer resolve (a dependency's
-# update renamed a closure) are skipped. Returns how many compiled.
+# against the loaded packages by name. The list holds no signature with a name that
+# changes from one build to the next (dev/gui_first_frame_filter.jl). A signature that no
+# longer resolves or compiles (an update of a dependency renamed a function) is skipped
+# and counted; the counts are logged at the debug level (`JULIA_DEBUG=BriareusGUI` while
+# the package precompiles). Returns `(; compiled, failed)`.
 module _PrecompileNames end                      # the loaded packages, by name
 function _replay_precompiles(path)
-    isfile(path) || return 0
+    isfile(path) || return (; compiled = 0, failed = 0)
     include_dependency(path)                     # a new recording rebuilds the cache
     names = _PrecompileNames
     for mod in values(Base.loaded_modules)
         isdefined(names, nameof(mod)) || Core.eval(names, :(const $(nameof(mod)) = $mod))
     end
-    n = 0
+    compiled = failed = 0
     for line in eachline(path)
         startswith(line, "precompile(") || continue
-        n += try
+        ok = try
             Core.eval(names, Meta.parse(line)) === true
         catch
             false
         end
+        ok ? (compiled += 1) : (failed += 1)
     end
-    return n
+    @debug "replayed the first-frame precompile signatures" path compiled failed
+    return (; compiled, failed)
 end
 
 # The time-to-first-window workload runs the controllers on a coarse hohlraum and builds
@@ -281,7 +329,11 @@ end
         _refresh!(sh)
         _register_qml_functions()
     end
+    # the window's functions that only a window calls (no closure names, so these stay valid
+    # when the code around them changes)
     precompile(br_tick, ())
+    precompile(_set_window_icon, ())
+    precompile(briareus, ())
     _replay_precompiles(joinpath(@__DIR__, "qt", "first_frame.jl"))
     # an import's beams (0.17 s of its commit on the GUI thread)
     kw = NamedTuple{(:preset, :enabled, :cluster),Tuple{Symbol,Vector{Bool},Vector{Symbol}}}

@@ -128,38 +128,6 @@ function DanteView(theta::Real, phi::Real; through::Union{Nothing,Symbol} = :leh
 end
 
 """
-    dante1(; kwargs...)
-
-Returns NIF Dante 1, at port P143-274: θ 143.25°, φ 274°, 36.75° from the hohlraum axis
-(NIF User Guide 2024-09, Table 5-1; [`NIF_DIAGNOSTIC_PORTS`](@ref)). The papers round the
-angle to 37° (Rubery et al., RSI 2023; Rubery et al., PRL 132, 065104, 2024). The whole
-target is viewed over the collimated field of 60 mm at TCC, which was ±30 mm in the 2004
-design (Dewald et al., RSI 75, 3759, 2004). Tr is taken over the initial area of the
-lower entrance hole, and the channels are those of [`dante1_responses`](@ref). The view
-comes from the built-in definition `nif_dante1`, and `field_of_view = nothing` gives only
-the view through the hole. Definitions on the search path do not change it;
-`diagnostic("nif_dante1")` takes them ([`diagnostic`](@ref)). `kwargs` replace the
-values of the definition with keywords of [`DanteView`](@ref).
-"""
-dante1(; kwargs...) = _builtin_diagnostic("nif_dante1"; kwargs...)
-
-"""
-    dante2(; kwargs...)
-
-Returns NIF Dante 2, at port P64-350: θ 64°, φ 350° (NIF User Guide 2024-09, Table 5-1;
-Rubery et al., RSI 2023). It is a shallow view through the upper entrance hole, from the
-built-in definition `nif_dante2`. The channels and fields of view of Dante 2 are not
-public, so the definition has none. The view therefore looks through the hole with the
-channels of Dante 1 as an *assumption* ([`dante1_channels`](@ref)), without their
-per-channel fields. `kwargs` replace these defaults with keywords of
-[`DanteView`](@ref), such as the `channels` of a group. `diagnostic("nif_dante2")` takes
-definitions from the search path, where the channels can be given in a file that
-extends `nif_dante2`.
-"""
-dante2(; kwargs...) =
-    _builtin_diagnostic("nif_dante2"; merge((; channels = _with_field.(dante1_channels(), nothing)), values(kwargs))...)
-
-"""
     sentinel(dim = :polar; through, kwargs...)
 
 Returns the NIF Sentinel filtered-XRD array (Kemp et al., RSI 2020, LLNL-JRNL-813698), a
@@ -249,32 +217,8 @@ function _dante_footprint(t::Target, v::DanteView, fov = v.field_of_view)
     u = cross(r, d)
     far = 4 * (t.scale + norm(c)) + 1
     np = v.pixels
-    px = 2half / np
-    ray = -d
-    # Collect the triangles of transmitting apertures, which are closing lips.
-    lips = [k for (ci, comp) in enumerate(t.components)
-            if comp.kind === :aperture && _transmits(comp.material.albedo)
-            for e in t.comp_elems[ci] for k in t.elem_tris[e]]
-    acc = Dict{Tuple{Int,Int},Float64}()
-    for i in 1:np, j in 1:np
-        x, y = -half + (i - 0.5) * px, -half + (j - 0.5) * px
-        x^2 + y^2 > R2 && continue
-        if Rc2 < Inf
-            q = c + x * r + y * u - cf
-            sum(abs2, q - dot(q, d) * d) > Rc2 && continue
-        end
-        o = c + x * r + y * u + far * d
-        th, tri = closest_hit(t.bvh, o, ray)
-        tri == 0 && continue
-        e = Int(dot(ray, t.tri_normal[tri]) < 0 ? t.tri_front[tri] : t.tri_back[tri])
-        e > 0 || continue
-        l, tl = 0, th
-        for k in lips
-            s = _intersect(o, ray, t.tri_v0[k], t.tri_e1[k], t.tri_e2[k], tl)
-            s < tl && ((tl, l) = (s, Int(max(t.tri_front[k], t.tri_back[k]))))
-        end
-        acc[(e, l)] = get(acc, (e, l), 0.0) + px^2
-    end
+    lips = _lip_bvh(t)      # of transmitting apertures, which are closing lips
+    acc = _footprint_rays(t, lips, c, cf, r, u, d, Float64(half), Float64(R2), Float64(Rc2), far, np)
     ks = collect(keys(acc))
     elems, area = first.(ks), [acc[k] for k in ks]
     if h === nothing
@@ -296,6 +240,32 @@ function _dante_footprint(t::Target, v::DanteView, fov = v.field_of_view)
     end
     return (; elems, lips = last.(ks), area, hole_area, cosv, open_area, lip_elems,
             lip_area = t.elem_area[lip_elems], ref_area = A, ref_cos = cref)
+end
+
+# Casts the np² rays of a footprint toward the detector and returns the area per pair of
+# first element and first lip element (0 for none). The loop is behind this barrier since
+# the center and the extents of the caller depend on the kind of view.
+function _footprint_rays(t::Target, lips::BVH, c::Vec3, cf::Vec3, r::Vec3, u::Vec3, d::Vec3,
+                         half::Float64, R2::Float64, Rc2::Float64, far::Float64, np::Int)
+    px = 2half / np
+    ray = -d
+    acc = Dict{Tuple{Int,Int},Float64}()
+    for i in 1:np, j in 1:np
+        x, y = -half + (i - 0.5) * px, -half + (j - 0.5) * px
+        x^2 + y^2 > R2 && continue
+        if Rc2 < Inf
+            q = c + x * r + y * u - cf
+            sum(abs2, q - dot(q, d) * d) > Rc2 && continue
+        end
+        o = c + x * r + y * u + far * d
+        th, tri = closest_hit(t.bvh, o, ray)
+        tri == 0 && continue
+        e = Int(dot(ray, t.tri_normal[tri]) < 0 ? t.tri_front[tri] : t.tri_back[tri])
+        e > 0 || continue
+        l = _first_lip(t, lips, o, ray, th)
+        acc[(e, l)] = get(acc, (e, l), 0.0) + px^2
+    end
+    return acc
 end
 
 # Returns the footprint over the field `fov`, the view field by default. Each footprint

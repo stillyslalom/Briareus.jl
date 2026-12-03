@@ -1,4 +1,4 @@
-# This file tests the VisRad interchange (src/visrad.jl) with round trips and with rows
+# This file tests the VisRad interchange (src/visrad_io.jl, src/visrad_kit.jl) with round trips and with rows
 # copied from the VisRad 21.1.1 manual, https://prism-cs.com/Manuals/VisRad/.
 
 using Briareus: _vr_key, _vr_rotation, _vr_reference_angle
@@ -281,7 +281,7 @@ end
     end
     pe = vrfile("kit_elems.txt", String(take!(io)))
     lp = kit.results["Laser Pwr Dep [wall]"]
-    rows = compare_visrad(kit.dir; elements = pe,
+    rows = compare_visrad_kit(kit.dir; elements = pe,
                           power_summary = Dict("hohlraum_barrel" => Dict("Laser Pwr Dep" => lp)),
                           names = Dict("hohlraum_barrel" => "wall"))
     @test length(rows) == 1 + 1 + 2 + 4 + 1
@@ -379,6 +379,40 @@ end
     # with f_G = f_R = 0.05 and green off, so the blue cone carries 0.9 TW. Under "None"
     # the blue cone carries all of it.
     @test b1.power ≈ 0.9 && b2.power == 1.0 && b3.power == 0.0
+    # The red and green cones are off in this file. With them switched on in the rows,
+    # the unconverted powers follow the model of each beam: fractions of the total for
+    # B113, absolute powers (TW) for B111, fractions of the blue cone for B121, which has
+    # no 3ω power and so no ratio.
+    u0 = visrad_unconverted(ws)
+    @test all(iszero, u0.power.omega1) && all(iszero, u0.ratio.omega2) && length(u0.ratio.omega1) == 3
+    cols = collect(Briareus._VRW_BEAM_COLUMNS)
+    col(n) = findfirst(==(n), cols)
+    function lit(text, edits)
+        ls = split(text, '\n')
+        rows = [i for (i, l) in enumerate(ls) if length(split(l)) in (52, 53) && tryparse(Float64, split(l)[2]) !== nothing]
+        for (j, e) in edits
+            f = collect(String, split(ls[rows[j]]))
+            for (n, v) in e
+                f[col(n)] = string(v)
+            end
+            ls[rows[j]] = "    " * join(f, "     ")
+        end
+        join(ls, '\n')
+    end
+    @test length(split(lit(synthetic_workspace(), ()), '\n')) > 100
+    pu = vrfile("lit.vrw", lit(synthetic_workspace(),
+                               (1 => (:on_red => 1, :on_green => 1, :use_mult_red => 1, :mult_red => 2.0),
+                                2 => (:rg_model => 1, :on_red => 1, :power_red => 0.3, :power_green => 0.2),
+                                3 => (:rg_model => 3, :on_green => 1, :on_blue => 0))))
+    wu = @test_logs (:warn, r"without 3ω power") match_mode = :any read_visrad_workspace(pu) |> visrad_unconverted
+    wsu = read_visrad_workspace(pu)
+    @test [b.power for b in wsu.beams] ≈ [0.9, 1.0, 0.0]
+    @test wu.power.omega1 ≈ [2 * 0.05, 0.3, 0.0] && wu.power.omega2 ≈ [0.05, 0.0, 0.05 * wsu.rows[3].power_blue]
+    @test wu.ratio.omega1 ≈ [0.1 / 0.9, 0.3, 0.0] && wu.ratio.omega2 ≈ [0.05 / 0.9, 0.0, 0.0]
+    # a quad of a template collects its beams
+    wq = visrad_unconverted(read_visrad_workspace(pu; template = nif_quads()))
+    iq = findfirst(b -> b.name == "Q11T", nif_quads())
+    @test wq.power.omega1[iq] ≈ 0.1 + 0.3 && count(>(0), wq.power.omega1) == 1
     # Rev1-Outer-2w radii are HWHM, so the 1/e semi-axes are r/(ln 2)^(1/n). Rotation 0
     # puts the major axis along the φ̂ of the quad of the beam, found from its name
     # without a template.
@@ -699,6 +733,49 @@ end
     @test row("Laser Pwr Dep [CAD_0]").difference == 0 && stat("CAD_0", "Laser").rms == 0
     @test !any(r -> occursin("Rectangle_0", r.quantity), cmp.rows)               # not in the target
     @test occursin("P2/P0 [Capsule_0]", String(take!(out)))
+    # Element residuals, Briareus less VisRad, of the same tables.
+    els = Dict("Capsule_0" => pcap, "CAD_0" => ptet)
+    ro = visrad_residuals(ws, sol; quantity = :flux_out, elements = els)
+    @test ro.residual[ec] ≈ -0.02 .* B rtol = 1e-9
+    @test all(isnan, ro.residual[es]) && ro.unit == "TW/mm2"    # the capsule table has no Flux Out
+    ri = visrad_residuals(ws, sol; quantity = :flux_in, elements = els)
+    @test ri.residual[es] ≈ sol.H[es] .- f ./ 100 && ri.visrad[es] ≈ f ./ 100
+    rt = visrad_residuals(ws, sol; quantity = :rad_t, elements = els)
+    @test rt.residual[es] ≈ radiation_temperature.(sol.H[es]) .- radiation_temperature.(f ./ 100) && rt.unit == "eV"
+    rr = visrad_residuals(ws, sol; quantity = :flux_out, elements = els, relative = true)
+    @test rr.residual[ec] ≈ -0.02 .* B ./ maximum(1.02 .* B) rtol = 1e-9
+    rl = visrad_residuals(ws, sol)
+    @test all(==(0), rl.residual[ec])
+    @test rl.visrad[ec] ≈ qcad ./ 100 rtol = 1e-12
+    @test visrad_residuals(ws, t, sol.laser).residual[ec] == rl.residual[ec]
+    half = visrad_residuals(ws, t, 0.5 .* sol.laser)
+    @test half.residual[ec] ≈ -0.5 .* qcad ./ 100 rtol = 1e-12
+    # Resampled onto another mesh of the same objects: a refined tetrahedron takes the
+    # VisRad value of the facet whose plane holds each centroid.
+    cad = only(c for c in t.components if c.name === :CAD_0)
+    fine = Mesh()
+    for (i, j, k) in cad.mesh.triangles
+        a, b, c = cad.mesh.vertices[i], cad.mesh.vertices[j], cad.mesh.vertices[k]
+        m = (a + b + c) / 3
+        foreach(p -> add_polygon!(fine, collect(p)), ((a, b, m), (b, c, m), (c, a, m)))
+    end
+    tf = Target(Component(:CAD_0, fine, cad.material))
+    @test nelements(tf) == 12
+    lf = collect(range(0.1, 1.2; length = 12))
+    rf = visrad_residuals(ws, tf, lf; resample = true)
+    facet(c) = argmin(k -> abs(dot(t.elem_normal[ec[k]], c - t.elem_centroid[ec[k]])), 1:4)
+    @test rf.visrad ≈ [qcad[facet(c)] / 100 for c in tf.elem_centroid] rtol = 1e-12
+    @test rf.residual ≈ lf ./ tf.elem_area .- rf.visrad && isempty(rf.skipped)
+    # the summary of the object: the powers of both sides, the VisRad one on the four
+    # facets, and the means over the refined facets, which partition them
+    o = only(rf.objects)
+    Af = sum(tf.elem_area)
+    @test o.object == "CAD_0" && o.n == 12 && isapprox(o.power_briareus, sum(lf); rtol = 1e-12)
+    @test o.power_visrad ≈ sum(qcad[k] / 100 * t.elem_area[ec[k]] for k in 1:4) rtol = 1e-12
+    @test isapprox(o.briareus, 100 * sum(lf) / Af; rtol = 1e-12) && isapprox(o.visrad, 100 * o.power_visrad / Af; rtol = 1e-12)
+    same = only(visrad_residuals(ws, tf, rf.visrad .* tf.elem_area; resample = true).objects)
+    @test same.rms < 1e-12 && same.max < 1e-12 && isapprox(same.correlation, 1; rtol = 1e-12)
+    @test_throws ArgumentError visrad_residuals(ws, sol; quantity = :nothing)
     # A 1-based index is found from the largest index, and ambiguous tables are refused.
     part = (; header = ["Surf Index", "Flux Out (TW/cm2)"], labels = fill("", 3), data = [1.0 1; 2 2; 3 3])
     @test_throws ArgumentError visrad_element_values(ws, t, Dict("CAD_0" => part), r"flux\s*out"i)

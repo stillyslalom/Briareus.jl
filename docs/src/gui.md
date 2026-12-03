@@ -56,6 +56,53 @@ returns when the window closes. A shortcut has no terminal: its output goes to
 `%LOCALAPPDATA%\Briareus\briareus.log` (on macOS, `~/Library/Logs/Briareus/`), and a
 failure to start shows in the splash with the location of the log.
 
+`briareus design.briar --tab talis` opens the window on a results tab (`beams`, `drive`,
+`time`, `diagnostics`, `optimize`, `clearance`, `sweep`, `outages` or `talis`), so a session written
+by a script is checked by eye in one step.
+
+The command also runs without a window. A design is a saved session or a VisRad
+workspace (`.vrw`), and each command writes files that open without Briareus:
+
+```
+briareus talis design.vrw --out talis.csv --json       # the TaLIS checks; exit code 2 when a check fails
+briareus review-1w design.briar --out review/          # the 1ω review: HTML, CSV, one SVG slice per tight pair
+briareus roe design.briar --out roe/ --json            # the beam rules of engagement: HTML, CSV, Markdown, port map
+briareus diff reference.briar design.briar --out diff/ # what changed: parts, beams, TaLIS margins, physics
+briareus optimize design.briar --out opt/ --json       # the saved optimization: optimized session, SST pointing
+briareus run script.jl args...                         # a script with Briareus and the controllers loaded
+```
+
+`review-1w` takes `--threshold` (mm, default 1.0) for the margin below which a passing
+pair is drawn. With `--images` the page also shows a rendered Daylight view of up to
+24 pairs, the tightest first. File ▸ Export 1ω review report writes the same packet from
+the window with the same pictures: the 3D view turns to the Daylight view of each pair
+in turn, is copied into the page, and returns to where it was. The pictures have the
+proportions of the 3D view, so their framing differs from that of the command. The checks run with the settings saved in the design, through
+`Briareus.talis_check`, `Briareus.omega1_review` and `Briareus.roe_scan`, so a script
+that calls those functions gets the same numbers. `roe` scans the drive scenario of the
+design against the criteria that `Briareus.roe_default_criteria` selects from the
+observed part and the foils, lists them in the sheet, and applies to a design without a
+hohlraum. These thresholds are engineering defaults, and a shot sheet needs the criteria
+of the experiment, passed to `roe_scan` from a script. `optimize` runs the optimization
+of the Optimize page with the objective, free fields, bounds and keep-outs saved in the
+design, applies the optimum and writes the optimized session (`optimized.briar`), its
+pointing as a VisRad SST file and, for a design imported from a workspace, a copy of the
+workspace with the optimized beams. An optimization that cannot run gives the reason of
+the Optimize page. `diff` compares a design with a
+reference through `Briareus.design_diff`: parts and beams are matched by name, each
+design is checked with the TaLIS settings saved in it, and the page lists the rows that
+newly fail first. In the window, File ▸ Compare with design loads a saved design or a
+VisRad workspace as the reference and overlays it on the 3D view: the parts that moved,
+changed or are gone are drawn as purple ghosts where the reference had them, and a
+purple line runs from the reference aim to the current aim of each beam that moved. The
+status line counts the changes and the TaLIS rows that newly fail, are fixed, are worse
+or are better, and View ▸ Clear design comparison removes the overlay. File ▸ Export
+Julia script writes the design as a script for
+`briareus run`: the state of the session as a literal, then the target, the enabled
+beams, the TaLIS check and the drive as values that a sweep or an optimization changes
+and evaluates again. The commands load the same
+package as the window, which takes most of their time.
+
 `pkg> app update BriareusGUI` updates the app, and `pkg> app rm BriareusGUI` removes it
 (the shortcuts are deleted by hand). A shortcut runs a script that names the Qt
 libraries of the installed app for its splash, so `briareus --shortcut` is run again
@@ -173,12 +220,9 @@ window](@ref).
    since the save is offered in its place, and the properties of a part can relink its
    file or read it from the source again.
 
-   Sessions saved before frames (version 2 and older) are converted on load. A part
-   placed in the old foil frame, with z along the back normal of the foil, is
-   re-expressed in the frame of the backlighter foil at the same place. Beams that
-   followed a component aim are given aims in the frame of that component, with their
-   saved aims unchanged. In sessions before version 5 the part with the foil role was
-   named `backlighter`; it loads as the active foil under the same name.
+   A session file is loaded in the current format only. A file of another format
+   version is refused with an error that names the version found and the version
+   supported, and earlier formats are not converted.
 
    A session also contains the definition of each diagnostic it records (see
    *Diagnostics* below), CSV files included, and its histories use those definitions
@@ -199,9 +243,7 @@ window](@ref).
 
    A session also saves the window as it was left, so it reopens the same way. The saved
    state includes the camera pose and projection, whether the drive shows the 3D view,
-   the map or the x-ray image (with the image camera), and the chart of the Time tab. A
-   session from before version 13 opens on the default camera, the 3D view and the
-   Pulses chart.
+   the map or the x-ray image (with the image camera), and the chart of the Time tab.
 
 Two further steps use the view factors of the drive without computing them again: an
 x-ray image of the target (Compute ▸ X-ray image along the view) and the drive through a
@@ -252,7 +294,10 @@ without changing any result. The unconverted 1ω and 2ω light is drawn for NIF 
 beams as `unconverted_deposition` deposits it. For each beamlet the drawing shows the
 `nif_unconverted` footprint square at the 3ω best-focus plane, displaced toward the
 position of the beamlet in its quad, and the square beam converging to its focus.
-Outlines and center lines are drawn as rays and the converging beam as a volume. The
+Outlines and center lines are drawn as rays and the converging beam as a volume. View ▸
+Beams switches the drawn 1ω light from the nominal footprint to the 10% contour that the
+TaLIS rules measure to, or to that contour grown by the default errors and clearance
+([`omega1_contour`](@ref)); the choice changes the drawing only. The
 participation dots of a color switch once the drive has a power ratio for that color
 (below).
 
@@ -288,8 +333,7 @@ bindings. Help ▸ Documentation opens this page.
   halfraums face each other across a cylinder package whose end faces close them, and
   the top face is observed; the opacity halfraum has an observed sample foil in its open
   end. The OMEGA starter is *Backlighter foil*, and *Empty* has no parts at all. The
-  dimensions are illustrative mock-ups, and a session saved with the earlier hohlraum or
-  foil template loads as these parts. The Insert menu (and the target properties) adds
+  dimensions are illustrative mock-ups. The Insert menu (and the target properties) adds
   spheres, disks, washers, rectangles, cylinders, cones, bare hohlraum parts and STL
   meshes, placed at TCC. It also adds diagnostic windows in the wall of the selected
   hohlraum part, assemblies of the selected parts and frames. (`insert_starter!` still
@@ -358,6 +402,19 @@ bindings. Help ▸ Documentation opens this page.
   gives one part per solid. A *VisRad object* part is a component of an imported VisRad
   workspace; a VisRad rectangle, sphere or cylindrical hohlraum retains the VisRad element
   grid unless the part is given an element size.
+
+  Target ▸ Prepare CAD target guides a target fabrication export through three steps.
+  The first lists the STL parts with their facets and connected pieces
+  ([`connected_pieces`](@ref)) and splits each part of several pieces into one part per
+  piece, as members of an assembly named after the part. The second suggests roles from
+  the geometry ([`cad_roles`](@ref)): the cavities, with the parts that bound them, a
+  round closed part as the observed capsule, a sheet as a backlighter foil and the rest
+  as hardware. A cavity is looked for at the target center and at the center of each part
+  that encloses it, so each halfraum of a pair is found. The third gives the suggested
+  roles, fitting a sphere to a CAD capsule, and lists the cylinders, cones, spheres and
+  tori that the drive fits to each part with a role ([`curved_components`](@ref)) with the
+  share of its area left flat. The suggestions are heuristics, and each role can be
+  changed afterward in Properties.
 
   The *Role* of a part marks it for the analyses, and the part name is unchanged. The
   roles are:
@@ -451,8 +508,22 @@ The center canvas navigates as a CAD tool:
 The near and far planes follow the eye, so nothing is clipped however close the view.
 The View menu contains the standard views, a perspective or orthographic projection,
 turntable (z up) or free rotation, the cutaway, Look from port (the port of a beam or
-any θ, φ) and Save view as image. Switching the turntable back on levels a view that a
-free rotation rolled. Help ▸ Mouse and keys lists the bindings.
+any θ, φ), Look from diagnostic and Save view as image. Switching the turntable back on
+levels a view that a free rotation rolled. Help ▸ Mouse and keys lists the bindings.
+
+Look from diagnostic lists the diagnostics of the facility whose definitions give a line
+of sight (`sight_line`). The view turns to look along the chosen one from the instrument.
+The hardware that enters its volume within the target positioning error is selected and
+named in the status line, together with the observed parts. The outline of the volume is
+drawn: the field of view at the center of the view and the generators toward the optic,
+a cone to the pinhole or a cylinder. The image that the diagnostic sees (`sight_image`) is
+laid over the geometry in the plane through the center of the view, one square per pixel
+of an orthographic image along the line of sight. It shows the drive field that colors the
+body, on the scale of the body, or else the radiosity of the drive, a synthetic x-ray
+image. Without a drive, it marks where the observed surface and the foils are visible,
+and the status line gives that visible area as projected along the line of sight. A
+radiography line is drawn the same way, so its image is the silhouette of the parts that
+it crosses. View ▸ Clear diagnostic overlay removes the outline and the image.
 
 A placement triad is drawn on the selected part, piece or assembly, in the axes of the
 frame it is placed in (Properties ▸ *Placed in*). A drag on an arrow moves the part
@@ -504,9 +575,25 @@ picking and the outline exact.
 
 Beams are drawn as rays or as volumes. A ray runs along each axis from the lens side to
 the surface it reaches, with the aim point marked. Beams are colored by group or by
-their worst clearance or TaLIS status, in the colors of the tree. The target is colored
+their worst clearance or TaLIS status, in the colors of the tree. Scan outages in the
+beam properties runs the beam rules of engagement on the drive of the design with the
+default criteria (`Briareus.roe_default_criteria`, engineering defaults) and colors each
+beam by tier: green may drop, amber needs approval and red delays the shot. A selected
+beam shows the criterion that binds it and its quad, with the score and the thresholds.
+The Outages tab draws the chamber port map of the scan ([`port_map`](@ref)), each quad or
+beam in the color of its tier on two polar disks, one per hemisphere. A click on a mark
+adds it to a hypothetical outage, or takes it out, and the table beside the map scores
+the picked units together against every criterion of the scan ([`roe_outage`](@ref)),
+so three or more units dropped at once are checked before the shot.
+The target is colored
 by component or by the absorbed laser intensity, the x-ray radiosity or the incident
-x-ray flux (W/cm²); a drive coloring computes the drive when it is missing. Two further
+x-ray flux (W/cm²); a drive coloring computes the drive when it is missing. For a design
+imported from a VisRad workspace that saves its laser deposition, the coloring Laser,
+Briareus − VisRad paints the difference of the absorbed intensity on a diverging scale,
+with the VisRad values resampled onto the mesh of the window. The Drive tab of such a
+design adds a table Against VisRad: per object, the absorbed laser power of both sides
+and the area-weighted rms, largest difference and correlation of the absorbed flux, the
+laser rows of [`compare_visrad`](@ref) with VisRad resampled ([`visrad_residuals`](@ref)). Two further
 views share the canvas. One is the capsule θ–φ flux map, or the foil face for a foil.
 The other is an x-ray image (Compute ▸ X-ray image along the view, `xray_image!`), the
 radiance of the surfaces seen along the direction of the 3D view, framed as the view
@@ -546,8 +633,8 @@ The bottom panel has the following tabs.
   pulse table ([`read_pulse_table`](@ref)) of power against time per cone group, quad or
   beam, in which disabled beams stay off, or from a published shape
   (`Controllers.PULSE_SHAPES`). The published shapes are the delivered total power of
-  N221204 ([`n221204_pulse`](@ref)) and of N191118 and N210601
-  ([`zylstra2022_fig2`](@ref)), with each beam reaching its set power at the peak. A
+  N221204 ([`n221204_pulse`](@ref Briareus.Benchmarks.n221204_pulse)) and of N191118 and N210601
+  ([`zylstra2022_fig2`](@ref Briareus.Benchmarks.zylstra2022_fig2)), with each beam reaching its set power at the peak. A
   table column for a cone or a quad is the power per quad, shared by the beams of that
   quad in the table, so the pulses fire the same total whether quads are split or not.
   The box beside *Pulses ▾* switches the columns to the power per beam
@@ -612,7 +699,9 @@ The bottom panel has the following tabs.
   *X-ray power* charts the Tᵣ of each recorded diagnostic, with the intensity toward it
   in TW/sr on the right axis. *X-ray imagers* shows the images of each imager in the
   history, one at a time, at the time cursor or for the recording (time-integrated, or a
-  frame per gate), and opens one in the main image view. Radiography definitions are
+  frame per gate), and opens one in the main image view. On a target with closing
+  entrance holes, a line of sight through a lip is weighted by the open fraction of the
+  lip at each step, so the images dim behind the lip as it closes. Radiography definitions are
   listed and do not record anything yet.
 
   ![The Diagnostics tab on its x-ray imagers after a drive history. The tab shows the categories with the number recorded in each, the recorded instrument as a chip, the history images of the lower SXI in a list, and the image chosen beside it.](assets/gui/diagnostics.png)
@@ -674,6 +763,52 @@ The bottom panel has the following tabs.
   is marked out of date when the target, the beams or any setting it used changes. The
   report exports as CSV with [`write_talis_csv`](@ref), and the header of the file lists
   the settings, the checks not evaluated and the requirements out of scope.
+  With the 1ω rules on, the check also leaves the 1ω verdict of every facet of the checked
+  hardware ([`omega1_disposition`](@ref)), and *Color target by* shows it in two modes.
+  *1ω disposition* draws hardware that clears in gray, hardware in a footprint that
+  scatters by its curvature in bluish green, hardware that is tight, that clears only by
+  its reflection or that needs review in amber, and failing hardware in vermilion. *1ω
+  clearance margin* draws the worst-case margin on a scale of ±5 mm about zero. *Tight
+  below* sets the margin up to which clearing hardware counts as tight, and a check box
+  draws the curved hardware as clear, which leaves only tight, review and failing
+  hardware colored. Both change the drawing only. A click on a row of the report puts it
+  under inspection, and a second click takes it out. For a 1ω row the 3D view then shows
+  only the nearest side of the 1ω beamlet that sets the margin: the outline of its 10%
+  contour, the worst-case clearance plane as a translucent sheet, and the caliper from the
+  hardware point to the contour; the terms of the margin show on hover. For a management
+  row decided on reflection it also shows the incident and reflected rays, the direction
+  to the threatened port with a ring about it, and the cone that open ports must stay
+  outside; the hover text gives the angles of the port. *Daylight view*
+  turns the camera down that beamlet in orthographic projection, so that the gap seen is
+  the transverse distance the rule measures, and *Grazing view* looks along the nearest
+  side with the beam running up the view. *Pinch* adds the nearest side of every other
+  beam whose 1ω margin to the same part is below the tight threshold, which shows the
+  beams that close in on a part without their whole 1ω volumes. In a 1ω color mode a
+  click on a facet gives its verdict, margin, beamlet, radii and port angle in the status
+  line, and the same verdict is labeled beside the pointer while it rests on a facet,
+  one clause per line. With a 1ω row selected, the tab also draws the plane across the beamlet through
+  the hardware point ([`omega1_slice`](@ref)): the 10% contour, the worst-case square
+  dashed, the cross-section of the hardware and the caliper with its length.
+- **Keep-out map:** the clearance page also draws the keep-outs of the shot on a sphere
+  about the target chamber center ([`corridor_map`](@ref)), at a radius to choose. The
+  sphere is blue where 3ω light crosses it, vermilion in 1ω light and purple in the line
+  of sight of a ticked diagnostic. The open region, where new hardware such as stalks and
+  shields fits, is green, and yellow where its margin is below the tight threshold of the
+  TaLIS page. The map uses the errors of the clearance check and the rule tolerance of
+  the TaLIS checks, and a line gives the open share of the sphere and the widest margin
+  with its direction. The camera steps back to take the sphere in when the map is
+  switched on from a closer view. A plane through a point, with a normal and a half-width
+  to choose, takes the place of the sphere for a slice through the mounting zone. The
+  Clearance tab draws the map flat, the two hemispheres of the sphere as disks with the
+  polar angle from the center of each (as [`corridor_map_svg`](@ref) draws them) or the
+  plane as a square, and Export SVG writes that drawing ([`write_corridor_map_svg`](@ref)).
+  With *Shadowed by the target* (on by default), the parts of the target shadow the
+  keep-outs: where every line of light that reaches a sample, through the focal spot and
+  within the f-cone, meets a part on the way from the lens, that beam does not keep the
+  sample out, and where no keep-out is left the sample is drawn gray. The line gives the
+  share of the surface where the target shadows a keep-out and the share it leaves open.
+  The map is marked out of date when the beams, the ticked diagnostics, the target or a
+  setting changes, and it is not saved with the session.
 
 ### Files in and out
 
@@ -793,3 +928,13 @@ record!(sess); undo!(sess)                       # undo/redo steps (a window rec
 
 The screenshots on this page are produced by `dev/gui_screenshots.jl` in the
 repository, which drives the real window through the same callbacks as its menus.
+
+## The boundary with Briareus
+
+The application calls the exported functions of Briareus, and a short list of internals
+that it reaches through one submodule. A test of the application fails when its source
+refers to any other private name of the core.
+
+```@docs
+Briareus.GUIAPI
+```

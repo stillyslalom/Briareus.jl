@@ -24,6 +24,8 @@ const FIELD_COLORMAP = :inferno
 const HIGHLIGHT = RGBAf(0.1, 0.6, 1.0, 0.8)
 const GHOST = RGBAf(0.6, 0.6, 0.65, 0.18)       # components left out of the calculations
 const SWEEP_GHOST = RGBAf(0.9, 0.6, 0.0, 0.35)  # the moved parts at the selected sweep step
+const COMPARE_GHOST = RGBAf(0.55, 0.3, 0.75, 0.3)   # the differing parts of a reference design
+const COMPARE_ARROW = RGBAf(0.45, 0.15, 0.65, 1.0)  # and the shifts of its beam aims
 const BEAM_SELECTED = RGBAf(1.0, 0.95, 0.2, 1.0)
 const BEAM_OFF = RGBAf(0.5, 0.5, 0.5, 0.25)
 const VOLUME_ALPHA = 0.22f0
@@ -90,6 +92,17 @@ struct SceneCanvas
     triad_at::Base.RefValue{Any}                 # (part index, name, frame) of the triad shown
     placing::Base.RefValue{Any}                  # the `TriadDrag` in progress, or nothing
     triad_hover::Base.RefValue{Any}              # the triad handle under the pointer, or nothing
+    focus_mesh::Any                              # the TaLIS row under inspection: the clearance
+    focus_lines::Any                             # plane and reflection cone, and their lines
+    corridor::Any                                # the keep-out map on its sphere (`show_corridor!`)
+    corridor_faces::Base.RefValue{Any}           # its triangles: (centers, outward normals, colors)
+    sight_frame::Any                             # the view from a diagnostic (`show_sight!`): the
+    sight_image::Any                             # outline of its volume and the image it sees,
+    sight::Base.RefValue{Any}                    # and the definition it is of (`nothing`: none)
+    compare_ghost::Any                           # a reference design (`show_comparison!`): its parts
+    compare_arrows::Any                          # that differ, and the shifts of the beam aims
+    hover_label::Any                             # the 1ω verdict of the facet under the pointer,
+    hover_tri::Base.RefValue{Int}                # and that facet (0: none)
 end
 
 """
@@ -138,6 +151,18 @@ function scene_canvas(sess::DesignSession)
                                  visible = false, overdraw = true)
     place_label = text!(sc, _NOPOINT3; text = [""], fontsize = 13, markerspace = :pixel,
                         align = (:left, :bottom), offset = (4, 2), visible = false, overdraw = true)
+    focus_mesh = mesh!(sc, tri...; color = fill(RGBAf(0, 0, 0, 0), 3), transparency = true, visible = false)
+    focus_lines = linesegments!(sc, _NOSEG3; color = [NAN_COLOR, NAN_COLOR], linewidth = 2, visible = false,
+                                overdraw = true)
+    corridor = mesh!(sc, tri...; color = fill(RGBAf(0, 0, 0, 0), 3), transparency = true, visible = false)
+    sight_frame = linesegments!(sc, _NOSEG3; color = SIGHT_FRAME, linewidth = 1.5, visible = false, overdraw = true)
+    sight_image = mesh!(sc, tri...; color = fill(RGBAf(0, 0, 0, 0), 3), shading = Makie.NoShading, overdraw = true,
+                        visible = false)
+    compare_ghost = mesh!(sc, tri...; color = COMPARE_GHOST, transparency = true, visible = false)
+    compare_arrows = linesegments!(sc, _NOSEG3; color = COMPARE_ARROW, linewidth = 2.5, visible = false, overdraw = true)
+    hover_label = text!(sc, _NOPOINT3; text = [""], fontsize = 13, markerspace = :pixel, color = :black,
+                        glowcolor = RGBAf(1, 1, 1, 0.9), glowwidth = 4, align = (:left, :bottom), offset = (10, 6),
+                        visible = false, overdraw = true)
     cb = Colorbar(fig[1, 2]; colormap = [NAN_COLOR, NAN_COLOR], limits = (0.0, 1.0), label = " ",
                   height = Relative(0.6), tellheight = false)
     triad = _triad_scene(sc)
@@ -147,7 +172,9 @@ function scene_canvas(sess::DesignSession)
                     Ref(true), Ref(0), ghost, translucent, wire, sections, uc_volumes, uc_lines,
                     Ref(cut_region(sess.view)), sweep_ghost, frame_axes, frame_names,
                     place_arrows, place_rings, place_ghost, place_beams, place_label, Ref(0.1),
-                    Ref{Any}(nothing), Ref{Any}(nothing), Ref{Any}(nothing))
+                    Ref{Any}(nothing), Ref{Any}(nothing), Ref{Any}(nothing), focus_mesh, focus_lines, corridor,
+                    Ref{Any}(nothing), sight_frame, sight_image, Ref{Any}(nothing), compare_ghost, compare_arrows,
+                    hover_label, Ref(0))
     cam.pick = (o, d) -> min(_pick_surface(c, sess, o, d)[1], _pick_ghost(sess, o, d)[1])
     cam.pivot = () -> selection_center(sess)
     cam.on_click = (o, d, px) -> _click!(c, sess, o, d, px)
@@ -156,11 +183,11 @@ function scene_canvas(sess::DesignSession)
     cam.handle_move = px -> _triad_move!(c, sess, px)
     cam.handle_release = px -> _triad_release!(c, sess, px)
     cam.handle_cancel = () -> _triad_cancel!(c, sess)
-    cam.hover = px -> _triad_hover!(c, sess, px)
+    cam.hover = px -> (_triad_hover!(c, sess, px); _disposition_hover!(c, sess, px))
     # The triad keeps its size on screen.
     # The session keeps the pose without notifying; the pose is saved but is not an edit.
     cam.on_change = () -> (_update_triad!(c); c.triad_at[] === nothing || _draw_placement_triad!(c, sess);
-                           sess.view.camera.val = camera_pose(cam); c.dirty[] = true)
+                           _corridor_near_side!(c); sess.view.camera.val = camera_pose(cam); c.dirty[] = true)
     attach_cad_camera!(sc, cam)
     # Esc clears the selection (the canvas has the keyboard while the pointer is on it)
     on(sc, Makie.events(sc).keyboardbutton; priority = 90) do e
@@ -173,13 +200,19 @@ function scene_canvas(sess::DesignSession)
     # A pose set by a loaded session; `nothing` gives the default view, fitted to the
     # target.
     on(p -> _apply_camera!(c, p), v.camera)
+    on(_ -> _draw_talis_focus!(c, sess), sess.talis.focus)
+    onany((_...) -> _disposition_hover!(c, sess, nothing), sess.target.target, sess.talis.disposition, v.color)
+    onany((_...) -> _draw_corridor!(c, sess), sess.corridor.map, sess.talis.tight)
+    onany((_...) -> c.sight[] === nothing || _draw_sight!(c, sess), sess.target.target, dr.result, v.color)
+    onany((_...) -> v.color[] in DISPOSITION_MODES && _draw_body!(c, sess), sess.talis.disposition,
+          sess.talis.tight, sess.talis.hide_curved)
     onany((_...) -> _draw_body!(c, sess), sess.target.target, dr.result, v.color, dr.field,
           sess.time.cursor, sess.time.history, v.cutaway, v.display, v.cut_azimuth, v.cut_width,
           v.cut_components, v.cut_kind, v.cut_axis, v.cut_range, v.cut_point, v.cut_normal,
           v.cut_shift)
     onany((_...) -> _draw_beams!(c, sess), sess.target.target, sess.beams.beams,
-          sess.beams.enabled, sess.beams.cluster, v.beams, v.beam_color, v.beam_length, sess.review.report,
-          sess.talis.report, v.hidden_beams, v.show_off, v.shown_1w, v.shown_2w)
+          sess.beams.enabled, sess.beams.cluster, v.beams, v.beam_color, v.beam_length, sess.roe.report, sess.review.report,
+          sess.talis.report, v.hidden_beams, v.show_off, v.shown_1w, v.shown_2w, v.omega1_contour)
     onany((_...) -> _draw_selection!(c, sess), v.selection, v.extra, sess.target.target,
           v.cutaway, v.cut_azimuth, v.cut_width, v.cut_components, v.cut_kind, v.cut_axis,
           v.cut_range, v.cut_point, v.cut_normal, v.cut_shift, sess.beams.beams, sess.beams.cluster)
@@ -254,6 +287,157 @@ function look_from_port!(c::SceneCanvas, sess::DesignSession, θ::Real, φ::Real
     cam.lookat = Makie.Vec3d(0, 0, 0)
     orient_camera!(cam, Makie.Vec3d(k...), up)
     fit_camera!(cam, Makie.Vec3d(0, 0, 0), sess.target.target[].scale)
+    return c
+end
+
+"""
+    look_from_sight!(c::SceneCanvas, line::SightLine; radius = 2 * line.radius)
+
+Look along a diagnostic line of sight from the side of the instrument toward the center of
+its view, fitted to a sphere of `radius` (mm, at least 1 mm) about that center: by
+default twice the radius of the view, the field of view and its surroundings.
+"""
+function look_from_sight!(c::SceneCanvas, l::SightLine; radius::Real = 2 * l.radius)
+    k = -l.axis
+    up = abs(k[3]) < 0.95 ? Makie.Vec3d(0, 0, 1) : Makie.Vec3d(1, 0, 0)
+    cam = c.camera
+    cam.lookat = Makie.Vec3d(l.center...)
+    orient_camera!(cam, Makie.Vec3d(k...), up)
+    fit_camera!(cam, Makie.Vec3d(l.center...), max(Float64(radius), 1.0))
+    return c
+end
+
+const SIGHT_FRAME = RGBAf(0.0, 0.62, 0.45, 1.0)
+const SIGHT_SEEN = RGBAf(0.0, 0.75, 0.9, 0.6)      # the observed surface and foils in the image
+const SIGHT_OTHER = RGBAf(0.55, 0.55, 0.55, 0.3)   # the other parts it meets
+
+"""
+    show_sight!(c::SceneCanvas, sess, id) -> view / clear_sight!(c)
+
+Lay the view from diagnostic `id` over the 3D view: the outline of the volume of its line
+of sight (the field of view at the center of the view, the generators toward the optic,
+a cone to the pinhole or a cylinder, and the pinhole where it lies within reach of the
+target) and the image that it sees ([`sight_image`](@ref)) in the plane through the center
+of the view, drawn over the geometry. The image follows the coloring of the body: a drive
+field when the body shows one, else the radiosity of the drive, else the visible area of
+the observed surface and the foils. `show_sight!` returns the [`sight_image`](@ref) shown;
+`clear_sight!` removes the overlay.
+"""
+function show_sight!(c::SceneCanvas, sess::DesignSession, id::AbstractString)
+    c.sight[] = String(id)
+    return _draw_sight!(c, sess)
+end
+
+function clear_sight!(c::SceneCanvas)
+    c.sight[] = nothing
+    c.sight_frame.visible[] = false
+    c.sight_image.visible[] = false
+    c.dirty[] = true
+    return c
+end
+
+function _draw_sight!(c::SceneCanvas, sess::DesignSession)
+    id = c.sight[]
+    f = sess.view.color[]
+    # the field of the body, else what the drive gives; nothing once the definition is gone
+    im = try
+        f in DRIVE_FIELDS ? sight_image(sess, id; field = f) : sight_image(sess, id)
+    catch err
+        err isa ArgumentError || rethrow()
+        try
+            sight_image(sess, id)
+        catch err2
+            err2 isa ArgumentError || rethrow()
+            clear_sight!(c)
+            return nothing
+        end
+    end
+    l, cam = im.line, im.camera
+    t = sess.target.target[]
+    # the outline: circles across the axis and generators along it
+    e1, e2 = cam.right, cam.up
+    circle(o, r) = [o + r * (cos(a) * e1 + sin(a) * e2) for a in range(0, 2π; length = 49)]
+    seg = Point3f[]
+    ring(o, r) = (q = circle(o, r); for k in 1:48 push!(seg, Point3f(q[k]...), Point3f(q[k+1]...)) end)
+    D = isfinite(l.distance) ? l.distance : Inf
+    reach = 3 * max(t.scale, l.radius)
+    L = min(D, reach)
+    rad(s) = l.radius + (isfinite(D) ? (l.end_radius - l.radius) * s / D : 0.0)
+    ring(l.center, l.radius)
+    ring(l.center + L * l.axis, rad(L))
+    D <= reach && l.end_radius == 0 &&
+        foreach(w -> push!(seg, Point3f((l.center + D * l.axis - 0.05 * l.radius * w)...),
+                           Point3f((l.center + D * l.axis + 0.05 * l.radius * w)...)), (e1, e2))
+    s0 = l.through ? -reach : 0.0
+    l.through && ring(l.center + s0 * l.axis, l.radius)
+    for a in range(0, 2π; length = 9)[1:8]
+        w = cos(a) * e1 + sin(a) * e2
+        push!(seg, Point3f((l.center + s0 * l.axis + l.radius * w)...), Point3f((l.center + L * l.axis + rad(L) * w)...))
+    end
+    _update!(c.sight_frame, seg; visible = true)
+    # the image in the plane of the center of the view, as the diagnostic sees it
+    vals = im.values
+    ny, nx = size(vals)
+    if im.field === :visible
+        col = x -> isnan(x) ? RGBAf(0, 0, 0, 0) : x > 0.5 ? SIGHT_SEEN : SIGHT_OTHER
+    else
+        # on the scale of the body when it shows the same field
+        fin = filter(isfinite, vals)
+        lo, hi = isempty(fin) ? (0.0, 1.0) : extrema(fin)
+        im.field === :laser && (lo = 0.0)
+        hi > lo || (hi = lo + 1)
+        f === im.field && ((lo, hi) = c.colorbar.limits[])
+        cmap = Makie.to_colormap(FIELD_COLORMAP)
+        col = x -> isfinite(x) ? (k = _cmap_color(cmap, (x - lo) / (hi - lo)); RGBAf(k.r, k.g, k.b, 0.8)) :
+                   RGBAf(0, 0, 0, 0)
+    end
+    # one square per pixel the line of sight meets, in its color (row 1 at the top)
+    w, h = cam.width / nx, cam.height / ny
+    corner(i, j) = l.center + (j - 1 - nx / 2) * w * e1 + (ny / 2 - i + 1) * h * e2
+    pts, cols = Point3f[], RGBAf[]
+    for j in 1:nx, i in 1:ny
+        x = vals[i, j]
+        isnan(x) && continue
+        a, b, cc, d = corner(i, j), corner(i, j + 1), corner(i + 1, j + 1), corner(i + 1, j)
+        append!(pts, Point3f.((a, b, cc, a, cc, d)))
+        k = col(x)
+        append!(cols, (k, k, k, k, k, k))
+    end
+    if isempty(pts)
+        _update!(c.sight_image, _NOTRI...; color = fill(RGBAf(0, 0, 0, 0), 3), visible = false)
+    else
+        _update!(c.sight_image, pts, _faces(length(pts) ÷ 3); color = cols, visible = true)
+    end
+    c.dirty[] = true
+    return im
+end
+
+"""
+    show_comparison!(c::SceneCanvas, comparison) / clear_comparison!(c)
+
+Overlay a reference design on the 3D view ([`compare_design`](@ref)): its parts that
+moved, changed or are gone as translucent purple ghosts where the reference had them,
+and a purple line from the reference aim to the current aim of each beam whose aim
+moved, drawn over the geometry. `clear_comparison!` removes the overlay.
+"""
+function show_comparison!(c::SceneCanvas, cmp)
+    pts = Point3f[]
+    for comp in cmp.ghost, (i, j, k) in comp.mesh.triangles
+        vs = comp.mesh.vertices
+        push!(pts, Point3f(vs[i]...), Point3f(vs[j]...), Point3f(vs[k]...))
+    end
+    isempty(pts) ? _update!(c.compare_ghost, _NOTRI...; visible = false) :
+                   _update!(c.compare_ghost, pts, _faces(length(pts) ÷ 3); visible = true)
+    seg = Point3f[p for (a, b) in cmp.arrows for p in (Point3f(a...), Point3f(b...))]
+    isempty(seg) ? _update!(c.compare_arrows, _NOSEG3; visible = false) : _update!(c.compare_arrows, seg; visible = true)
+    c.dirty[] = true
+    return c
+end
+
+function clear_comparison!(c::SceneCanvas)
+    c.compare_ghost.visible[] = false
+    c.compare_arrows.visible[] = false
+    c.dirty[] = true
     return c
 end
 
@@ -398,11 +582,35 @@ function _click!(c::SceneCanvas, sess::DesignSession, o, d, px)
         t = sess.target.target[]
         id = component_id(sess.target, t.components[t.tri_comp[tri]].name)
         add ? select_add!(sess.view, id) : select!(sess.view, id)
+        pick_disposition!(sess, tri)                  # the 1ω verdict of the facet, in a 1ω color mode
     else
         add || select!(sess.view, "")
     end
     c.dirty[] = true
     return nothing
+end
+
+# Pointer moved with no button held, in a 1ω color mode: label the facet under it with its
+# 1ω verdict (`disposition_label`), at the point hit; redrawn only when the facet changes.
+# Over a triad handle, a beam or a part left out of the calculations, or with `px ===
+# nothing` (the target, the disposition or the color mode changed), the label is hidden.
+function _disposition_hover!(c::SceneCanvas, sess::DesignSession, px)
+    k, at = 0, nothing
+    if px !== nothing && sess.view.color[] in DISPOSITION_MODES && c.triad_hover[] === nothing &&
+       _pick_beam(c, sess, px) === nothing
+        o, d = pixel_ray(c.camera, px)
+        τ, tri = _pick_surface(c, sess, o, d)
+        if tri != 0 && τ < _pick_ghost(sess, o, d)[1]
+            k, at = tri, Point3f((Makie.Vec3d(o...) + τ * Makie.Vec3d(d...))...)
+        end
+    end
+    k == c.hover_tri[] && return false
+    c.hover_tri[] = k
+    text = k == 0 ? "" : disposition_label(sess, k)
+    isempty(text) ? _update!(c.hover_label, _NOPOINT3; text = [""], visible = false) :
+                    _update!(c.hover_label, [at]; text = [text], visible = true)
+    c.dirty[] = true
+    return true
 end
 
 # On double click, fit the clicked component or beam, or the whole target on empty space.
@@ -456,11 +664,16 @@ selection_center(sess::DesignSession) = (b = selection_bounds(sess); b === nothi
 # at the time cursor's step of the drive history when it shows one (`cursor_values`).
 function _body_coloring(sess::DesignSession)
     field = sess.view.color[]
-    field === :component && return nothing
+    (field === :component || field in DISPOSITION_MODES) && return nothing
     t = sess.target.target[]
     dr = sess.drive
-    vals = cursor_values(sess, field)
-    if vals === nothing
+    vals = field === :visrad_residual ? visrad_parity(sess) : cursor_values(sess, field)
+    if field === :visrad_residual
+        vals === nothing && return nothing
+        res = dr.result[]
+        res.evaluation.scenario.target === t && return vals
+        res.evaluation.scenario === dr.scenario[] || return nothing
+    elseif vals === nothing
         res = dr.result[]
         res === nothing && return nothing
         s = res.evaluation.scenario
@@ -524,10 +737,7 @@ end
 # component or the value of a drive field on its element.
 function _draw_body!(c::SceneCanvas, sess::DesignSession)
     t = sess.target.target[]
-    g = sess.target.ghost[]
-    # with the beams drawn, and the parts left out of the calculations (CAD mounting
-    # hardware can reach 10² mm): the clip planes hold them all
-    c.camera.bounds = (Makie.Vec3d(0, 0, 0), max(2.2 * t.scale, g === nothing ? 0.0 : 1.05 * g.scale))
+    _camera_bounds!(c, sess)
     c.camera.home = (Makie.Vec3d(0, 0, 0), t.scale)
     if c.fitted[] === nothing
         _apply_camera!(c, sess.view.camera[])          # a session's pose, or the default
@@ -579,7 +789,9 @@ function _draw_body!(c::SceneCanvas, sess::DesignSession)
     cb = c.colorbar
     used = unique!(sort!(vcat(otri, ctri, wtri)))
     col = Dict{Int,RGBAf}()
-    if vals === nothing
+    if v.color[] in DISPOSITION_MODES
+        _disposition_colors!(col, c, sess, used)
+    elseif vals === nothing
         # Component colors are keyed in the model tree by its swatches; the canvas does
         # not show a key.
         pal = component_colors(t)
@@ -593,19 +805,26 @@ function _draw_body!(c::SceneCanvas, sess::DesignSession)
         lo, hi = isempty(fin) ? (0.0, 1.0) : extrema(fin)
         v.color[] === :laser && (lo = 0.0)
         hi > lo || (hi = lo + 1)
+        parity = v.color[] === :visrad_residual
+        if parity                                     # a diverging scale about zero
+            hi = max(abs(lo), abs(hi))
+            hi > 0 || (hi = 1.0)
+            lo = -hi
+        end
         # a drive history's step: one scale for the whole history
-        rng = cursor_range(sess, v.color[])
+        rng = parity ? nothing : cursor_range(sess, v.color[])
         rng === nothing || ((lo, hi) = rng)
-        at = time_label(sess)
-        cmap = Makie.to_colormap(FIELD_COLORMAP)
+        at = parity ? "" : time_label(sess)
+        cmap = Makie.to_colormap(parity ? MARGIN_COLORMAP : FIELD_COLORMAP)
         for k in used
             x = tv(k)
             col[k] = isfinite(x) ? _cmap_color(cmap, (x - lo) / (hi - lo)) : NAN_COLOR
         end
-        cb.colormap[] = FIELD_COLORMAP
+        cb.colormap[] = parity ? MARGIN_COLORMAP : FIELD_COLORMAP
         cb.limits[] = (lo, hi)
         cb.ticks[] = Makie.automatic
-        cb.label[] = DRIVE_FIELD_LABELS[v.color[]] * (isempty(at) ? "" : " at " * at[5:end])
+        cb.label[] = parity ? "absorbed laser intensity, Briareus − VisRad (W/cm²)" :
+                     DRIVE_FIELD_LABELS[v.color[]] * (isempty(at) ? "" : " at " * at[5:end])
         _show_colorbar!(c, true)
     end
     n = length(otri)
@@ -629,6 +848,155 @@ function _draw_body!(c::SceneCanvas, sess::DesignSession)
     c.ntriangles[] = n
     c.dirty[] = true
     return c
+end
+
+# The TaLIS row under inspection (`focus_talis_row!`): the nearest sides of the 1ω beamlet
+# as the outline of the 10% contour and the translucent worst-case clearance plane, the
+# caliper from the hardware to the contour, and for a reflection its rays and the cone
+# that open ports must stay outside. The lines are drawn over the geometry.
+const FOCUS_SHEET = RGBAf(0.84, 0.37, 0.0, 0.3)
+const FOCUS_PINCH = RGBAf(0.8, 0.47, 0.65, 0.3)
+const FOCUS_CONE = RGBAf(0.9, 0.62, 0.0, 0.22)
+const FOCUS_CONTOUR = RGBAf(0.84, 0.37, 0.0, 1.0)
+const FOCUS_CALIPER = RGBAf(0.0, 0.0, 0.0, 1.0)
+const FOCUS_RAY = RGBAf(0.8, 0.0, 0.0, 1.0)
+const FOCUS_PORT = RGBAf(0.0, 0.45, 0.7, 1.0)
+
+function _draw_talis_focus!(c::SceneCanvas, sess::DesignSession)
+    f = sess.talis.focus[]
+    pts, cols = Point3f[], RGBAf[]
+    segs, scols = Point3f[], RGBAf[]
+    P(x) = Point3f(x...)
+    seg(s, col) = (push!(segs, P(s[1]), P(s[2])); push!(scols, col, col))
+    function tris(g, col)
+        for face in g.faces, i in face
+            push!(pts, P(g.vertices[i]))
+            push!(cols, col)
+        end
+    end
+    if f !== nothing && f.surface !== nothing
+        tris(f.surface, FOCUS_SHEET)
+        foreach(s -> seg(s, FOCUS_CONTOUR), f.surface.outline)
+        seg(f.surface.caliper, FOCUS_CALIPER)
+        for p in f.pinch                               # the other beams that pinch the part
+            tris(p.surface, FOCUS_PINCH)
+            foreach(s -> seg(s, FOCUS_CONTOUR), p.surface.outline)
+            seg(p.surface.caliper, FOCUS_CALIPER)
+        end
+    end
+    if f !== nothing && f.cone !== nothing
+        tris(f.cone, FOCUS_CONE)
+        seg(f.cone.incident, FOCUS_RAY)
+        seg(f.cone.reflected, FOCUS_RAY)
+        seg(f.cone.port, FOCUS_PORT)
+        foreach(s -> seg(s, FOCUS_PORT), f.cone.ring)
+    end
+    if isempty(pts)
+        _update!(c.focus_mesh, _NOTRI...; color = fill(RGBAf(0, 0, 0, 0), 3), visible = false)
+    else
+        _update!(c.focus_mesh, pts, _faces(length(pts) ÷ 3); color = cols, visible = true)
+    end
+    if isempty(segs)
+        _update!(c.focus_lines, _NOSEG3; color = [NAN_COLOR, NAN_COLOR], visible = false)
+    else
+        _update!(c.focus_lines, segs; color = scols, visible = true)
+    end
+    c.dirty[] = true
+    return c
+end
+
+# The sphere that the clip planes of the camera hold: the target with the beams drawn, the
+# parts left out of the calculations (CAD mounting hardware can reach 10² mm) and the
+# keep-out map.
+function _camera_bounds!(c::SceneCanvas, sess::DesignSession)
+    t, g, m = sess.target.target[], sess.target.ghost[], sess.corridor.map[]
+    c.camera.bounds = (Makie.Vec3d(0, 0, 0), max(2.2 * t.scale, g === nothing ? 0.0 : 1.05 * g.scale,
+                                                 m === nothing ? 0.0 : 1.05 * corridor_extent(m)))
+    return c
+end
+
+# The keep-out map of the session on its sphere or plane (`show_corridor!`): each cell in
+# the color of its drawing class, the open region faint so that the target shows through.
+function _draw_corridor!(c::SceneCanvas, sess::DesignSession)
+    m = sess.corridor.map[]
+    if m === nothing
+        _update!(c.corridor, _NOTRI...; color = fill(RGBAf(0, 0, 0, 0), 3), visible = false)
+    else
+        g = corridor_surface(m; tight = sess.talis.tight[])
+        col = [RGBAf(Makie.RGBf(_hexcolor(CORRIDOR_COLORS[k])), CORRIDOR_OPACITY[k]) for k in 1:6]
+        pts = Point3f[Point3f(g.vertices[i]...) for f in g.faces for i in f]
+        colors = repeat([col[k] for k in g.fills]; inner = 3)
+        c.corridor_faces[] = m.surface === :plane ? nothing :
+            (centers = [(pts[3i-2] + pts[3i-1] + pts[3i]) / 3 for i in eachindex(g.faces)],
+             origin = Point3f(m.origin...), radius = Float32(m.radius), colors)
+        _update!(c.corridor, pts, _faces(length(g.faces)); color = colors, visible = true)
+    end
+    _camera_bounds!(c, sess)
+    # an eye inside the sphere sees none of it: step back to take the whole map in
+    m === nothing || m.surface === :plane || norm(c.camera.eye - c.camera.lookat) > 1.5 * m.radius ||
+        fit_camera!(c.camera, Makie.Vec3d(m.origin...), m.radius)
+    _corridor_near_side!(c)
+    c.dirty[] = true
+    return c
+end
+
+# Only the side of a keep-out sphere that faces the eye is drawn. Drawn whole, the far
+# side shows through the faint open region of the near side, unlit and mixed with it:
+# seen from above, the open band about the equator then covers the south cap behind it,
+# and the lower half looks open. From inside the sphere, in perspective, every cell faces
+# the eye and all are drawn.
+function _corridor_near_side!(c::SceneCanvas)
+    f = c.corridor_faces[]
+    f === nothing && return c
+    eye = Point3f(c.camera.eye...)
+    # an orthographic view draws the whole scene, behind the eye too
+    inside = !c.camera.ortho && norm(eye - f.origin) <= f.radius
+    colors = copy(f.colors)
+    if !inside
+        clear = RGBAf(0, 0, 0, 0)
+        back = Point3f((c.camera.eye - c.camera.lookat)...)     # an orthographic view looks along it
+        for (i, p) in enumerate(f.centers)
+            dot(p - f.origin, c.camera.ortho ? back : eye - p) > 0 && continue
+            colors[3i-2] = colors[3i-1] = colors[3i] = clear
+        end
+    end
+    c.corridor.color[] = colors
+    return c
+end
+
+# The colors of the 1ω disposition of the last TaLIS check: the verdict of each triangle,
+# or its clearance margin on a diverging scale about zero. Without a disposition for this
+# target every triangle is drawn as not covered.
+const MARGIN_COLORMAP = :RdBu
+
+function _disposition_colors!(col, c::SceneCanvas, sess::DesignSession, used)
+    t = sess.target.target[]
+    tl = sess.talis
+    d = disposition_of(tl, t)
+    cb = c.colorbar
+    if d === nothing || sess.view.color[] === :omega1_disposition
+        st = disposition_status(tl, t)
+        for k in used
+            col[k] = _hexcolor(DISPOSITION_COLORS[st === nothing ? :unchecked : st[k]])
+        end
+        isempty(used) || _show_colorbar!(c, false)
+        return col
+    end
+    cmap = Makie.to_colormap(MARGIN_COLORMAP)
+    lim = DISPOSITION_RANGE
+    for k in used
+        m = d.margin[k]
+        col[k] = d.status[k] === :unchecked ? _hexcolor(DISPOSITION_COLORS[:unchecked]) :
+                 _cmap_color(cmap, (clamp(m, -lim, lim) + lim) / 2lim)
+    end
+    if !isempty(used)
+        cb.colormap[] = MARGIN_COLORMAP
+        cb.limits[] = (-lim, lim)
+        cb.ticks[] = Makie.automatic
+        cb.label[] = "worst-case 1ω clearance margin (mm)"
+        _show_colorbar!(c, true)
+    end
+    return col
 end
 
 _cmap_color(cmap, f) = RGBAf(cmap[clamp(round(Int, f * (length(cmap) - 1)) + 1, 1, length(cmap))])
@@ -764,7 +1132,7 @@ function _draw_unconverted!(c::SceneCanvas, sess::DesignSession, bs, style, L)
     for b in bs, h in 1:2
         beam_drawn(v, b.name, h) || continue
         col = UNCONVERTED_COLORS[h]
-        u = unconverted_light(b, h; length = L)
+        u = unconverted_light(b, h; length = L, mode = v.omega1_contour[])
         for (a, z) in (style === :rays ? vcat(u.outlines, u.axes) : u.outlines)
             push!(segs, Point3f(a...), Point3f(z...))
             push!(scols, col, col)
@@ -809,6 +1177,11 @@ end
 function _beam_status(sess::DesignSession)
     mode = sess.view.beam_color[]
     mode === :group && return nothing
+    if mode === :roe
+        sess.roe.report[] === nothing && return nothing
+        st = Dict(:green => :pass, :amber => :review, :red => :fail)
+        return Dict{String,Symbol}(k => st[v] for (k, v) in roe_tiers(sess.roe))
+    end
     r = mode === :talis ? sess.talis.report[] : sess.review.report[]
     r === nothing && return nothing
     rank = Dict(:fail => 0, :review => 1, :pass => 2)

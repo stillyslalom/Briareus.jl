@@ -5,9 +5,11 @@
 
 using LinearAlgebra: norm
 
-# Parts equal field by field (a `PartSpec` holds a Dict: `==` would compare identities).
+# Parts equal field by field, the fields of the geometry included (a `PartSpec` holds a
+# Dict: `==` would compare identities).
 _same_parts(a, b) = length(a) == length(b) &&
-    all(isequal(getfield(p, f), getfield(q, f)) for (p, q) in zip(a, b) for f in fieldnames(PartSpec))
+    all(isequal(getproperty(p, f), getproperty(q, f)) for (p, q) in zip(a, b)
+        for f in propertynames(p) if f !== :geometry)
 
 # A design with a tilted disk at x = 3 mm, a plate placed in its frame and four beams
 # aimed in the disk's frame.
@@ -74,7 +76,7 @@ end
     F0 = part_frames(d.target)
     @test commit_triad!(d.target, j, (:turn, 3), -45.0)
     F1 = part_frames(d.target)
-    Q = Briareus._axis_rotation(F0[:shield].R[:, 3], deg2rad(-45))
+    Q = Briareus.GUIAPI.axis_rotation(F0[:shield].R[:, 3], deg2rad(-45))
     @test isapprox(F1[:plate].R, Q * F0[:plate].R; atol = 1e-12) && isapprox(F1[:plate].origin, F0[:plate].origin; atol = 1e-12)
     @test triad_frame(d.target, j).R == F1[:shield].R && triad_frame(d.target, j).origin == F1[:plate].origin
 

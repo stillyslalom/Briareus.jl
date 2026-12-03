@@ -2,7 +2,7 @@
 # the calculations and drawn), component display modes, the exact clipping of the cutaway,
 # their session state, and the unconverted-light drive (no GL).
 
-using LinearAlgebra: norm, cross, dot
+using LinearAlgebra: norm, cross, dot, normalize
 
 _area(a, b, c) = norm(cross(b - a, c - a)) / 2
 _tris_area(ts) = sum((_area(t...) for t in ts); init = 0.0)
@@ -181,14 +181,78 @@ end
     # the drawn square is the zero contour of the footprint distance at every axial
     # position (`talis_check`'s square with the nominal footprint)
     sq(bl, s) = unconverted_square(bl, 1, s)
-    dist(x, (k, f, ô)) = Briareus._omega1_square(x - f, k, ô, fp.edge + fp.size / 2, fp.size / 2,
+    dist(x, (k, f, ô)) = Briareus.GUIAPI.omega1_square(x - f, k, ô, fp.edge + fp.size / 2, fp.size / 2,
                                                  fp.focus, fp.lens)
     @test all(abs(dist(p, bl)) < 1e-9 for bl in bls for s in (-30.0, 0.0, 12.0) for p in sq(bl, s))
+    # the TaLIS modes are the contours `talis_check` measures to
+    f10, fw = unconverted_footprint(1; mode = :talis_10pct), unconverted_footprint(1; mode = :talis_worst)
+    @test f10.edge == 4.45 && f10.size ≈ 22.7 && fw.edge ≈ 4.175 && fw.size ≈ 23.25
+    c10 = Briareus.omega1_contour()
+    @test all(abs(Briareus.GUIAPI.omega1_square(p - bl[2], bl[1], bl[3], c10.c0, c10.h0, f10.focus, f10.lens)) < 1e-9
+              for bl in bls for s in (-30.0, 0.0, 12.0) for p in unconverted_square(bl, 1, s; mode = :talis_10pct))
+    @test_throws ArgumentError unconverted_footprint(2; mode = :talis_10pct)
     # its near edge lies `edge` from the 3ω axis at the 3ω focus
     k, f, ô = bls[1]
     @test minimum(dot(p - f, ô) for p in sq(bls[1], 0.0)) ≈ fp.edge rtol = 1e-12
     u = unconverted_light(b, 1; length = 10.0)
     @test length(u.vertices) == 32 && length(u.faces) == 32 && length(u.outlines) == 16
+    # the drawn 1ω light follows the chosen contour: its near edge at the 3ω focus, and
+    # the 2ω light keeps its nominal footprint
+    near(u) = minimum(dot(p - f, ô) for seg in u.outlines[1:4] for p in seg)
+    @test near(u) ≈ fp.edge && near(unconverted_light(b, 1; length = 10.0, mode = :talis_10pct)) ≈ c10.edge
+    @test near(unconverted_light(b, 1; length = 10.0, mode = :talis_worst)) ≈ Briareus.omega1_contour(mode = :talis_worst).edge
+    @test unconverted_light(b, 2; length = 10.0, mode = :talis_worst).outlines == unconverted_light(b, 2; length = 10.0).outlines
+    vs = ViewState()
+    @test vs.omega1_contour[] === :nominal && set_omega1_contour!(vs, :talis_10pct).omega1_contour[] === :talis_10pct
+    @test_throws ArgumentError set_omega1_contour!(vs, :other)
+end
+
+@testset "1ω closest-approach geometry (no GL)" begin
+    # a point 0.5 mm outside the near side of the 10% contour of one beamlet
+    bl = first(nif_beams())
+    k = direction(bl)
+    a = omega1_closest_approach(Target(foil(:f, (0, 0, 0), (0, 0, 1); width = 1.0, n = 2)), [bl],
+                                1 => Tuple(unconverted_beamlets(bl)[1][3] * 3.95))
+    ô = a.beamlet[3]
+    @test a.face_mask == 0x01 && a.focus_shift == 1.0
+    g = closest_approach_surface(a; span = 6.0)
+    # the outline is the near side of the contour at the worst focal plane, 12 mm long
+    c10 = Briareus.omega1_contour()
+    dist(x) = Briareus.GUIAPI.omega1_square(x - (a.beamlet[2] + a.focus_shift * k), k, ô, c10.c0, c10.h0,
+                                           c10.focal_shift, a.contour.lens_distance)
+    @test length(g.outline) == 4 && all(abs(dist(p)) < 1e-9 for s in g.outline for p in s)
+    ss = [dot(p - a.beamlet[2] - a.focus_shift * k, k) for s in g.outline for p in s]
+    @test minimum(ss) ≈ a.s_star - 6 && maximum(ss) ≈ a.s_star + 6
+    # the clearance plane lies outside the contour by the errors, the tolerance and the
+    # required clearance, and the hardware point is `margin` beyond it
+    grow = a.budget.pointing + a.budget.target_offset + a.budget.rotation_tol + a.budget.required
+    @test length(g.vertices) == 4 && g.faces == [(1, 2, 3), (1, 3, 4)]
+    @test isapprox(dist((g.vertices[1] + g.vertices[2]) / 2), grow; atol = 1e-9) &&
+          isapprox(dist((g.vertices[3] + g.vertices[4]) / 2), grow; atol = 1e-9)
+    @test a.distance - grow ≈ a.margin atol = 1e-12
+    @test g.caliper == (a.x_hw, a.x_beam) && length(g.budget) == 8
+    @test startswith(g.budget[1], "nominal") && startswith(g.budget[end], "margin") && endswith(g.budget[end], "mm")
+    # a corner shows two sides
+    ac = omega1_closest_approach(Target(foil(:f, (0, 0, 0), (0, 0, 1); width = 1.0, n = 2)), [bl],
+                                 1 => Tuple(3.9 * ô - 12.0 * cross(k, ô)))
+    @test count_ones(ac.face_mask) == 2 && length(closest_approach_surface(ac).faces) == 4
+    # the daylight view looks down the beamlet at the middle of the caliper; the grazing
+    # view looks along the near side with the beam up the view
+    dv, gv = daylight_view(a), grazing_view(a)
+    @test dv.direction == k && dv.center ≈ (a.x_hw + a.x_beam) / 2 && abs(dot(dv.up, k)) < 1e-12
+    @test dv.width ≈ max(4 * abs(a.distance), 1.0) && abs(dot(dv.up, a.x_hw - a.x_beam)) < 1e-9
+    @test gv.up == k && abs(dot(gv.direction, k)) < 1e-12 && abs(dot(gv.direction, a.x_hw - a.x_beam)) < 1e-9
+    # the cone of a reflection: its axis, its half-angle and its rim
+    x = Omega1Reflection("b", :c, 1, k, Briareus.Vec3(1, 2, 3), -k, -k, bl.port, 1, 4.0, 3.0, 0.0, -20.0, 16.0, 16.0, 0.03)
+    rc = reflection_cone(x; length = 10.0, n = 16)
+    @test rc.half_angle == 20 + 1 + 3 && rc.incident == (x.point - 10 * k, x.point) && rc.reflected[2] ≈ x.point - 10 * k
+    @test length(rc.vertices) == 17 && length(rc.faces) == 16 && rc.port == (x.point, x.point + 10 * bl.port)
+    @test all(v -> isapprox(acosd(dot(normalize(v - x.point), -k)), 24; atol = 1e-9) && norm(v - x.point) ≈ 10,
+              rc.vertices[2:end])
+    # the ring that marks the port: a closed circle about the port direction, 3° in radius
+    @test length(rc.ring) == 16 && all(rc.ring[i][2] ≈ rc.ring[mod1(i + 1, 16)][1] for i in 1:16)
+    @test all(s -> isapprox(acosd(dot(normalize(s[1] - x.point), bl.port)), PORT_MARK_ANGLE; atol = 1e-6) &&
+                   norm(s[1] - x.point) ≈ 10, rc.ring)
 end
 
 @testset "participation sets the drive and visibility does not (no GL)" begin
@@ -285,34 +349,4 @@ end
     @test v2.cut_kind[] === :plane && v2.cut_axis[] === :x && v2.cut_range[] == (-1.0, Inf)
     @test all(isapprox.(v2.cut_normal[], (0.0, 1.0, 0.0))) && cut_offset(v2) ≈ 0.4
     @test participates(s2.beams, 5, 1) && s2.drive.unconverted_ratio[] == (0.03, 0.01)
-
-    # a session from before display modes, unconverted light and the plane cut: hidden
-    # components become invisible, the rest takes its defaults
-    old = session_state(s)
-    for k in ("display", "hidden_beams", "shown_1w", "shown_2w", "cut_kind", "cut_axis", "cut_range",
-              "cut_point", "cut_normal", "cut_shift", "cut_line", "cut_rotation")
-        delete!(old["view"], k)
-    end
-    old["view"]["hidden"] = ["capsule"]
-    delete!(old["drive"], "unconverted_ratio")
-    foreach(r -> (delete!(r, "omega1"); delete!(r, "omega2")), old["beams"]["beam"])
-    s3 = DesignSession(resolution = :coarse)
-    restore!(s3, old)
-    v3 = s3.view
-    @test v3.display[] == Dict(:capsule => :invisible)
-    @test isempty(v3.hidden_beams[]) && isempty(v3.shown_1w[]) && isempty(v3.shown_2w[])
-    @test v3.cut_kind[] === :sector && v3.cut_axis[] === :z && v3.cut_range[] == (-Inf, Inf)
-    @test v3.cut_width[] == 120 && v3.cut_azimuth[] == 30
-    @test !any(u -> u[1] || u[2], s3.beams.unconverted[]) && s3.drive.unconverted_ratio[] == (0.0, 0.0)
-
-    # a session from before the plane's offset and line of sight: the point it kept was
-    # on the plane, so the plane is the same, at offset 0 and on no line
-    old = session_state(s)
-    old["view"]["cut_point"] = [0.0, 0.4, 0.0]
-    foreach(k -> delete!(old["view"], k), ("cut_shift", "cut_line", "cut_rotation"))
-    s4 = DesignSession(resolution = :coarse)
-    restore!(s4, old)
-    v4 = s4.view
-    @test isapprox(cut_region(v4; on = true).c, cut_region(v; on = true).c; rtol = 1e-12) && cut_offset(v4) == 0
-    @test v4.cut_line[] == (0.0, 0.0, 0.0) && v4.cut_rotation[] == 0
 end

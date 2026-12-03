@@ -25,13 +25,34 @@ a margin are such quantities too, each checked against `talis_check`: the 3ω cl
 is a `HardwareKeepOut` with the rule tolerance, [`CaptureKeepIn`](@ref) gives the 3ω
 capture margin ([`capture_margin`](@ref)), [`IncidenceRule`](@ref) the 3ω incidence
 ([`incidence_angle`](@ref)) and [`Omega1KeepOut`](@ref) the 1ω clearance
-([`omega1_clearance`](@ref)). [`backlighter_foil`](@ref) and [`line_of_sight`](@ref)
+([`omega1_clearance`](@ref)). [`omega1_closest_approach`](@ref) gives the geometry behind
+a 1ω clearance: the hardware point, the closest point of the footprint square, the
+beamlet, focal plane and side of the square that hold it, and the terms between the
+nominal distance and the margin ([`Omega1Approach`](@ref)). The square itself comes
+from [`omega1_contour`](@ref) for the rules, the keep-out and the application alike.
+[`omega1_reflection`](@ref) gives the specular reflection behind a 1ω management row: the
+reflected ray, the open port it threatens and the projected area that reflects toward it
+([`Omega1Reflection`](@ref)), and [`omega1_reflected_power`](@ref) turns the share of the
+1ω light on that area into a reflected power. [`omega1_disposition`](@ref) gives the same rules as a field
+over the hardware, one verdict per mesh triangle over all beams: clear, tight, curved
+enough to scatter, clear by its reflection, to review, or failing
+([`Omega1Disposition`](@ref)). [`omega1_slice`](@ref) gives the plane across the beamlet
+through the hardware point of an approach as 2-D geometry, and
+[`write_omega1_slice_svg`](@ref) draws it as a vector file without a graphics context.
+[`corridor_map`](@ref) turns the same keep-outs around: it samples a sphere about a point
+or a plane and gives the margin of each sample to the 3ω envelopes, the 1ω footprints and
+the lines of sight of the diagnostics ([`SightLine`](@ref), [`sight_line`](@ref)), so the
+open region shows where new hardware may be placed. [`corridor_margin`](@ref) gives the
+margins of one point, and [`write_corridor_map_svg`](@ref) draws the map.
+[`sight_intrusions`](@ref) gives the margin of each part of a target to the volume of
+one line of sight, for the hardware that enters the view of a diagnostic.
+[`backlighter_foil`](@ref) and [`line_of_sight`](@ref)
 place a foil on a diagnostic line of sight and check it against shields and beams, and
 [`backlighter_signal`](@ref) follows the deposition through a He-α conversion efficiency
 fitted to published foil data ([`kshell_ce`](@ref)) to the photons at the detector.
 
 ```@autodocs
 Modules = [Briareus]
-Pages = ["src/clearance.jl", "src/backlighter.jl", "src/backlighter_signal.jl", "src/keepout.jl", "src/unconverted.jl", "src/talis.jl", "src/design_rules.jl"]
+Pages = ["src/clearance.jl", "src/backlighter.jl", "src/backlighter_signal.jl", "src/keepout.jl", "src/unconverted.jl", "src/talis.jl", "src/omega1_slice.jl", "src/corridor.jl", "src/design_rules.jl"]
 Private = false
 ```

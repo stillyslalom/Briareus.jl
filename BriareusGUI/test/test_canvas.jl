@@ -52,6 +52,120 @@ const B = BriareusGUI
     @test !isempty(colorbuffer(sc.fig; px_per_unit = 1))
     set_color!(sess, :component)
     @test !sc.colorbar.blockscene.visible[]
+    # The 1ω modes: not covered (light gray) before a TaLIS check, the verdict colors after
+    # it, and the margin on its scale.
+    set_color!(sess, :omega1_disposition)
+    @test occursin("TaLIS", sess.status[]) && !sc.colorbar.blockscene.visible[]
+    @test all(==(B._hexcolor(DISPOSITION_COLORS[:unchecked])), sc.body.color[])
+    start_talis!(sess; spawn = false)
+    @test disposition_of(sess.talis, sess.target.target[]) !== nothing
+    verdicts = Set(disposition_status(sess.talis, sess.target.target[]))
+    @test issubset(Set(sc.body.color[]), Set(B._hexcolor(DISPOSITION_COLORS[v]) for v in verdicts))
+    @test B._hexcolor(DISPOSITION_COLORS[:unchecked]) ∉ sc.body.color[] || :unchecked in verdicts
+    # a 1ω row under inspection is drawn, and the daylight view looks down its beamlet
+    @test !sc.focus_mesh.visible[] && !sc.focus_lines.visible[]
+    i1 = findfirst(x -> x.rule === :clearance_1w, talis_rows(sess.talis))
+    focus_talis_row!(sess.talis, i1)
+    a1 = sess.talis.focus[].approach
+    @test sc.focus_mesh.visible[] && sc.focus_lines.visible[]
+    talis_view!(sess, :daylight)
+    kv = sc.camera.lookat - sc.camera.eye
+    @test sc.camera.ortho && !sc.camera.turntable
+    @test kv / sqrt(sum(abs2, kv)) ≈ a1.beamlet[1] && collect(sc.camera.lookat) ≈ (a1.x_hw + a1.x_beam) / 2
+    talis_view!(sess, :grazing)
+    @test abs(sum((sc.camera.lookat - sc.camera.eye) .* a1.beamlet[1])) < 1e-9
+    @test_throws ArgumentError talis_view!(sess, :side)
+    # the pinch mode draws the other beams near the same part with it
+    n0 = length(sc.focus_lines[1][])
+    set_disposition_filter!(sess.talis; tight = DISPOSITION_RANGE)
+    set_talis_pinch!(sess.talis, true)
+    np = length(sess.talis.focus[].pinch)
+    @test length(sc.focus_lines[1][]) == n0 + sum(2 * (length(p.surface.outline) + 1) for p in sess.talis.focus[].pinch; init = 0)
+    @test np == count(a -> a.beam != a1.beam,
+                      pinch_approaches(sess.talis, sess.talis.focus[].row.component; threshold = DISPOSITION_RANGE))
+    set_talis_pinch!(sess.talis, false)
+    set_disposition_filter!(sess.talis; tight = 1.0)
+    @test length(sc.focus_lines[1][]) == n0
+    # a click on a facet in a 1ω color mode gives its verdict in the status line
+    tk = findfirst(==(:clear), sess.talis.disposition[].status)
+    @test pick_disposition!(sess, tk) && startswith(sess.status[], String(sess.target.target[].components[sess.target.target[].tri_comp[tk]].name) * ": clear")
+    @test !pick_disposition!(sess, 0)
+    # and the pointer over a facet labels it with that verdict, one clause per line
+    tt = sess.target.target[]
+    lab = disposition_label(sess, tk)
+    @test startswith(lab, String(tt.components[tt.tri_comp[tk]].name) * "\nclear")
+    onface(p) = (r = BriareusGUI.pixel_ray(sc.camera, p);
+                 BriareusGUI._pick_surface(sc, sess, r...)[2] != 0 && BriareusGUI._pick_beam(sc, sess, p) === nothing)
+    hp = first(p for p in ((Float64(x), Float64(y)) for x in 50:25:850, y in 50:25:750) if onface(p))
+    BriareusGUI.camera_move!(sc.camera, hp)
+    hk = sc.hover_tri[]
+    @test hk != 0 && sc.hover_label.visible[] && only(sc.hover_label.text[]) == disposition_label(sess, hk)
+    BriareusGUI.camera_move!(sc.camera, (-50.0, -50.0))
+    @test sc.hover_tri[] == 0 && !sc.hover_label.visible[]
+    BriareusGUI.camera_move!(sc.camera, hp)
+    set_color!(sess, :component)
+    @test !pick_disposition!(sess, tk) && disposition_label(sess, tk) == ""
+    @test sc.hover_tri[] == 0 && !sc.hover_label.visible[]
+    set_color!(sess, :omega1_disposition)
+    clear_talis_focus!(sess.talis)
+    @test !sc.focus_mesh.visible[] && !sc.focus_lines.visible[]
+    # the keep-out map is drawn on its sphere in the colors of its classes
+    @test !sc.corridor.visible[]
+    show_corridor!(sess)
+    gs = corridor_surface(sess.corridor.map[]; tight = sess.talis.tight[])
+    @test sc.corridor.visible[] && length(sc.corridor[1][].position) == 3 * length(gs.faces)
+    # the view from a diagnostic looks from the instrument toward the center of its view
+    sl = sight_line("nif_sxi_upper")
+    B.look_from_sight!(sc, sl)
+    @test B.normalize(sc.camera.eye - sc.camera.lookat) ≈ sl.axis && sc.camera.lookat ≈ sl.center
+    # and the image it sees is laid over the view: without a drive field on the body, the
+    # radiosity of the drive
+    im = B.show_sight!(sc, sess, "nif_sxi_upper")
+    @test im.field === :radiosity && sc.sight_image.visible[] && sc.sight_frame.visible[]
+    @test isequal(im.values, render(sess.target.target[], element_values(sess.drive.result[], :radiosity), im.camera))
+    @test length(sc.sight_image.color[]) == 6 * count(!isnan, im.values) && length(sc.sight_frame[1][]) == 2 * (2 * 48 + 8)
+    @test !isempty(colorbuffer(sc.fig; px_per_unit = 1))
+    B.clear_sight!(sc)
+    @test !sc.sight_image.visible[] && !sc.sight_frame.visible[] && sc.sight[] === nothing
+    # seen from outside, only the cells facing the eye are drawn; from inside, all of them
+    clear = Makie.RGBAf(0, 0, 0, 0)
+    cls = [Makie.RGBAf(Makie.RGBf(B._hexcolor(CORRIDOR_COLORS[k])), CORRIDOR_OPACITY[k]) for k in gs.fills]
+    o = Makie.Point3f(sess.corridor.map[].origin...)
+    ctr = [sum(Makie.Point3f(gs.vertices[i]...) for i in f) / 3 for f in gs.faces]    # as drawn, in Float32
+    sc.camera.ortho = false
+    B.orient_camera!(sc.camera, :iso)
+    B.fit_camera!(sc.camera, Makie.Vec3d(o...), sess.corridor.map[].radius)
+    eye = Makie.Point3f(sc.camera.eye...)
+    @test B.norm(eye - o) > sess.corridor.map[].radius
+    near = [B.dot(p - o, eye - p) > 0 for p in ctr]
+    @test 0 < count(near) < length(near) / 2 && sc.corridor.color[][3:3:end] == ifelse.(near, cls, clear)
+    # an orthographic view looks along one direction: half of the sphere faces it
+    sc.camera.ortho = true
+    sc.camera.on_change()
+    back = Makie.Point3f((sc.camera.eye - sc.camera.lookat)...)
+    near = [B.dot(p - o, back) > 0 for p in ctr]
+    @test sc.corridor.color[][3:3:end] == ifelse.(near, cls, clear)
+    sc.camera.ortho = false
+    sc.camera.eye = Makie.Vec3d(o...) + 0.1 * B.normalize(sc.camera.eye - Makie.Vec3d(o...))
+    sc.camera.on_change()
+    @test sc.corridor.color[][3:3:end] == cls
+    @test !isempty(colorbuffer(sc.fig; px_per_unit = 1))
+    show_corridor!(sess, false)
+    @test !sc.corridor.visible[]
+    @test !isempty(colorbuffer(sc.fig; px_per_unit = 1))
+    # and on a plane
+    set_corridor_surface!(sess, :plane)
+    show_corridor!(sess)
+    gp = corridor_surface(sess.corridor.map[]; tight = sess.talis.tight[])
+    @test sc.corridor.visible[] && length(sc.corridor[1][].position) == 3 * length(gp.faces)
+    @test !isempty(colorbuffer(sc.fig; px_per_unit = 1))
+    show_corridor!(sess, false)
+    set_corridor_surface!(sess, :sphere)
+    set_color!(sess, :omega1_margin)
+    @test sc.colorbar.blockscene.visible[] && sc.colorbar.limits[] == (-DISPOSITION_RANGE, DISPOSITION_RANGE)
+    @test occursin("1ω clearance margin", sc.colorbar.label[])
+    set_color!(sess, :component)
+    @test !sc.colorbar.blockscene.visible[]
 
     # beam edits move the drawn aim; disabled beams stay drawn, dimmed
     edit_beams!(sess.beams, 3, :z, "4.0")
@@ -309,6 +423,11 @@ end
     worst = B._beam_status(sess)
     @test Set(keys(worst)) == Set(b.name for b in active_beams(bt))
     @test sc.aims.color[][1] == B.STATUS_COLORS[worst[bt.beams[][1].name]]
+    # by the tier of the rules-of-engagement scan: green, amber and red as pass, review and fail
+    start_roe!(sess)
+    st = Dict(:green => :pass, :amber => :review, :red => :fail)
+    @test sess.view.beam_color[] === :roe &&
+          sc.aims.color[][1] == B.STATUS_COLORS[st[roe_tiers(sess.roe)[bt.beams[][1].name]]]
     remove_window!(sess.target, 2)
     remove_window!(sess.target, 1)
     @test finite(sc.outlines[1][]) == 0
@@ -384,4 +503,61 @@ end
     set_chart!(sess.time, :energy)
     @test tc.ax.yscale[] === identity && shown(tc.left) == length(time_chart(sess).left.series)
     @test (length(tc.ax.scene.plots), length(tc.ax2.scene.plots)) == nplots
+end
+
+@testset "comparison with VisRad as a coloring (offscreen)" begin
+    isdefined(@__MODULE__, :synthetic_workspace) || include(joinpath(pkgdir(Briareus), "test", "vrw_fixture.jl"))
+    dir = mktempdir()
+    src = joinpath(dir, "parity.vrw")
+    write(src, synthetic_workspace() * "\n" * power_source_section(["CAD_0" => [10.0, 0.0, 2.5, 7.25]]))
+    sess = DesignSession(resolution = :coarse)
+    import_visrad_workspace!(sess, src; include = o -> o.name == "CAD_0")
+    sc = B.scene_canvas(sess)
+    set_color!(sess, :visrad_residual)
+    build_scenario!(sess)
+    r = visrad_parity(sess)
+    m = maximum(abs, filter(isfinite, r))
+    # a diverging scale about zero that spans the largest residual
+    @test sc.colorbar.blockscene.visible[] && occursin("Briareus − VisRad", sc.colorbar.label[])
+    @test sc.colorbar.limits[][1] == -sc.colorbar.limits[][2] && sc.colorbar.limits[][2] ≈ m
+    @test !isempty(colorbuffer(sc.fig; px_per_unit = 1))
+    set_color!(sess, :component)
+    @test !sc.colorbar.blockscene.visible[]
+end
+
+@testset "Daylight pictures of the 1ω review (offscreen)" begin
+    sess = DesignSession(resolution = :coarse)
+    inp = B._talis_inputs(sess)
+    review = omega1_review(inp.target, inp.beams; threshold = 50.0, inp.kw...)
+    @test length(review.items) >= 2
+    pics = B.review_images(sess, review; max_images = 2)
+    @test sort!(collect(keys(pics))) == [1, 2] && sess.talis.focus[] === nothing
+    # a PNG as a data URI (the signature of a PNG encodes as iVBORw0KGgo), one per approach
+    @test all(p -> startswith(p, "data:image/png;base64,iVBORw0KGgo"), values(pics)) && pics[1] != pics[2]
+    dir = mktempdir()
+    page = read(write_omega1_review(dir, review; images = pics)[1], String)
+    @test count("<img alt=\"view of approach", page) == 2 && occursin(pics[1], page)
+    # the camera of the last picture is the Daylight view of its approach
+    a = review.items[2].approach
+    cam = sess.view.camera[]
+    @test cam.ortho && collect(cam.lookat) ≈ collect((a.x_hw + a.x_beam) / 2)
+end
+
+@testset "a design compared with a reference (offscreen)" begin
+    ref = DesignSession(resolution = :coarse)
+    sess = DesignSession(resolution = :coarse)
+    @test edit_part!(sess.target, part_index(sess.target, :capsule), :z, "0.5")
+    cmp = B.compare_design(sess, ref)
+    moved = only(p for p in cmp.diff.parts if p.status !== :same)
+    @test moved.part === :capsule && moved.status === :moved && collect(moved.shift) ≈ [0, 0, 0.5]
+    @test [c.part for c in cmp.ghost] == [:capsule] && isempty(cmp.arrows)
+    @test startswith(cmp.text, "against the reference: 1 parts moved, 0 changed, 0 removed, 0 added; 0 beams changed")
+    # the reference capsule is drawn where it was, translucent
+    sc = B.scene_canvas(sess)
+    B.show_comparison!(sc, cmp)
+    rc = only(c for c in ref.target.target[].components if c.part === :capsule)
+    @test sc.compare_ghost.visible[] && length(sc.compare_ghost[1][].position) == 3 * length(rc.mesh.triangles)
+    @test !sc.compare_arrows.visible[] && !isempty(colorbuffer(sc.fig; px_per_unit = 1))
+    B.clear_comparison!(sc)
+    @test !sc.compare_ghost.visible[]
 end

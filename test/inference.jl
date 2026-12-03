@@ -196,10 +196,16 @@ end
 
     @testset "closures compile once" begin
         history(τ -> with_pulses(quads, pulse, τ), [0.5, 1.0]; record = sol -> sol)
-        n = _inf_body_instances(Briareus._drive_history)
+        # the march and its parts: the setup, the step, the loop and the records
+        parts() = (_inf_body_instances(Briareus._init_history_state), _inf_instances(Briareus._solve_history_step!),
+                   _inf_instances(Briareus._march_history!), _inf_instances(Briareus._record_history_step!))
+        n, np = _inf_body_instances(Briareus._drive_history), parts()
         # new `beams_at`, `record` and `times` types
         history(τ -> with_pulses(quads, pulse, 0.9τ), 0.5:0.5:1.0; record = sol -> sol.H[1])
-        @test _inf_body_instances(Briareus._drive_history) == n
+        @test _inf_body_instances(Briareus._drive_history) == n && parts() == np
+        # options that are `nothing` or a value reuse the march (`_HistoryOptions`)
+        history(τ -> with_pulses(quads, pulse, τ), [0.5, 1.0]; flux_change = 0.5, transition = 0.5, mband = nothing)
+        @test _inf_instances(Briareus._march_history!) == np[3]
         # For unconverted light, new fraction functions reuse the body, whether given for
         # every beam, keyed, or one per beam.
         uq(r) = history(τ -> with_pulses(quads, pulse, τ), [0.5, 1.0]; unconverted = (omega1 = r, omega2 = 0.0))
@@ -234,6 +240,16 @@ end
         ru(CapsuleModes(mw; modes = (2 => 1.0,)), 2e-3)
         ru(FaceFlux(mw, :capsule), τ -> 1e-3 * τ)
         @test _inf_body_instances(retune_drive) == n
+
+        # For a rules-of-engagement scan, new criterion, role and companion functions
+        # reuse the body.
+        roe(f, roles, companions) = roe_scan(s, quads, [ROECriterion(:c, f; green = 1, amber = 2)];
+                                             pairs = :none, roles, companions)
+        roe(ev -> mean_flux(ev), :part, nothing)
+        n = _inf_body_instances(Briareus._roe_scan)
+        roe(ev -> 2 * mean_flux(ev), b -> b.group, name -> nothing)
+        roe(ev -> 3 * mean_flux(ev), b -> :drive, :opposite)
+        @test _inf_body_instances(Briareus._roe_scan) == n
 
         optimize_pointing(s, objectives[1]; x0, iterations = 1, evaluations = 2)
         n = _inf_body_instances(optimize_pointing)

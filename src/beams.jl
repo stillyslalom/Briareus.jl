@@ -548,23 +548,26 @@ end
 # integral uses composite Gauss–Legendre rules in θ and r, and the share of a taper is
 # subtracted, integrated on the taper band. The table is built once per
 # (a, b, n, F, env, taper) and cached. Frames are built per beam and work unit, so reads
-# take no lock and allocate nothing. On a miss, the cache is copied, the entry is added
-# and the copy is swapped in under the lock.
+# take no lock and allocate nothing: the table dictionary is an atomic field. On a miss,
+# the cache is copied, the entry is added and the copy is swapped in under the lock.
 const _VR_NTAB_H = 0.1
 const _VR_NTAB_ZMAX = 60.0
 const _VRNormKey = NTuple{6,Float64}
-const _VR_NTABS = Ref(Dict{_VRNormKey,Vector{Float64}}())
+mutable struct _AtomicBox{T}
+    @atomic x::T
+end
+const _VR_NTABS = _AtomicBox(Dict{_VRNormKey,Vector{Float64}}())
 const _VR_NTABS_LOCK = ReentrantLock()
 
 function _vr_ntab(a, b, n, F, env, taper)
     key = (a, b, n, F, env, taper)
-    v = get(_VR_NTABS[], key, nothing)
+    v = get((@atomic _VR_NTABS.x), key, nothing)
     v === nothing || return v
     lock(_VR_NTABS_LOCK)
     try
-        d = copy(_VR_NTABS[])
+        d = copy(@atomic _VR_NTABS.x)
         v = get!(() -> _vr_ntab_build(a, b, n, F, env, taper), d, key)
-        _VR_NTABS[] = d
+        @atomic _VR_NTABS.x = d
         return v
     finally
         unlock(_VR_NTABS_LOCK)
@@ -574,7 +577,7 @@ end
 function _vr_ntab_build(a, b, n, F, env, taper)
     sp = _SGComponent(a^2, b^2, n / 2, 0.0, 1 / _sg_norm(n))
     c = _VRComponent(sp, F, env, taper, false)
-    xg, wg = _gauss_legendre(16)                     # corona.jl
+    xg, wg = _gauss_legendre(16)
     zs = 0:_VR_NTAB_H:_VR_NTAB_ZMAX
     t = zeros(length(zs))
     Threads.@threads for i in eachindex(zs)
@@ -746,4 +749,24 @@ function _disk_quadrature(n)
     end
     scale = sqrt(0.5 / (sum(p[1]^2 for p in pts) / n))
     return [(scale * r, ϕ) for (r, ϕ) in pts]
+end
+
+# Returns the Float64 value of a number, through nested duals.
+_fvalue(x::ForwardDiff.Dual) = _fvalue(ForwardDiff.value(x))
+_fvalue(x::Real) = x
+
+_value_spot(s::SuperGaussianSpot) = with_axes(s, _fvalue(s.a), _fvalue(s.b))
+
+# Returns a Float64 copy of a beam, with ForwardDiff duals stripped, nested ones included.
+_value_beam(b::Beam) =
+    remake(b; aim = _fvalue.(b.aim), power = _fvalue(b.power), defocus = _fvalue(b.defocus),
+           spot = _value_spot(b.spot), dlambda = _fvalue(b.dlambda))
+
+# Converts a vector of beams of mixed number types to one type, the promotion of their
+# number types, which is abstract if one of them is.
+_number_type(::Beam{T}) where {T} = T
+function _common_type(beams)
+    T = mapreduce(_number_type, promote_type, beams)
+    return Beam{T}[Beam{T}(b.name, b.port, SVector{3,T}(b.aim), T(b.power), T(b.defocus), _retype(b.spot, T),
+                           b.fnumber, b.group, b.quad, b.wavelength, T(b.dlambda)) for b in beams]
 end

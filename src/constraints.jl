@@ -123,564 +123,6 @@ end
 # default.
 _exact_value(f, ev) = nothing
 
-# Concatenate the normalized violations of all constraints at `ev`, as Float64.
-_all_violations(cs::Tuple, ev) =
-    reduce(vcat, map(c -> Float64.(ForwardDiff.value.(_violations(c, ev))), cs); init = Float64[])
-
-# The augmented Lagrangian (Powell–Hestenes–Rockafellar, for inequalities) of an
-# objective with multipliers `λ` and penalty `μ` is
-# f + μ/2 Σᵢ [max(0, gᵢ + λᵢ/μ)² - (λᵢ/μ)²], with gᵢ the normalized violations. `λ` contains
-# one vector per constraint. The fields are fixed during an inner run, so the value depends
-# only on the evaluation, and the function is thread-safe.
-struct _Augmented{O,C<:Tuple,L<:Tuple}
-    objective::O
-    constraints::C
-    λ::L
-    μ::Float64
-end
-
-function (a::_Augmented)(ev)
-    J = a.objective(ev)
-    terms = map((c, λ) -> _al_term(_violations(c, ev), λ, a.μ), a.constraints, a.λ)
-    return J + sum(terms)
-end
-
-function _al_term(g::AbstractVector{T}, λ::Vector{Float64}, μ::Float64) where {T}
-    length(g) == length(λ) ||
-        throw(DimensionMismatch("a constraint changed its number of components"))
-    s = zero(T)
-    for i in eachindex(g, λ)
-        s += max(zero(T), g[i] + λ[i] / μ)^2 - (λ[i] / μ)^2
-    end
-    return μ / 2 * s
-end
-
-# The constrained run of `optimize_pointing` is an augmented Lagrangian. `_lbfgsb` solves
-# its inner problems, the box-constrained minimizations of `_Augmented`, each warm-started
-# from the last. Multipliers and penalty are updated as in ALGENCAN (Andreani, Birgin,
-# Martínez and Schuverdt, SIAM J. Optim. 18, 1286, 2008; Birgin and Martínez, "Practical
-# Augmented Lagrangian Methods for Constrained Optimization", SIAM 2014):
-# - The multipliers are updated as λ ← max(0, λ + μ g).
-# - μ grows tenfold when the infeasibility–complementarity measure
-#   V = maxᵢ |max(gᵢ, -λᵢ/μ)| has not halved.
-# - The first μ balances the objective against the initial violations.
-# - The inner tolerance on the projected gradient tightens tenfold per outer iteration,
-#   down to `g_tol`.
-# - An inner run also ends when an iteration changes its value by less than
-#   `inner_reltol` relative, 1e-10 by default. The drive objectives are flat along the
-#   constraints, and without this test an inner run creeps for hundreds of iterations
-#   at a 1e-6 gain.
-#
-# An inner run ended by its cap (`iterations` or `inner_evaluations`) has not solved its
-# subproblem, which is the premise of the penalty test (ALGENCAN's step 1, and the inner
-# tolerance ω_k of Conn, Gould and Toint, SIAM J. Numer. Anal. 28, 545, 1991). After a
-# capped run that ends above the limits, the multipliers are updated as after any inner
-# run, but the penalty, the inner tolerance and the reference V of the penalty test are
-# held, so that a cap never grows the penalty toward the infeasible verdict. A capped run
-# that ends within the limits takes the usual test, and `capped` counts both kinds.
-#
-# The largest normalized violation of the reported rows is recorded at the start, at
-# phase 1's design and after every inner run. A run that ends with a violation above
-# `feasibility` returns the iterate of least violation (`least_violation`), whether the
-# penalty ceiling, `outer`, the budget, the time limit or the callback stopped it. The
-# latest iterate within the limits is kept as `last_feasible`.
-Base.@nospecializeinfer function _constrained_pointing(
-        s::_AbstractScenario, @nospecialize(objective), @nospecialize(cs::Tuple), x0, xs, lower, upper;
-        iterations::Integer, evaluations::Integer, show_trace::Bool, g_tol,
-        @nospecialize(callback), feasibility::Float64, outer::Int, @nospecialize(state = nothing),
-        deadline::Float64 = Inf, phase1::Bool = false, relaxation::Bool = false,
-        inner_reltol::Float64 = 1e-10, inner_evaluations::Int = typemax(Int))
-    for c in cs
-        c isa Constraint || throw(ArgumentError("constraints must be `Constraint`s, got $(typeof(c))"))
-    end
-    feasibility > 0 || throw(ArgumentError("feasibility must be positive"))
-    inner_reltol >= 0 || throw(ArgumentError("inner_reltol must be nonnegative"))
-    inner_evaluations >= 1 || throw(ArgumentError("inner_evaluations must be at least 1"))
-    phase1 |= relaxation
-    # The picket maps of the constraints are read from the deposition of the evaluations.
-    s = _with_split(s, _split_request(cs))
-    ev = evaluate(s, xs)
-    f0 = Float64(ForwardDiff.value(objective(ev)))
-    g = _all_violations(cs, ev)
-    lens = map(c -> length(_violations(c, ev)), cs)
-    x, ne, ni, k = copy(xs), 0, 0, 0
-    p1 = nothing
-    # The iterates of least violation and the latest within the limits; outer iteration 0
-    # is the start or phase 1's design.
-    least = rec0 = _iterate_record(cs, ev, xs, f0, 0, feasibility)
-    feas = least.violation <= feasibility ? least : nothing
-    rec1, ev1 = rec0, ev           # phase 1's record and evaluation, when it runs
-    # Phase 1 runs when a fresh run starts at a design that violates a constraint. It
-    # minimizes the infeasibility from the start without the objective. When the
-    # infeasibility stays above `feasibility`, phase 1 returns a verdict; otherwise the main
-    # run starts from its first design within the limits.
-    if phase1 && state === nothing && maximum(g; init = -Inf) > feasibility
-        r1 = _phase1(s, cs, x0, xs, lower, upper; evaluations, show_trace, g_tol,
-                     callback, feasibility, deadline, inner_reltol)
-        ne, ni = r1.evaluations, r1.iterations
-        p1 = (; evaluations = r1.evaluations, iterations = r1.iterations, feasible = r1.feasible,
-              x = copy(r1.x), verdict = r1.verdict, reason = r1.why)
-        ev1 = evaluate(s, r1.x)
-        rec1 = _iterate_record(cs, ev1, r1.x, Float64(ForwardDiff.value(objective(ev1))), 0, feasibility)
-        _less_violating(rec1, least, feasibility) && (least = rec1)
-        rec1.violation <= feasibility && (feas = rec1)
-        if r1.verdict || (r1.stopped && !r1.feasible)
-            # The problem is infeasible, because phase 1 converged above `feasibility`, or
-            # the budget, the time limit or the callback stopped phase 1 before it reached a
-            # design within the limits. The result is the design of least violation, which
-            # is the phase-1 design unless the start has less violation.
-            xr = least.x
-            ev1 = xr === r1.x ? ev1 : evaluate(s, xr)
-            rows = _constraint_rows(ev1, cs, nothing, feasibility)
-            rel = Relaxation[]
-            if r1.verdict && relaxation
-                rel = _relaxations(s, cs, rows, lens, collect(Float64, x0), collect(Float64, xr),
-                                   lower, upper; iterations,
-                                   evaluations = evaluations - ne, show_trace, g_tol,
-                                   feasibility, outer, deadline, inner_reltol, inner_evaluations)
-                ne += sum(r -> r.evaluations, rel; init = 0)
-            end
-            return _pointing_result(s, xr, Float64(ForwardDiff.value(objective(ev1))), f0, ni, ne,
-                                    r1.stopped, r1.verdict ? :converged : r1.reason, r1.result,
-                                    lower, upper; constraints = rows, phase1 = p1, relaxations = rel,
-                                    least_violation = least, last_feasible = feas)
-        end
-    end
-    # The main run starts from the design of phase 1 when that design is within the
-    # limits, and from the start otherwise. The objective and violations of that design
-    # set the first penalty.
-    fμ = f0
-    if p1 !== nothing && p1.feasible
-        x = copy(p1.x)
-        fμ = rec1.value
-        g = _all_violations(cs, ev1)
-    end
-    # The inner problems work on these constraints. For an exact ceiling they contain the
-    # stand-in at a working limit, which is lowered while the exact value ends above the
-    # limit.
-    work = cs
-    if state === nothing
-        λ = zeros(length(g))
-        μ = clamp(10 * max(1.0, abs(fμ)) / max(1.0, sum(abs2, max.(g, 0.0)) / 2), 1e-6, 1e6)
-        μmax = 1e8 * μ
-        tol = max(Float64(g_tol), 1e-3)
-        Vold = Inf
-    else
-        # A warm restart (`from`) takes the multipliers, penalty, inner tolerance and
-        # working limits from the end of the previous run.
-        length(state.λ) == length(g) && length(state.limits) == length(cs) &&
-            all(i -> length(state.limits[i]) == length(cs[i].limit), eachindex(state.limits)) ||
-            throw(DimensionMismatch("`from` is a run with other constraints"))
-        λ, μ, μmax, tol, Vold = copy(state.λ), state.μ, state.μmax, state.tol, state.Vold
-        work = map((c, L) -> Constraint(c.name, c.f, copy(L), c.scale, c.upper, c.labels), cs,
-                   Tuple(state.limits))
-    end
-    last = nothing
-    reason = :converged
-    evx = ev
-    capped = 0
-    rec = least
-    limits(w) = [copy(c.limit) for c in w]
-    while true
-        k += 1
-        λs = _split_multipliers(λ, lens)
-        aug = _Augmented(objective, work, λs, μ)
-        cb = callback === nothing ? nothing : let ne = ne, ni = ni, k = k
-            st -> callback(merge(st, (; evaluations = st.evaluations + ne,
-                                      iteration = st.iteration + ni, outer = k)))
-        end
-        r = _lbfgsb(s, aug, x0, x, lower, upper; iterations,
-                    evaluations = evaluations - ne, show_trace, g_tol = tol, callback = cb,
-                    f_reltol = inner_reltol, deadline, cap = inner_evaluations)
-        x, ne, ni, last = copy(r.x), ne + r.evaluations, ni + r.iterations, r
-        evx = evaluate(s, x)
-        g = _all_violations(work, evx)
-        V = maximum(abs, max.(g, -λ ./ μ); init = 0.0)
-        λinner = λ
-        λ = max.(0.0, λ .+ μ .* g)
-        rec = _iterate_record(cs, evx, x, Float64(ForwardDiff.value(objective(evx))), k, feasibility)
-        _less_violating(rec, least, feasibility) && (least = rec)
-        rec.violation <= feasibility && (feas = rec)
-        if r.stopped
-            reason = r.reason
-            # A restart resumes the interrupted inner problem.
-            state = (; λ = λinner, μ, μmax, tol, Vold, limits = limits(work), x = copy(x))
-            break
-        end
-        # An inner run ended by its cap (`iterations`, `inner_evaluations`) leaves its
-        # subproblem unsolved. Above the limits, the multipliers are updated, and the
-        # penalty, the tolerance and the reference of the penalty test are held. A V that
-        # has not halved after such a run measures the cap, and a growing penalty would
-        # lead to the infeasible verdict. Within the limits the usual test applies, since V
-        # is then the complementarity and no verdict can follow.
-        capped_run = r.reason === :iterations
-        capped += capped_run
-        if capped_run && maximum(g; init = -Inf) > feasibility
-            state = (; λ, μ, μmax, tol, Vold, limits = limits(work), x = copy(x))
-            if k >= outer
-                reason = :iterations
-                break
-            end
-            continue
-        end
-        feasible = maximum(g; init = -Inf) <= feasibility
-        # The run has converged when it is feasible and complementary and the inner problem
-        # is solved at the final tolerance. Without the tolerance condition, a start that
-        # is already feasible and active, as on a restart, would pass on the first, loose
-        # inner run, with zero multipliers wherever the gradient of the objective is below
-        # 1e-3.
-        if feasible && V <= feasibility && r.reason === :converged && tol <= g_tol
-            # For an exact ceiling above its limit, the working limit of its stand-in is
-            # scaled by limit/exact, and the run continues from this design with the same
-            # multipliers.
-            lowered = _lower_exact_limits(cs, work, evx, feasibility)
-            if lowered === nothing
-                state = (; λ, μ, μmax, tol, Vold = V, limits = limits(work), x = copy(x))
-                break
-            end
-            work = lowered
-            # The violation of the new limit is not a stall, so the penalty is kept.
-            V = Inf
-        end
-        # Set the penalty and tolerance of the next outer iteration, which a restart also
-        # continues with.
-        μnext = V > Vold / 2 && V < Inf ? 10μ : μ
-        tolnext = max(Float64(g_tol), tol / 10)
-        state = (; λ, μ = μnext, μmax, tol = tolnext, Vold = V, limits = limits(work), x = copy(x))
-        if k >= outer
-            reason = :iterations
-            break
-        end
-        μ = μnext
-        if !feasible && μ > μmax
-            # The run is infeasible at the largest penalty. After an iterate within the
-            # limits, the penalty ceiling ends the run in the same way as the outer budget.
-            feas === nothing || (reason = :iterations)
-            break
-        end
-        Vold = V
-        tol = tolnext
-    end
-    # A run that ends with a violation above `feasibility` returns its iterate of least
-    # violation, which is the start, the phase-1 design or an outer iterate.
-    if rec.violation > feasibility && least !== rec
-        x = copy(least.x)
-        evx = evaluate(s, x)
-    end
-    # The reported multipliers are those that best satisfy stationarity at the design. A
-    # restart continues from the iteration estimates in `state`.
-    kkt = _active_set_multipliers(s, objective, work, x, lower, upper,
-                                  _all_violations(work, evx), feasibility)
-    rows = _constraint_rows(evx, cs, kkt.λ, feasibility)
-    stopped = last.stopped
-    return _pointing_result(s, x, Float64(ForwardDiff.value(objective(evx))), f0, ni, ne,
-                            stopped, reason, last.result, lower, upper; constraints = rows,
-                            outer = k, state, objective, phase1 = p1, gradients = kkt.gradients,
-                            stationarity = kkt.stationarity, least_violation = least,
-                            last_feasible = feas, capped)
-end
-
-# The record of an iterate for `least_violation` and `last_feasible`. It contains the
-# parameters, the largest normalized violation over the reported rows, the objective and
-# the outer iteration. The violation takes the exact value of an exact ceiling and is zero
-# when the constraint is met for every component. Outer iteration 0 is the start or the
-# phase-1 design.
-function _iterate_record(cs::Tuple, ev, x, value::Float64, outer::Int, feasibility::Float64)
-    rows = _constraint_rows(ev, cs, nothing, feasibility)
-    v = max(0.0, maximum(r -> r.violation, rows; init = 0.0))
-    return (; x = collect(Float64, x), violation = v, value, outer)
-end
-
-# Whether iterate `a` has less violation than `b`: violations within `feasibility` count as
-# equal, and then the lower objective is less.
-function _less_violating(a, b, feasibility::Float64)
-    va, vb = max(a.violation, feasibility), max(b.violation, feasibility)
-    return va < vb || va == vb && a.value < b.value
-end
-
-# Compute the multipliers reported at the end of a constrained run. They are the
-# nonnegative least-squares solution of the stationarity condition
-# ∂f/∂xᵢ + Σⱼ λⱼ ∂gⱼ/∂xᵢ = 0, set up as follows:
-# - The rows are the parameters free to move inside the box. A parameter at a bound is
-#   left out of the fit, because its row is the multiplier of the bound, ∂L/∂xᵢ, of
-#   either sign. A sign that would move the parameter inward shows that the bound does
-#   not hold it.
-# - The unknowns are the multipliers of the components within `feasibility` of their
-#   working limits or beyond them (`gⱼ ≥ -feasibility`). By complementarity the others
-#   are zero.
-# - Where several solutions fit equally, the least-norm one is taken.
-# The first-order update λ ← max(0, λ + μ g) is exact only after an inner run solved to
-# stationarity. An inner run ended by its value tolerance leaves an error of μ times its
-# constraint error, which zeroes the multipliers of limits a few 1e-5 inside at a large μ
-# (research notes, "Multipliers from the converged active set"). The function also
-# returns the gradients of the objective and of the Lagrangian f + Σⱼ λⱼ gⱼ at `x`, for
-# the bound sensitivities, and the largest |∂L/∂xᵢ| over the free parameters. That value
-# is the stationarity left with these multipliers, on the scale of the `g_tol` of the
-# inner runs. The cost is one Jacobian, which costs as much as a gradient.
-Base.@nospecializeinfer function _active_set_multipliers(s::_AbstractScenario, @nospecialize(objective),
-                                                         @nospecialize(work::Tuple), x::Vector{Float64},
-                                                         lower, upper, g::Vector{Float64},
-                                                         feasibility::Float64)
-    λ = zeros(length(g))
-    side = map(_bound_side, x, lower, upper)
-    act = findall(>=(-feasibility), g)
-    Jm = _scenario_jacobian(s, _KKTValues(objective, work), x)     # f first, then each gᵢ
-    gf = Jm[1, :]
-    # The stationarity rows are the parameters free to move, inside the box and not fixed.
-    free = findall(i -> side[i] == 0 && lower[i] < upper[i], eachindex(x))
-    if !isempty(act)
-        A = Jm[1 .+ act, free]'
-        # Where the multipliers are not unique, as for components with the same gradient,
-        # take the least-norm solution. A weight of 1e-6 times the largest column norm on
-        # ‖λ‖ selects it, and it moves the multipliers of well-conditioned columns by about
-        # 1e-12 relative.
-        m = length(act)
-        ρ = 1e-6 * maximum(norm, eachcol(A); init = 0.0)
-        λ[act] .= _nnls([A; ρ * Matrix(1.0I, m, m)], [-gf[free]; zeros(m)])
-    end
-    gL = gf .+ view(Jm, 2:size(Jm, 1), :)' * λ
-    return (; λ, gradients = (gf, gL), stationarity = maximum(i -> abs(gL[i]), free; init = 0.0))
-end
-
-# Stack the objective and the normalized violations of the constraints at `ev`. These are
-# the rows of the Jacobian of `_active_set_multipliers`.
-struct _KKTValues{O,C<:Tuple}
-    objective::O
-    constraints::C
-end
-
-function (a::_KKTValues)(ev)
-    J = a.objective(ev)
-    gs = map(c -> _violations(c, ev), a.constraints)
-    out = promote_type(typeof(J), map(eltype, gs)...)[J]
-    return _append_all!(out, gs)
-end
-
-_append_all!(out, ::Tuple{}) = out
-_append_all!(out, gs::Tuple) = _append_all!(append!(out, first(gs)), Base.tail(gs))
-
-# Solve the nonnegative least-squares problem argmin ‖A z - b‖ over z ≥ 0 by the
-# active-set method of Lawson and Hanson, "Solving Least Squares Problems",
-# Prentice-Hall 1974, ch. 23. Rank-deficient passive sets are solved by pivoted QR, which
-# gives a basic solution.
-function _nnls(A::Matrix{Float64}, b::Vector{Float64})
-    m, n = size(A)
-    z = zeros(n)
-    n == 0 && return z
-    P = falses(n)
-    tol = 10 * eps() * max(m, n) * max(opnorm(A, 1), 1e-300) * max(norm(b, Inf), 1e-300)
-    w = A' * b
-    # Columns whose entry left the solution unchanged are skipped until the solution
-    # moves. For such a column the least-squares entry came out nonpositive at once, a
-    # gain at the rounding level.
-    blocked = falses(n)
-    for _ in 1:3n
-        j = 0
-        for i in 1:n
-            !P[i] && !blocked[i] && w[i] > tol && (j == 0 || w[i] > w[j]) && (j = i)
-        end
-        j == 0 && break
-        P[j] = true
-        entered = true
-        while true
-            idx = findall(P)
-            t = zeros(n)
-            t[idx] .= A[:, idx] \ b
-            if all(>(0), view(t, idx))
-                z = t
-                break
-            end
-            if entered && t[j] <= 0
-                P[j] = false
-                blocked[j] = true
-                break
-            end
-            entered = false
-            α = minimum(z[i] / (z[i] - t[i]) for i in idx if t[i] <= 0)
-            z .+= α .* (t .- z)
-            for i in idx
-                z[i] <= tol && (P[i] = false; z[i] = 0.0)
-            end
-        end
-        blocked[j] || (blocked .= false)
-        w = A' * (b - A * z)
-    end
-    return z
-end
-
-# Phase 1 of a constrained run minimizes the infeasibility ψ = ½ Σᵢ max(0, gᵢ)² over the
-# box, with gᵢ the normalized violation of each component. ψ is the limit of the augmented
-# Lagrangian as μ → ∞, and it is zero exactly on the feasible set. Phase 1 leaves out the
-# objective and uses the same L-BFGS-B with its inner-run value tolerance. It stops at the
-# first design with ψ ≤ ½ feasibility², where every violation is within `feasibility`
-# (`feasible`). When it converges above that level with a violation over `feasibility`,
-# the design is a local minimum of the infeasibility. That result is the verdict that the
-# constraints cannot all be met from this start (`verdict`).
-struct _Infeasibility{C<:Tuple}
-    constraints::C
-end
-(a::_Infeasibility)(ev) = sum(map(c -> _hinge2(_violations(c, ev)), a.constraints))
-
-function _hinge2(g::AbstractVector{T}) where {T}
-    s = zero(T)
-    for x in g
-        s += max(zero(T), x)^2
-    end
-    return s / 2
-end
-
-Base.@nospecializeinfer function _phase1(s::_AbstractScenario, @nospecialize(cs::Tuple), x0, xs, lower, upper;
-                                         evaluations::Integer, show_trace::Bool,
-                                         g_tol, @nospecialize(callback), feasibility::Float64,
-                                         deadline::Float64, inner_reltol::Float64)
-    thr = feasibility^2 / 2
-    found, stalled = Ref(false), Ref(false)
-    best = Float64[]                       # least ψ after each evaluation
-    W = _PHASE1_WINDOW
-    # Phase 1 passes `outer = 0` to the callback.
-    stop = st -> begin
-        st.value <= thr && (found[] = true; return true)
-        push!(best, st.best_value)
-        n = length(best)
-        n > W && best[n] > (1 - _PHASE1_STALL) * best[n-W] && (stalled[] = true; return true)
-        return callback === nothing ? false : callback(merge(st, (; outer = 0))) === true
-    end
-    # Phase 1 has a separate budget with no cap on its iterations. The `iterations` cap of
-    # the inner runs applies to the subproblems of the augmented Lagrangian, and phase 1 is
-    # not one of them. Phase 1 therefore ends on convergence, on its stall rule, on the
-    # evaluation budget of the run, at the time limit or by the callback.
-    r = _lbfgsb(s, _Infeasibility(cs), x0, xs, lower, upper; iterations = typemax(Int), evaluations,
-                show_trace, g_tol, callback = stop, f_reltol = inner_reltol, deadline)
-    # A converged or stalled phase 1 ends at a local minimum of ψ, or as near one as the
-    # stall rule can resolve.
-    ended = !r.stopped && r.reason === :converged || r.stopped && r.reason === :callback && stalled[]
-    feasible = found[] || r.value <= thr
-    g = feasible ? Float64[] : _all_violations(cs, evaluate(s, r.x))
-    verdict = !feasible && ended && maximum(g; init = -Inf) > feasibility
-    # An ended phase 1 whose violations are all within `feasibility` counts as feasible.
-    # This case arises when many components each lie just inside it.
-    feasible |= ended && !verdict
-    stopped = r.stopped && !found[] && !stalled[]
-    # Record why phase 1 ended. `:feasible`, `:converged` and `:stalled` end it with a
-    # verdict or with a design within the limits. Otherwise the reason of the stop is
-    # recorded (`:evaluations`, `:time_limit` or `:callback`).
-    why = found[] || r.value <= thr ? :feasible : stalled[] ? :stalled : stopped ? r.reason : :converged
-    return (; r.x, r.value, r.iterations, r.evaluations, stopped, r.reason, r.result, feasible, verdict, why)
-end
-
-# The stall rule of phase 1 uses engineering defaults. Phase 1 ends when its least
-# infeasibility has fallen by less than `_PHASE1_STALL` (relative) over the last
-# `_PHASE1_WINDOW` evaluations. On a drive problem whose limits can be reached, phase 1
-# reaches them in tens of evaluations. When they cannot be reached, phase 1 creeps toward
-# its local minimum of ψ for thousands (research notes, "A verdict on conflicting
-# constraints").
-const _PHASE1_WINDOW = 100
-const _PHASE1_STALL = 0.01
-
-# The objective of a relaxation is a smooth largest positive normalized violation of the
-# components of one constraint, `m (Σₖ max(0, gₖ/m)ᵖ)^(1/p)`. Here `m` is the largest
-# violation, held constant, which is valid because the norm is homogeneous. The value
-# exceeds the largest by at most a factor n^(1/p) for n equal components, and it is zero
-# once the constraint is met for every component.
-struct _Relaxed{C}
-    constraint::C
-    p::Float64
-end
-(r::_Relaxed)(ev) = _positive_norm(_violations(r.constraint, ev), r.p)
-
-function _positive_norm(g::AbstractVector{T}, p::Float64) where {T}
-    m = maximum(x -> Float64(ForwardDiff.value(x)), g; init = 0.0)
-    m > 0 || return zero(T)
-    s = zero(T)
-    for x in g
-        x > 0 && (s += (x / m)^p)
-    end
-    return m * s^(1 / p)
-end
-
-# `_RELAX_P` is the p of the smooth largest violation of a relaxation, an engineering
-# default. With it, 4 equal components, as for the gate multiples of a study, give at most
-# 2.2% above their largest.
-const _RELAX_P = 64.0
-
-# Compute the relaxation of each constraint that is violated or active at the infeasible
-# design `x1`, whose rows are `rows`. A constraint of the conflict can end at its limit at
-# `x1`, with the violation carried by the others. Each relaxation is the smallest largest
-# violation of the components of the constraint, with the others as constraints. It is a
-# constrained run from `x1`, with phase 1 on the others first, within the remaining budget
-# and time.
-Base.@nospecializeinfer function _relaxations(s::_AbstractScenario, @nospecialize(cs::Tuple), rows,
-                                              @nospecialize(lens::Tuple), x0::Vector{Float64},
-                                              x1::Vector{Float64}, lower, upper; iterations::Integer,
-                                              evaluations::Integer, show_trace::Bool, g_tol,
-                                              feasibility::Float64, outer::Int, deadline::Float64,
-                                              inner_reltol::Float64, inner_evaluations::Int)
-    offs = cumsum((0, lens...))
-    out = Relaxation[]
-    used = 0
-    for j in eachindex(cs)
-        any(i -> rows[i].status !== :satisfied, offs[j]+1:offs[j+1]) || continue
-        c = cs[j]
-        others = cs[[i for i in eachindex(cs) if i != j]]
-        budget = evaluations - used
-        if budget <= 0 || time() > deadline
-            push!(out, Relaxation(string(c.name), NaN, copy(c.limit), fill(NaN, length(c.limit)),
-                                  c.upper, :stopped, copy(x1), ConstraintRow[], 0))
-            continue
-        end
-        obj = _Relaxed(c, _RELAX_P)
-        r = if isempty(others)
-            # With no other constraint, the run is box-constrained, as `optimize_pointing`
-            # runs without constraints.
-            q = _lbfgsb(s, obj, x0, x1, lower, upper; iterations, evaluations = budget, show_trace, g_tol,
-                        callback = nothing, deadline)
-            _pointing_result(s, q.x, q.value, q.initial_value, q.iterations, q.evaluations, q.stopped,
-                             q.reason, q.result, lower, upper)
-        else
-            _constrained_pointing(s, obj, Tuple(others), x0, x1, lower, upper; iterations,
-                                  evaluations = budget, show_trace, g_tol, callback = nothing,
-                                  feasibility, outer, deadline, phase1 = true, inner_reltol,
-                                  inner_evaluations)
-        end
-        used += r.evaluations
-        evr = evaluate(s, r.x)
-        allrows = _constraint_rows(evr, cs, nothing, feasibility)
-        status = r.outcome in (:interior, :box) || (isempty(others) && r.reason === :converged) ? :relaxed :
-                 r.outcome in (:infeasible, :infeasible_box) ? :others_conflict : :stopped
-        v = status === :others_conflict ? NaN :
-            max(0.0, maximum(i -> allrows[i].violation, offs[j]+1:offs[j+1]))
-        sg = c.upper ? 1 : -1
-        n = max(length(c.limit), length(c.scale))
-        lim = [c.limit[length(c.limit) == 1 ? 1 : i] for i in 1:n]
-        sc = [c.scale[length(c.scale) == 1 ? 1 : i] for i in 1:n]
-        push!(out, Relaxation(string(c.name), v, lim, lim .+ sg .* v .* sc, c.upper, status,
-                              copy(r.x), allrows, r.evaluations))
-    end
-    return out
-end
-
-# Lower the working limits of exact ceilings. For each exact ceiling whose exact value at
-# `ev` exceeds its limit by more than `feasibility` (normalized), the working limit of its
-# stand-in is multiplied by limit/exact. The function returns the new working constraints,
-# or `nothing` when every exact value is within the tolerance. Near the limit the stand-in,
-# a p-norm, is nearly proportional to the exact peak, so the scaled limit puts the exact
-# value near the limit, and a few rounds remove the remainder.
-function _lower_exact_limits(cs::Tuple, work::Tuple, ev, feasibility::Float64)
-    lowered = false
-    new = map(cs, work) do c, w
-        e = _exact_value(c.f, ev)
-        (e === nothing || !c.upper) && return w
-        L, S = c.limit[1], c.scale[1]
-        (e - L) / S > feasibility || return w
-        lowered = true
-        return Constraint(w.name, w.f, w.limit .* (L / e), w.scale, w.upper, w.labels)
-    end
-    return lowered ? new : nothing
-end
-
-_split_multipliers(λ::Vector{Float64}, lens::Tuple) =
-    (offs = cumsum((0, lens...)); ntuple(i -> λ[offs[i]+1:offs[i+1]], length(lens)))
-
 # ---------------------------------------------------------------------------------------
 # Laser irradiance on named parts
 # ---------------------------------------------------------------------------------------
@@ -833,29 +275,46 @@ function irradiance_ceiling(reference::Evaluation, names::Symbol...;
     P = Float64.(ForwardDiff.value.(_counted_power(reference, weight)))
     pk = _peak(P, t, es)
     pk > 0 || throw(ArgumentError("the reference deposits no laser power on $(join(names, ", "))"))
-    n_ref = _irradiance_norm(P, t, es, Float64(p))
-    lim = limit === nothing ? pk : Float64(limit)
-    lim > 0 || throw(ArgumentError("the irradiance limit must be positive"))
-    rs = reference.scenario
-    value = _CeilingValue(t, es, Float64(p), pk / n_ref, weight, exact, rs.lpi, rs.time,
-                          Ref{Any}(rs.lpi))
-    return Constraint(:irradiance, value; upper = lim, scale = something(scale, lim))
+    value = _CeilingValue(t, es, Float64(p), _peak_factor(pk, P, t, es, p), weight, exact,
+                          _ReferenceModel(reference.scenario))
+    return _ceiling_constraint(:irradiance, value, limit, pk, scale, "irradiance")
 end
 
+# The parts that the ceilings on an irradiance share (`irradiance_ceiling`,
+# `picket_ceiling`). `_peak_factor` is the factor that puts the smooth p-norm of the
+# irradiance `P/A` over the elements `es` on the scale of its reference value `ref`, so
+# that the norm equals `ref` at the reference. `_ceiling_constraint` makes the constraint
+# `value ≤ limit`, with the reference value as the default limit and the limit as the
+# default scale.
+_peak_factor(ref, P, t::Target, es, p) = ref / _irradiance_norm(P, t, es, Float64(p))
+
+function _ceiling_constraint(name, value, limit, ref, scale, what::String)
+    lim = limit === nothing ? ref : Float64(limit)
+    lim > 0 || throw(ArgumentError("the $what limit must be positive"))
+    return Constraint(name, value; upper = lim, scale = something(scale, lim))
+end
+
+# `_ReferenceModel` contains the laser–plasma model and time of a reference evaluation. A
+# constraint with one throws on evaluations with another model (`_check_model`). The
+# model type is a parameter, so the comparison with the model of a scenario, which is
+# untyped there, is inferred after one type test.
+struct _ReferenceModel{L}
+    lpi::L
+    time::Float64
+end
+_ReferenceModel(s::Scenario) = _ReferenceModel(s.lpi, s.time)
+
 # The value of the ceiling is the irradiance norm on the peak scale of the reference. With
-# `exact`, the reported value is the peak itself. `lpi` and `time` are the laser–plasma
-# model and time of the reference scenario, which every evaluation must share. `checked`
-# contains the last model found equal to it, and later checks compare identity with it.
-struct _CeilingValue{W}
+# `exact`, the reported value is the peak itself. `model` contains the laser–plasma model
+# and time of the reference scenario, which every evaluation must share.
+struct _CeilingValue{W,M<:_ReferenceModel}
     target::Target
     elements::Vector{Int}
     p::Float64
     factor::Float64
     weight::W
     exact::Bool
-    lpi::Any
-    time::Float64
-    checked::Base.RefValue{Any}
+    model::M
 end
 
 function (c::_CeilingValue)(ev::Evaluation)
@@ -864,66 +323,61 @@ function (c::_CeilingValue)(ev::Evaluation)
 end
 
 function _check_ceiling(c::_CeilingValue, ev::Evaluation)
-    s = ev.scenario
-    s.target === c.target ||
+    ev.scenario.target === c.target ||
         throw(ArgumentError("irradiance_ceiling: the evaluation is on another target than the reference"))
-    _check_reference_model("irradiance_ceiling", c.lpi, c.time, c.checked, s)
+    _check_model(c.model, "irradiance_ceiling", ev)
     return nothing
 end
 
 # Check that the reference evaluation of a constraint and the optimized scenario share the
 # laser–plasma model and, with a model, its time. Otherwise throw an `ArgumentError` that
-# names `who`. The models are compared on every field. `checked` contains the last model
-# found equal, and later checks compare identity with it.
-function _check_reference_model(who::String, ref_lpi, ref_time::Float64, checked::Base.RefValue{Any},
-                                s::Scenario)
+# names `who`. The models are compared on every field (`_same_model`) at each evaluation,
+# and identical models are equal at once. The check keeps no state, so the evaluations of
+# concurrent gradient chunks share nothing through it.
+_check_model(::Nothing, who, ev::Evaluation) = nothing
+function _check_model(m::_ReferenceModel{L}, who::String, ev::Evaluation) where {L}
+    s = ev.scenario
     lpi = s.lpi
-    if lpi !== checked[]
-        _same_model(lpi, ref_lpi) ||
-            throw(ArgumentError("$who: the reference was evaluated with another laser–plasma " *
-                                "model than the scenario's ($(_model_name(ref_lpi)) against " *
-                                "$(_model_name(lpi))), so its limit bounds another quantity: evaluate the " *
-                                "reference in a scenario with the same `lpi`, e.g. " *
-                                "`evaluate(remake(reference_scenario; lpi = scenario.lpi), beams)`"))
-        checked[] = lpi
-    end
-    lpi === nothing || s.time == ref_time ||
-        throw(ArgumentError("$who: the reference was evaluated at time $(ref_time) ns and the " *
+    lpi isa L && _same_model(lpi, m.lpi) ||
+        throw(ArgumentError("$who: the reference was evaluated with another laser–plasma " *
+                            "model than the scenario's ($(_model_name(m.lpi)) against " *
+                            "$(_model_name(lpi))), so its limit bounds another quantity: evaluate the " *
+                            "reference in a scenario with the same `lpi`, e.g. " *
+                            "`evaluate(remake(reference_scenario; lpi = scenario.lpi), beams)`"))
+    lpi === nothing || s.time == m.time ||
+        throw(ArgumentError("$who: the reference was evaluated at time $(m.time) ns and the " *
                             "scenario's laser–plasma model at $(s.time) ns: evaluate the reference at the " *
                             "scenario's time (`remake(reference_scenario; time)`)"))
     return nothing
 end
 
-# `_ReferenceModel` contains the laser–plasma model and time of a reference evaluation. A
-# constraint with one throws on evaluations with another model (`_check_reference_model`).
-struct _ReferenceModel
-    lpi::Any
-    time::Float64
-    checked::Base.RefValue{Any}
-end
-_ReferenceModel(s::Scenario) = _ReferenceModel(s.lpi, s.time, Ref{Any}(s.lpi))
-
-_check_model(::Nothing, who, ev::Evaluation) = nothing
-_check_model(m::_ReferenceModel, who, ev::Evaluation) =
-    _check_reference_model(who, m.lpi, m.time, m.checked, ev.scenario)
-
-_model_name(::Nothing) = "none"
-_model_name(m) = string(nameof(typeof(m)))
-_model_name(m::Union{Tuple,AbstractVector}) = "(" * join(map(_model_name, m), ", ") * ")"
+# The name of a model in the messages: its type, which for a tuple of models lists theirs.
+# One method on an untyped argument, so the messages add no dispatch to the checks.
+Base.@nospecializeinfer _model_name(@nospecialize(m)) = m === nothing ? "none" : string(typeof(m)::DataType)
 
 # Test two laser–plasma models for structural equality, so that two models built alike
 # are the same model. They are equal when they are identical, or when they have one type
-# and equal fields, with arrays and dictionaries compared by their entries.
+# and equal fields, with arrays compared by their entries and dictionaries, strings,
+# numbers and symbols by `isequal`. The field comparison is generated per type, so models
+# of one concrete type with concretely typed fields are compared without dispatch.
 function _same_model(a, b)
     a === b && return true
     typeof(a) === typeof(b) || return false
-    a isa Union{AbstractArray,Tuple} &&
-        return length(a) == length(b) && all(i -> _same_model(a[i], b[i]), eachindex(a, b))
-    a isa Union{AbstractDict,AbstractString,Number,Symbol} && return isequal(a, b)
-    n = nfields(a)
-    n == 0 && return isequal(a, b)
-    return all(i -> _same_model(getfield(a, i), getfield(b, i)), 1:n)
+    return _same_fields(a, b)
 end
+
+@generated function _same_fields(a::T, b::T) where {T}
+    T <: AbstractArray && return :(_same_entries(a, b))
+    (T <: Union{AbstractDict,AbstractString,Number,Symbol} || fieldcount(T) == 0) && return :(isequal(a, b))
+    ex = :(true)
+    for i in fieldcount(T):-1:1
+        ex = :(_same_model(getfield(a, $i), getfield(b, $i)) && $ex)
+    end
+    return ex
+end
+
+_same_entries(a::AbstractArray, b::AbstractArray) =
+    length(a) == length(b) && all(i -> _same_model(a[i], b[i]), eachindex(a, b))
 
 function _exact_value(c::_CeilingValue, ev::Evaluation)
     c.exact || return nothing
@@ -940,14 +394,14 @@ end
 
 A floor on the worst-case clearance (mm) of each beam from a keep-out: the
 [`Constraint`](@ref) `keepout_clearance(keepout, ev) .≥ minimum`, one component per beam
-of the evaluation, labeled by the beam name. The keep-out is any with a
-[`keepout_clearance`](@ref) method and a `minimum` field: an [`ApertureKeepOut`](@ref),
-a [`SphereKeepOut`](@ref), a [`HardwareKeepOut`](@ref). A beam the keep-out does not
+of the evaluation, labeled by the beam name. The keep-out is any
+[`AbstractKeepOut`](@ref), such as an [`ApertureKeepOut`](@ref), a
+[`SphereKeepOut`](@ref) or a [`HardwareKeepOut`](@ref). A beam the keep-out does not
 apply to (clearance `Inf`) gives a component that is always met; a clearance of `-Inf` or
 `NaN` throws an `ArgumentError` naming the keep-out and the beam, as in
-[`keepout_penalty`](@ref). The `weight` of the keep-out is not used: the constraint
-replaces its penalty ([`keepout_penalty`](@ref)), so pass the keep-out to the `keepout`
-keyword of the objective or as a constraint, not both.
+[`keepout_penalty`](@ref). The constraint replaces the penalty of the keep-out, so pass
+the keep-out to the `keepout` keyword of the objective or as a constraint, and to one of
+the two only.
 
 `scale` (mm) is the unit of the violation: with the default 1 mm and `feasibility =
 1e-3`, a clearance within 1 µm of `minimum` is `:active` (an engineering default, finer
@@ -981,10 +435,8 @@ aims, so a keep-out that does not read the beam power (an `ApertureKeepOut` at a
 keep-out at an absolute `intensity` widens with the power, and the brightest phase sets the
 clearance.
 """
-function clearance_floor(keepout; minimum::Union{Nothing,Real} = nothing, scale::Real = 1.0,
+function clearance_floor(keepout::AbstractKeepOut; minimum::Union{Nothing,Real} = nothing, scale::Real = 1.0,
                          name = :clearance)
-    hasmethod(keepout_clearance, Tuple{typeof(keepout),Vector{Beam{Float64}}}) ||
-        throw(ArgumentError("$(typeof(keepout)) has no keepout_clearance method"))
     lim = minimum === nothing ? keepout.minimum : minimum
     return Constraint(name, _ClearanceValue(keepout); lower = lim, scale, labels = _beam_names)
 end
@@ -1207,7 +659,6 @@ _mode_gate_of(reference::AbstractVector, g, shift) =
 
 _gate_values(gates::AbstractVector{<:Real}) = gates
 _gate_values(u::NamedTuple) = _mode_floor(u.rms_mode)
-_gate_lmax(gates) = max(length(_gate_values(gates)), 1)
 
 # Return the gates per degree from the arguments of `mode_gate`. They are the gates
 # themselves, `fraction` of a floor, or the larger of physical gates and `fraction` of a
@@ -1371,8 +822,8 @@ end
 
 # The value of the floor or ceiling is the mean flux on the capsule, evaluated with the
 # laser–plasma model of the reference.
-struct _DriveValue
-    model::_ReferenceModel
+struct _DriveValue{M<:_ReferenceModel}
+    model::M
     ceiling::Bool
 end
 function (d::_DriveValue)(ev::Evaluation)

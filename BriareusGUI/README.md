@@ -83,7 +83,11 @@ window, since the Qt application of QML exists while precompiling. The workload 
 context, so the rendering code of the first frame on the screen type of the window comes
 from `precompile` signatures. `julia dev/gui_first_frame.jl` records them into
 `src/qt/first_frame.jl`, and the workload replays them. Rerun the recorder after updating
-GLMakie, QMLMakie or Makie, or after changing what the canvases plot. The workload and the
+GLMakie, QMLMakie or Makie, or after changing what the canvases plot. Each recording replaces
+the list and leaves out signatures with names that change from one build to the next
+(numbered anonymous closures and closures of the GUI, `dev/gui_first_frame_filter.jl`).
+With `JULIA_DEBUG=BriareusGUI` the precompilation logs how many signatures compiled and
+how many no longer resolve. The workload and the
 recorded signatures together cut the time to the first frame by more than half; most of the
 rest is loading the package images, GLMakie and QML about equally, and the `__init__` of
 QML. `julia -m` loads the whole package of an app before its `@main` runs, so the splash
@@ -96,8 +100,8 @@ framework-free `Controllers` submodule (Briareus and Observables, testable witho
 context). The Makie canvases (`src/canvas/`) create every plot up front and only update
 their inputs. The 3D view sets its camera matrices from a `CadCamera`, which takes its
 gestures from the mouse and keyboard events of the scene and picks by ray casting into the
-BVH of the target. `src/qt/shell.jl` bridges controllers to the QML pages (`src/qml/`)
-through one property map, item models and `br_*` callbacks. Background jobs run on worker
+BVH of the target. The files of `src/qt/` bridge controllers to the QML pages (`src/qml/`)
+through one property map, item models and `br_*` callbacks (`refresh.jl` and `callbacks.jl`). Background jobs run on worker
 threads and hand their observable updates to a queue that the 16 ms tick of the window
 applies on the GUI thread. Long core calls report progress and cancel through callbacks that
 run on the task of the job: `optimize_pointing` calls one per objective evaluation, and

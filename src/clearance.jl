@@ -85,6 +85,21 @@ function BeamEnvelope(b::Beam; intensity = nothing, peak_fraction = nothing,
                         ρ * ForwardDiff.value(b.spot.b), 1 / (2b.fnumber), Float64(margin))
 end
 
+# The envelope of one beam as the keep-outs and the design rules use it, in the number
+# type `T` of the quantities that carry derivatives. It holds the best focus, the unit
+# axis `k`, the spot axes, the semi-axes `A` and `B` of the contour at best focus, the
+# slope `cone` of the f-cone and the `margin`.
+struct _BeamConeFrame{T}
+    focus::SVector{3,T}
+    k::Vec3
+    e1::Vec3
+    e2::Vec3
+    A::T
+    B::T
+    cone::Float64
+    margin::Float64
+end
+
 """
     envelope_distance(env, x) -> (distance, s)
 
@@ -829,30 +844,6 @@ function _simplex_bound!(heap, f, inside, lip, sx, ub, xb, ok::Bool)
     return ub, xb
 end
 
-function _heap_push!(h, x)
-    push!(h, x)
-    i = length(h)
-    while i > 1 && h[i>>1][1] > h[i][1]
-        h[i>>1], h[i] = h[i], h[i>>1]
-        i >>= 1
-    end
-    return h
-end
-
-function _heap_pop!(h)
-    top, last = h[1], pop!(h)
-    isempty(h) && return top
-    h[1] = last
-    i, n = 1, length(h)
-    while 2i <= n
-        c = 2i < n && h[2i+1][1] < h[2i][1] ? 2i + 1 : 2i
-        h[i][1] <= h[c][1] && break
-        h[i], h[c] = h[c], h[i]
-        i = c
-    end
-    return top
-end
-
 _simplex_split(s::NTuple{2,Vec3}) = (m = (s[1] + s[2]) / 2; ((s[1], m), (m, s[2])))
 function _simplex_split(s::NTuple{3,Vec3})
     a, b, c = s
@@ -890,17 +881,6 @@ function beam_component_power(op::DepositionOperator, beams::AbstractVector{<:Be
     end
     return M
 end
-
-# Returns the Float64 value of a number, through nested duals.
-_fvalue(x::ForwardDiff.Dual) = _fvalue(ForwardDiff.value(x))
-_fvalue(x::Real) = x
-
-_value_spot(s::SuperGaussianSpot) = with_axes(s, _fvalue(s.a), _fvalue(s.b))
-
-# Returns a Float64 copy of a beam, with ForwardDiff duals stripped, nested ones included.
-_value_beam(b::Beam) =
-    remake(b; aim = _fvalue.(b.aim), power = _fvalue(b.power), defocus = _fvalue(b.defocus),
-           spot = _value_spot(b.spot), dlambda = _fvalue(b.dlambda))
 
 """
     violations(report; status = (:fail, :review), clearance = -Inf) -> Vector{ClearanceRow}

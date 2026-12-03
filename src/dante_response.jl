@@ -45,13 +45,12 @@ end
 const _XRD_SURFACE = (L = 33.64, wC = 0.2742, wO = 0.2504)     # nm, mass fractions
 const _XRD_FIT = Dict(:Cr => (K = 15.84e6, γ = -0.2442), :Al => (K = 35.12e6, γ = 0.1018),
                       :Ni => (K = 15.84e6, γ = -0.2442))
-const _XRD_BULK_DENSITY = Dict(:Al => 2.699, :Cr => 7.19, :Ni => 8.908, :Au => 19.32)
 
 function _xrd_model(bulk::Symbol, E::Real, K, γ; L = _XRD_SURFACE.L, wC = _XRD_SURFACE.wC,
                     wO = _XRD_SURFACE.wO)
     μ = (1 - wC - wO) * henke_mass_attenuation(bulk, E) + wC * henke_mass_attenuation(:C, E) +
         wO * henke_mass_attenuation(:O, E)
-    x = 1e-7 * L * _XRD_BULK_DENSITY[bulk] * μ
+    x = 1e-7 * L * _density(bulk) * μ
     return K * (E / 1000)^γ * x / (1 + x)
 end
 
@@ -413,35 +412,4 @@ function dante_unfold(ch::AbstractVector{<:DanteResponse}, V::AbstractVector{<:R
             Tr = radiation_temperature(π * I / (area * cos)), start_temperature = T0,
             channel_temperatures = Tc, fit,
             misfit = maximum(abs(fit[c] / V[c] - 1) for c in use), solver, iterations)
-end
-
-# Solves min ‖Ax − b‖ subject to x ≥ 0 by Lawson–Hanson nonnegative least squares.
-function _nnls(A::AbstractMatrix, b::AbstractVector; tol = 1e-12, maxiter = 10 * size(A, 2))
-    n = size(A, 2)
-    x = zeros(n)
-    P = falses(n)
-    r = b - A * x
-    w = A' * r
-    for _ in 1:maxiter
-        cand = [j for j in 1:n if !P[j] && w[j] > tol * norm(w, Inf)]
-        isempty(cand) && break
-        P[cand[argmax(w[cand])]] = true
-        for _ in 1:10n
-            idx = findall(P)
-            z = zeros(n)
-            z[idx] = A[:, idx] \ b
-            if all(z[idx] .> 0)
-                x = z
-                break
-            end
-            neg = [i for i in idx if z[i] <= 0]
-            α = minimum(x[i] / (x[i] - z[i]) for i in neg)
-            x .+= α .* (z .- x)
-            for i in idx
-                x[i] <= 1e-15 && (P[i] = false; x[i] = 0.0)
-            end
-        end
-        w = A' * (b - A * x)
-    end
-    return x
 end

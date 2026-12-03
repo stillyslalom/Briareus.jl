@@ -161,7 +161,7 @@ sizes) and the picket energy.
 fitted at E = 1, on the HDC basecamp of Izumi et al., PoP 28, 022706 (2021). That
 platform is a 5.75 mm Au hohlraum with unsplit outer quads (research notes, "Hohlraum
 dynamics calibrated to published data (2026-10-24)"). With
-`reference =` [`basecamp_picket_fluence`](@ref)`()` and `at = 1`, E is relative to that
+`reference =` [`basecamp_picket_fluence`](@ref Briareus.Benchmarks.basecamp_picket_fluence)`()` and `at = 1`, E is relative to that
 calibration. Its pointing is a proxy, since the facility pointing is unpublished, and
 its picket energy was read from a figure by eye. The absolute E is therefore uncertain
 by more than its changes between designs. A re-pointing study is better referred to a
@@ -179,44 +179,6 @@ test is the split-quad shot of Izumi 2021 (research notes).
 """
 picket_ratio(design::PicketFluence, reference::PicketFluence; at::Real = 1.0) =
     at * (design.mean / reference.mean)     # `at` itself, exactly, at the reference
-
-# The HDC SymCap basecamp of Izumi 2021, from the header of `data/izumi2021_fig8.csv`.
-# The fields are:
-# - the length and LEH radius (mm), with the wall and capsule radii of `_BASECAMP`;
-# - the outer picket energy (kJ, all outer beams, first ns after the outer turn-on), read
-#   by eye from Izumi 2021 Fig. 3a (research notes, "The P2 swing: capsule radius,
-#   backscatter and the collision");
-# - the outer aims (mm on the axis, upper hemisphere), the proxy pointing of the package
-#   for a 5.75 mm hohlraum.
-const _BASECAMP_PICKET = (length = 10.13, leh_radius = 1.685, energy = 26.0,
-                          aim = (outer44 = 5.20, outer50 = 5.01))
-
-"""
-    basecamp_picket_fluence(; energy = 26.0, h = 0.2, capsule_h = 0.4) -> PicketFluence
-
-The outer picket fluence of the calibration platform of [`BubbleAbsorption`](@ref),
-where the `picket_ratio` is E = 1. The platform is the HDC SymCap basecamp of Izumi et
-al., PoP 28, 022706 (2021), a 5.75 × 10.13 mm Au hohlraum with 3.37 mm entrance holes and
-a 0.908 mm capsule. The mesh size is `h` (mm), and `capsule_h` is that of the capsule.
-The 128 outer beams ([`nif_beams`](@ref), with the NIF outer phase-plate spots) carry
-equal shares of `energy`, the outer picket energy in kJ over all outer beams. The value
-is about 26 kJ in the first ns after the outer turn-on, read by eye from Izumi 2021
-Fig. 3a (*L*). The quads are unsplit and aimed on the axis at z = ±5.20 mm (44.5°) and
-±5.01 mm (50°). This is the proxy pointing of the package for this hohlraum, the one
-with which the bubble opacity was calibrated; the basecamp pointing of the facility is
-unpublished (*L*). The result is the reference of [`picket_ratio`](@ref) for an absolute
-E, and the map of the design should be computed on the same `h`.
-"""
-function basecamp_picket_fluence(; energy::Real = _BASECAMP_PICKET.energy, h::Real = 0.2,
-                                 capsule_h::Real = 0.4)
-    t = hohlraum(; length = _BASECAMP_PICKET.length, radius = _BASECAMP.radius,
-                 leh_radius = _BASECAMP_PICKET.leh_radius, capsule_radius = _BASECAMP.capsule,
-                 h, capsule_h)
-    outer = [b for b in nif_beams() if b.group in (:outer44, :outer50)]
-    beams = [remake(b; aim = (0.0, 0.0, sign(b.port[3]) * getfield(_BASECAMP_PICKET.aim, b.group)),
-                    power = energy / length(outer)) for b in outer]
-    return picket_fluence(DepositionOperator(t, beams), beams)
-end
 
 # ---------------------------------------------------------------------------------------
 # Picket powers per beam
@@ -617,15 +579,13 @@ function picket_ceiling(reference::Evaluation, names::Symbol...; pulses = nothin
     sum(P[e] for e in res) > 0 ||
         throw(ArgumentError("the reference's picket deposits no power on $(join(rn, ", "))"))
     ref = Float64(ForwardDiff.value(_picket_measure(P, t, res, mo, reference.beams)))
-    factor = measure === :peak ? ref / _irradiance_norm(P, t, res, Float64(p)) : 1.0
-    lim = limit === nothing ? ref : Float64(limit)
-    lim > 0 || throw(ArgumentError("the picket irradiance limit must be positive"))
+    factor = measure === :peak ? _peak_factor(ref, P, t, res, p) : 1.0
     # parts of the design on the target of the reference, resolved at evaluation when the
     # targets differ
     es = same ? res : Int[]
     value = _PicketValue(t, es, collect(Symbol, names), gs, pw, lpi, mo, Float64(p), factor, exact,
                          lpi ? _ReferenceModel(reference.scenario) : nothing)
-    return Constraint(Symbol(:picket_, measure), value; upper = lim, scale = something(scale, lim))
+    return _ceiling_constraint(Symbol(:picket_, measure), value, limit, ref, scale, "picket irradiance")
 end
 
 # The value of the picket ceiling. For `:peak` it is the p-norm of the picket irradiance
@@ -658,18 +618,10 @@ function _picket_parts(c::_PicketValue, ev::Evaluation)
         throw(ArgumentError("picket_ceiling: the evaluation is on another target than the reference: a ceiling " *
                             "on the peak holds on the reference's mesh only (the measures :average, :weighted " *
                             "and :corridor take a reference on another target)"))
-    _check_picket_model(c.model, ev)
+    _check_model(c.model, "picket_ceiling", ev)
     t === c.target && return t, isempty(c.elements) ? _part_elements(t, c.names) : c.elements
     return t, _part_elements(t, c.names)
 end
-
-# Compares the model of the reference with that of the evaluation (with `lpi`). The
-# models are untyped, so the comparison is called through `invokelatest`, and the
-# inferred value then has no dynamic dispatch. The check runs once per new model
-# (`_check_reference_model`).
-_check_picket_model(::Nothing, ev::Evaluation) = nothing
-_check_picket_model(m::_ReferenceModel, ev::Evaluation) =
-    (Base.invokelatest(_check_model, m, "picket_ceiling", ev); nothing)
 
 # `_named_elements` for a vector of names (`elements(t, names...)`, in its order, without
 # the splat).
@@ -735,8 +687,9 @@ is not the picket power; in a chain after CBET it is not even the setup power. E
 only on the pointing, spots and focus of the beams, so it is constant through a drive
 history.
 
-Cost: two picket depositions per evaluation, one in [`apply_lpi`](@ref) and one in
-[`lpi_deposit`](@ref). Generic in the number type. E and the bubble carry the
+Cost: one picket deposition per evaluation of a scenario and per step of a drive
+history, which resolve the bubble once for [`apply_lpi`](@ref) and [`lpi_deposit`](@ref).
+A direct call of either function resolves it again. Generic in the number type. E and the bubble carry the
 ForwardDiff duals of the beams, so a pointing gradient includes the response of the
 bubble to the picket fluence. Thread-safe, since the model has no state. The per-beam
 sensitivities of the uncertainty analysis ([`mode_sensitivity`](@ref),
@@ -811,15 +764,6 @@ end
 _linked_fluence(op, rb, index, power, gs, es, beams::AbstractVector{<:Beam}) =
     _linked_fluence(op, rb, index, power, gs, es, _common_type(beams))
 
-# Converts a vector of beams of mixed number types to one type, the promotion of their
-# number types, which is abstract if one of them is.
-_number_type(::Beam{T}) where {T} = T
-function _common_type(beams)
-    T = mapreduce(_number_type, promote_type, beams)
-    return Beam{T}[Beam{T}(b.name, b.port, SVector{3,T}(b.aim), T(b.power), T(b.defocus), _retype(b.spot, T),
-                           b.fnumber, b.group, b.quad, b.wavelength, T(b.dlambda)) for b in beams]
-end
-
 """
     linked_bubble(m::PicketLinkedBubble, beams) -> BubbleAbsorption
 
@@ -836,6 +780,11 @@ apply_lpi(m::PicketLinkedBubble, beams::AbstractVector{<:Beam}, time = 0.0) =
     apply_lpi(linked_bubble(m, beams), beams, time)
 
 _deposits(::PicketLinkedBubble) = true
+
+# An evaluation resolves the bubble once for its `apply_lpi` and `lpi_deposit`. The picket
+# powers do not depend on the beam powers, so the bubble of the setup beams is that of
+# the effective beams.
+_resolve_lpi(m::PicketLinkedBubble, beams) = linked_bubble(m, beams)
 
 _lpi_deposit(m::PicketLinkedBubble, op::DepositionOperator, beams::AbstractVector{<:Beam}, time, split) =
     _lpi_deposit(linked_bubble(m, beams), op, beams, time, split)

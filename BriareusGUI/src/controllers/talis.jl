@@ -45,7 +45,13 @@ clearance and kept 10–25 mm from 1ω light, `talis_check`'s `diagnostics`),
 `pivot_point` (mm, for `:point`), and `omega1` (run the 1ω rules). The error stack and
 the hardware sampling come from the [`ReviewState`](@ref). Job: `running`, `started`,
 `status`, `error`, `report` (a core `TaLISReport`) and `inputs` (the target, beams and
-`talis_check` keywords it checked).
+`talis_check` keywords it checked). With the 1ω rules on, the check also leaves
+`disposition`, the 1ω verdict of every mesh triangle (a core `Omega1Disposition`), which
+the 3D view colors by ([`DISPOSITION_MODES`](@ref)); `tight` (mm) is the margin up to
+which hardware that clears is drawn as tight, and `hide_curved` draws hardware that
+scatters by its curvature as clear. `focus` is the row of the report under inspection
+with its geometry ([`focus_talis_row!`](@ref)), or `nothing`, and `pinch` adds to it every
+beam that comes near the same part ([`set_talis_pinch!`](@ref)).
 """
 struct TaLISState
     capture::Observable{Vector{Symbol}}
@@ -60,6 +66,11 @@ struct TaLISState
     status::Observable{String}
     error::Observable{String}
     report::Observable{Union{Nothing,TaLISReport}}
+    disposition::Observable{Union{Nothing,Omega1Disposition}}
+    tight::Observable{Float64}
+    hide_curved::Observable{Bool}
+    focus::Observable{Any}
+    pinch::Observable{Bool}
     inputs::Base.RefValue{Any}
     known::Base.RefValue{Vector{Symbol}}
     generation::Base.RefValue{Int}
@@ -69,7 +80,10 @@ TaLISState() = TaLISState(Observable(Symbol[]), Observable(Symbol[]), Observable
                           Observable(0.5),
                           Observable(:tcc), Observable((0.0, 0.0, 0.0)), Observable(true),
                           Observable(false), Observable(0.0), Observable(""), Observable(""),
-                          Observable{Union{Nothing,TaLISReport}}(nothing), Ref{Any}(nothing),
+                          Observable{Union{Nothing,TaLISReport}}(nothing),
+                          Observable{Union{Nothing,Omega1Disposition}}(nothing), Observable(1.0),
+                          Observable(false), Observable{Any}(nothing), Observable(false),
+                          Ref{Any}(nothing),
                           Ref(Symbol[]), Ref(0))
 
 """
@@ -215,7 +229,8 @@ function start_talis!(tl::TaLISState, rv::ReviewState, t::Target, beams::Abstrac
     tl.status[] = "checking…"
     tl.running[] = true
     job = function ()
-        out = _try_job(() -> talis_check(t, bs; kw...))
+        out = _try_job(() -> (talis_check(t, bs; kw...),
+                              kw.omega1 ? omega1_disposition(t, bs; disposition_kwargs(t, kw)...) : nothing))
         deliver(() -> _finish_talis!(tl, out, g))
     end
     _run_job(job, spawn)
@@ -225,13 +240,315 @@ end
 function _finish_talis!(tl::TaLISState, out, g::Integer)
     g == tl.generation[] || return tl                  # canceled or superseded
     if out.err === nothing
-        tl.report[] = out.value
+        clear_talis_focus!(tl)
+        tl.disposition[] = last(out.value)
+        tl.report[] = first(out.value)
         tl.status[] = @sprintf("done in %s: ", _seconds(time() - tl.started[])) * talis_brief(tl)
     else
         tl.status[] = "failed: " * _errmsg(out.err)
     end
     tl.running[] = false
     return tl
+end
+
+"""
+What the 3D view colors hardware by from the 1ω disposition of the TaLIS check:
+`:omega1_disposition` (its verdict, in the colors of [`DISPOSITION_COLORS`](@ref)) and
+`:omega1_margin` (its worst-case 1ω clearance margin, mm).
+"""
+const DISPOSITION_MODES = (:omega1_disposition, :omega1_margin)
+
+"""
+Colors (hex) of the 1ω verdicts: gray for hardware that clears, bluish green for hardware
+in the footprint that scatters by its curvature, amber for hardware that is tight, clears
+only by its reflection or needs review, vermilion for hardware that fails, and light gray
+for hardware the check did not cover.
+"""
+const DISPOSITION_COLORS = Dict(:unchecked => "#D9D9D9", :clear => "#9E9E9E", :tight => "#E69F00",
+                                :curved_safe => "#009E73", :specular_clear => "#E69F00",
+                                :review => "#E69F00", :fail => "#D55E00")
+
+"Largest margin (mm) that the disposition follows, and so the largest tight threshold."
+const DISPOSITION_RANGE = 5.0
+
+"""
+    disposition_kwargs(target, kw) -> NamedTuple
+
+The keyword arguments of the `omega1_disposition` call that goes with a `talis_check`
+call with the keywords `kw` ([`talis_kwargs`](@ref)): the same components, diagnostics,
+tolerance and error stack, margins followed to [`DISPOSITION_RANGE`](@ref), the shadow
+flag, and one verdict per facet of a target of more than 20,000 triangles (the facets
+of CAD are fine already).
+"""
+disposition_kwargs(t::Target, kw) =
+    (; components = kw.omega1_components, diagnostics = kw.diagnostics, tolerance = kw.tolerance,
+     pivot = kw.pivot, pointing = kw.pointing, target_offset = kw.target_offset,
+     hardware_tolerance = kw.hardware_tolerance, focus = kw.focus, margin_range = DISPOSITION_RANGE,
+     shadows = true, level = length(t.tri_area) > 20_000 ? 0 : kw.level)
+
+"""
+    set_disposition_filter!(tl::TaLISState; tight = tl.tight[], hide_curved = tl.hide_curved[]) -> tl
+
+Set the margin (mm, 0 to [`DISPOSITION_RANGE`](@ref)) up to which hardware that clears
+the 1ω footprints is drawn as tight, and whether hardware that scatters by its curvature
+is drawn as clear, so that a review shows only tight and failing hardware. Neither
+changes the check.
+"""
+function set_disposition_filter!(tl::TaLISState; tight::Real = tl.tight[], hide_curved::Bool = tl.hide_curved[])
+    0 <= tight <= DISPOSITION_RANGE ||
+        throw(ArgumentError("the tight threshold is between 0 and $DISPOSITION_RANGE mm"))
+    _assign!(tl.tight, Float64(tight))
+    _assign!(tl.hide_curved, hide_curved)
+    return tl
+end
+
+"""
+    disposition_of(tl::TaLISState, target) -> Union{Nothing,Omega1Disposition}
+
+The 1ω disposition of the last check if it was computed for `target`, else `nothing`
+(no check yet, the 1ω rules off, or the target changed since).
+"""
+function disposition_of(tl::TaLISState, t::Target)
+    d = tl.disposition[]
+    (d === nothing || tl.inputs[] === nothing || first(tl.inputs[]) !== t) && return nothing
+    return d
+end
+
+"""
+    disposition_status(tl::TaLISState, target) -> Union{Nothing,Vector{Symbol}}
+
+The 1ω verdict of each mesh triangle of `target` as the view draws it: the verdicts of
+the check with the tight threshold and the curved-safe filter of `tl` applied
+([`set_disposition_filter!`](@ref)); `nothing` without a disposition for `target`.
+"""
+function disposition_status(tl::TaLISState, t::Target)
+    d = disposition_of(tl, t)
+    d === nothing && return nothing
+    thr, hide = tl.tight[], tl.hide_curved[]
+    return map(d.status, d.margin) do st, m
+        st in (:clear, :tight) ? (m <= thr ? :tight : :clear) :
+        (st === :curved_safe && hide) ? :clear : st
+    end
+end
+
+"""
+    disposition_info(tl::TaLISState, target, beams, triangle) -> String
+
+What the 1ω check found at mesh triangle `triangle` of `target`: its verdict, the
+worst-case margin with the beam and beamlet that set it, the radii of curvature it was
+judged on, the open port its reflection comes nearest with the angle, and whether other
+hardware shadows it. Empty without a disposition for `target`.
+"""
+function disposition_info(tl::TaLISState, t::Target, beams::AbstractVector, k::Integer)
+    d = disposition_of(tl, t)
+    (d === nothing || !checkbounds(Bool, d.status, k)) && return ""
+    st = d.status[k]
+    st === :unchecked && return "not covered by the 1ω check"
+    io = IOBuffer()
+    print(io, replace(String(st), "_" => " "))
+    if isfinite(d.margin[k])
+        b = d.beam[k]
+        @printf(io, "; 1ω margin %+.3f mm (%s, beamlet %d)", d.margin[k],
+                checkbounds(Bool, beams, b) ? beams[b].name : "beam $b", d.beamlet[k])
+    else
+        @printf(io, "; 1ω margin above %g mm", d.settings.margin_range)
+    end
+    rad(r) = isfinite(r) ? @sprintf("%.3g mm", r) : "flat"
+    isnan(d.R1[k]) || print(io, "; radii of curvature ", rad(d.R1[k]), ", ", rad(d.R2[k]))
+    d.port[k] == 0 ||
+        @printf(io, "; reflection %.1f° from open port %d (%.0f° required)", d.port_angle[k], d.port[k],
+                d.settings.reflection_angle)
+    d.shadowed[k] && print(io, "; shadowed by hardware upstream")
+    return String(take!(io))
+end
+
+"""
+    focus_talis_row!(tl::TaLISState, i) -> tl
+
+Put row `i` of [`talis_rows`](@ref) under inspection. `tl.focus[]` becomes `(; index, row,
+approach, reflection, surface, cone, pinch, slice)`. For a 1ω row, `approach` is the closest approach
+of the 1ω footprint to the point of the row (`Briareus.omega1_closest_approach`) and
+`surface` what the 3D view draws of it ([`closest_approach_surface`](@ref)); for a
+management row decided on reflection, `reflection` and `cone` are the reflection and its
+drawing ([`reflection_cone`](@ref)), and `slice` the plane across the beamlet through the
+hardware point (`Briareus.omega1_slice`), which the TaLIS tab draws
+([`slice_drawing`](@ref)). The others are `nothing`. With the pinch mode on
+([`set_talis_pinch!`](@ref)), `pinch` holds the approaches of the other beams that come
+within the tight threshold of the part of the row, each with its surface; it is empty
+otherwise. A row out of range clears the focus, as a new check does.
+"""
+function focus_talis_row!(tl::TaLISState, i::Integer)
+    rows = talis_rows(tl)
+    (tl.inputs[] === nothing || !checkbounds(Bool, rows, i)) && return clear_talis_focus!(tl)
+    row = rows[i]
+    t, bs, _ = tl.inputs[]
+    r = tl.report[]
+    approach = row.rule in (:clearance_1w, :management_1w, :diagnostic_1w) ?
+               omega1_closest_approach(t, bs, r, row) : nothing
+    reflection = omega1_reflection(r, row)
+    surface = approach === nothing ? nothing : closest_approach_surface(approach)
+    cone = reflection === nothing ? nothing :
+           reflection_cone(reflection; length = max(2.0, 0.5 * t.scale), required = r.settings.reflection_angle,
+                           tolerance = r.settings.tolerance)
+    near = (tl.pinch[] && approach !== nothing) ?
+           [a for a in pinch_approaches(tl, row.component; threshold = tl.tight[]) if a.beam != approach.beam] :
+           Omega1Approach[]
+    pinch = [(; approach = a, surface = closest_approach_surface(a)) for a in near]
+    slice = approach === nothing ? nothing : omega1_slice(t, approach)
+    tl.focus[] = (; index = Int(i), row, approach, reflection, surface, cone, pinch, slice)
+    return tl
+end
+
+"""
+    slice_drawing(slice) -> String
+
+The plane across a 1ω beamlet through the hardware point (`Briareus.omega1_slice`) as the
+JSON text that the TaLIS tab draws: `window` (`p0, p1, q0, q1`, mm), the `nominal` and
+`worst` squares (center `p`, `q` and half side), the `hardware` cross-section (four numbers
+per segment), the `caliper` (its two ends) and its `distance`. Lengths are written to 0.1 µm.
+"""
+function slice_drawing(sl)
+    n(v) = @sprintf("%.4f", v)
+    list(vs) = "[" * join((n(v) for v in vs), ",") * "]"
+    sq(s) = list((s.center..., s.half))
+    hw = list(Iterators.flatten((u..., v...) for (u, v) in sl.hardware))
+    return "{\"window\":" * list(sl.window) * ",\"nominal\":" * sq(sl.nominal) * ",\"worst\":" * sq(sl.worst) *
+           ",\"hardware\":" * hw * ",\"caliper\":" * list((sl.caliper[1]..., sl.caliper[2]...)) *
+           ",\"distance\":" * n(sl.distance) * "}"
+end
+
+"""
+    slice_text(slice) -> String
+
+The caption of the slice of the TaLIS tab: the beam and part, the worst-case 1ω margin, the
+axial station of the plane and the focus offset at which the footprint is closest.
+"""
+slice_text(sl) = @sprintf("%s / %s: 1ω margin %+.3f mm, in the plane %.2f mm past the 3ω focus (focus %+g mm)",
+                          sl.beam, component_label(sl.component), sl.margin, sl.s_star, sl.focus_shift)
+
+"""
+    pinch_approaches(tl::TaLISState, part; threshold = 1.0) -> Vector{Omega1Approach}
+
+The closest approach to `part` (a part or component name) of every beam of the last
+check that has a 1ω footprint and whose worst-case 1ω margin there is below `threshold`
+(mm), by increasing margin: the beams that pinch the part. The error set and footprint
+are those of the report, and the margin is measured against the 0.2 mm clearance, for a
+diagnostic component too. Empty before a check.
+"""
+function pinch_approaches(tl::TaLISState, part; threshold::Real = 1.0)
+    (tl.inputs[] === nothing || tl.report[] === nothing) && return Omega1Approach[]
+    t, bs, _ = tl.inputs[]
+    s = tl.report[].settings
+    kw = (; s.tolerance, pivot = s.pivot === :point ? s.pivot_point : s.pivot, s.pointing, s.target_offset,
+          s.hardware_tolerance, s.focus, s.omega1_margin, s.omega1_edge, s.omega1_size, s.omega1_focus,
+          s.lens_distance)
+    out = Omega1Approach[]
+    for (i, b) in enumerate(bs)
+        has_unconverted(b) || continue
+        a = omega1_closest_approach(t, bs, i => Symbol(part); kw...)
+        a.margin < threshold && push!(out, a)
+    end
+    return sort!(out; by = a -> a.margin)
+end
+
+"""
+    set_talis_pinch!(tl::TaLISState, on::Bool) -> tl
+
+Switch the pinch mode: with a 1ω row under inspection, the 3D view also draws the nearest
+side of every other beam whose 1ω margin to the part of the row is below the tight
+threshold ([`set_disposition_filter!`](@ref)), in place of the whole 1ω volumes of the
+beams around a part.
+"""
+function set_talis_pinch!(tl::TaLISState, on::Bool)
+    _assign!(tl.pinch, on)
+    f = tl.focus[]
+    f === nothing || focus_talis_row!(tl, f.index)
+    return tl
+end
+
+"""
+    disposition_label(sess, triangle) -> String
+
+What the 1ω check found at mesh triangle `triangle`, as the 3D view shows it under the
+pointer: the name of its component, then the clauses of [`disposition_info`](@ref), one
+per line. Empty outside a 1ω color mode ([`DISPOSITION_MODES`](@ref)) and without a
+disposition for the target.
+"""
+function disposition_label(sess, k::Integer)
+    info = _disposition_text(sess, k)
+    isempty(info) && return ""
+    t = sess.target.target[]
+    return String(t.components[t.tri_comp[k]].name) * "\n" * replace(info, "; " => "\n")
+end
+
+function _disposition_text(sess, k::Integer)
+    sess.view.color[] in DISPOSITION_MODES || return ""
+    t = sess.target.target[]
+    tl = sess.talis
+    (tl.inputs[] === nothing || !checkbounds(Bool, t.tri_comp, k)) && return ""
+    return disposition_info(tl, t, tl.inputs[][2], k)
+end
+
+"""
+    pick_disposition!(sess, triangle) -> Bool
+
+With the target colored by a 1ω mode ([`DISPOSITION_MODES`](@ref)), put what the check
+found at mesh triangle `triangle` ([`disposition_info`](@ref)) in the status line, after
+the name of its component. Returns whether it did: nothing happens in another color mode
+or without a disposition for the target.
+"""
+function pick_disposition!(sess, k::Integer)
+    info = _disposition_text(sess, k)
+    isempty(info) && return false
+    t = sess.target.target[]
+    sess.status[] = String(t.components[t.tri_comp[k]].name) * ": " * info
+    return true
+end
+
+"Take the row under inspection out of the 3D view ([`focus_talis_row!`](@ref))."
+clear_talis_focus!(tl::TaLISState) = (tl.focus[] === nothing || (tl.focus[] = nothing); tl)
+
+"""
+    talis_focus_text(tl::TaLISState) -> String
+
+The terms of the margin of the 1ω row under inspection, one per line from the nominal
+distance to the margin, then the reflection of a management row: its angle to the
+threatened port and the projected areas. Empty without such a row.
+"""
+function talis_focus_text(tl::TaLISState)
+    f = tl.focus[]
+    f === nothing && return ""
+    lines = f.surface === nothing ? String[] : copy(f.surface.budget)
+    x = f.reflection
+    isempty(f.pinch) ||
+        push!(lines, "also within the tight threshold: " *
+                     join((@sprintf("%s %+.3f mm", p.approach.beam, p.approach.margin) for p in f.pinch), ", "))
+    x === nothing ||
+        push!(lines, @sprintf("reflection %.1f° from open port %d (θ %.1f°, φ %.1f°, ringed in the view), less %.1f° of normal spread; %.3g of %.3g mm² within the required angle, %.3g of the 1ω power of the beam",
+                              x.angle, x.port_index, acosd(clamp(x.port[3] / norm(x.port), -1, 1)),
+                              mod(atand(x.port[2], x.port[1]), 360), x.spread, x.offending_area, x.exposed_area, x.reflected_fraction))
+    return join(lines, "\n")
+end
+
+"""
+    talis_view!(sess, kind::Symbol) -> sess
+
+Turn the 3D view to the 1ω row under inspection ([`focus_talis_row!`](@ref)), in
+orthographic projection: `:daylight` looks down the beamlet, so that the gap seen
+between the hardware and the 1ω contour is the transverse distance of the rule
+([`daylight_view`](@ref)); `:grazing` looks along the nearest side of the beamlet
+([`grazing_view`](@ref)). Nothing changes without such a row.
+"""
+function talis_view!(sess, kind::Symbol)
+    kind in (:daylight, :grazing) || throw(ArgumentError("the view is :daylight or :grazing"))
+    f = sess.talis.focus[]
+    (f === nothing || f.approach === nothing) && return sess
+    v = kind === :daylight ? daylight_view(f.approach) : grazing_view(f.approach)
+    # the camera shows a height of 2 D tan(fov/2) at its look-at distance D (fov 30°)
+    D = v.width / 2 / tand(15.0)
+    sess.view.camera[] = (; eye = Tuple(v.center - D * v.direction), lookat = Tuple(v.center),
+                          up = Tuple(v.up), ortho = true, turntable = false)
+    return sess
 end
 
 """

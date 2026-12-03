@@ -24,6 +24,7 @@ using PrecompileTools: @setup_workload, @compile_workload
 export CurvedSurface, SphereSurface, CylinderSurface, ConeSurface, TorusSurface, DiskSurface, surface_point, element_sector
 export Vec3, Mesh, npatches, add_polygon!, merge_meshes, split_mesh, connected_pieces, transform, translate, rotation_to,
        orient_mesh, coarsen_mesh, remesh_mesh, SurfaceRegion, fit_surfaces, curved_components,
+       StepFace, StepSolid, read_step, step_components,
        cylinder_mesh, annulus_mesh, disk_mesh, sphere_mesh, cubed_sphere_mesh, icosphere_mesh,
        icosphere_frequency, rectangle_mesh, frustum_mesh
 export AlbedoModel, ConstantAlbedo, TabulatedAlbedo, WallLossAlbedo, BurnthroughAlbedo, HeatFront,
@@ -40,10 +41,10 @@ export foil_material, FOIL_ELEMENTS
 export hohlraum, hohlraum_counts, capsule_counts, foil, HohlraumProfile, frustraum_profile
 export WallWindow, Sombrero, conforming_grid, equal_area_radius
 export SuperGaussianSpot, Beam, port_vector, port_angles, direction, spot_axes, remake, intensity, wavelength,
-       beams_from_table, nif_quads, nif_beams, nif_spot, NIF_QUAD_NAMES, NIF_DIAGNOSTIC_PORTS, nif_port, nif_bundle, nif_bundles, hybride_mock_pointing, omega_ports, omega_beams, omega_spot
+       beams_from_table, nif_quads, nif_beams, nif_spot, NIF_QUAD_NAMES, NIF_DIAGNOSTIC_PORTS, NIF_LENS_DISTANCE, nif_port, nif_bundle, nif_bundles, omega_ports, omega_beams, omega_spot
 export DepositionOperator, Deposition, deposit, CoronaProfile, CoronaOperator, ablation_pressure_proxy, shell_displacement_proxy, raytrace_deposition, raytrace_component_power, laser_flux,
        component_power
-export Enclosure, enclosure, cad_target
+export Enclosure, enclosure, cad_target, cad_roles
 export view_factors, Float32Matrix, HMatrix, closure_error, enforce_closure!, open_fraction, RadiationModel, RadiationSolution, solve,
        flux_response, energy_balance, radiation_temperature, wall_temperature, to_Wcm2, SIGMA_SB, albedos, conversions,
        montecarlo_incident
@@ -54,30 +55,40 @@ export PulseShape, pulse_energy, with_pulses, drive_history, energy_budget, cone
        FoilIrradiance
 export enclosed_radius, envelope_radius, focal_profile, enclosed_fraction, with_axes,
        BeamEnvelope, envelope_distance, ClearanceRow, ClearanceReport, clearance,
-       ApertureKeepOut, aperture_clearance, SphereKeepOut, sphere_clearance,
+       AbstractKeepOut, ApertureKeepOut, aperture_clearance, SphereKeepOut, sphere_clearance,
        keepout_clearance, keepout_penalty, direct_fraction, HardwareKeepOut, hardware_clearance,
        CaptureKeepIn, capture_margin, IncidenceRule, incidence_angle, Omega1KeepOut, omega1_clearance,
        beam_component_power, violations, min_clearance, write_clearance_csv,
        SpotWing, PowerLawWing, UniformScatter, nif_wings, DEFAULT_CLEARANCE_THRESHOLDS
 export LaserPlasmaModel, apply_lpi, Backscatter, CalibratedTransfer, linear_transfer,
        tabulated_transfer, lpi_summary, BubbleAbsorption, bubble_speed, bubble_depth,
-       bubble_transmission, bubble_fractions, iris_fraction, ridge_fraction, lpi_deposit,
-       izumi2021_bubble, izumi2021_absorption, young2020_radii, young2020_albedos, pre109_fig1a_wall,
-       kritcher2024_capsule, kritcher2024_radius, chen2020_leh, kemp2026_sbs
-export PicketFluence, picket_fluence, picket_ratio, basecamp_picket_fluence
+       bubble_transmission, bubble_fractions, iris_fraction, ridge_fraction, lpi_deposit
+export PicketFluence, picket_fluence, picket_ratio
 export picket_irradiance, picket_ceiling, PicketLinkedBubble, linked_bubble, bubble_prediction
 export picket_hot_elements
-export CBET, TwoZoneCBET, n221204_cbet, hybride_cbet, hybride_cbet_iraum, pulse_rise, cbet_clamp_schedule, cbet_null, n221204_fig9, n220919_fig9, n210808_fig1, pre109_fig1, hybride_shots, n221204_fig10, n221204_pulse, zylstra2022_fig2, n221204_fig9_beams, CH_IONS, ion_wave_amplitude, receiver_ratio, calibrate_cbet, cbet_gain, cbet_coupling, cbet_plasma, plasma_dispersion
-export UnconvertedColor, nif_unconverted, UnconvertedRow, UnconvertedReport, unconverted_light_check,
+export CBET, TwoZoneCBET, pulse_rise, cbet_clamp_schedule, cbet_null, CH_IONS, ion_wave_amplitude, receiver_ratio, calibrate_cbet, cbet_gain, cbet_coupling, cbet_plasma, plasma_dispersion
+export UnconvertedColor, nif_unconverted, omega1_contour, UnconvertedRow, UnconvertedReport, unconverted_light_check,
        unconverted_deposition, IrradianceHistory, unconverted_history, irradiance_history,
        threshold_crossing, specular_check, preplasma_check
-export TaLISRow, TaLISReport, talis_check, write_talis_csv, TALIS_SOURCE, TALIS_OUT_OF_SCOPE, talis_requirement
+export TaLISRow, TaLISReport, talis_check, write_talis_csv, TALIS_SOURCE, TALIS_OUT_OF_SCOPE, talis_requirement,
+       Omega1Approach, omega1_closest_approach, Omega1Reflection, omega1_reflection, omega1_reflected_power,
+       Omega1Disposition, omega1_disposition, omega1_slice, omega1_slice_svg, write_omega1_slice_svg,
+       SightLine, sight_line, sight_distance, sight_intrusions, CorridorMap, corridor_map, corridor_margin,
+       corridor_classes, corridor_fills, angular_margin, corridor_open_fraction, corridor_map_svg, write_corridor_map_svg,
+       ROECriterion, ROEUnit, ROEOutage, ROEBudget, ROEReport, roe_scan, roe_outage, roe_drive, roe_mode,
+       roe_hotspot_velocity, roe_yield, roe_face_flux, roe_face_nonuniformity, roe_temperature,
+       roe_flux_balance, roe_foil_irradiance, roe_foil_nonuniformity, roe_foil_centroid,
+       roe_backlighter_signal, roe_illumination_rms, roe_corona_rms, roe_ablation_pressure, roe_table, write_roe_csv,
+       roe_markdown, write_roe_markdown, port_map, port_map_svg, write_port_map_svg, role_badges,
+       Omega1Review, omega1_review, omega1_review_html, write_omega1_review, write_talis_json, roe_html,
+       write_roe_json, write_roe_packet, roe_default_criteria
 export BEAM_COLUMNS, write_beam_table, read_beam_table, read_csv, write_element_table, write_moments, read_stl, read_stl_solids, write_stl, write_results
-export VISRAD_SST_COLUMNS, VISRAD_PHASE_PLATES, visrad_spot, write_visrad_sst, read_visrad_sst, write_visrad_summary, read_visrad_summary, write_visrad_powers, read_visrad_powers, read_visrad_pulse_shape, read_visrad_table, visrad_legendre_fit, visrad_ylm_fit, write_visrad_kit, compare_visrad
+export VISRAD_SST_COLUMNS, VISRAD_PHASE_PLATES, visrad_spot, write_visrad_sst, read_visrad_sst, write_visrad_summary, read_visrad_summary, write_visrad_powers, read_visrad_powers, read_visrad_pulse_shape, read_visrad_table, visrad_legendre_fit, visrad_ylm_fit, write_visrad_kit, compare_visrad, compare_visrad_kit
 export VisRadObject, VisRadWorkspace, read_visrad_workspace, visrad_component, visrad_target,
-       write_visrad_workspace, VisRadProfile, visrad_profile, visrad_envelope,
-       visrad_power_sources, visrad_deposition
-export VISRAD_NIF_PLATES, visrad_nif_spot
+       write_visrad_workspace, VisRadProfile, visrad_profile, visrad_unconverted, visrad_envelope,
+       visrad_power_sources, visrad_deposition, visrad_residuals,
+       DesignDiff, design_diff, design_diff_html, write_design_diff
+export VISRAD_NIF_PLATES
 export visrad_element_values
 export legendre, legendre_moments, legendre_weights, solid_angle, ylm_moments, ylm_weights, mode_center,
        ylm_matrix, ylm_frame, mode_index, relative_mode_power, mode_amplitude, mode_power, mode_rms, rms_nonuniformity
@@ -99,7 +110,7 @@ export planck_fraction, planck_fractions, spectral_edges, MBandEmission, mband_c
        mband_recirculation, DanteChannel, dante1_channels, DanteView, dante1, dante2, dante, visible_area,
        AbstractDanteChannel, DanteResponse, GrazingMirror, dante1_responses, xrd_sensitivity, dante_unfold,
        sentinel
-export GroupPointing, nparams, parameter_names, initial_parameters, parameters, apply, bounds,
+export AbstractParameterization, GroupPointing, nparams, parameter_names, initial_parameters, parameters, apply, bounds,
        Scenario, Evaluation, evaluate, subset, flux_ylm, asymmetry_objective, influence_matrix,
        clipped_fraction, missed_fraction, power_fraction,
        flux_moments, mean_flux, symmetry_objective, irradiance_objective, face_flux, face_mean_flux,
@@ -112,8 +123,7 @@ export clearance_floor, light_fraction, light_ceiling, light_floor
 export Relaxation, drive_floor
 export HOTSPOT_VELOCITY_PER_PERCENT, mode1_vector, hotspot_velocity, ResponseKernel, flat_kernel,
        yield_factor, alpha_factor, rke_fraction, reactivity_exponent, burn_amplification,
-       shape_amplification, young2020_green, young2020_kernel, young2020_pulses, young2020_dropped_quads,
-       implosion_metrics, mode1_tolerance, swing_metrics,
+       shape_amplification, implosion_metrics, mode1_tolerance, swing_metrics,
        velocity_uncertainty, ntof_covariance, infer_velocity_errors, VelocityPenalty
 export CapsuleDrive, capsule_drive
 export PointingSummary, pointing_summary, shift_objective
@@ -127,20 +137,28 @@ export DIAGNOSTIC_SCHEMA, TabulatedCurve, DiagnosticField, DiagnosticIssue, Diag
        remove_diagnostic_path, diagnostics, diagnostic, check_diagnostics, diagnostic_table, diagnostic_definition,
        diagnostic_diff, diagnostic_instrument
 
+include("utils.jl")
 include("geometry.jl")
+include("csv.jl")
 include("meshops.jl")
 include("bvh.jl")
+include("albedo.jl")
+include("materials.jl")
 include("target.jl")
 include("targets.jl")
 include("material_library.jl")
 include("cadfit.jl")
+include("step.jl")
 include("beams.jl")
+include("pulses.jl")
 include("facilities.jl")
 include("frames.jl")
 include("placement.jl")
 include("deposition.jl")
+include("lpi.jl")
 include("storage.jl")
 include("viewfactors.jl")
+include("hmatrix_tree.jl")
 include("hmatrix.jl")
 include("enclosure.jl")
 include("radiation.jl")
@@ -148,12 +166,17 @@ include("montecarlo.jl")
 include("analysis.jl")
 include("corona.jl")
 include("imaging.jl")
-include("optimize.jl")
+include("pointing.jl")
+include("scenario.jl")
+include("objectives.jl")
+include("optimizer.jl")
 include("constraints.jl")
+include("al_solver.jl")
 include("frame_pointing.jl")
 include("parameterizations.jl")
-include("history.jl")
+include("unconverted.jl")
 include("spectral.jl")
+include("history.jl")
 include("xray_optics.jl")
 include("dante.jl")
 include("dante_response.jl")
@@ -173,18 +196,28 @@ include("uncertainty.jl")
 include("implosion.jl")
 include("capsule_drive.jl")
 include("talis.jl")
+include("omega1_slice.jl")
 include("design_rules.jl")
-include("lpi.jl")
 include("bubble.jl")
 include("picket_fluence.jl")
 include("io.jl")
 include("diagnostics.jl")
-include("visrad.jl")
+include("corridor.jl")
+include("roe.jl")
+include("roe_criteria.jl")
+include("roe_export.jl")
+include("port_map.jl")
+include("html_report.jl")
+include("review_packets.jl")
+include("design_diff.jl")
+include("visrad_io.jl")
+include("visrad_kit.jl")
 include("visrad_workspace.jl")
 include("visrad_json.jl")
 include("visrad_results.jl")
 include("cbet.jl")
-include("unconverted.jl")
+include("benchmarks.jl")
+include("gui_api.jl")
 
 # Precompile workload for the time to first design. A coarse NIF hohlraum goes through
 # setup, evaluation, a short optimization with keep-outs, clearance, the radiation solve

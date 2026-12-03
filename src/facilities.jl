@@ -231,7 +231,7 @@ With `:beam` the frame is the port θ̂ and φ̂ of the beam. With `:quad` it is
 quad port, and the spot is turned about the beam axis by the angle between φ̂ of the
 quad port and φ̂ of the beam (1.6–5.3°, with a sign that varies by beam). This is how
 VisRad orients the phase-plate spot of a NIF beam. The VisRad beams are
-`nif_beams(; spot = visrad_nif_spot, spot_frame = :quad)` ([`visrad_nif_spot`](@ref)).
+`nif_beams(; spot = visrad_spot, spot_frame = :quad)` ([`visrad_spot`](@ref)).
 Whether the facility spots follow the quad frame is not established.
 """
 function nif_beams(; power = 2.0, fnumber = 20.7, spot = nif_spot, spot_frame::Symbol = :beam)
@@ -334,61 +334,23 @@ function nif_quads(beams::AbstractVector{<:Beam}; fnumber = 7.9, spot = nothing,
     return identity.(out)
 end
 
+"""
+    NIF_LENS_DISTANCE
+
+The distance (mm) of the NIF final focus lens upstream of the 3ω focus, 7700 mm. The
+unconverted-light footprints ([`unconverted_deposition`](@ref), [`talis_check`](@ref),
+[`Omega1KeepOut`](@ref)) converge on the chief ray from the lens center at this distance,
+and it is the default of their `lens_distance`. The value is *derived* for the 1ω
+footprint model, with medium confidence (research notes, "Later search (2026-10-16): LMF
+Shot RI Resources and the VisRad manual", under the 1ω footprint model). No facility
+document gives it as a design-rule constant.
+"""
+const NIF_LENS_DISTANCE = 7700.0
+
 function _nif_beam_table()
     _, rows = read_csv(joinpath(@__DIR__, "..", "data", "nif_beams.csv"))
     return [(beam = r[1], bundle = r[2], hemisphere = r[3], theta = parse(Float64, r[5]),
              phi = parse(Float64, r[6])) for r in rows]
-end
-
-# Mock HYBRID-E pointing per cone, with aim z (mm, upper hemisphere), aim radius r (mm,
-# along the port azimuth of the quad, negative across the axis) and tangential split s
-# (mm). It is an illustrative stand-in and does not reproduce a facility pointing.
-const HYBRIDE_MOCK_POINTING = Dict(
-    :inner23 => (z = 3.3, r = -1.3, s = 0.0),
-    :inner30 => (z = 4.2, r = -0.8, s = 0.0),
-    :outer44 => (z = 5.7, r = 0.0, s = 0.5),
-    :outer50 => (z = 5.8, r = 0.0, s = 0.5),
-)
-
-"""
-    hybride_mock_pointing(beams = nif_beams(); table = HYBRIDE_MOCK_POINTING) -> Vector{Beam}
-
-A mock of the HYBRID-E (N221204/N230729-class) NIF pointing. `beams` (NIF beams or
-quads, with `group` the cone) are re-aimed by cone with defocus 0, and power, spot and
-`dlambda` are kept. The quads of each cone share one rule in the frame of each quad,
-mirrored top to bottom. The aim lies at `±z` (mm, the bottom hemisphere at `-z`), at
-`r` along the port azimuth of the quad (negative across the axis, toward the opposite
-wall) and, for the outer cones, at `±s` along φ̂ of the quad. Each beam aims to the side
-opposite its port (`-sign(φ_beam − φ_quad) s`), so the beams of the quad cross. The quad
-azimuth is that of the mean port of its beams in `beams`, so a quad given as one beam
-(`nif_quads()`) is not split.
-
-| cone | z | r | s |
-|---|---|---|---|
-| 23.5° | 3.3 | −1.3 | 0 |
-| 30° | 4.2 | −0.8 | 0 |
-| 44.5° | 5.7 | 0 | 0.5 |
-| 50° | 5.8 | 0 | 0.5 |
-
-*Derived*; the rule is an illustrative HYBRID-E-like rule on a 0.1 mm grid, for the
-11.24 × 6.4 mm hohlraum with 3.1 mm LEHs, and does not reproduce a facility pointing.
-"""
-function hybride_mock_pointing(beams::AbstractVector{<:Beam} = nif_beams();
-                               table = HYBRIDE_MOCK_POINTING)
-    sums = Dict{String,Vec3}()
-    for b in beams
-        sums[b.quad] = get(sums, b.quad, zero(Vec3)) + Vec3(b.port...)
-    end
-    return map(beams) do b
-        p = table[b.group]
-        q = sums[b.quad]
-        φq = atan(q[2], q[1])
-        δ = mod(atan(b.port[2], b.port[1]) - φq + π, 2π) - π
-        side = abs(δ) < 1e-9 ? 0.0 : sign(δ)
-        er, eφ = Vec3(cos(φq), sin(φq), 0), Vec3(-sin(φq), cos(φq), 0)
-        aim = p.r * er - side * p.s * eφ + Vec3(0, 0, sign(b.port[3]) * p.z)
-        remake(b; aim, defocus = zero(b.defocus))
-    end
 end
 
 # ---------------------------------------------------------------------------------------
@@ -454,4 +416,41 @@ function omega_beams(; cones = (:cone1, :cone2, :cone3), power = 0.5, fnumber = 
                      spot = omega_spot(:EIDI300))
     rows = [r for r in omega_ports() if cones === :all || r.group in cones]
     return beams_from_table(rows; spot, fnumber, power)
+end
+
+# Whether a beam is a NIF beam or quad, the port of a NIF quad, and the 1ω beamlets of a beam.
+_is_nif(b::Beam) = b.quad in values(NIF_QUAD_NAMES)
+
+function _nif_quad_port(quad)
+    p = nif_port(quad)
+    for (n, θ, φ) in NIF_PORTS
+        n == p && return port_vector(θ, φ)
+    end
+end
+
+# 1ω beamlets of a beam as (k, 3ω focus, footprint direction ô), or `nothing`.
+function _omega1_beamlets(b::Beam, offsets, table)
+    aim = Vec3(b.aim)
+    mk(port, ô) = (-port, aim - b.defocus * port, ô)
+    if offsets !== nothing && haskey(offsets, b.name)
+        dir = offsets[b.name]
+        k = direction(b)
+        e1, e2 = port_basis(b.port)
+        ô = dir isa Real ? cosd(dir) * e1 + sind(dir) * e2 :
+            (v = Vec3(dir...); normalize(v - dot(v, k) * k))
+        return [mk(b.port, ô)]
+    end
+    _is_nif(b) || return nothing
+    pq = _nif_quad_port(b.quad)
+    pq === nothing && return nothing
+    ports = acosd(clamp(dot(b.port, pq), -1.0, 1.0)) < 0.1 ?
+            [port_vector(r.theta, r.phi) for r in table if "Q" * r.bundle * r.hemisphere == b.quad] :
+            [b.port]
+    return [mk(p, _own_side(p, pq)) for p in ports]
+end
+
+# φ̂ of the beamlet port, signed toward the side of the quad axis the port lies on.
+function _own_side(p, pq)
+    _, eφ = port_basis(p)
+    return dot(p - pq, eφ) >= 0 ? eφ : -eφ
 end

@@ -58,7 +58,7 @@ end
                     peak_fraction = 0.01, intensity = nothing, pointing = 0.05,
                     target_offset = 0.025, hardware_tolerance = 0.0, focus = 1.0,
                     margin = 0.0, tolerance = 0.0, pivot = :tcc, miss = :aim,
-                    minimum = 0.0, weight = 100.0)
+                    minimum = 0.0)
 
 Keep-out constraint for named hardware such as shields, stalks, diagnostic snouts and closed
 windows. [`hardware_clearance`](@ref)`(keepout, beams)` gives the worst-case clearance (mm)
@@ -138,7 +138,7 @@ as `keepout` to the objectives, by itself or in a tuple with other keep-outs; th
 objectives then add
 `weight × Σᵢ max(0, minimum − cᵢ)²` ([`keepout_penalty`](@ref)).
 """
-struct HardwareKeepOut
+struct HardwareKeepOut <: AbstractKeepOut
     names::Vector{Symbol}
     target::Target
     parts::Set{Int}                      # the parts' components
@@ -152,13 +152,12 @@ struct HardwareKeepOut
     tolerance::_TaLISTol                 # the rule tolerance r·tan α
     through::Bool                        # an unlanded beam judged along its whole length
     minimum::Float64
-    weight::Float64
 end
 
 function HardwareKeepOut(t::Target, parts; targets = nothing, peak_fraction = nothing,
                          intensity = nothing, pointing = 0.05, target_offset = 0.025,
                          hardware_tolerance = 0.0, focus = 1.0, margin = 0.0, tolerance = 0.0,
-                         pivot = :tcc, miss::Symbol = :aim, minimum = 0.0, weight = 100.0)
+                         pivot = :tcc, miss::Symbol = :aim, minimum = 0.0)
     intensity === nothing && peak_fraction === nothing && (peak_fraction = 0.01)
     miss in (:aim, :all) || throw(ArgumentError("miss must be :aim or :all"))
     names = _part_names(parts)
@@ -170,7 +169,7 @@ function HardwareKeepOut(t::Target, parts; targets = nothing, peak_fraction = no
     isempty(tris) && throw(ArgumentError("parts $(join(repr.(names), ", ")) have no triangles"))
     return HardwareKeepOut(names, t, idx, others, _clusters(tris), peak_fraction, intensity,
                            pointing + target_offset + hardware_tolerance, focus, margin,
-                           _talis_tol(tolerance, pivot), miss === :all, minimum, weight)
+                           _talis_tol(tolerance, pivot), miss === :all, minimum)
 end
 
 function _part_names(parts)
@@ -232,19 +231,6 @@ hardware_clearance(k::HardwareKeepOut, beams::AbstractVector{<:Beam}) =
 
 keepout_clearance(k::HardwareKeepOut, beams::AbstractVector{<:Beam}) = hardware_clearance(k, beams)
 
-# The envelope of a beam on values, with the best focus, axes, semi-axes, cone slope and
-# margin.
-struct _EnvelopeFrame
-    focus::Vec3
-    k::Vec3
-    e1::Vec3
-    e2::Vec3
-    A::Float64
-    B::Float64
-    cone::Float64
-    margin::Float64
-end
-
 # Return the envelope of a beam on values at the contour of rule `k`, which sets the
 # `intensity` or `peak_fraction` and the `margin`. Also return the contour radius in units
 # of the spot semi-axes and the aim point on values.
@@ -254,13 +240,13 @@ function _envelope_frame(k, b::Beam)
     kv = direction(b)
     e1, e2 = spot_axes(b)
     f0 = Vec3(bv.aim) + bv.defocus * kv
-    return _EnvelopeFrame(f0, kv, e1, e2, ρ * bv.spot.a, ρ * bv.spot.b, 1 / (2b.fnumber), k.margin), ρ,
+    return _BeamConeFrame{Float64}(f0, kv, e1, e2, ρ * bv.spot.a, ρ * bv.spot.b, 1 / (2b.fnumber), k.margin), ρ,
            Vec3(bv.aim)
 end
 
 # Return the axis of an envelope frame as a `BeamEnvelope`, which is all that
 # `_landing_hit` uses.
-_axis_envelope(ef::_EnvelopeFrame, aim::Vec3) = BeamEnvelope(ef.focus, aim, ef.k, ef.e1, ef.e2, ef.A, ef.B, ef.cone, 0.0)
+_axis_envelope(ef::_BeamConeFrame{Float64}, aim::Vec3) = BeamEnvelope(ef.focus, aim, ef.k, ef.e1, ef.e2, ef.A, ef.B, ef.cone, 0.0)
 
 function _hardware_clearance(k::HardwareKeepOut, b::Beam)
     ef, ρ, aim = _envelope_frame(k, b)
@@ -274,7 +260,7 @@ end
 # The envelope of the beam is `ef` at the contour radius `ρ`, and its aim on values is
 # `aim`. The result is the distance at the point found on values, in the number type of
 # the beam, and `Inf` if no point counts.
-function _envelope_clearance(k, b::Beam, ef::_EnvelopeFrame, ρ, aim::Vec3, cls, s_stop)
+function _envelope_clearance(k, b::Beam, ef::_BeamConeFrame{Float64}, ρ, aim::Vec3, cls, s_stop)
     found, x, w = _hardware_closest(cls, k.tolerance, ef, s_stop, aim)
     found || return _no_clearance(b)
     τ = k.tolerance
@@ -333,7 +319,7 @@ _tol_bound(τ::_TaLISTol, x::Vec3, aim::Vec3, ρ) = τ(x, aim) + τ.tanα * ρ
 # the beam. Return whether such a point exists, the point, and the direction along which
 # the distance is stationary at the point. That direction is the segment direction, or the
 # direction across the medial strip in the plane of a triangle (see `HardwareKeepOut`).
-function _hardware_closest(clusters::Vector{_TriangleCluster}, τ::_TaLISTol, ef::_EnvelopeFrame,
+function _hardware_closest(clusters::Vector{_TriangleCluster}, τ::_TaLISTol, ef::_BeamConeFrame{Float64},
                            s_stop::Float64, aim::Vec3)
     L = sqrt(1 + ef.cone^2)
     # Search best first over the clusters, bounded by their spheres, and the segments of
@@ -397,7 +383,7 @@ end
 # distance over its triangles upstream of `s_stop` lies (see `HardwareKeepOut`). Each
 # entry contains the bound, the ends, the balancing direction, and whether the segment is
 # a medial-strip crossing.
-function _cluster_segments!(segs, cl::_TriangleCluster, ef::_EnvelopeFrame, s_stop)
+function _cluster_segments!(segs, cl::_TriangleCluster, ef::_BeamConeFrame{Float64}, s_stop)
     for (p, q) in cl.edges
         _segment_pieces!(segs, ef, s_stop, p, q, q - p, false)
     end
@@ -429,7 +415,7 @@ function _cluster_segments!(segs, cl::_TriangleCluster, ef::_EnvelopeFrame, s_st
     return segs
 end
 
-_axial(ef::_EnvelopeFrame, x) = dot(x - ef.focus, ef.k)
+_axial(ef::_BeamConeFrame{Float64}, x) = dot(x - ef.focus, ef.k)
 
 # Return the crossing of triangle `tri` with the plane on which the signed heights `h` of
 # its vertices vanish. The function returns the two end points and their number, 0, 1 or
@@ -448,7 +434,7 @@ end
 
 # Push the pieces of segment `p`–`q` upstream of `s_stop`, split at best focus, each with
 # a lower bound of the envelope distance on it, the balancing direction `w` and `strip`.
-function _segment_pieces!(segs, ef::_EnvelopeFrame, s_stop, p, q, w, strip::Bool)
+function _segment_pieces!(segs, ef::_BeamConeFrame{Float64}, s_stop, p, q, w, strip::Bool)
     sp, sq = _axial(ef, p), _axial(ef, q)
     (sp > s_stop && sq > s_stop) && return segs
     if sp > s_stop || sq > s_stop
@@ -468,7 +454,7 @@ end
 # distance to the circumscribed circle and, outside the ellipse, the gap (g − 1) min(A, B)
 # to the homothetic ellipse through `x`. Both are at most the distance to the ellipse, and
 # both are 1-Lipschitz across the beam.
-function _point_bound(ef::_EnvelopeFrame, x)
+function _point_bound(ef::_BeamConeFrame{Float64}, x)
     d = x - ef.focus
     u, v, s = dot(d, ef.e1), dot(d, ef.e2), dot(d, ef.k)
     lo = hypot(u, v) - max(ef.A, ef.B)
@@ -481,15 +467,15 @@ end
 
 # Return a lower bound of the envelope distance on segment `p`–`q`, the bound at the
 # midpoint less the Lipschitz constant √(1 + cone²) times the half length.
-_segment_bound(ef::_EnvelopeFrame, p, q) =
+_segment_bound(ef::_BeamConeFrame{Float64}, p, q) =
     _point_bound(ef, (p + q) / 2) - sqrt(1 + ef.cone^2) * norm(q - p) / 2
 
 # Return the gradient of the envelope distance where the unit normal of the ellipse is
 # (n1, n2), on the side `σ` (±1) of best focus.
-_envelope_gradient(ef::_EnvelopeFrame, n1, n2, σ) = n1 * ef.e1 + n2 * ef.e2 - (σ * ef.cone) * ef.k
+_envelope_gradient(ef::_BeamConeFrame{Float64}, n1, n2, σ) = n1 * ef.e1 + n2 * ef.e2 - (σ * ef.cone) * ef.k
 
 # Return the envelope distance at `x` and its gradient on the side `σ` of best focus.
-function _envelope_value_gradient(ef::_EnvelopeFrame, x, σ)
+function _envelope_value_gradient(ef::_BeamConeFrame{Float64}, x, σ)
     d = x - ef.focus
     u, v = dot(d, ef.e1), dot(d, ef.e2)
     X0, X1, _ = _ellipse_closest(u, v, ef.A, ef.B)
@@ -503,7 +489,7 @@ end
 # function returns the smallest value inside the segment, or `Inf` if that value is at an
 # end. A bound at or above `best` ends the search early. With `gp` and `gq` the function
 # minimizes the distance plus the linear function that takes those values at `p` and `q`.
-function _segment_min(ef::_EnvelopeFrame, p, q, best, ends::Bool = true, gp = 0.0, gq = 0.0)
+function _segment_min(ef::_BeamConeFrame{Float64}, p, q, best, ends::Bool = true, gp = 0.0, gq = 0.0)
     Δ = q - p
     σ = _axial(ef, (p + q) / 2) < 0 ? -1 : 1
     fa, ga = _envelope_value_gradient(ef, p, σ)
@@ -574,8 +560,7 @@ _ellipse_signed(u, v, A, B, A0::Float64, B0::Float64, X0, X1, n1, n2) =
 """
     CaptureKeepIn(target, parts; peak_fraction = 0.1, intensity = nothing, pointing = 0.05,
                   target_offset = 0.025, hardware_tolerance = 0.0, focus = 1.0,
-                  margin = 0.0, tolerance = 0.5, pivot = :tcc, minimum = 0.5,
-                  weight = 100.0)
+                  margin = 0.0, tolerance = 0.5, pivot = :tcc, minimum = 0.5)
 
 Capture constraint for the parts meant to be struck by beams, such as backlighter foils
 and capture plates. [`capture_margin`](@ref)`(keepin, beams)` gives the worst-case margin
@@ -610,7 +595,7 @@ quantity is a surrogate checked against `talis_check` in this package (see the
 research notes), not against the facility tool. Pass it as `keepout` to the objectives,
 which add `weight × Σᵢ max(0, minimum − mᵢ)²` ([`keepout_penalty`](@ref)).
 """
-struct CaptureKeepIn
+struct CaptureKeepIn <: AbstractKeepOut
     names::Vector{Symbol}
     target::Target
     comps::Set{Int}                              # the parts' components
@@ -623,13 +608,11 @@ struct CaptureKeepIn
     margin::Float64
     tolerance::_TaLISTol
     minimum::Float64
-    weight::Float64
 end
 
 function CaptureKeepIn(t::Target, parts; peak_fraction = nothing, intensity = nothing,
                        pointing = 0.05, target_offset = 0.025, hardware_tolerance = 0.0,
-                       focus = 1.0, margin = 0.0, tolerance = 0.5, pivot = :tcc, minimum = 0.5,
-                       weight = 100.0)
+                       focus = 1.0, margin = 0.0, tolerance = 0.5, pivot = :tcc, minimum = 0.5)
     intensity === nothing && peak_fraction === nothing && (peak_fraction = 0.1)
     names = _part_names(parts)
     pieces = [part_pieces(t, n) for n in names]
@@ -638,7 +621,7 @@ function CaptureKeepIn(t::Target, parts; peak_fraction = nothing, intensity = no
     clusters = [_clusters(reduce(vcat, (fe[ci] for ci in ps); init = NTuple{2,Vec3}[])) for ps in pieces]
     return CaptureKeepIn(names, t, Set(keys(part_of)), part_of, clusters, peak_fraction, intensity,
                          pointing + target_offset + hardware_tolerance, focus, margin,
-                         _talis_tol(tolerance, pivot), minimum, weight)
+                         _talis_tol(tolerance, pivot), minimum)
 end
 
 """
@@ -662,7 +645,7 @@ function _capture_margin(k::CaptureKeepIn, b::Beam)
     # When the axis misses, find the part whose outline lies nearest the axis. The
     # distance is taken to the envelope of a point-like spot along the axis, without the
     # f-cone.
-    ax = _EnvelopeFrame(aim, ef.k, ef.e1, ef.e2, 0.0, 0.0, 0.0, 0.0)
+    ax = _BeamConeFrame{Float64}(aim, ef.k, ef.e1, ef.e2, 0.0, 0.0, 0.0, 0.0)
     j, d, xa = 0, Inf, aim
     for (i, cl) in enumerate(k.clusters)
         isempty(cl) && continue
@@ -682,8 +665,7 @@ end
 """
     IncidenceRule(target, parts; peak_fraction = 0.1, intensity = nothing, pointing = 0.05,
                   target_offset = 0.025, hardware_tolerance = 0.0, focus = 1.0, margin = 0.0,
-                  max_incidence = 70.0, sharpness = 100.0, level = 2, minimum = 0.0,
-                  weight = 100.0)
+                  max_incidence = 70.0, sharpness = 100.0, level = 2, minimum = 0.0)
 
 Incidence limit on the parts struck by beams. [`incidence_angle`](@ref)`(rule, beams)`
 gives the worst-case incidence (degrees) of each beam on the struck part, the first of
@@ -719,7 +701,7 @@ rule is the margin `max_incidence − incidence` in degrees, held at or above `m
 quantity is a surrogate checked against `talis_check` in this package (see the research
 notes), not against the facility tool.
 """
-struct IncidenceRule
+struct IncidenceRule <: AbstractKeepOut
     names::Vector{Symbol}
     target::Target
     comps::Set{Int}
@@ -735,13 +717,12 @@ struct IncidenceRule
     max_incidence::Float64
     sharpness::Float64
     minimum::Float64
-    weight::Float64
 end
 
 function IncidenceRule(t::Target, parts; peak_fraction = nothing, intensity = nothing,
                        pointing = 0.05, target_offset = 0.025, hardware_tolerance = 0.0,
                        focus = 1.0, margin = 0.0, max_incidence = 70.0, sharpness = 100.0,
-                       level::Integer = 2, minimum = 0.0, weight = 100.0)
+                       level::Integer = 2, minimum = 0.0)
     intensity === nothing && peak_fraction === nothing && (peak_fraction = 0.1)
     sharpness > 0 || throw(ArgumentError("sharpness must be > 0"))
     names = _part_names(parts)
@@ -757,7 +738,7 @@ function IncidenceRule(t::Target, parts; peak_fraction = nothing, intensity = no
     end
     return IncidenceRule(names, t, Set(keys(part_of)), part_of, leaves, normals, peak_fraction,
                          intensity, pointing + target_offset + hardware_tolerance, focus, margin,
-                         _NO_TOLERANCE, max_incidence, sharpness, minimum, weight)
+                         _NO_TOLERANCE, max_incidence, sharpness, minimum)
 end
 
 """
@@ -825,8 +806,8 @@ end
     Omega1KeepOut(target, parts; pointing = 0.05, target_offset = 0.025,
                   hardware_tolerance = 0.0, focus = 1.0, tolerance = 0.5, pivot = :tcc,
                   omega1_edge = 4.45, omega1_size = nothing, omega1_focus = nothing,
-                  lens_distance = 7700.0, offsets = nothing, resolution = 1e-9,
-                  minimum = 0.2, weight = 100.0)
+                  lens_distance = NIF_LENS_DISTANCE, offsets = nothing, resolution = 1e-9,
+                  minimum = 0.2)
 
 Keep-out of named parts from the 1ω footprints of the beams.
 [`omega1_clearance`](@ref)`(keepout, beams)` gives the worst-case clearance (mm) of `parts`
@@ -852,7 +833,7 @@ scope of this quantity. The defaults are `talis_check`'s; the quantity is a surr
 checked against `talis_check` in this package (see the research notes), not against the
 facility tool.
 """
-struct Omega1KeepOut{O,B}
+struct Omega1KeepOut{O,B} <: AbstractKeepOut
     names::Vector{Symbol}
     target::Target
     tris::Vector{NTuple{3,Vec3}}
@@ -868,26 +849,23 @@ struct Omega1KeepOut{O,B}
     table::B                         # the NIF beam table, for the beamlets
     resolution::Float64
     minimum::Float64
-    weight::Float64
 end
 
 function Omega1KeepOut(t::Target, parts; pointing = 0.05, target_offset = 0.025,
                        hardware_tolerance = 0.0, focus = 1.0, tolerance = 0.5, pivot = :tcc,
                        omega1_edge = 4.45, omega1_size = nothing, omega1_focus = nothing,
-                       lens_distance = 7700.0, offsets = nothing, resolution = 1e-9, minimum = 0.2,
-                       weight = 100.0)
+                       lens_distance = NIF_LENS_DISTANCE, offsets = nothing, resolution = 1e-9, minimum = 0.2)
     resolution > 0 || throw(ArgumentError("resolution must be > 0"))
     names = _part_names(parts)
     idx = Set(ci for n in names for ci in part_pieces(t, n))
     tris = [tri for (k, tri) in zip(findall(in(idx), t.tri_comp), _part_triangles(t, idx)) if t.tri_area[k] > 0]
     isempty(tris) && throw(ArgumentError("parts $(join(repr.(names), ", ")) have no triangles"))
-    uc = first(c for c in nif_unconverted() if c.name === :omega1)
-    W0 = omega1_size === nothing ? uc.footprint + 2 * (uc.edge - omega1_edge) : Float64(omega1_size)
-    f1 = omega1_focus === nothing ? uc.focal_shift : Float64(omega1_focus)
-    c0, h0, L = omega1_edge + W0 / 2, W0 / 2, Float64(lens_distance)
+    (; c0, h0, focal_shift) = omega1_contour(; edge = omega1_edge, size = omega1_size, focus = omega1_focus)
+    f1 = focal_shift
+    L = Float64(lens_distance)
     return Omega1KeepOut(names, t, tris, pointing + target_offset + hardware_tolerance, focus,
-                         _talis_tol(tolerance, pivot), c0, h0, f1, L, 1 + hypot(c0 / L + h0 / f1, h0 / f1),
-                         offsets, _nif_beam_table(), resolution, minimum, weight)
+                         _talis_tol(tolerance, pivot), c0, h0, f1, L, _omega1_lipschitz(c0, h0, f1, L),
+                         offsets, _nif_beam_table(), resolution, minimum)
 end
 
 """
