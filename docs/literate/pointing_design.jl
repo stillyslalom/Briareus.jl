@@ -150,11 +150,12 @@ c20(g) = per_cone[g][mode_index(2, 0)] / 8.0          # per TW of each quad of t
 # worst-case clearance of each beam from named parts, here the end caps, as a shot review
 # judges it: the envelope of the beam (its contour at 1% of the peak, spread by the
 # f-cone) grown by 50 µm of pointing error and 25 µm of target positioning, with ±1 mm of
-# focus error. Passed to the objective as a `keepout`, it makes the objective add a
-# penalty when the clearance of a beam falls below a minimum, here 50 µm, with the weight
-# given beside the keep-out, here 10³; a [`SphereKeepOut`](@ref) does the same for the
-# capsule. The run stops after 200 iterations of L-BFGS-B, short of full convergence,
-# which takes about four times as many evaluations.
+# focus error. [`clearance_floor`](@ref) makes its minimum, here 50 µm, a lower bound on
+# the clearance of each beam: a constraint of the run, met by an augmented Lagrangian
+# (described with the limits below). A [`SphereKeepOut`](@ref), passed to the objective
+# as a `keepout`, adds a penalty when a beam comes close to the capsule. Every later stage
+# starts from this design, so the run goes to convergence: a design stopped short of it
+# depends on rounding, and so would everything built on it.
 
 x_start = initial_parameters(cones)
 lower_c, upper_c = bounds(cones, x_start; z = 1.5, r = 1.0, power = 0.4)
@@ -162,8 +163,12 @@ cap_guard = HardwareKeepOut(target, (:cap_top, :cap_bottom); targets = (:wall, :
                             minimum = 0.05)
 cone_tune = optimize_pointing(by_cone, symmetry_objective(; modes = (2 => 1.0, 4 => 1.0), odd = 0.0,
                                                           drive = mean_flux(evaluate(by_cone, x_start)),
-                                                          keepout = (cap_guard => 1e3, SphereKeepOut(target)));
-                              x0 = x_start, lower = lower_c, upper = upper_c, iterations = 200)
+                                                          keepout = SphereKeepOut(target));
+                              x0 = x_start, lower = lower_c, upper = upper_c,
+                              constraints = (clearance_floor(cap_guard),), iterations = 1000,
+                              evaluations = 6000)
+@assert cone_tune.outcome in (:interior, :box)        # converged
+@printf("%s after %d evaluations\n", cone_tune.outcome, cone_tune.evaluations)
 println("cone       z (mm)          r (mm)          power (TW)")
 for (k, g) in enumerate(cones.keys)
     @printf("%-8s  %5.2f → %5.2f   %+5.2f → %+5.2f   %5.2f → %5.2f\n", g,
@@ -176,15 +181,19 @@ inner_power = sum(b.power for b in designed if b.group in (:inner23, :inner30))
 design = flux_ylm(evaluate(by_cone, cone_tune.x); lmax = 4)
 show_modes("cone design", design)
 
-# ``P_2`` falls from 15% to about half a percent and ``P_4`` with it. To get there the
-# inner cones give up power, the 30° cone down to the bound of 4.8 TW, and the outer
-# cones take more, with their aims moved about 1 mm off the axis, away from their ports,
-# which carries their spots toward the poles. The cone fraction, the share of the inner
-# cones in the total power, ends near 0.2, and the total power near 420 TW. The keep-out
-# is what stops ``P_2`` short of zero: the outer aims that would raise the poles further
-# bring the beams within 50 µm of the caps. The maps below show the flux on the capsule as
-# seen from outside, in an equal-area (Hammer) projection, so that equal areas of the map
-# are equal solid angles of the capsule. Polar angle θ is marked at the left edge and
+# Half of the parameters end at a bound. Both inner cones give up 40% of their power, the
+# 30° cone also moves its aim 1 mm toward its port, to the end of its range, and toward
+# the entrance hole, and the outer cones take more power, with their aims moved 1 mm off
+# the axis, away from their ports, which carries their spots toward the poles. The cone
+# fraction, the share of the inner cones in the total power, ends at 0.18, and the total
+# power near 420 TW. The bounds and the cap keep-out stand for what the laser and the
+# clearance allow: on this start the inner cones carry too much of the drive at the waist,
+# and the design goes as far as they let it. ``P_2/P_0`` is left at −0.24%, since outer
+# aims that would raise the poles further bring the beams within 50 µm of the caps, and
+# ``P_4/P_0`` at +0.05%; the rest of ``\epsilon_2`` and ``\epsilon_4`` varies with
+# azimuth (next section). The maps below show the flux on the capsule as seen from
+# outside, in an equal-area (Hammer) projection, so that equal areas of the map are equal
+# solid angles of the capsule. Polar angle θ is marked at the left edge and
 # azimuth φ along the equator, which runs across the middle. The flux is computed per
 # element, on the 1,620 triangles of the geodesic capsule mesh; the maps interpolate it
 # linearly from the element values averaged onto their corners, and show it relative to
@@ -212,7 +221,7 @@ fig
 
 # The start has a hot waist and cold poles: with ``P_2/P_0`` at −15%, the poles are 15%
 # below the mean and the waist 7% above it. The cone design is round to within about a
-# percent, and what remains varies with azimuth as well as with θ.
+# percent.
 
 # ## The symmetry of the ports
 #
@@ -249,12 +258,13 @@ for l in 1:4, m in -l:l
     allowed(l, m) && @printf("c(%d,%2d)/c₀₀ = %+.5f\n", l, m, design[mode_index(l, m)] / design[1])
 end
 
-# Besides the axisymmetric ``c_{20}`` and ``c_{40}``, the ports allow the cosine harmonics
-# ``(2, 2)``, ``(4, 2)`` and ``(4, 4)`` and the sine harmonic ``(3, -2)``, and the ports
-# excite them at a few hundredths of a percent of the mean. They give the design all of its
-# ``\epsilon_3`` and most of its ``\epsilon_4``. No cone parameter can touch them: they
-# come from the azimuths of the ports, and only a quad-by-quad choice of aims or powers
-# changes them.
+# Besides the axisymmetric ``c_{20}`` and ``c_{40}``, which the cones set, the ports allow
+# the cosine harmonics ``(2, 2)``, ``(4, 2)`` and ``(4, 4)`` and the sine harmonic
+# ``(3, -2)``, and the ports excite them at up to about a tenth of a percent of
+# ``c_{00}``, the ``(4, 4)`` harmonic most. Together with what the cones leave of
+# ``c_{20}`` and ``c_{40}`` they give the design all of its remaining asymmetry. No cone
+# parameter can touch them: they come from the azimuths of the ports, and only a
+# quad-by-quad choice of aims or powers changes them.
 
 # ## Three-dimensional asymmetry from one quad
 #
@@ -321,10 +331,10 @@ for o in orbits
             designed[o[1]].group, (100 .* ε[1])..., 100 * 100 * ε[1][1])
 end
 
-# A 10% shortfall on any one quad moves the hot spot by 12–17 km/s, more for the outer
-# quads, which carry about twice the power of the inner ones in this design. The same shortfall on
-# all four quads of a set restores the symmetry of the ports, and with it the selection
-# rule: the error then has no mode 1 at all.
+# A 10% shortfall on any one quad moves the hot spot by 10–18 km/s, more for the outer
+# quads, which carry about twice the power of the inner ones in this design. The same
+# shortfall on all four quads of a set restores the symmetry of the ports, and with it the
+# selection rule: the error then has no mode 1 at all.
 
 orbit = only(filter(o -> low in o, orbits))
 c_orbit = design .- 0.1 .* M[:, orbit] * P_design[orbit]
@@ -352,18 +362,18 @@ for L in 2:4
     @printf("%26s quad powers %.2f – %.2f of the design\n", "", extrema(balanced[L] ./ P_design)...)
 end
 
-# Rounding the drive through ``l = 3`` takes power changes of a few percent. The ``(4, 4)``
-# harmonic is expensive: removing it as well needs some quads 35% below the design and
-# others 35% above, beyond what a laser run near its limit allows. The design and the
-# solution are symmetric under ``D_2``, so the four quads of each set get the same power.
-# Each hemisphere is shown separately against the azimuth of the port, as the ratio of the
-# power to that of the design:
+# Rounding the drive through ``l = 3`` takes power changes of up to 10%. The ``(4, 4)``
+# harmonic is expensive: removing it as well needs some quads a third below the design
+# and others almost 50% above, beyond what a laser run near its limit allows. The design
+# and the solution are symmetric under ``D_2``, so the four quads of each set get the same
+# power. Each hemisphere is shown separately against the azimuth of the port, as the ratio
+# of the power to that of the design:
 
 φq = [port_angles(b)[2] for b in designed]
 upper_half = [b.port[3] > 0 for b in designed]
 function balance_panel(pos, hemisphere, sel; bottom)
     ax = Axis(pos; ylabel = "power / design", title = "quads in the $hemisphere hemisphere",
-              xticks = 0:45:360, limits = ((0, 360), (0.55, 1.45)),
+              xticks = 0:45:360, limits = ((0, 360), (0.6, 1.55)),
               xlabel = "port azimuth φ (degrees)", xlabelvisible = bottom,
               xticklabelsvisible = bottom)
     hlines!(ax, [1.0]; color = :gray, linewidth = 1)
@@ -400,13 +410,12 @@ fit = optimize_pointing(scenario, misfit; x0 = P0, lower = fill(0.0, length(P0))
 # from the rotation-invariant power of each degree, ``\epsilon_l^2/(2l + 1)``, here
 # weighted to favor ``l = 4``, whose harmonics the ports excite most, and adds penalties
 # for light clipped by the entrance holes and light striking the capsule. Each
-# optimization here stops after a fixed number of L-BFGS-B iterations, 40 and then 20,
-# short of full convergence.
+# optimization here stops after a fixed number of L-BFGS-B iterations, 40 and then 20.
 
 repoint = remake(scenario; parameterization = GroupPointing(designed; by = :quad, fields = (:phi, :z)))
 x0 = initial_parameters(repoint.param)
 lower, upper = bounds(repoint.param, x0; phi = 0.3, z = 0.3)
-goals = (modes = (1 => 5.0, 2 => 5.0, 3 => 15.0, 4 => 200.0), drive = mean_flux(reference),
+goals = (modes = (1 => 1.0, 2 => 1.0, 3 => 1.0, 4 => 10.0), drive = mean_flux(reference),
          drive_weight = 10.0)
 first_try = optimize_pointing(repoint, asymmetry_objective(; goals...); x0, lower, upper,
                               iterations = 40)
@@ -414,8 +423,8 @@ show_modes("cone design", design)
 show_modes("re-pointed", flux_ylm(evaluate(repoint, first_try.x); lmax = 4))
 @printf("clipped %.1e of the delivered power\n", clipped_fraction(evaluate(repoint, first_try.x)))
 
-# The ``l = 3`` and ``l = 4`` harmonics are nearly gone and ``P_2`` is lower. But the
-# clipping penalty sees only the nominal beams, and a shot review judges a pointing on
+# Every mode is gone within 40 iterations, with a few millionths of the power clipped. But
+# the clipping penalty sees only the nominal beams, and a shot review judges a pointing on
 # its worst case. [`clearance`](@ref) grows the envelope of each beam (here its contour at
 # 1% of the peak, the level of LMF's target-configuration rules, spread by the f-cone) by
 # 50 µm of pointing error and 25 µm of target positioning, adds ±1 mm of focus error, and
@@ -440,8 +449,8 @@ review_line("re-pointed", cap_review(first_try.beams))
 
 # The cone design clears the caps by 50 µm in the worst case, the minimum of its
 # keep-out. The re-pointed quads have used up that margin and more: their nominal axes
-# already run into the caps, many fail, and up to two thousandths of the power of a beam
-# is deposited on a cap.
+# already run into the caps, 16 beams fail, and up to two thousandths of the power of a
+# beam is deposited on a cap.
 #
 # The optimizer has to see the same worst case. An [`ApertureKeepOut`](@ref) computes
 # the worst-case clearance of each beam from the rim of its entrance hole with the same
@@ -460,11 +469,12 @@ c_repointed = flux_ylm(repointed; lmax = 4)
 show_modes("re-pointed, keep-out", c_repointed)
 review_line("re-pointed, keep-out", cap_review(second_try.beams))
 
-# Within the clearance the re-pointing still halves ``\epsilon_4``, and the worst-case
-# clearance comes out at a few micrometers, short of the 10 µm minimum: the penalty is soft.
-# ``P_2`` hardly moves, since the outer quads that would correct it are those held back
-# from the caps. The maps below show the flux on the capsule before and after
-# re-pointing, and the change:
+# Within the clearance the re-pointing still lowers ``\epsilon_2`` and ``\epsilon_4`` by
+# about a fifth and halves ``\epsilon_3``, at the drive of the cone design. The
+# worst-case clearance comes out at a few micrometers, short of the 10 µm minimum: the
+# penalty is soft. These two runs stop at a fixed number of iterations, so the last digits
+# of their modes depend on rounding. The maps below show the flux on the capsule before
+# and after re-pointing, and the change:
 
 fig = Figure(size = (800, 330))
 for (j, (title, H, c)) in enumerate((("cone design", reference.flux, design),
@@ -522,9 +532,9 @@ ceiling = irradiance_ceiling(reference, :wall)
         join((@sprintf("%.3f", 100g) for g in gates.limit), ", "), 100 * 100 * gates.limit[1])
 check_constraints(evaluate(repoint, x0), (ceiling, gates))
 
-# The cone design is outside the gates at ``l = 2``, by a factor of two, and at ``l = 4``,
-# where pointing noise feeds little and the gate is tight, by a factor of three and a
-# half; the hottest wall element is at the ceiling by construction.
+# The cone design is outside the gates at ``l = 2``, by a factor of almost two, and at
+# ``l = 4``, where pointing noise feeds little and the gate is tight, by a factor of
+# seven; the hottest wall element is at the ceiling by construction.
 #
 # [`optimize_pointing`](@ref) takes the limits as `constraints`. It handles them by an
 # augmented Lagrangian: a sequence of L-BFGS-B runs on the objective plus
@@ -568,13 +578,15 @@ end
 @assert limited.outcome in (:interior, :box) && all(r -> r.status !== :violated, limited.constraints)
 @assert peak_irradiance(evaluate(repoint, limited.x), :wall) <= only(ceiling.limit) * (1 + 1e-3)
 
-# Both designs meet the gates. The penalty terms keep rewarding symmetry inside the
-# gates, beyond what the limits require, and pay for it with drive: every degree ends far
-# inside its gate and a further quarter of a percent of the drive is gone. With the
-# limits as constraints the binding gates end at their limits, with more drive left over,
-# a tenth of a percent below the cone design. The drive is nearly flat along the limits,
-# so where such a run ends in that family of designs can depend on its path, down to
-# rounding; its drive is the well-determined part.
+# Both designs meet the gates, and both gain drive over the cone design. The penalty
+# terms keep rewarding symmetry inside the gates, beyond what the limits require, and pay
+# for it with drive: every degree ends far inside its gate and a quarter of a percent of
+# the drive is given up.
+# With the limits as constraints the binding gates, ``l = 2`` and ``l = 4``, end at their
+# limits, with 0.4% more drive than the cone design. The drive is nearly flat along the
+# limits, so where such a run ends in that family of designs, and with it the departures
+# of the gates that do not bind, can depend on its path, down to rounding; its drive is
+# the well-determined part.
 
 # ## A pointing design, end to end
 #
@@ -597,17 +609,17 @@ review_line("within limits", cap_review(limited.beams))
 # deposition operator, since the beams enter through the same ports.
 
 by_quad = GroupPointing(designed; by = :quad, fields = (:phi, :z), relative = true)
-study = remake(repoint; parameterization = PowerScales(by_quad))
-lower_s, upper_s = bounds(study.param; phi = 0.3, z = 0.3, scale = 0.2, scale_max = 1.0)
-println(nparams(study.param), " free parameters, ending ", join(parameter_names(study.param)[end-4:end], ", "))
+scaled = remake(repoint; parameterization = PowerScales(by_quad))
+lower_s, upper_s = bounds(scaled.param; phi = 0.3, z = 0.3, scale = 0.2, scale_max = 1.0)
+println(nparams(scaled.param), " free parameters, ending ", join(parameter_names(scaled.param)[end-4:end], ", "))
 
 # ### The limits
 #
 # The design has four limits: the gates and the wall-irradiance ceiling above, a keep-out
 # from the end caps, and a ceiling on the light the caps receive. The cap keep-out of the
-# cone tuning, a [`HardwareKeepOut`](@ref), becomes a constraint: [`clearance_floor`](@ref)
-# makes its minimum, here 30 µm, a lower bound on the clearance of each beam, with one
-# component and one multiplier per beam. The cone design, tuned to 50 µm, starts inside it.
+# cone tuning returns as a constraint, here with a minimum of 30 µm and the 1% contour,
+# with one component and one multiplier per beam. The cone design, tuned to 50 µm, starts
+# inside it.
 # The keep-out checks the 1% contour; [`light_ceiling`](@ref) bounds all the nominal light
 # on the caps, the wings of the spots included ([`light_fraction`](@ref), absorbed plus
 # striking their outside), here at 10⁻⁵ of the delivered power. On the cone design the
@@ -618,17 +630,18 @@ cap_keepout = HardwareKeepOut(target, (:cap_top, :cap_bottom); targets = (:wall,
 @printf("worst-case clearance from the caps: keep-out %.4f mm, clearance check %.4f mm\n",
         minimum(hardware_clearance(cap_keepout, designed)), review_design.worst)
 limits = (ceiling, gates, clearance_floor(cap_keepout), light_ceiling(1e-5, :cap_top, :cap_bottom))
-stage1 = optimize_pointing(study, most_drive; lower = lower_s, upper = upper_s, constraints = limits,
+stage1 = optimize_pointing(scaled, most_drive; lower = lower_s, upper = upper_s, constraints = limits,
                            iterations = 1000, evaluations = 3000)
 
 # The run ends with every limit met. The ``l = 2`` and ``l = 4`` gates are active, and so
 # is the keep-out for the quads closest to the caps (the display shows the worst of the
 # rows, one per quad, each with a separate multiplier, and counts the active ones). The
 # light ceiling is met with room to spare. The box is active too: three cones stay at
-# their power limit, and the 30° cone gives up a few percent of its power for the shape.
-# The drive ends within a percent of that of the cone design.
+# their power limit, and the 30° cone gives up 15% of its power for the shape. The drive
+# ends about 1% below that of the cone design: the keep-out and the power limit take back
+# what the free re-pointing gained, and more.
 
-ev1 = evaluate(study, stage1.x)
+ev1 = evaluate(scaled, stage1.x)
 @printf("%s after %d evaluations; cone powers %s of the design\n", stage1.outcome, stage1.evaluations,
         join((@sprintf("%s %.3f", n[1:7], x) for (n, x) in zip(stage1.names[end-3:end], stage1.x[end-3:end])), ", "))
 gate_line(label, ev) = @printf("%-22s drive %.4f, departure / gate for l = 1–4: %s\n", label,
@@ -653,7 +666,7 @@ beams = nif_beams(stage1.beams)
 inner_quads = Set(b.quad for b in designed if b.group in (:inner23, :inner30))
 inner_beams = Set(b.name for b in beams if b.quad in inner_quads)
 by_beam = GroupPointing(beams; by = :beam, fields = (:phi, :z), relative = true)
-polish = remake(study; parameterization = HeldParameters(by_beam, n -> first(split(n, '.')) in inner_beams),
+polish = remake(scaled; parameterization = HeldParameters(by_beam, n -> first(split(n, '.')) in inner_beams),
                 deposition_kw = (; resolution = 0.6, reach = 0.5, level = 0))
 polish_start = evaluate(polish, initial_parameters(polish.param))
 gate_line("stage 1 on beams", polish_start)
@@ -661,8 +674,9 @@ check_constraints(polish_start, limits)
 
 # The same aims, deposited per beam, give a slightly different drive: the four beams of a
 # quad enter at angles up to a few degrees apart, each with a separate, narrower f-cone,
-# and a departure that was at its gate can now exceed it slightly (here ``l = 2``), while
-# another falls inside it. The limits are the same objects as in the first stage. The
+# and the departures move by up to a few percent of a gate, or more for those inside
+# their gates: a departure that was at its gate can now exceed it slightly. The limits
+# are the same objects as in the first stage. The
 # components of the keep-out follow the beams of the evaluation, 192 of them now, so the
 # constraints carry over unchanged. The polish starts from the aims of the first stage
 # (`relative = true`, all shifts zero) with a capped budget:
@@ -695,9 +709,9 @@ held = filter(r -> r.name != "irradiance", stage2.constraints)   # gates, keep-o
 @assert peak_irradiance(ev2, :wall) <= only(ceiling.limit) * 1.01   # the peak itself
 @assert polished_review.fail == 0 && polished_review.worst > 0
 
-# The polish brings ``l = 2`` back to its gate and gains about a tenth of a percent of
-# drive. It stops at its budget; a run stopped by its budget with a limit beyond its tolerance returns its design
-# of least violation, its best design within every limit (`least_violation` in the
+# The polish brings the departures back within the gates, at the same drive. It stops at
+# its budget; a run stopped by its budget with a limit beyond its tolerance returns its
+# design of least violation, its best design within every limit (`least_violation` in the
 # result). The budget is kept small to keep the tutorial short; a design to hand off runs
 # to convergence. The clearance check confirms the keep-out on the worst case: no beam
 # fails.
@@ -715,12 +729,12 @@ held = filter(r -> r.name != "irradiance", stage2.constraints)   # gates, keep-o
 # 100 km/s per percent, a tolerance of 25 km/s is 0.25% in ``\epsilon_1``. For ``l = 2``,
 # 0.5% in ``P_2/P_0`` is the repeat uncertainty of the modeling for one ignition design
 # (research notes, "Drive asymmetry inferred from post-shot capsule simulations"). Degrees
-# 3 and 4 have no published number; here, as an example, they are held to 0.25%.
+# 3 and 4 have no published number; here, as an example, they are held to 0.3%.
 # [`shift_objective`](@ref), the mean squared aim shift from the start, with the ceiling
 # and the keep-out from the end caps as further constraints, gives the least re-pointing
 # of the cone design that meets the tolerance, in one call:
 
-tolerance = mode_gate(round_drive, [0.0025, 0.005, 0.0025, 0.0025])
+tolerance = mode_gate(round_drive, [0.0025, 0.005, 0.003, 0.003])
 smallest = optimize_pointing(repoint, shift_objective(repoint); x0, lower, upper,
                              constraints = (ceiling, tolerance, clearance_floor(cap_keepout)),
                              iterations = 1000, evaluations = 3000)
@@ -733,16 +747,20 @@ smallest_summary = pointing_summary(repoint, smallest; keepout = cap_keepout, dr
 @printf("hot-spot velocity from the l = 1 tolerance: %.0f km/s\n",
         100 * 100 * only(filter(r -> r.name == "mode_gate[l = 1]", smallest.constraints)).limit)
 
-# ``P_2`` ends at the tolerance and the other degrees inside it; the quads move by a few
-# micrometers rms. The cone design was close to this tolerance already, and the floor of
-# pointing noise is what made the earlier stages work hard: against the floor, ``l = 2`` is
-# held to 0.3% and ``l = 4`` to 0.06%, a fraction of what anything but the pointing noise
-# would let a shot reproduce. A design is judged on both: the floor marks the asymmetry
-# that can be told apart from the noise of the beams, and the tolerance marks the
-# asymmetry that matters to the implosion.
+# The cone design is outside the tolerance at ``l = 2`` and ``l = 4``. The least
+# re-pointing brings both to the tolerance and leaves the other degrees inside it, with
+# the quads moved by about 70 µm rms and the keep-out active for half of them. The floor
+# of pointing noise is what made the earlier stages work hard: against the floor,
+# ``l = 2`` is held to 0.3% and ``l = 4`` to 0.06%, a fraction of what anything but the
+# pointing noise would let a shot reproduce. A design is judged on both: the floor marks
+# the asymmetry that can be told apart from the noise of the beams, and the tolerance
+# marks the asymmetry that matters to the implosion.
 
 # ## What this checks
 #
+# - The cone tuning converges (asserted), with the cap keep-out as a constraint, so every
+#   later stage starts from a design that does not depend on where a run was stopped.
+#   The same design results with bounds checking on, which changes the rounding.
 # - The NIF ports have the symmetry ``D_2`` and no more, and every harmonic that
 #   ``D_2`` forbids vanishes from the computed drive of the cone design within round-off.
 # - A power error on any quad of a ``D_2`` set of four gives modes of the same size, as
