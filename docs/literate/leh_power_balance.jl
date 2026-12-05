@@ -1,29 +1,30 @@
 # # Entrance-hole size and the power balance
 #
-# The x rays a hohlraum wall emits have three places to go: back into the wall, into the
-# capsule, or out through the laser entrance holes (LEHs). The holes must be large enough
-# to admit the beams, and radiation that reaches an open hole is lost. The HYBRID-E design
-# that first reached ignition by Lawson's criterion, NIF shot N210808, shrank its LEHs
-# from 3.64 mm to 3.1 mm in diameter (27% less area) and spent the radiation it saved on a
-# lower peak power, 441 TW against the 487 TW of the 3.64 mm shot N210307, at a similar
-# radiation temperature (Kritcher et al., Phys. Rev. E 106, 025201 (2022), Table I and
-# Sec. II A).
+# X rays emitted by a hohlraum wall can return to the wall, reach the capsule, or escape
+# through the laser entrance holes (LEHs). The holes must be large enough to admit the
+# beams, and any radiation that reaches an open hole is lost. NIF shot N210808, the
+# HYBRID-E design that first reached ignition by Lawson's criterion, shrank its LEHs from
+# 3.64 mm to 3.1 mm in diameter, which reduced their area by 27%. The shot spent the saved
+# radiation on a lower peak power at a similar radiation temperature: 441 TW, against
+# 487 TW for N210307 with 3.64 mm holes (Kritcher et al., Phys. Rev. E 106, 025201
+# (2022), Table I and Sec. II A).
 #
-# The holes here are their nominal geometric size, open and static. In a shot the hole
-# is not that simple: plasma blown off the LEH rim and the expanding wall ("gold
-# bubble") close it down during the pulse and re-emit part of what reaches it, so its
-# effective size, and the loss, are smaller than those of the as-built hole. The fractions
-# below are therefore the open-hole bound for each size, and their variation with size is
-# what a geometric change buys before plasma effects.
+# The holes in this tutorial are open, static, and at their nominal geometric size. In a
+# shot, plasma blown off the LEH rim and the expanding wall (the "gold bubble") shrink each
+# hole during the pulse and re-emit part of the radiation that reaches it. The effective
+# hole is therefore smaller than the as-built hole, and so is the loss through it. The
+# fractions below are an open-hole bound for each size, and their variation with size
+# isolates the geometric change from plasma effects.
 #
-# This tutorial sweeps the LEH diameter of the N210808 hohlraum over realistic sizes,
-# 3.0 to 3.6 mm, and computes the fraction of the x-ray source that escapes through the
-# holes and the fraction the capsule absorbs. It checks Briareus's view factors and
+# This tutorial sweeps the N210808 LEH diameter over realistic sizes from 3.0 to 3.6 mm.
+# For each size, it computes the fraction of the x-ray source that escapes through the
+# holes and the fraction that the capsule absorbs. It checks the Briareus view factors and
 # radiosity solve against an independent Monte Carlo photon walk in the exact geometry,
-# compares both with the closed-form power balance that assumes a uniform flux, and then
-# compares the predicted change in required power between the two shots with the published
-# powers. Laser propagation is not modeled: the x-ray source is prescribed on the wall, so
-# the sweep isolates the radiation power balance from beam clipping and pointing.
+# and it compares both with the closed-form power balance for a uniform flux. Finally, it
+# compares the predicted change in required power between the two shots with the
+# published peak powers. The tutorial prescribes the x-ray source on the wall instead of
+# modeling laser propagation, so the sweep isolates the radiation power balance from beam
+# clipping and pointing.
 
 using Briareus
 using Briareus.Benchmarks
@@ -37,23 +38,27 @@ set_theme!(fontsize = 15, linewidth = 2.5)
 
 # ## The N210808 hohlraum
 #
-# Kritcher et al. (Table I and Sec. II C) give the hohlraum: gold-lined depleted
-# uranium, 6.4 mm in diameter and 11.24 mm long, with 3.1 mm LEHs, and a diamond
-# capsule of inner radius 1.05 mm under an ablator 76–80 µm thick; the outer radius
-# is taken as 1.13 mm.
+# According to Kritcher et al. (Table I and Sec. II C), the hohlraum wall is gold-lined
+# depleted uranium, 6.4 mm in diameter and 11.24 mm long, with 3.1 mm LEHs. The diamond
+# capsule has an inner radius of 1.05 mm and an ablator 76–80 µm thick, and this tutorial
+# takes its outer radius as 1.13 mm. The `n210808` function below builds this hohlraum
+# for a given LEH diameter and wall mesh size `h`, with a capsule mesh three times finer.
 #
 # The albedos are engineering estimates and do not come from shot data. The wall albedo is
-# the Au-lined depleted-uranium wall loss at 300 eV, 6 ns into the pulse
-# ([`du_wall_loss`](@ref), Lindl's gold scaling with the lower loss of uranium). The time
-# that enters the wall loss is the effective age of the wall, the time that the wall would
-# need at the present temperature to store its present energy,
-# ``t_\mathrm{eff} = \int (T/T_\mathrm{now})^{5.32}\,dt``, as [`drive_history`](@ref)
-# evaluates it. On the measured Dante history of the same design (N221204, Pak et al.,
-# Phys. Rev. E 109, 025203 (2024), Fig. 1) that age is about 1 ns at 6 ns, well short of
-# the 6 ns since the pulse began, because the foot stores little. The capsule takes the
-# [`ablator`](@ref) default, 0.3. The conversion efficiency only scales the source, so the
-# wall converts all of its laser power and every fraction below is a fraction of the x-ray
-# source.
+# the Au-lined depleted-uranium wall loss from [`du_wall_loss`](@ref) at 300 eV, 6 ns into
+# the pulse. That model multiplies Lindl's gold wall loss by a factor that represents the
+# lower uranium loss. The capsule uses the [`ablator`](@ref) default albedo, 0.3. Because
+# the conversion efficiency only scales the source, the wall converts all absorbed laser
+# power, and every fraction below is a fraction of the x-ray source.
+#
+# The wall loss depends on the effective wall age rather than on the time since the pulse
+# began. The effective age is the time that the wall would need at the present
+# temperature to store its present energy,
+# ``t_\mathrm{eff} = \int (T/T_\mathrm{now})^{5.32}\,dt``, and [`drive_history`](@ref)
+# evaluates it in the same way. The code below computes this integral over the measured
+# Dante history of the same design (N221204, Pak et al., Phys. Rev. E 109, 025203 (2024),
+# Fig. 1). At 6 ns the effective age is about 1 ns, well short of the elapsed 6 ns,
+# because the foot stores little energy.
 
 const N210808 = (radius = 3.2, length = 11.24, leh_diameter = 3.1, capsule_radius = 1.13)
 const N210307_LEH = 3.64
@@ -78,15 +83,14 @@ nothing #hide
 
 # ## The x-ray source
 #
-# The beams heat two bands on each half of the wall: the inner cones (23.5° and 30°)
-# near the waist, the outer cones (44.5° and 50°) near the LEHs. The source is uniform
-# in each band, with the 33% inner-cone fraction of the N210808 peak (Kritcher et al.,
-# Sec. II A). The band positions are representative and are not taken from the shot; the
-# fractions change little with them (checked below).
-#
-# Each wall element gets the source power of its overlap with the bands, so Briareus
-# and the Monte Carlo reference both solve the problem with this piecewise-constant
-# source.
+# The beams heat two bands on each half of the wall. The inner cones (23.5° and 30°) heat
+# a band near the waist, and the outer cones (44.5° and 50°) heat a band near each LEH.
+# The source is uniform within each band, and the inner bands carry 33% of the source,
+# the inner-cone fraction at the N210808 peak (Kritcher et al., Sec. II A). The band
+# positions are representative rather than taken from the shot, and a check below shows
+# that the fractions change little when the bands move. Each wall element receives source
+# power in proportion to its overlap with the bands, so Briareus and the Monte Carlo
+# reference solve the same problem with this piecewise-constant source.
 
 const BANDS = ((fraction = 0.33, z = (0.6, 1.8)),    # inner cones, |z| (mm)
                (fraction = 0.67, z = (3.4, 4.6)))    # outer cones
@@ -120,9 +124,11 @@ nothing #hide
 # ## Briareus
 #
 # [`RadiationModel`](@ref) computes the view factors over the true cylinder, end-cap
-# annuli, holes and sphere; [`solve`](@ref) returns the incident flux, and
-# [`energy_balance`](@ref) splits the source into what each component absorbs, what
-# escapes through each hole, and what the view factors lose (row sums short of one).
+# annuli, holes, and sphere, and [`solve`](@ref) computes the incident flux.
+# [`energy_balance`](@ref) then splits the source into the power that each component
+# absorbs, the power that escapes through each hole, and the power that the view factors
+# lose because their rows sum to less than one. The `briareus_fractions` function below
+# divides these terms by the source.
 
 function briareus_fractions(leh_diameter; h = 0.4, closed = false, shift = 0.0)
     t = n210808(leh_diameter; h)
@@ -136,20 +142,21 @@ nothing #hide
 
 # ## The closed-form power balance
 #
-# If the incident flux ``H`` were the same on every surface, the source would balance
-# the absorption in the wall and capsule and the escape through the holes (Lindl et al.,
+# If the incident flux ``H`` were the same on every surface, the source would balance the
+# absorption in the wall and capsule plus the escape through the holes (Lindl et al.,
 # Phys. Plasmas 11, 339 (2004), Sec. IV):
 #
 # ```math
 # S = H\left[(1-\alpha_w)A_w + (1-\alpha_c)A_c + A_L\right],
 # \qquad
-# f_L = \frac{A_L}{(1-\alpha_w)A_w + (1-\alpha_c)A_c + A_L},
+# f_L = \frac{A_L}{(1-\alpha_w)A_w + (1-\alpha_c)A_c + A_L}.
 # ```
 #
-# with ``A_w`` the wall and end caps, ``A_c`` the capsule and ``A_L`` both holes. This
-# is the integrating-sphere result of the [Integrating sphere](@ref) tutorial applied
-# to a cylinder, where it is no longer exact: the capsule shadows the wall, and the
-# outer-cone source sits close to the holes.
+# Here ``A_w`` is the combined wall and end-cap area, ``A_c`` is the capsule area, and
+# ``A_L`` is the combined area of both holes. This balance applies the integrating-sphere
+# result from the [Integrating sphere](@ref) tutorial to a cylinder, where the result is
+# no longer exact. The capsule shadows parts of the wall, and the outer-cone source sits
+# close to the holes.
 
 function power_balance(leh_diameter; wall_albedo = αw)
     R, L, rc, rL = N210808.radius, N210808.length, N210808.capsule_radius, leh_diameter / 2
@@ -162,15 +169,18 @@ nothing #hide
 
 # ## The Monte Carlo reference
 #
-# Photons start from the source: each element is chosen in proportion to its power, and
-# the start point is uniform over the true curved area of the element. Photons leave each
-# surface in a cosine-distributed direction. Each step intersects the exact cylinder, end
-# planes and sphere analytically, so the walk needs neither a mesh nor view factors. A
-# photon striking the wall or the capsule deposits ``1-\alpha`` of its weight there and
-# continues with the rest, and one crossing a hole escapes with its weight; Russian
-# roulette ends photons whose weight falls below 10⁻³ without bias. This is the gray,
-# diffuse radiosity problem solved by a different method, so it is exact up to its
-# sampling error, which is reported with each result.
+# Photons start from the source. The walk draws each starting element with a probability
+# proportional to its source power and then samples the start point uniformly over the
+# element's true curved area. Photons leave every surface in a cosine-distributed
+# direction. Each step intersects the exact cylinder, end planes, and sphere analytically,
+# so the walk needs neither a mesh nor view factors.
+#
+# A photon that strikes the wall or the capsule deposits a fraction ``1-\alpha`` of its
+# weight there and continues with the remainder. A photon that crosses a hole escapes
+# with its remaining weight. Russian roulette terminates photons whose weight falls below
+# 10⁻³ without biasing the result. The walk solves the same gray, diffuse radiosity
+# problem by a different method, so it is exact up to its sampling error, which the
+# output reports with each result.
 
 const V3 = Briareus.Vec3     # Makie also exports a `Vec3`
 
@@ -255,8 +265,10 @@ nothing #hide
 
 # ## The nominal hohlraum
 #
-# At the N210808 hole size, with a wall mesh of 0.4 mm (4,400 elements), 10⁷ photon
-# histories, and the closed form:
+# The code below compares the three calculations at the N210808 hole size. Briareus uses
+# a 0.4 mm wall mesh with 4,600 elements, and the Monte Carlo walk uses 10⁷ photon
+# histories. The last output line gives the fraction of the source that the view factors
+# lose.
 
 nominal = briareus_fractions(N210808.leh_diameter)
 mc_time = @elapsed mc_nominal = monte_carlo(N210808.leh_diameter, 10^7)
@@ -268,20 +280,22 @@ pb_nominal = power_balance(N210808.leh_diameter)
         mc_nominal.capsule_σ, pb_nominal.capsule)
 @printf("view factors lose %.1e of the source; Monte Carlo took %.0f s\n", nominal.lost, mc_time)
 
-# Briareus and the photon walk agree to 2×10⁻⁴ of the source, within the 6×10⁻⁴ that the
-# view factors lose to their quadrature (rows of the view-factor matrix summing to
-# slightly less than one). The closed form puts the LEH loss 9% low (0.249 against
-# 0.273) and the share of the capsule 0.3% high. Its uniform flux is a poor assumption for
-# the holes: the flux that reaches them comes mostly from the end caps and the wall
-# near the ends, where the outer-cone source sits.
+# Briareus and the photon walk agree to 2×10⁻⁴ of the source, within the 7×10⁻⁴ that the
+# view factors lose to their quadrature. This loss appears as view-factor rows that sum
+# to slightly less than one. The closed form underestimates the LEH loss by 9% (0.249
+# against 0.273) and overestimates the capsule share by 0.3%. Its uniform-flux assumption
+# fails for the holes, because the flux that reaches them comes mostly from the end caps
+# and from the wall near the ends, where the outer-cone source sits.
 #
 # ## Mesh convergence
 #
-# The view-factor loss is a discretization error. Refining the wall mesh brings
-# Briareus to within a few 10⁻⁴ of the photon walk; rescaling the view factors so
-# every row sums to one (`closed = true`, valid here because the holes close the
-# enclosure) brings it within the sampling error. Each mesh has a separate
-# piecewise-constant source, so each gets a separate Monte Carlo run:
+# The view-factor loss is a discretization error. Refining the wall mesh brings Briareus
+# within a few 10⁻⁴ of the photon walk. Rescaling the view factors so that every row sums
+# to one (`closed = true`) reduces the difference to the sampling error, and this
+# rescaling is valid here because the holes close the enclosure. Each mesh has a separate
+# piecewise-constant source, so the loop below runs a separate Monte Carlo walk on each
+# one. The output lists the difference between Briareus and the walk in each fraction,
+# the sampling error, and the view-factor loss.
 
 convergence = map([(0.6, false), (0.4, false), (0.25, false), (0.4, true)]) do (h, closed)
     b = briareus_fractions(N210808.leh_diameter; h, closed)
@@ -293,16 +307,22 @@ convergence = map([(0.6, false), (0.4, false), (0.25, false), (0.4, true)]) do (
 end
 nothing #hide
 
-# On the coarsest mesh the rows sum to more than one (a negative loss) and both
-# fractions read 2–3×10⁻³ high; the error falls to a few 10⁻⁴ at 0.4 mm and stays
-# there at 0.25 mm (3×10⁻⁴ for the LEH and the capsule), within the 1.1×10⁻³ the
-# view factors lose. Balancing the rows at 0.4 mm brings both within the
+# On the coarsest mesh, the view-factor rows sum to more than one, which gives a negative
+# loss, and both fractions are about 2×10⁻³ too high. The error falls to a few 10⁻⁴ at
+# 0.4 mm and stays there at 0.25 mm, where it is 3×10⁻⁴ for both the LEH and the capsule.
+# These errors are within the fraction that the view factors lose on each mesh
+# (1.2×10⁻³ at 0.25 mm). Balancing the rows at 0.4 mm brings both fractions within the
 # sampling error.
 #
 # ## The sweep
 #
-# The sweep covers LEH diameters from 3.0 to 3.6 mm around the 3.1 mm of N210808, and the
-# 3.64 mm of N210307, with the sizes of the two shots marked:
+# The sweep covers LEH diameters from 3.0 to 3.6 mm around the 3.1 mm N210808 holes, and
+# it adds the 3.64 mm N210307 size. Briareus uses balanced rows (`closed = true`)
+# throughout. The upper panel compares the escape and capsule fractions from the closed
+# form (dashed lines), Briareus (solid lines), and the Monte Carlo walk (black points),
+# with vertical lines at the two shot sizes. The lower panel shows the difference between
+# Briareus and the walk in units of the Monte Carlo standard deviation, and the shaded
+# band spans ±2σ.
 
 diameters = sort(unique([collect(3.0:0.1:3.6); N210808.leh_diameter; N210307_LEH]))
 sweep = map(diameters) do d
@@ -340,12 +360,13 @@ linkxaxes!(ax, err)
 rowsize!(fig.layout, 2, Relative(0.3))
 fig
 
-# Over the whole sweep Briareus follows the photon walk within its sampling error
-# (the shaded band is ±2σ, with 10⁷ histories per point), while the closed form stays
-# 9% below both on the LEH loss. From 3.0 to 3.6 mm the hole area grows 44% and
-# the loss 33%, because a larger hole also lowers the flux that drives it. Each 0.1 mm
-# of diameter sends another 1.4% of the source out through the holes and takes 0.3%
-# of it from the capsule.
+# Over the whole sweep, Briareus matches the photon walk within its sampling error, with
+# 10⁷ histories per point, while the closed form stays 9% below both on the LEH loss.
+# From 3.0 to 3.6 mm, the hole area grows by 44% but the LEH loss grows by only 33%,
+# because a larger hole also lowers the flux that drives the loss. Each 0.1 mm increase
+# in diameter sends another 1.4% of the source out through the holes and reduces the
+# capsule share by 0.3% of the source. The output below lists the fractions at every
+# diameter.
 
 for s in sweep
     @printf("LEH %.2f mm: escape %.4f (MC %.4f ± %.4f, closed form %.4f), capsule %.4f (MC %.4f)\n",
@@ -354,8 +375,9 @@ end
 
 # ## Where the source sits
 #
-# Moving the outer-cone bands 0.5 mm toward the holes or the waist (N210808 moved its
-# 50° beams toward the waist to clear the smaller hole) shifts the fractions by:
+# N210808 moved its 50° beams toward the waist to clear the smaller hole. The loop below
+# moves the outer-cone bands 0.5 mm toward the holes and then 0.5 mm toward the waist,
+# and it lists the resulting change in each fraction from the nominal band positions.
 
 at_nominal = sweep[findfirst(s -> s.d == N210808.leh_diameter, sweep)].b
 for shift in (0.5, -0.5)
@@ -364,17 +386,22 @@ for shift in (0.5, -0.5)
             b.leh - at_nominal.leh, b.capsule - at_nominal.capsule)
 end
 
-# Half a millimeter moves either fraction by under 0.5% of the source, about a third
-# of what 0.1 mm of hole diameter does to the LEH loss, so the representative bands do not
-# decide the sweep.
+# A half-millimeter shift changes either fraction by less than 0.5% of the source. This
+# change is about a third of the LEH-loss change from 0.1 mm of hole diameter, so the
+# representative band positions do not determine the sweep results.
 
 # ## N210307 to N210808
 #
-# At the same radiation temperature the capsule absorbs the same power, so the source
-# needed scales as the inverse of the capsule fraction, and the laser power with it
-# if conversion and coupling do not change. Shrinking the holes from 3.64 to 3.1 mm
-# then changes the required power by the ratio of the capsule fractions. The published
-# peak powers are 441 TW (N210808) and 487 TW (N210307). Over a range of wall albedos:
+# At the same radiation temperature, the capsule absorbs the same power. The required
+# x-ray source therefore scales inversely with the capsule fraction, and the laser power
+# scales with the source if conversion and coupling do not change. Shrinking the holes
+# from 3.64 to 3.1 mm then changes the required power by the ratio of the capsule
+# fractions. The published peak powers are 441 TW for N210808 and 487 TW for N210307.
+#
+# The `power_ratio` function below predicts the N210808/N210307 power ratio as the
+# capsule fraction at 3.64 mm divided by the capsule fraction at 3.1 mm. The loop
+# evaluates this ratio with Briareus and with the closed form over a range of wall
+# albedos.
 
 function power_ratio(wall_albedo; model = :briareus)
     f(d) = model === :briareus ?
@@ -392,33 +419,35 @@ for (a, r, rc) in ratios
     @printf("wall albedo %.3f: Briareus %.3f, closed form %.3f\n", a, r, rc)
 end
 
-# At the estimated wall albedo the prediction is an 8.3% saving (ratio 0.917), and 9.5% at
-# an albedo of 0.9, against the 9.4% between the peak powers of the two shots. The closed
-# form, whose error largely cancels in the ratio, gives nearly the same. The comparison is
-# approximate. The shots also changed the wavelength separation (1.55 to 1.8 Å), the
-# outer-cone pointing and the pulse duration. "Similar radiation temperature" is a
-# qualitative statement in the paper and is not a measured equality. And the holes close
-# down during the pulse, so their effective sizes, and the difference between them, are
-# smaller than the as-built ones. The comparison confirms the size of the effect rather
-# than a number.
+# At the estimated wall albedo, Briareus predicts an 8.3% power saving (ratio 0.917), and
+# at an albedo of 0.9 it predicts 9.5%. The published peak powers of the two shots differ
+# by 9.4%. The closed form gives nearly the same prediction, because its error largely
+# cancels in the ratio.
+#
+# This comparison is approximate. Besides the LEH size, the shots changed the wavelength
+# separation from 1.55 to 1.8 Å, the outer-cone pointing, and the pulse duration. The
+# paper describes the radiation temperatures as similar, which is a qualitative statement
+# rather than a measured equality. The holes also shrink during the pulse, so their
+# effective sizes, and the difference between them, are smaller than the as-built values.
+# The comparison therefore confirms the magnitude of the effect, not a precise number.
 #
 # ## What this checks
 #
-# - **Code verification.** On the N210808 hohlraum, the fraction of the x-ray source
-#   escaping through the LEHs and the fraction the capsule absorbs agree with an
-#   independent Monte Carlo photon walk in the exact geometry. The difference is
-#   2×10⁻⁴ of the source at a 0.4 mm wall mesh, within the fraction the view factors
-#   lose (6×10⁻⁴). With the rows balanced (`closed = true`) it is within the
-#   sampling error (10⁻⁴; 2σ band) at every LEH diameter from 3.0 to 3.64 mm.
-# - **Solution verification.** The difference from the reference falls from 3×10⁻³ at
-#   a 0.6 mm wall mesh to a few 10⁻⁴ at 0.4 and 0.25 mm, within the fraction the view
-#   factors lose.
-# - **The closed-form power balance** with a uniform flux is not a reference for the
-#   LEH loss in a hohlraum: it puts that loss 9–9.5% low over 3.0–3.64 mm. It gets the
-#   share of the capsule within 0.5%.
-# - **Validation, approximate.** For open, static holes, the capsule-coupling gain from
+# - **Code verification.** On the N210808 hohlraum, the LEH escape fraction and the
+#   capsule absorption fraction agree with an independent Monte Carlo photon walk in the
+#   exact geometry. With a 0.4 mm wall mesh, the difference is 2×10⁻⁴ of the source,
+#   within the 7×10⁻⁴ that the view factors lose. With balanced rows (`closed = true`),
+#   the difference stays within the 2σ sampling band (σ ≈ 10⁻⁴) at every LEH diameter
+#   from 3.0 to 3.64 mm.
+# - **Solution verification.** The difference from the reference falls from 2×10⁻³ on a
+#   0.6 mm wall mesh to a few 10⁻⁴ on the 0.4 and 0.25 mm meshes, within the fraction
+#   that the view factors lose.
+# - **Closed-form comparison.** The closed-form power balance with a uniform flux is not
+#   a valid reference for the LEH loss in a hohlraum, because it underestimates that loss
+#   by 9–9.5% for diameters from 3.0 to 3.64 mm. It matches the capsule share within 0.5%.
+# - **Approximate validation.** For open, static holes, the capsule-coupling gain from
 #   shrinking the LEH from 3.64 to 3.1 mm predicts a peak-power saving of 8.3% at the
-#   estimated Au-lined DU wall albedo (0.875) and 9.5% at 0.90, against the 9.4% between
-#   N210307 and N210808 (Kritcher et al. 2022, Table I). Those shots also changed other
-#   parts of the design, and their holes closed down during the pulse; this power balance
-#   models neither.
+#   estimated Au-lined DU wall albedo (0.875) and 9.5% at 0.90. The published peak powers
+#   of N210307 and N210808 differ by 9.4% (Kritcher et al. 2022, Table I). Those shots
+#   also changed other parts of the design, and their holes shrank during the pulse, but
+#   this power balance models neither effect.

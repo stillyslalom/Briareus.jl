@@ -1,20 +1,20 @@
 # # Integrating sphere
 #
 # An integrating sphere is a hollow sphere with a diffusely reflecting interior and a
-# small port. Light admitted through the port and scattered from any point of the wall
-# illuminates every other point of the wall equally: for two points on a sphere of
-# radius ``R`` a distance ``r`` apart, ``\cos\theta_i = \cos\theta_j = r/2R``, so the
-# view-factor kernel ``\cos\theta_i\cos\theta_j/\pi r^2`` is the constant
-# ``1/4\pi R^2``. Ulbricht built photometers on this property in 1900, and it makes the
-# sphere an exact test of a radiosity calculation.
+# small port. Light that enters through the port and scatters from any wall point
+# illuminates every other wall point equally. For two points a distance ``r`` apart on a
+# sphere with radius ``R``, ``\cos\theta_i = \cos\theta_j = r/2R``, so the view-factor
+# kernel ``\cos\theta_i\cos\theta_j/\pi r^2`` reduces to the constant ``1/4\pi R^2``.
+# Ulbricht built photometers on this property in 1900, and the same property makes the
+# sphere an exact test for a radiosity calculation.
 #
-# A hohlraum is a cavity of the same kind: its gold wall re-emits most of the x rays it
-# absorbs, and its laser entrance holes let radiation escape. This tutorial heats a spot
-# on the wall of a spherical cavity with a laser admitted through a port, solves for the
-# x-ray flux, and compares it with the integrating-sphere solution. The comparison shows
-# why Briareus integrates radiation over the true curved surface: the flat facets of the
-# mesh misstate the exchange between nearby elements. The tutorial introduces materials,
-# apertures, curved surfaces, view factors, the radiosity solve and the energy balance.
+# A hohlraum is a cavity of the same kind. Its gold wall re-emits most of the x rays that
+# it absorbs, and its laser entrance holes let radiation escape. This tutorial heats a spot
+# on a spherical cavity wall with a laser that enters through a port, solves for the x-ray
+# flux, and compares the result with the integrating-sphere solution. The comparison shows
+# why Briareus integrates radiation over the true curved surface: flat mesh facets misstate
+# the exchange between nearby elements. The tutorial introduces materials, apertures,
+# curved surfaces, view factors, the radiosity solve, and the energy balance.
 
 using Briareus
 using CairoMakie
@@ -25,35 +25,38 @@ include(joinpath(pkgdir(Briareus), "docs", "literate", "_plotting.jl"))   # figu
 
 # ## The sphere multiplier
 #
-# Let the wall absorb laser power ``P`` and convert a fraction ``\eta`` of it into x rays,
-# and let it re-emit a fraction ``\alpha`` (the albedo) of the x rays that reach it. The
-# whole interior is seen from every point of the wall with the same kernel, so the
-# incident flux ``H`` is the same everywhere: the total power radiated by the wall,
-# ``\Phi``, divided by the area ``A`` of the whole sphere, port included. The wall
-# radiates its source and re-emits what it absorbs, ``\Phi = \eta P + \alpha H A_w``,
-# where ``A_w = (1 - f)A`` is the wall area and ``f`` the fraction of the sphere taken by
-# the port. Hence
+# Let the wall absorb laser power ``P`` and convert a fraction ``\eta`` of that power into
+# x rays. The wall also re-emits a fraction ``\alpha``, the albedo, of the x-ray flux that
+# reaches it. Every wall point sees the whole interior through the same kernel, so the
+# incident flux ``H`` is uniform. This flux equals the total power ``\Phi`` that the wall
+# radiates, divided by the full sphere area ``A`` with the port included.
+#
+# The radiated power is the x-ray source plus the re-emitted power,
+# ``\Phi = \eta P + \alpha H A_w``. Here ``A_w = (1 - f)A`` is the wall area, and ``f`` is
+# the fraction of the sphere area that the port occupies. Solving for ``H`` gives
 #
 # ```math
-# H = \frac{\eta P}{A}\,\frac{1}{1 - \alpha (1 - f)} ,
+# H = \frac{\eta P}{A}\,\frac{1}{1 - \alpha (1 - f)} .
 # ```
 #
-# the direct flux ``\eta P/A`` times the sphere multiplier ``1/[1 - \alpha(1 - f)]``,
-# independent of where the laser deposits its power; ``H f A`` escapes through the port.
+# The first factor is the direct flux ``\eta P/A``, and the second is the sphere
+# multiplier ``1/[1 - \alpha(1 - f)]``. The flux does not depend on where the laser
+# deposits its power, and the power ``H f A`` escapes through the port.
 
 # ## Geometry
 #
-# The sphere has a radius of 2 mm. [`cubed_sphere_mesh`](@ref) divides it into
-# triangles projected from the faces of a cube, with inward normals because the interior
-# radiates. [`split_mesh`](@ref) cuts out the patches within 30° of ``+z``, and
-# [`aperture`](@ref) makes them a transparent port whose incident flux is the flux that
-# escapes. The wall is a [`Material`](@ref) with albedo 0.5 and conversion efficiency
-# 0.7.
+# The sphere has a radius of 2 mm. [`cubed_sphere_mesh`](@ref) divides the sphere into
+# triangles projected from cube faces, and their normals point inward because the
+# interior radiates. [`split_mesh`](@ref) separates the patches within 30° of ``+z``, and
+# [`aperture`](@ref) turns them into a transparent port. The flux incident on the port is
+# the flux that escapes the sphere. The wall is a [`Material`](@ref) with albedo 0.5 and
+# conversion efficiency 0.7.
 #
-# A component can carry the exact surface its mesh approximates. With a
-# [`SphereSurface`](@ref), the radiation model integrates over the curved patches (true
-# points, normals and areas); without one, it integrates over the flat triangles. Ray
-# casting uses the triangles in both cases. Both versions are built here.
+# A component can carry the exact surface that its mesh approximates. With a
+# [`SphereSurface`](@ref), the radiation model integrates over the curved patches, using
+# their true points, normals, and areas. Without one, the model integrates over the flat
+# triangles. Ray casting uses the triangles in both cases. The `cavity` function below
+# builds both versions.
 
 R = 2.0
 α, η = 0.5, 0.7
@@ -70,8 +73,12 @@ flat_target = cavity(16; curved = false)
 # ## Heating a spot
 #
 # A beam enters through the port from directly above and heats a spot on the lower
-# hemisphere. The reference ray trace delivers it to the wall, apart from a few rays of
-# the far wings that graze the rim of the port and strike the outside of the sphere.
+# hemisphere. The beam is aimed at ``(0.3, 0, -1)`` mm, slightly off the sphere axis.
+# [`raytrace_deposition`](@ref), the reference ray trace, delivers the beam power to the
+# wall, except for a few far-wing rays that graze the port rim and strike the sphere's
+# outer surface. For each target, the `sphere_solution` function below computes the
+# deposition, the exact flux from the sphere-multiplier formula, and the radiosity
+# solution. The output below gives the laser power that the wall absorbs.
 
 beam = Beam("B"; theta = 0, phi = 0, power = 1.0, spot = omega_spot(:SG4), fnumber = 6.7,
             aim = (0.3, 0.0, -1.0))
@@ -92,11 +99,11 @@ flat = sphere_solution(flat_target)
 # ## Uniformity
 #
 # [`RadiationModel`](@ref) computes the view factors between all elements, and
-# [`solve`](@ref) returns the radiosity ``B`` and the incident flux ``H`` of every
-# element. The plot shows the relative error of the incident flux on each element of the
-# wall against its angular distance from the center of the heated spot, on a logarithmic
-# scale that covers both calculations. Elements where the curved calculation is exact to
-# the last bit are drawn at ``10^{-17}``:
+# [`solve`](@ref) returns the radiosity ``B`` and the incident flux ``H`` on every
+# element. The plot below shows the relative error in the incident flux on each wall
+# element against the element's angular distance from the heated-spot center. Its
+# logarithmic scale covers the errors from both calculations. Elements where the curved
+# calculation is exact to the last bit appear at ``10^{-17}``.
 
 function angle_from_spot(s)
     center = normalize(sum(s.dep.element .* s.target.elem_centroid))
@@ -115,14 +122,14 @@ hlines!(ax, [eps()], color = :gray40, linestyle = :dash, label = "machine ε")
 Legend(fig[1, 2], ax; framevisible = false)
 fig
 
-# On the flat facets the flux is uniform far from the spot but scattered by several
-# percent near it. Next to a flat facet, a neighboring facet is tilted by about half the
-# angular size of an element, while on the sphere the cosines of nearby points are only of
-# order ``r/2R``. The facets therefore misstate the exchange between nearby elements by an
-# amount of order one, and the spot, which contains most of the source in a few elements,
-# makes that error visible in the flux of its neighbors. Refining the facets reduces the
-# scatter only in proportion to the element size. On the curved surface the flux is
-# uniform within round-off, about 10⁻¹⁴:
+# With flat facets, the flux is uniform far from the spot but scatters by up to 13% near
+# it. Next to a flat facet, a neighboring facet is tilted by about half an element's
+# angular size, whereas on the sphere the cosines between nearby points are only of order
+# ``r/2R``. The facets therefore misstate the exchange between nearby elements by an
+# amount of order one. The spot concentrates most of the source in a few elements, so this
+# error becomes visible in the flux on neighboring elements. Refining the facets reduces
+# the scatter only in proportion to the element size. On the curved surface, the flux is
+# uniform within round-off, about 10⁻¹⁴, as the output below shows.
 
 for (label, s) in (("flat facets", flat), ("curved surface", curved))
     h = s.solution.H[s.wall] ./ s.H_exact
@@ -131,8 +138,11 @@ end
 
 # ## Global quantities
 #
-# The mean flux, the power escaping through the port, and the energy balance from
-# [`energy_balance`](@ref) are:
+# The loop below compares the area-weighted mean wall flux and the power that escapes
+# through the port with their exact values, so each ratio equals one for an exact
+# calculation. It also computes the energy-balance residual from the terms that
+# [`energy_balance`](@ref) returns: the x-ray source minus the absorbed, escaped, and lost
+# power.
 
 for (label, s) in (("flat facets", flat), ("curved surface", curved))
     Aw = s.target.elem_area[s.wall]
@@ -143,10 +153,12 @@ for (label, s) in (("flat facets", flat), ("curved surface", curved))
             b.source - sum(values(b.absorbed)) - sum(values(b.escaped)) - b.lost)
 end
 
-# The faceted cavity has the right mean to 0.1% because the misstated local exchanges
-# nearly cancel in sums. The sphere multiplier grows rapidly as the albedo approaches one,
-# and so does the amplification of any radiation the view factors lose. The multiplier is
-# computed below over a range of albedos:
+# The faceted cavity reproduces the mean flux within 0.1% because the misstated local
+# exchanges nearly cancel in sums. The sphere multiplier grows rapidly as the albedo
+# approaches one, and so does the amplification of any radiation that the view factors
+# lose. The `mean_ratio` function below solves a model again with a given wall albedo and
+# returns the mean wall flux divided by its exact value. The code evaluates this ratio for
+# both calculations at albedos from 0 to 0.95.
 
 function mean_ratio(s, a)
     sol = solve(s.model, s.dep; albedo = [e in s.wall ? a : 0.0 for e in 1:nelements(s.target)])
@@ -159,9 +171,9 @@ ratios = [[mean_ratio(s, a) for a in albedos] for s in (flat, curved)]
 multiplier(a) = 1 / (1 - a * (1 - curved.f))
 nothing #hide
 
-# The upper panel shows the computed multiplier, the mean wall flux over the direct
-# flux ``\eta P/A``, against the exact one; the lower panel shows the relative error of
-# the mean flux, with exact results drawn at ``10^{-17}``:
+# The upper panel compares the computed multiplier, which is the mean wall flux divided
+# by the direct flux ``\eta P/A``, with the exact multiplier. The lower panel shows the
+# relative error in the mean flux, and exact results appear at ``10^{-17}``.
 
 fig = Figure(size = (800, 520))
 ax = Axis(fig[1, 1], ylabel = "⟨H⟩ / (ηP/A)", title = "Sphere multiplier",
@@ -185,11 +197,13 @@ rowsize!(fig.layout, 2, Relative(0.4))
 rowgap!(fig.layout, 8)
 fig
 
-# The multiplier reaches ``1/[1 - 0.95(1-f)] \approx 9`` at the right of the plot, with
-# the port taking ``f = 6.3\%`` of the sphere. The error of the faceted cavity grows with
-# it, tenfold over these albedos. The curved calculation follows the multiplier within
-# round-off, and the rows of its view-factor matrix sum to one within round-off, because
-# the kernel of the sphere is integrated exactly:
+# At the right edge of the plot, the multiplier reaches
+# ``1/[1 - 0.95(1-f)] \approx 9``, where the port occupies ``f = 6.3\%`` of the sphere
+# area. The faceted-cavity error grows with the multiplier and increases tenfold over
+# these albedos. The curved calculation matches the multiplier within round-off. Because
+# the sphere kernel is integrated exactly, the rows of the curved view-factor matrix also
+# sum to one within round-off. The loop below computes the largest row-sum error for both
+# matrices with [`closure_error`](@ref).
 
 for (label, s) in (("flat facets", flat), ("curved surface", curved))
     @printf("%-15s largest |closure error| %.1e\n", label, maximum(abs.(closure_error(s.model.F))))
@@ -197,20 +211,23 @@ end
 
 # ## Images
 #
-# Looking into the sphere from above through the port, an imager views the lower
-# hemisphere of the wall. [`radiance`](@ref) converts radiosity to the Lambertian radiance
-# it records, and [`render`](@ref) draws any per-element field as seen by an
-# [`OrthoCamera`](@ref). The port is cut from the mesh along element edges, so its rim is
-# a staircase; the images are cropped to the largest circle inside it.
+# An imager that looks down into the sphere through the port views the lower wall
+# hemisphere. [`radiance`](@ref) converts radiosity to the Lambertian radiance that the
+# imager records, and [`render`](@ref) projects any per-element field through an
+# [`OrthoCamera`](@ref). Because the port is cut from the mesh along element edges, its rim
+# is a staircase. The code below crops the images to the largest circle inside that rim,
+# and the output gives the crop radius beside the port radius.
 #
-# The radiance shows the heated spot, about four elements across. The radiance is computed
-# per element, and the left image smooths the element values with a Gaussian 90 µm wide,
-# about half an element, so that the facets of this coarse mesh do not hide the shape of
-# the spot; the smoothing lowers the peak by 7%. The other two images show the magnitude
-# of the error of the incident flux, per element and unsmoothed, on one logarithmic scale,
-# as in the plot of the wall flux above. With flat facets it is ``10^{-3}`` to ``10^{-1}``
-# and varies from triangle to triangle; on the curved surface it is round-off, near
-# ``10^{-15}`` everywhere.
+# The radiance image shows the heated spot, which is about four elements across. Briareus
+# computes radiance per element, so the left image smooths the element values with a
+# Gaussian of standard deviation 90 µm, about half an element. The smoothing keeps the
+# facets of this coarse mesh from hiding the spot shape, and it lowers the peak by 7%.
+#
+# The other two images show the magnitude of the incident-flux error on each element,
+# without smoothing. They share one logarithmic scale, like the wall-flux plot above. With
+# flat facets, the error ranges from ``10^{-3}`` to ``10^{-1}`` and varies from triangle
+# to triangle. On the curved surface, the error is at round-off, near ``10^{-15}``
+# everywhere.
 
 camera = OrthoCamera((0, 0, -1); up = (0, 1, 0), width = 2.1, nx = 420)
 B = render_smoothed(curved.target, to_Wcm2.(radiance(curved.solution)) ./ 1e12, :wall, camera;
@@ -245,10 +262,12 @@ fig
 # ## What this checks
 #
 # - On the curved surface, the radiosity solve reproduces the integrating-sphere flux on
-#   every element within round-off, wherever the laser deposits its power, and the sphere
-#   multiplier over albedos from 0 to 0.95.
-# - Energy is conserved within round-off: the x-ray source equals the power absorbed by
-#   the wall, escaping through the port, and lost.
-# - Flat facets standing in for the sphere get the mean right to 0.1% but misstate
-#   the local exchange near a concentrated source by several percent. This is why
-#   hohlraum walls, end caps, entrance holes and capsules carry their exact surfaces.
+#   every element within round-off. The exact flux does not depend on where the laser
+#   deposits its power, and the tutorial tests one off-axis spot. The solve also
+#   reproduces the sphere multiplier for albedos from 0 to 0.95.
+# - Energy is conserved within round-off. The x-ray source equals the sum of the power
+#   that the wall absorbs, the power that escapes through the port, and the lost power.
+# - Flat facets that approximate the sphere reproduce the mean flux within 0.1% but
+#   misstate the local exchange near a concentrated source by up to 13%. For this
+#   reason, hohlraum walls, end caps, entrance holes, and capsules carry their exact
+#   surfaces.

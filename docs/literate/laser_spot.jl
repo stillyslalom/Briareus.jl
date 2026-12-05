@@ -1,19 +1,17 @@
 # # Laser spot on a foil
 #
-# A phase plate placed before the focusing lens of a high-power laser breaks the beam into
-# many small, mutually phased elements. Each element illuminates the whole focal region,
-# and their sum, averaged over the speckle, is a smooth spot whose shape is set by the
-# plate; the aberrations of the beam do not shape it. The spots of the continuous phase
-# plates on NIF and the distributed phase plates on OMEGA are flat-topped and elliptical
-# or round, and an elliptical super-Gaussian describes them well. A foil placed in such a
-# beam, as in an area backlighter, absorbs the power distribution of the spot as it is
-# projected onto the foil surface.
+# A phase plate placed in front of a high-power laser's focusing lens splits the beam into
+# many small, mutually phased beamlets. Each beamlet illuminates the entire focal region, so
+# their speckle-averaged sum forms a smooth spot whose shape depends on the plate rather
+# than on beam aberrations. Continuous phase plates on NIF and distributed phase plates on
+# OMEGA produce flat-topped spots that are elliptical or round, and an elliptical
+# super-Gaussian describes them well. A foil placed in such a beam, as in an area
+# backlighter, absorbs the spot's power distribution as projected onto the foil surface.
 #
-# Three properties of that distribution have exact forms: the total power, the growth
-# of the spot as the foil moves away from best focus, and the stretching of the
-# footprint at oblique incidence. This tutorial computes the deposition on a foil with
-# both of Briareus's methods and compares each property with its exact value. It
-# introduces beams, spot profiles, the deposition operator, the reference ray trace and
+# The total power, the spot growth away from best focus, and the footprint stretch at
+# oblique incidence each have an exact form. This tutorial computes the foil deposition
+# with both Briareus deposition methods and compares each property with its exact value.
+# It introduces beams, spot profiles, the deposition operator, the reference ray trace, and
 # rendered images.
 
 using Briareus
@@ -33,32 +31,34 @@ include(joinpath(pkgdir(Briareus), "docs", "literate", "_plotting.jl"))   # figu
 # \qquad N_n = \frac{2\pi\,\Gamma(2/n)}{n},
 # ```
 #
-# where ``u`` and ``v`` are transverse coordinates and ``P`` is the beam power. Its
-# second moment along ``u`` is ``\langle u^2\rangle = a^2 m_n`` with
+# where ``u`` and ``v`` are transverse coordinates and ``P`` is the beam power. The
+# profile's second moment along ``u`` is ``\langle u^2\rangle = a^2 m_n``, with
 # ``m_n = \Gamma(4/n)/[2\Gamma(2/n)]``.
 #
-# Because every point of the lens illuminates the whole spot, the light that reaches a
-# point a distance ``s`` from best focus arrives from a disk of focal points of radius
-# ``|s|/2F``, where ``F`` is the f-number. In geometric optics the defocused profile is
-# therefore the focal profile convolved with a uniform disk. Second moments of a
-# convolution add, and a uniform disk of radius ``\rho`` has ``\langle u^2 \rangle =
-# \rho^2/4``, so for a round spot the mean squared radius grows as
+# Because every point on the lens illuminates the whole spot, light reaching a point at
+# distance ``s`` from best focus comes from a disk of focal-plane points with radius
+# ``|s|/2F``, where ``F`` is the f-number. In geometric optics, the defocused profile is
+# therefore the focal profile convolved with a uniform disk. Second moments add under
+# convolution, and a uniform disk with radius ``\rho`` has ``\langle u^2 \rangle =
+# \rho^2/4``. As a result, the mean squared radius of a round spot grows as
 #
 # ```math
 # \langle r^2 \rangle(s) = 2 a^2 m_n + \frac{s^2}{8F^2}.
 # ```
 #
-# Briareus evaluates deposition in two ways, both built on a quadrature of the f-cone: a
-# set of directions, equally weighted over the lens, whose spread reproduces the second
-# moment of the disk exactly. A [`DepositionOperator`](@ref) samples every lit surface at
-# points fixed by the target and the beam directions; each point receives, from every cone
-# direction that reaches it, the focal profile where the ray along that direction crosses
-# the best-focus plane. This sum carries out the convolution and is differentiable in
-# pointing, focus and power. [`raytrace_deposition`](@ref) launches rays from a grid of
-# focal points along the same directions and follows them to the first surface.
+# Briareus evaluates deposition in two ways, and both rely on an f-cone quadrature. The
+# quadrature uses equally weighted directions spread over the lens, chosen so that their
+# spread reproduces the disk's second moment exactly. A [`DepositionOperator`](@ref)
+# samples every lit surface at points fixed by the target and the beam directions. Each
+# point sums the focal profile over every cone direction that reaches it, evaluated where
+# the ray along that direction crosses the best-focus plane. This sum performs the
+# convolution and is differentiable in pointing, focus, and power.
 #
-# The beam here comes from directly above, through OMEGA's SG4 phase plate, which gives
-# a round spot with a 1/e radius of 0.36 mm and order 4.2 at f/6.7.
+# [`raytrace_deposition`](@ref) provides the reference calculation. It launches rays from a
+# grid of focal points along the same cone directions and traces each ray to the first
+# surface that it strikes. The beam in this tutorial enters from directly above through
+# OMEGA's SG4 phase plate, which produces a round spot with a 1/e radius of 0.36 mm and
+# super-Gaussian order 4.2 at f/6.7.
 
 spot = omega_spot(:SG4)
 F = 6.7
@@ -67,17 +67,17 @@ m_n = Briareus._sg_moment(spot.order)
 moment(s) = 2 * spot.a^2 * m_n + s^2 / (8F^2)
 nothing #hide
 
-# The foil is a 6 mm square in the plane ``z = 0``, facing up, divided into
+# The foil is a 6 mm square in the ``z = 0`` plane. It faces up and is divided into
 # ``120 \times 120`` patches. [`foil`](@ref) builds the [`Component`](@ref), and
-# [`Target`](@ref) assembles components into the geometry the calculations use.
+# [`Target`](@ref) assembles components into the geometry that every calculation uses.
 
 W, N = 6.0, 120
 target = Target(foil(:foil, (0, 0, 0), (0, 0, 1); width = W, n = N, two_sided = false))
 
 # ## Power and centroid
 #
-# A [`Beam`](@ref) is given by its port angles, power, spot, f-number and aim point.
-# Here it is aimed off center, at ``(0.3, -0.2, 0)`` mm.
+# A [`Beam`](@ref) is defined by its port angles, power, spot, f-number, and aim point.
+# This beam is aimed off center, at ``(0.3, -0.2, 0)`` mm.
 
 beam = Beam("B"; theta = 0, phi = 0, power = P, spot, fnumber = F, aim = (0.3, -0.2, 0.0))
 op = DepositionOperator(target, [beam])
@@ -85,9 +85,10 @@ fast = deposit(op, [beam])
 ray = raytrace_deposition(target, [beam]; nspot = 61, ncone = 61)
 nothing #hide
 
-# The operator's deposition is a vector of absorbed power per element, and its sum is
-# the power that reached the foil. The ray trace conserves power exactly; the operator
-# integrates the profile by quadrature.
+# Both methods return a deposition whose `element` field holds the absorbed power on each
+# element, and the sum of that vector is the power that reaches the foil. The ray trace
+# conserves power exactly, whereas the operator integrates the profile by quadrature. The
+# loop below computes the total power and the power-weighted centroid for each method.
 
 centroid(d) = sum(d.element .* target.elem_centroid) / sum(d.element)
 for (label, d) in (("operator", fast), ("ray trace", ray))
@@ -97,11 +98,12 @@ end
 
 # ## Spot size through focus
 #
-# Moving the focus a distance ``s`` along the beam leaves the foil at distance ``s`` from
-# best focus. The second moment of the deposited power is computed from the patch
-# centroids. Assigning the power of each patch to its centroid adds the variance of a
-# uniform distribution over the patch, ``\Delta^2/12`` per axis for a patch of side
-# ``\Delta``, which is removed (Sheppard's correction).
+# Moving the focus a distance ``s`` along the beam places the foil at distance ``s`` from
+# best focus. The `spread` function below computes the second moment of the deposited
+# power from the patch centroids. Assigning each patch's power to its centroid adds the
+# variance of a uniform distribution across the patch, which is ``\Delta^2/12`` per axis
+# for a patch with side ``\Delta``. `spread` subtracts this term, a step known as
+# Sheppard's correction.
 
 Δ = W / N
 function spread(d)
@@ -119,8 +121,9 @@ for s in shifts
     push!(ray_spread, spread(raytrace_deposition(target, [b]; nspot = 61, ncone = 61)))
 end
 
-# The upper panel compares the second moments with the exact growth; the lower panel
-# shows their relative errors, ``\langle r^2\rangle/\langle r^2\rangle_{\rm exact} - 1``.
+# The upper panel compares the second moments from both methods with the exact growth.
+# The lower panel shows their relative errors,
+# ``\langle r^2\rangle/\langle r^2\rangle_{\rm exact} - 1``.
 
 fig = Figure(size = (800, 520))
 ax = Axis(fig[1, 1], ylabel = "⟨r²⟩ (mm²)", title = "Spot growth through focus",
@@ -142,24 +145,25 @@ rowsize!(fig.layout, 2, Relative(0.3))
 rowgap!(fig.layout, 8)
 fig
 
-# The largest relative errors over the scan:
+# The output below lists the largest relative error over the scan for each method.
 
 @printf("operator  %.1e\nray trace %.1e\n",
         maximum(abs.(fast_spread ./ moment.(shifts) .- 1)),
         maximum(abs.(ray_spread ./ moment.(shifts) .- 1)))
 
-# Both follow the exact growth, because the cone quadrature reproduces the second moment
-# of the disk exactly. The residuals come from integrating a flat-topped profile over
-# patches, from the approximation behind Sheppard's correction, and for the ray trace from
-# sampling the focal plane on a grid.
+# Both methods reproduce the exact growth because the cone quadrature matches the disk's
+# second moment exactly. The small residuals arise from integrating a flat-topped profile
+# over finite patches and from the approximation behind Sheppard's correction. The ray
+# trace has a further error from sampling the focal plane on a grid.
 #
 # ## Shape far from focus
 #
-# Second moments do not fix the shape. Four millimeters from focus the f-cone disk has
-# a radius of 0.3 mm, comparable to the spot, and the convolution rounds the flat top
-# into a lower, broader peak with soft shoulders. The exact convolution is
-# evaluated here directly, by averaging the focal profile over 3000 points of the disk
-# of focal points at each of 16 points in each patch near the spot.
+# Matching second moments does not guarantee the correct shape. At 4 mm from focus, the
+# f-cone disk has a radius of 0.3 mm, comparable to the spot itself. The convolution
+# rounds the flat top into a lower, broader peak with soft shoulders. The
+# `exact_deposition` function below evaluates the exact convolution directly. For each
+# patch near the spot, it averages the focal profile over 3000 points in the focal-point
+# disk at each of 16 sample points within the patch.
 
 function exact_deposition(s; ndisk = 3000, nsub = 4)
     golden = π * (3 - sqrt(5))
@@ -182,11 +186,10 @@ end
 s_far = 4.0
 far = Beam("B"; theta = 0, phi = 0, power = P, spot, fnumber = F, defocus = -s_far)
 exact_far = exact_deposition(s_far)
-@printf("exact convolution: power %.6f TW
-", sum(exact_far))
+@printf("exact convolution: power %.6f TW\n", sum(exact_far))
 
-# The error of the operator, as the fraction of the beam power deposited in the wrong
-# place, falls as cone directions are added; 13 is the default:
+# The operator error, measured as the fraction of beam power deposited in the wrong place,
+# decreases as the number of cone directions increases. The default is 13 directions.
 
 misplaced(E) = sum(abs.(E .- exact_far)) / P
 for ncone in (7, 13, 16)
@@ -195,17 +198,17 @@ for ncone in (7, 13, 16)
             misplaced(E), maximum(E) / maximum(exact_far))
 end
 
-# A super-Gaussian of the same order whose axes grow to reproduce the second moments,
-# which [`intensity`](@ref) evaluates, is the obvious smooth model of a defocused spot.
-# It has the right size but the wrong shape:
+# A natural smooth model for a defocused spot is a super-Gaussian of the same order whose
+# axes grow to reproduce the second moments. [`intensity`](@ref) evaluates this
+# moment-matched profile, which has the correct size but the wrong shape.
 
 moment_matched = [intensity(far, x) * a for (x, a) in zip(target.elem_centroid, target.elem_area)]
 @printf("moment-matched super-Gaussian: misplaced %.4f, peak/exact %.3f\n",
         misplaced(moment_matched), maximum(moment_matched) / maximum(exact_far))
 
-# A cut through the spot shows the difference. Every curve gives, for each patch of the
-# row just above ``y = 0``, the absorbed power divided by the patch area; the best-focus
-# profile is dashed for reference:
+# A cut through the spot shows the difference. Each curve plots the absorbed power divided
+# by the patch area for the row of patches just above ``y = 0``. The dashed curve shows the
+# best-focus profile for reference.
 
 operator_far = deposit(DepositionOperator(target, [far]), [far]).element
 focus = Beam("B"; theta = 0, phi = 0, power = P, spot, fnumber = F)
@@ -226,33 +229,37 @@ lines!(ax, x_cut, flux_cut(moment_matched), color = Makie.wong_colors()[2], line
 Legend(fig[1, 2], ax; framevisible = false)
 fig
 
-# The moment-matched spot has a flat top more than a quarter below the exact peak, and a
-# sixth of its power is misplaced, which is why deposition sums over cone directions. In a
-# hohlraum the walls lie several millimeters from focus, often at grazing incidence, and a
-# moment-matched spot on those walls deposits up to 2% more power than the beam carries.
+# The moment-matched spot has a flat top more than a quarter below the exact peak, and it
+# misplaces a sixth of its power. For this reason, deposition sums over cone directions
+# instead of using the moment-matched profile. Hohlraum walls lie several millimeters from
+# focus, often at grazing incidence, and a moment-matched spot on those walls deposits up
+# to 2% more power than the beam carries.
 
 # ## Oblique incidence
 #
-# A beam arriving at polar angle ``\theta`` onto the same horizontal foil projects its
-# spot onto the surface. Along the plane of incidence the footprint is stretched by
-# ``1/\cos\theta``, across it the footprint is unchanged, and the absorbed power per
-# unit area is the beam intensity times ``\cos\theta``. The second moments of the
-# footprint at best focus are therefore ``\langle x^2 \rangle = a^2 m_n/\cos^2\theta``
-# and ``\langle y^2 \rangle = a^2 m_n``, apart from one geometric correction: a tilted
-# foil lies above the focal plane on one side of the aim point and below it on the
-# other, where the spot is wider. A ray leaving the focal plane at transverse offset
-# ``u`` with slope ``t`` in the plane of incidence meets the foil at
-# ``x = u/(\cos\theta - t\sin\theta)``; averaging over the f-cone, where
+# A beam arriving at polar angle ``\theta`` projects its spot onto the same horizontal
+# foil. Along the plane of incidence, the footprint stretches by ``1/\cos\theta``, while
+# across that plane the footprint is unchanged. The absorbed power per unit area equals the
+# beam intensity times ``\cos\theta``. The footprint second moments at best focus are
+# therefore ``\langle x^2 \rangle = a^2 m_n/\cos^2\theta`` and
+# ``\langle y^2 \rangle = a^2 m_n``, apart from one geometric correction.
+#
+# The correction arises because a tilted foil lies above the focal plane on one side of
+# the aim point and below it on the other, and the spot is wider at both locations.
+# Consider a ray that leaves the focal plane at transverse offset ``u`` with slope ``t``
+# in the plane of incidence. This ray meets the foil at
+# ``x = u/(\cos\theta - t\sin\theta)``. Averaging over the f-cone, where
 # ``\langle t^2 \rangle = 1/16F^2``, gives to leading order
 #
 # ```math
-# \frac{\langle x^2 \rangle \cos^2\theta}{a^2 m_n} = 1 + \frac{3\tan^2\theta}{16F^2},
+# \frac{\langle x^2 \rangle \cos^2\theta}{a^2 m_n} = 1 + \frac{3\tan^2\theta}{16F^2}.
 # ```
 #
-# The ratio is 1.0059 at f/6.7 and 1.0001 for a nearly collimated f/50 beam. In this check
-# the ray trace samples the spot on a 241-point grid, a sixth of a patch apart. The rays
-# of a nearly collimated beam fall on a regular lattice, and a lattice comparable to the
-# patch spacing beats against the patches and biases the second moment by about 2%.
+# This ratio is 1.0059 at f/6.7 and 1.0001 for a nearly collimated f/50 beam. In this
+# check, the ray trace samples the spot on a 241-point grid with points spaced a sixth of
+# a patch apart. Rays from a nearly collimated beam land on a regular lattice. A lattice
+# with spacing comparable to the patches beats against them and biases the second moment
+# by about 2%.
 
 θ = 50.0
 function footprint(d)
@@ -272,15 +279,17 @@ for fnum in (F, 50.0)
     end
 end
 
-# The transverse moment matches the projection, and the in-plane moment follows the
-# correction, to 0.05% for the operator and to the 0.2% of its sampling for the ray trace.
+# The transverse moment matches the projection. The in-plane moment matches the corrected
+# value to 0.05% for the operator and to 0.2% for the ray trace, the limit set by its
+# sampling.
 
 tilted = Beam("B"; theta = θ, phi = 0, power = P, spot, fnumber = F)
 tilted_dep = deposit(DepositionOperator(target, [tilted]), [tilted])
 nothing #hide
 
-#
-# The peak absorbed flux is the peak beam intensity times ``\cos\theta``:
+# The peak absorbed flux equals the peak beam intensity times ``\cos\theta``. The output
+# below compares the normal-incidence peak and the oblique peak divided by ``\cos\theta``
+# with the exact peak intensity.
 
 flux_peak(d) = maximum(laser_flux(d, target))
 I0 = focal_profile(spot, P, 0.0)
@@ -290,12 +299,13 @@ I0 = focal_profile(spot, P, 0.0)
 # ## Images
 #
 # [`render`](@ref) draws any per-element field as seen by an [`OrthoCamera`](@ref). Here
-# the camera is aimed down at the central 2.5 mm of a foil, and the field is the absorbed
+# the camera points down at the central 2.5 mm of a foil, and the field is the absorbed
 # laser flux from [`laser_flux`](@ref), converted to W/cm² by [`to_Wcm2`](@ref). For the
-# images the foil covers only that central 2.5 mm and is divided into 20 µm patches,
-# finer than the 50 µm patches of the calculations. Each patch shows the flux it absorbs. The three images share one color scale,
-# from zero to the peak at best focus. The beam at best focus is aimed at ``(0.3, -0.2)``
-# mm, the other two at the origin.
+# images, a separate foil covers only that central 2.5 mm with 20 µm patches, finer than
+# the 50 µm patches used in the calculations above, and each patch displays the flux that
+# it absorbs. All three images share a color scale running from zero to the best-focus
+# peak. The best-focus beam is aimed at ``(0.3, -0.2)`` mm, and the other two beams are
+# aimed at the origin.
 
 camera = OrthoCamera((0, 0, -1); up = (0, 1, 0), width = 2.5, nx = 500)
 fine = Target(foil(:foil, (0, 0, 0), (0, 0, 1); width = 2.5, n = 125, two_sided = false))
@@ -316,16 +326,16 @@ fig
 
 # ## What this checks
 #
-# - The deposition operator and the ray trace both deliver the power of the beam to the
-#   foil and center it at the aim point.
-# - Through focus, the second moment of the spot follows the exact geometric-optics growth
-#   ``2a^2m_n + s^2/8F^2`` with both methods. This checks the cone quadrature.
-# - Four millimeters from focus, the footprint of the operator matches the exact
-#   convolution of the focal spot with the f-cone in every patch, to within about 1% of
-#   the beam power with the default 13 directions, and converges as directions are added.
-#   A moment-matched super-Gaussian of the right size has the wrong shape.
-# - At oblique incidence the footprint is stretched by ``1/\cos\theta`` along the plane of
-#   incidence, the transverse width is unchanged, and the absorbed flux is reduced by
-#   ``\cos\theta``. The defocus across the tilted footprint adds ``3\tan^2\theta/16F^2``
-#   to the in-plane moment, which the operator reproduces to 0.05%; this checks its
-#   incidence factor for each cone direction.
+# - The deposition operator and the ray trace both deliver the full beam power to the foil
+#   and center the deposition on the aim point.
+# - Through focus, the spot second moment from both methods matches the exact
+#   geometric-optics growth ``2a^2m_n + s^2/8F^2``, which checks the cone quadrature.
+# - At 4 mm from focus, the operator footprint matches the exact convolution of the focal
+#   spot with the f-cone in every patch. With the default 13 directions, the misplaced
+#   power is about 1% of the beam power, and it decreases as directions are added. A
+#   moment-matched super-Gaussian of the correct size has the wrong shape.
+# - At oblique incidence, the footprint stretches by ``1/\cos\theta`` along the plane of
+#   incidence, the transverse width is unchanged, and the absorbed flux scales by
+#   ``\cos\theta``. Defocus across the tilted footprint adds ``3\tan^2\theta/16F^2`` to the
+#   in-plane moment, and the operator reproduces this term to 0.05%, which checks the
+#   operator's incidence factor for each cone direction.

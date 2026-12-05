@@ -1,27 +1,29 @@
 # # Diagnostic windows in the hohlraum wall
 #
-# A side-on view of the capsule during the implosion, for x-ray radiography or for imaging
-# its self-emission, needs a line of sight through the hohlraum wall. A hole would lose
-# too much drive, so a thin-foil window is set in the wall instead: a disk of gold about
-# 2 mm across and a few micrometers thick, backed by a low-Z material that x rays above a
-# few keV pass through. Early in the pulse the thin gold re-emits like the rest of the
-# wall. The Marshak heat front that drives the x rays into the wall burns through it
-# during the drive, and from then on part of the radiation that reaches the window passes
-# through it and leaves. The side of the capsule that faces the window then loses drive.
-# One window on the waist gives a positive ``P_2``, an ``m = 1`` asymmetry toward the
-# window and smaller modes of every ``m``, and it costs drive. Assembly leaves a thin
-# annular gap around the window that leaks from the start.
+# Side-on x-ray radiography of the imploding capsule, or imaging of its self-emission,
+# requires a line of sight through the hohlraum wall. A hole would lose too much drive, so
+# the wall carries a thin-foil window instead. The window is a gold disk about 2 mm across
+# and a few micrometers thick, backed by a low-Z material that transmits x rays above a
+# few keV. Early in the pulse, the thin gold re-emits like the rest of the wall.
 #
-# This tutorial meshes a circular window with its gap into the wall and checks the
-# heat-front model that predicts when a window burns through against published
-# solutions and measurements. It then follows one window through a drive at the scale of
-# NIF for three foil thicknesses, with and without a gap, and measures what the window
-# costs in drive and in low-mode asymmetry. A second window opposite the first shows
-# which modes a pair cancels. Last, the transmission follows the drive and the gap closes
-# during the pulse. It introduces `WallWindow` disks and gaps, the `BurnthroughAlbedo`
-# thin-foil model with its `HeatFront` and its transmission after burnthrough,
-# `GapClosure`, the window accounting of [`drive_history`](@ref) and
-# [`energy_balance`](@ref), and a [`Scenario`](@ref) linearized about a solution.
+# Later in the pulse, the Marshak heat front that the x rays drive into the wall burns
+# through the foil. From then on, part of the radiation that reaches the window passes
+# through it and leaves the hohlraum, and the side of the capsule that faces the window
+# loses drive. A single window at the waist produces a positive ``P_2``, an ``m = 1``
+# asymmetry toward the window, and smaller modes at every ``m``. It also reduces the
+# drive. Assembly leaves a thin annular gap around the window, which leaks from the start
+# of the pulse.
+#
+# This tutorial meshes a circular window and its gap into the wall, then checks the
+# heat-front model that predicts burnthrough against published solutions and
+# measurements. It tracks one window through a NIF-scale drive for three foil thicknesses,
+# with and without a gap, and measures the window's cost in drive and in low-mode
+# asymmetry. A second window opposite the first shows which modes a pair cancels. The last
+# sections let the transmission track the drive temperature and let the gap close during
+# the pulse. The tutorial introduces `WallWindow` disks and gaps, the `BurnthroughAlbedo`
+# thin-foil model with its `HeatFront` and post-burnthrough transmission, `GapClosure`,
+# the window accounting in [`drive_history`](@ref) and [`energy_balance`](@ref), and a
+# [`Scenario`](@ref) linearized about a solution.
 
 using Briareus
 using CairoMakie
@@ -32,22 +34,25 @@ set_theme!(fontsize = 15, linewidth = 2.5)
 
 # ## A circular window on the wall
 #
-# A [`WallWindow`](@ref) with a `diameter` is a disk drawn on the unrolled wall: arc
-# length ``s = R\phi`` along the wall by ``z`` along the axis. Unrolling a cylinder is
-# an isometry, so the window area is ``\pi d^2/4``. A `gap` adds a ring of that
-# width around it, a separate component (by default an open aperture).
+# A [`WallWindow`](@ref) with a `diameter` is a disk drawn on the unrolled wall, whose
+# coordinates are the arc length ``s = R\phi`` along the wall and ``z`` along the axis.
+# Unrolling a cylinder is an isometry, so the window area is ``\pi d^2/4``. A `gap` adds a
+# ring of that width around the window. The ring is a separate component, which is an
+# open aperture by default.
 #
-# [`hohlraum`](@ref) cuts a square box around the window and its gap out of the
-# conforming wall grid, half a wall cell wider than the gap, and re-meshes it with
-# triangles: polar rings inside the window, one band of triangles across the gap, and a
-# band joining the outer edge of the gap to the vertices the box shares with the grid
-# around it, so the mesh has no T-junctions. Every vertex lies on the cylinder. A
-# triangle with its vertices on the cylinder has a curved area of exactly ``R`` times
-# its area in ``(\phi, z)``; the radiation model already uses that exact area (see the
-# [Integrating sphere](@ref) tutorial for why curved areas matter). The window edge
-# is a regular polygon whose radius is enlarged to [`equal_area_radius`](@ref), so the
-# polygon area is exactly that of the disk. The window and the gap therefore have
-# exact areas, while their edges stay within a few micrometers of the circles.
+# [`hohlraum`](@ref) cuts a square box around the window and its gap out of the conforming
+# wall grid, and the box extends half a wall cell beyond the gap. The function re-meshes
+# the box with triangles. Polar rings fill the window, and a single band of triangles
+# spans the gap. A final band joins the outer gap edge to the vertices that the box shares
+# with the surrounding grid, so the mesh has no T-junctions.
+#
+# Every vertex lies on the cylinder. A triangle with its vertices on the cylinder has a
+# curved area exactly ``R`` times its area in ``(\phi, z)``, and the radiation model
+# already uses that exact area. The [Integrating sphere](@ref) tutorial shows why curved
+# areas matter. The window edge is a regular polygon whose radius is enlarged to
+# [`equal_area_radius`](@ref), so the polygon area equals the disk area exactly. The
+# window and the gap therefore have exact areas, while their edges stay within a few
+# micrometers of the circles.
 
 R, L = 2.875, 10.1
 d, gap, φw = 2.0, 0.05, 90.0                       # window diameter, gap width, azimuth
@@ -62,9 +67,9 @@ end
 @printf("wall + window + gap: %.12f mm², 2πRL = %.12f\n",
         area(:wall) + area(:window_1) + area(:window_1_gap), 2π * R * L)
 
-# The unrolled mesh around the window is plotted below. The outer vertices of the
-# box lie on the grid, the gap is one band of triangles 50 µm wide, and the window
-# elements are about the size of the wall elements:
+# The figure below shows the unrolled mesh around the window. The outer box vertices lie
+# on the wall grid, the gap is a single 50 µm band of triangles, and the window elements
+# are about the same size as the wall elements.
 
 function unrolled(target, φc)
     fig = Figure(size = (800, 640))
@@ -90,32 +95,32 @@ unrolled(target, φw)
 
 # ## When a thin gold foil burns through
 #
-# Radiation of temperature ``T`` drives a subsonic, ablative heat front into a gold
-# wall. Hammer and Rosen solved this Marshak wave self-similarly with power-law fits to
-# the opacity and equation of state of gold (Phys. Plasmas 10, 1829, 2003). At constant
-# ``T`` the areal mass behind the front is
+# Radiation at temperature ``T`` drives a subsonic, ablative heat front into a gold wall.
+# Hammer and Rosen solved this Marshak wave self-similarly, using power-law fits to the
+# gold opacity and equation of state (Phys. Plasmas 10, 1829, 2003). At constant ``T``,
+# the areal mass behind the front is
 #
 # ```math
 # m_F = 9.51\times10^{-4}\,\left(\frac{T}{100\ \mathrm{eV}}\right)^{1.914}
 #       \left(\frac{t}{1\ \mathrm{ns}}\right)^{0.5156}\ \mathrm{g/cm^2}
 # ```
 #
-# (their eq. 112 for a constant drive), the default [`HeatFront`](@ref). A window
-# burns through when ``m_F`` reaches the window areal mass, ``19.3\ \mathrm{g/cm^3}``
-# times its thickness, 3.86 mg/cm² for 2 µm. The temperature of a hohlraum is far from
-# constant, so the front is integrated over the drive history:
+# This is their eq. 112 for a constant drive, and it is the default [`HeatFront`](@ref). A
+# window burns through when ``m_F`` reaches the window areal mass, which is
+# ``19.3\ \mathrm{g/cm^3}`` times the foil thickness, or 3.86 mg/cm² for 2 µm. A hohlraum
+# temperature is far from constant, so the model integrates the front over the drive
+# history:
 #
 # ```math
 # m_F(t) = c\left[\int_0^t \left(\frac{T(t')}{100\ \mathrm{eV}}\right)^{a/b} dt'\right]^b ,
 # \qquad c = 9.51\times10^{-4},\ a = 1.914,\ b = 0.5156 .
 # ```
 #
-# This depends only on the drive history and is exact at constant ``T``. For a ramp
-# ``T = T_0 t^k`` it gives ``m_F = c\,(1 + ka/b)^{-b}\,T(t)^a t^b``. The exact
-# self-similar solutions for ramps are independent references for it.
-#
-# [`heat_front`](@ref) integrates the drive by the trapezoidal rule. At constant
-# temperature on an uneven grid it reproduces the closed form:
+# This form depends only on the drive history and is exact at constant ``T``. For a ramp
+# ``T = T_0 t^k``, it gives ``m_F = c\,(1 + ka/b)^{-b}\,T(t)^a t^b``, so the exact
+# self-similar solutions for ramps provide independent references. [`heat_front`](@ref)
+# evaluates the drive integral with the trapezoidal rule. At constant temperature on an
+# uneven grid, it reproduces the closed form.
 
 front = HeatFront()
 (; coefficient, temperature_exponent, time_exponent) = front
@@ -124,17 +129,19 @@ m = heat_front(front, ts, fill(300.0, length(ts)))
 @printf("constant 300 eV: largest relative error %.1e\n",
         maximum(abs.(m[2:end] ./ (coefficient * 3.0^temperature_exponent .* ts[2:end] .^ time_exponent) .- 1)))
 
-# For ramps, compare with two exact solutions:
+# Compare the integrated front with two exact solutions for ramps:
+#
 # - Hammer and Rosen give ``9.51\times10^{-4}`` at constant temperature and
 #   ``7.13\times10^{-4}`` for ``T \propto t^{0.182}`` (their eq. 112, ``q_0 = 1``).
 # - Shussman and Heizler's exact solution of the same problem (Phys. Plasmas 22,
 #   082109, 2015, eqs. 35–36) gives ``10.17\times10^{-4}`` at constant temperature and
 #   ``8.32\times10^{-4}`` at constant absorbed flux, ``T \propto t^{0.123}``.
 #
-# The two solutions differ by 7% at constant temperature, so the test is the ratio of
-# each ramp to the matching constant-temperature coefficient. Hammer and Rosen also plot
-# the ablated mass at 4 ns for ``T_s = (t/1\,\mathrm{ns})^{0.182}`` hectovolts: about
-# 2.2–2.4 mg/cm² from both HYDRA and the analytic curve (their Fig. 4b).
+# The two solutions differ by 7% at constant temperature, so the test compares the ratio
+# of each ramp coefficient to the matching constant-temperature coefficient. Hammer and
+# Rosen also plot the ablated mass at 4 ns for ``T_s = (t/1\,\mathrm{ns})^{0.182}``
+# hectovolts. Both their HYDRA simulation and their analytic curve give about
+# 2.2–2.4 mg/cm² (their Fig. 4b).
 
 ramp_mass(k, T0, t) = heat_front(front, range(0, t; length = 40001),
                                  T0 .* range(0, t; length = 40001) .^ k)[end]
@@ -147,21 +154,22 @@ end
 @printf("ablated mass at 4 ns, T = t^0.182 heV: %.2f mg/cm² (HYDRA and analytic: 2.2–2.4)\n",
         1e3 * ramp_mass(0.182, 100.0, 4.0))
 
-# The integrated front is 2.2% too heavy for Hammer and Rosen's ramp and 0.7% for
-# Shussman and Heizler's. The residual has a known cause: the shape of the
-# self-similar profile depends on the drive history, which a single integral of the
-# temperature cannot carry. Two percent in mass is four percent in burnthrough time.
+# The integrated front overestimates the areal mass by 2.2% for Hammer and Rosen's ramp
+# and by 0.7% for Shussman and Heizler's. The residual has a known cause. The shape of the
+# self-similar profile depends on the drive history, and a single temperature integral
+# cannot represent that dependence. Since ``m_F`` grows roughly as ``t^{1/2}``, a 2% error
+# in mass corresponds to a 4% error in burnthrough time.
 #
 # ### Against measured burnthrough
 #
-# The Nova experiments measured burnthrough of gold foils of 0.8–3 µm on the wall of
-# a hohlraum near 260 eV. In those experiments the radiation temperature rose as about
-# ``t^{0.15}`` under a flat laser pulse (Lindl et al., Phys. Plasmas 11, 339, 2004,
-# Fig. 4-6, which compares the data with a heat-front curve for that drive). The times
-# below are the half-signal times read from that figure, to about ±0.03 ns.
-# [`burnthrough_time`](@ref) gives the arrival of the heat front for the same drive, and
-# [`BurnthroughAlbedo`](@ref) starts its transition there, reaching half transmission
-# `width/2` (0.2 ns by default) later:
+# The Nova experiments measured burnthrough of 0.8–3 µm gold foils on the wall of a
+# hohlraum at about 260 eV. In those experiments, the radiation temperature rose roughly
+# as ``t^{0.15}`` under a flat laser pulse (Lindl et al., Phys. Plasmas 11, 339, 2004,
+# Fig. 4-6). That figure also compares the data with a heat-front curve for the same
+# drive. The measured times below are half-signal times digitized from the figure, with an
+# uncertainty of about ±0.03 ns. [`burnthrough_time`](@ref) returns the heat-front arrival
+# for the same drive, and [`BurnthroughAlbedo`](@ref) starts its transition at that time
+# and reaches half transmission `width/2` later (0.2 ns by default).
 
 nova = [(0.77, 0.33), (1.07, 0.565), (1.55, 0.78), (1.93, 0.86), (2.05, 1.03), (2.27, 1.14),
         (3.0, 1.52)]
@@ -179,44 +187,51 @@ end
 @printf("measured − front arrival: %.2f ns on average (%.2f–%.2f)\n",
         sum(offsets) / length(offsets), extrema(offsets)...)
 
-# The front tracks the thickness dependence of the data: about 0.8 ns from 0.8 to 2.3 µm,
-# and 1.2 ns out to 3 µm. The measured half signal comes 0.1–0.25 ns after the front
-# arrives, and the default transition width puts half transmission there. A
-# constant-temperature estimate would burn the foils through three times too early.
+# The front reproduces the thickness dependence of the data. The burnthrough time grows by
+# about 0.8 ns from 0.8 to 2.3 µm and by about 1.2 ns from 0.8 to 3 µm. The measured half
+# signal arrives 0.1–0.25 ns after the front, and the default transition width places half
+# transmission in that interval. A constant-temperature estimate would predict burnthrough
+# three times too early.
 #
-# That timing is calibrated on bare foils under Nova's slowly rising drive. Under an
-# ignition-scale drive a 1-D gold foil (`examples/tamped_foil.jl`) starts transmitting
-# about 0.6 ns after the front arrives and passes about half the energy the default
-# transition and transmission give it; [`BurnthroughAlbedo`](@ref) lists the numbers. A
-# window design for such a drive should therefore bracket the start time and the
-# transmission of the window.
+# This timing is calibrated on bare foils under Nova's slowly rising drive. Under an
+# ignition-scale drive, a 1-D gold-foil model (`examples/tamped_foil.jl`) starts
+# transmitting about 0.6 ns after the front arrives. It transmits about half the energy
+# that the default transition and transmission predict, and the
+# [`BurnthroughAlbedo`](@ref) docstring lists the numbers. A window design for such a
+# drive should therefore bracket both the start time and the transmission of the window.
 #
-# Before the front arrives, the foil absorbs exactly what a thick wall does: in the
-# diffusion picture the cold gold ahead of a nonlinear front does not change the flux
-# into it, and the measurements show no early transmission. So the thin-foil albedo
-# follows the same Marshak scaling as the wall, [`WallLossAlbedo`](@ref), until burnthrough.
+# Before the front arrives, the foil absorbs exactly as much as a thick wall. In the
+# diffusion picture, the cold gold ahead of a nonlinear front does not change the flux
+# into the foil, and the measurements show no early transmission. The thin-foil albedo
+# therefore uses the same Marshak scaling as the wall, [`WallLossAlbedo`](@ref), until
+# burnthrough.
 #
 # ### After burnthrough
 #
 # A burned-through foil does not vanish. It is hot, held in place by its backing, and
-# still optically thick. A gray, planar foil of optical depth ``\tau`` in the
-# Eddington approximation with a Marshak boundary condition transmits
+# still optically thick. In the Eddington approximation with a Marshak boundary
+# condition, a gray planar foil with optical depth ``\tau`` transmits the fraction
 #
 # ```math
 # \frac{F_\mathrm{trans}}{F_\mathrm{inc}} = \frac{4/3}{\tau + 2/3} = \frac{4}{3\tau + 2}
 # ```
 #
-# of the flux on it (R. S. Lester et al., Phys. Rev. E 114, L023201, 2026, eq. 2;
-# [`eddington_transmission`](@ref)). Their eq. 1 sets
-# ``\tau = L/\lambda_\mathrm{Au}(T_h)``, with ``\lambda_\mathrm{Au}`` the Rosseland mean
-# free path of gold at the radiation temperature of the hohlraum, and gives ``\tau \sim 5``
-# for ``L = 2.5`` µm (gold at an assumed density of about 1 g/cm³, ``T_h`` typically
-# 300–350 eV). [`BurnthroughAlbedo`](@ref) keeps that mean free path and scales
-# ``\tau`` with the areal mass of the foil ([`optical_depth`](@ref)). A fraction
-# ``\mathcal{T}`` of the flux on a burned-through window leaves the hohlraum. The rest
-# meets the foil as before and is re-emitted with the Marshak albedo of the wall, so across
-# the transition the albedo falls smoothly from ``\alpha_\mathrm{before}`` to
-# ``(1 - \mathcal{T})\,\alpha_\mathrm{before}``. For the foils below:
+# of the incident flux (R. S. Lester et al., Phys. Rev. E 114, L023201, 2026, eq. 2), and
+# [`eddington_transmission`](@ref) evaluates this expression.
+#
+# Lester et al.'s eq. 1 sets ``\tau = L/\lambda_\mathrm{Au}(T_h)``, where
+# ``\lambda_\mathrm{Au}`` is the Rosseland mean free path in gold at the hohlraum
+# radiation temperature ``T_h``. They estimate ``\tau \sim 5`` for ``L = 2.5`` µm,
+# assuming gold at about 1 g/cm³ and ``T_h`` of typically 300–350 eV.
+# [`BurnthroughAlbedo`](@ref) keeps that mean free path, and [`optical_depth`](@ref)
+# scales ``\tau`` with the foil areal mass.
+#
+# On a burned-through window, a fraction ``\mathcal{T}`` of the incident flux leaves the
+# hohlraum. The rest interacts with the foil as it did before burnthrough and is
+# re-emitted with the wall's Marshak albedo. Across the transition, the albedo therefore
+# falls smoothly from ``\alpha_\mathrm{before}`` to
+# ``(1 - \mathcal{T})\,\alpha_\mathrm{before}``. The loop below computes the optical depth
+# and the transmission for the three foils in this tutorial.
 
 for x in (1.7, 2.5, 3.6)
     model = BurnthroughAlbedo(thickness = x)
@@ -224,18 +239,24 @@ for x in (1.7, 2.5, 3.6)
             model.transmission)
 end
 
-# This is a gray estimate with the mean free path held at one temperature. The limit
-# it replaces, `after = 0`, makes a burned-through window an open hole: everything
-# that reaches it leaves, an upper bound on the loss.
+# This transmission is a gray estimate with the mean free path held at one temperature.
+# The alternative setting `after = 0` sets the burned-through albedo to zero, so the
+# window re-emits nothing and acts as an open hole. This setting bounds the loss from
+# above.
 #
-# Gold's Rosseland mean free path grows with temperature. Hammer and Rosen's power-law
-# fit to its opacity, ``1/K = g\,T^{1.5}\rho^{-0.2}`` with ``g = 1/7200`` g/cm² and
-# ``T`` in hectovolts (their eq. 31, fitted over 100–200 eV), puts the as-built areal
-# mass of a 2.5 µm foil, at the expanded density of 1 g/cm³ that Lester et al. assume,
-# at ``\tau = 5.9`` for 325 eV: within 20% of their ``\tau \sim 5``, from independent
-# physics. `transmission = RosselandTransmission()` keeps their point at 325 eV, the
-# middle of their 300–350 eV, and scales ``\tau`` as ``T^{-1.5}`` with the radiation
-# temperature of the flux on the foil ([`foil_transmission`](@ref)):
+# The Rosseland mean free path in gold grows with temperature. Hammer and Rosen fit the
+# gold opacity with the power law ``1/K = g\,T^{1.5}\rho^{-0.2}``, where
+# ``g = 1/7200`` g/cm² and ``T`` is in hectovolts (their eq. 31, fitted over 100–200 eV).
+# Consider a 2.5 µm foil with its as-built areal mass at the expanded density of
+# 1 g/cm³ that Lester et al. assume. At 325 eV, the fit gives this foil ``\tau = 5.9``,
+# within 20% of their ``\tau \sim 5``, and the two estimates rest on independent physics.
+#
+# `transmission = RosselandTransmission()` keeps their point at 325 eV, the middle of
+# their 300–350 eV range. It scales ``\tau`` as ``T^{-1.5}`` with the radiation
+# temperature of the incident flux, and [`foil_transmission`](@ref) returns the resulting
+# transmission. A foil that burns through while the hohlraum is cooler than 325 eV
+# therefore transmits less than the constant estimate, and a foil in a hotter hohlraum
+# transmits more.
 
 @printf("Hammer & Rosen, 2.5 µm at 1 g/cm³ and 325 eV: τ = %.2f\n", 19.3 * 2.5e-4 * 7200 * 3.25^-1.5)
 println("  Au (µm)   transmission at 250, 300, 325, 350 eV")
@@ -245,20 +266,20 @@ for x in (1.7, 2.5, 3.6)
                                          for T in (250, 300, 325, 350)), "  "))
 end
 
-# A foil that burns through while the hohlraum is cooler than 325 eV transmits less
-# than the constant estimate, and one in a hotter hohlraum more.
-
-# ## One window in a hohlraum at the scale of NIF
+# ## One window in a NIF-scale hohlraum
 #
 # The hohlraum is 10.1 mm long and 5.75 mm across, with 3.1 mm entrance holes and a
-# 0.9 mm capsule. Its gold wall has the Marshak albedo of [`WallLossAlbedo`](@ref) and a
-# laser-to-x-ray conversion of 0.8. NIF's 48 quads are pointed by cone, the outer cones on
-# the axis near the entrance-hole planes and the inner cones across the hohlraum. Each quad
-# follows a pulse with a picket, long foot, second step and 2 ns peak at 9.5 TW per quad
-# (456 TW, 1.6 MJ in all). This pointing is not tuned for symmetry; every cost below is a
-# change from the same hohlraum without the window, so the shape of that reference does not
-# enter. The window is 2 mm across and sits at the waist at φ = 90°, and its foil is 1.7,
-# 2.5 or 3.6 µm of gold. The mesh is coarser than the default to keep the tutorial quick.
+# 0.9 mm capsule. Its gold wall has the [`WallLossAlbedo`](@ref) Marshak albedo and a
+# laser-to-x-ray conversion efficiency of 0.8. NIF's 48 quads are pointed by cone. The
+# outer cones are aimed at points on the axis near the entrance-hole planes, and the inner
+# cones are aimed across the hohlraum. Every quad delivers the same pulse, with a picket, a
+# long foot, a second step, and a 2 ns peak at 9.5 TW per quad (456 TW and 1.6 MJ in
+# total).
+#
+# This pointing is not tuned for symmetry. Every cost below is a change from the same
+# hohlraum without the window, so the asymmetry of that reference drive does not affect
+# the comparison. The 2 mm window sits at the waist at φ = 90°, and its foil is 1.7, 2.5,
+# or 3.6 µm of gold. The mesh is coarser than the default to keep the tutorial fast.
 
 wall = Material(:Au; albedo = WallLossAlbedo(), conversion = 0.8)
 resolution = (; nz = 24, nphi = 32, capsule_ntheta = 12, capsule_nphi = 24)
@@ -280,24 +301,25 @@ pulse = PulseShape([0.0, 0.3, 1.0, 1.4, 4.5, 5.0, 6.0, 7.5, 9.5, 10.0],
                    [0.0, 1.2, 1.2, 0.3, 0.3, 1.0, 1.0, 9.5, 9.5, 0.0])
 @printf("laser energy %.2f MJ, peak power %.0f TW\n", 48 * pulse_energy(pulse) / 1e3, 48 * 9.5)
 
-# [`drive_history`](@ref) marches the radiosity through the pulse quasi-statically.
-# Each window element tracks a separate heat front from its incident flux, so the
-# window burns through at the times that flux implies. With `ylm = true` it
-# also records the real spherical harmonics of the capsule flux. The three thicknesses
-# share one geometry, so they share its view factors and its deposition operator.
+# [`drive_history`](@ref) marches the radiosity through the pulse quasi-statically. Each
+# window element tracks a separate heat front driven by its incident flux, so the window
+# burns through at the times that this flux implies. With `ylm = true`, the history also
+# records the real spherical-harmonic coefficients of the capsule flux. The three
+# thicknesses share one geometry, so they also share its view factors and deposition
+# operator.
 #
-# The steps are 0.2 ns, but the albedo of a window falls to
-# ``(1 - \mathcal{T})\,\alpha_\mathrm{before}`` over the 0.4 ns `width` of its transition,
-# which two steps would jump across. With `transition = 0.05` the march inserts steps
-# wherever the transition of an element would advance by more than a twentieth of the way
-# in one step, planned from the known or predicted burnthrough time of each element. It
-# returns the times it took in `time`.
+# The time steps are 0.2 ns, but a window's albedo falls to
+# ``(1 - \mathcal{T})\,\alpha_\mathrm{before}`` over the 0.4 ns transition `width`, and
+# two steps of that size would cross the whole transition. With `transition = 0.05`, the
+# march inserts steps wherever an element's transition would advance by more than a
+# twentieth of its full range in one step. The history plans these steps from the known or
+# predicted burnthrough time of each element and returns every solved time in `time`.
 #
-# The open-hole bound and the linearized scenario below are standalone `solve`s, which
-# evaluate the [`WallLossAlbedo`](@ref) of the wall at the time since the pulse start. The
-# histories do the same here (`wall_history = false`), so that every comparison is like
-# with like; by default a drive history follows the temperature history of each wall
-# element instead, which lowers the wall albedo early in the peak.
+# The open-hole bound and the linearized scenario below use standalone `solve` calls,
+# which evaluate the wall's [`WallLossAlbedo`](@ref) at the time since the pulse start.
+# The histories here do the same (`wall_history = false`), so every comparison uses the
+# same wall model. By default, a drive history instead tracks the temperature history of
+# each wall element, which lowers the wall albedo early in the peak.
 
 times = 0.2:0.2:9.8
 beams_at(τ) = with_pulses(quads, pulse, τ)
@@ -316,15 +338,15 @@ end
 @printf("steps: %d given, %d–%d taken\n", length(times),
         extrema(length(h.time) for h in values(runs))...)
 
-# The variation with two windows, the second opposite the first at φ = 270°, is run here
-# too, for the 2.5 µm foil with its gap. It has a different geometry, so its view factors
-# and operator are separate:
+# The code below also runs a two-window case for the 2.5 µm foil with its gap, with the
+# second window opposite the first at φ = 270°. This case has a different geometry, so it
+# needs separate view factors and a separate deposition operator.
 
 tpair = build(windows(2.5; gap = 0.05, at = (φw, φw + 180)))
 pair = history(RadiationModel(tpair; closed = true), DepositionOperator(tpair, quads), times)
 
-# The hohlraum without windows is the reference. It is solved at every time any of the
-# windowed runs took, so the differences below compare like with like.
+# The hohlraum without windows is the reference. `rebase` solves it at every time step of
+# every windowed run, so each difference below compares results at identical times.
 
 base_target = build(())
 base_model, base_op = RadiationModel(base_target; closed = true), DepositionOperator(base_target, quads)
@@ -332,11 +354,12 @@ rebase(hs) = history(base_model, base_op, sort(unique(reduce(vcat, [h.time for h
 base = rebase([collect(values(runs)); pair])
 @printf("reference steps: %d\n", length(base.time))
 
-# The figure below shows the change in the radiation temperature of the capsule and in
-# ``P_2`` from the hohlraum without the window, the ``m = 1`` amplitude
-# ``\sqrt{c_{11}^2 + c_{1,-1}^2}/c_{00}`` of the capsule flux, and the heat front of the
-# window as a fraction of its foil. Without the window the radiation temperature of the
-# capsule peaks at the value given below:
+# The figure below shows the changes in capsule radiation temperature and in ``P_2``
+# relative to the hohlraum without a window. It also shows the ``m = 1`` amplitude of the
+# capsule flux, ``\sqrt{c_{11}^2 + c_{1,-1}^2}/c_{00}``, and the window's heat front as a
+# fraction of the foil areal mass. Solid lines show windows without a gap, and dashed lines
+# show windows with a 50 µm open gap. The first output line gives the peak capsule
+# radiation temperature without the window.
 
 on(h, x) = x[indexin(h.time, base.time)]              # base values at the times of run h
 P2(h) = h.moments[3, :] ./ h.moments[1, :]
@@ -381,25 +404,28 @@ for g in (0.0, 0.05)
 end
 fig
 
-# Without a gap the window costs nothing until it burns through: an intact window
+# Without a gap, the window costs nothing until it burns through. An intact window
 # re-emits like the wall, and ``\Delta P_2`` and the ``m = 1`` amplitude stay below
-# 0.03%, the size of the remeshing. Then the side of the capsule that faces the window
-# goes cold. Thinner foils burn through earlier (1.7 µm at 4.8 ns, during the second step
-# of the pulse, 2.5 µm at 6.3 ns on the rise, and 3.6 µm at 7.1 ns just before the peak)
-# and transmit more. At the peak, ``P_2`` is up by 0.4–0.9%, the ``m = 1`` amplitude
-# reaches 0.6–1.1%, and the radiation temperature of the capsule is down by 1.3–2.4 eV,
-# from 3.6 µm to 1.7 µm. An open 50 µm gap leaks from the start. Before burnthrough the
-# gap alone gives up to 0.26% of ``P_2``, 0.39% of ``m = 1`` and 0.8 eV. At the peak it
-# adds 0.27% of ``P_2``, 0.39% of ``m = 1`` and 0.8–0.9 eV to the cost of the window.
+# 0.03%, comparable to the effect of remeshing the wall. After burnthrough, the side of
+# the capsule that faces the window cools. Thinner foils burn through earlier and transmit
+# more. The 1.7 µm foil burns through at 4.8 ns during the second pulse step, the 2.5 µm
+# foil at 6.3 ns on the rise, and the 3.6 µm foil at 7.1 ns just before the peak.
 #
-# The shape of a capsule integrates the drive asymmetry over the pulse. The table
-# therefore gives the change in ``P_2`` and ``P_4`` and the ``m = 1`` and ``m = 2``
-# amplitudes weighted by the capsule flux from 5 ns on, as well as ``P_2`` at the peak. It
-# also gives the drive cost: the radiation temperature at the peak, the energy the capsule
-# absorbs over the pulse, and the energy that leaves through the window and gap
-# (`window_loss`). Each history is summed over its time steps, each step weighted by half
-# the time to its neighbors (the first and last by a whole step), which on the uniform
-# `times` is the plain sum times the step.
+# At the peak, ``P_2`` increases by 0.4–0.9%, the ``m = 1`` amplitude reaches 0.6–1.1%,
+# and the capsule radiation temperature drops by 1.3–2.4 eV. Each range runs from the
+# 3.6 µm foil to the 1.7 µm foil. An open 50 µm gap leaks from the start of the pulse.
+# Before burnthrough, the gap by itself adds up to 0.26% to ``P_2``, 0.39% to the
+# ``m = 1`` amplitude, and 0.8 eV to the temperature drop. At the peak, it adds 0.27% to
+# ``P_2``, 0.39% to ``m = 1``, and 0.8–0.9 eV to the window's cost.
+#
+# Capsule shape integrates the drive asymmetry over the pulse. The table therefore lists
+# the changes in ``P_2`` and ``P_4`` and the ``m = 1`` and ``m = 2`` amplitudes, each
+# weighted by the capsule flux from 5 ns onward, along with the ``P_2`` change at the
+# peak. The drive-cost columns give the change in peak radiation temperature, the change in
+# capsule energy absorbed over the pulse, and the energy that leaves through the window
+# and gap (`window_loss`). `weights` assigns each time step half the interval between its
+# two neighbors and assigns a whole interval to the first and last steps. On the uniform
+# `times` grid, each weighted sum therefore equals the plain sum times the step.
 
 function weights(τ)
     w = [(τ[min(k + 1, end)] - τ[max(k - 1, 1)]) / 2 for k in eachindex(τ)]
@@ -430,20 +456,20 @@ for g in (0.0, 0.05), thickness in (1.7, 2.5, 3.6)
             100 * flux_weighted(h, m1(h)), 100 * flux_weighted(h, m2(h)))
 end
 
-# A thinner foil burns through earlier and transmits more, so the thin foils cost the
-# most. The flux-weighted ``\Delta P_2`` rises from 0.34% for 3.6 µm to 0.85% for 1.7 µm
-# (0.60–1.12% with the gap), the flux-weighted ``m = 1`` amplitude from 0.45% to 1.08%
-# (0.83–1.47%), and the capsule loses 1.2–2.8% of its energy (2.2–3.8% with the gap).
-# Multiplied by ``\sqrt 3``, the ``m = 1`` amplitude is the amplitude ``\varepsilon_1`` of a
-# flux ``1 + \varepsilon_1\cos\psi`` about the direction of the window, 0.8–2.5% here. The
-# [Pointing and power errors](@ref) tutorial relates ``\varepsilon_1`` to the velocity of
-# the hot spot, at about 100 km/s per percent.
+# A thinner foil burns through earlier and transmits more, so the thinnest foil costs the
+# most. From 3.6 µm to 1.7 µm, the flux-weighted ``\Delta P_2`` rises from 0.34% to
+# 0.85%, the flux-weighted ``m = 1`` amplitude rises from 0.45% to 1.08%, and the capsule
+# energy loss grows from 1.2% to 2.8%. With the 50 µm gap, the same ranges are 0.60–1.12%,
+# 0.83–1.47%, and 2.2–3.8%. Multiplying the ``m = 1`` amplitude by ``\sqrt 3`` gives the
+# amplitude ``\varepsilon_1`` of a flux ``1 + \varepsilon_1\cos\psi`` about the window
+# direction, which is 0.8–2.5% here. The [Pointing and power errors](@ref) tutorial
+# relates ``\varepsilon_1`` to the hot-spot velocity, at about 100 km/s per percent.
 #
-# The open hole bounds these losses from above. At the peak the window has burned
-# through, so its albedo no longer depends on when each element did: a solve at each
-# peak step with `after = 0` and every window element burned through gives the
-# open-hole history there exactly. It reuses the view factors and the deposition
-# operator of the runs above.
+# The open hole bounds these losses from above. At the peak the window has already burned
+# through, so its albedo no longer depends on the burnthrough time of each element. A
+# solve at each peak step with `after = 0` and every window element burned through
+# therefore gives the open-hole history exactly. The `open_hole` function below reuses
+# the view factors and the deposition operator from the runs above.
 
 peak_times = filter(τ -> 7.6 <= τ <= 9.4, collect(times))
 at_peak(h, x) = (w = weights(peak_times); sum(w .* x[indexin(peak_times, h.time)]) / sum(w))
@@ -474,22 +500,24 @@ for g in (0.0, 0.05)
     end
 end
 
-# At the peak the open hole costs three to six times as much as the transmitting foils:
-# 7.0 eV of radiation temperature, 2.6% of ``P_2`` and an ``m = 1`` amplitude of 3.3%
-# without the gap. The gap adds about the same in either model, 0.27% of ``P_2`` and
-# 0.8–0.9 eV.
+# At the peak, the open hole costs three to six times as much as the transmitting foils.
+# Without the gap, it lowers the radiation temperature by 7.0 eV, raises ``P_2`` by 2.6%,
+# and produces an ``m = 1`` amplitude of 3.3%. In either model, the gap adds about 0.27%
+# to ``P_2`` and 0.8–0.9 eV to the temperature drop.
 #
-# ### The modes of one window and of two
+# ### Modes from one window and from two
 #
-# One window at the waist is mirror-symmetric about the plane through the axis and its
-# center, and about the waist plane, so its pattern on the capsule has every azimuthal
-# order ``m`` with even ``l + m``. A second window opposite the first adds the same pattern
-# turned by 180° about the axis, which multiplies each ``m`` by ``1 + (-1)^m``. The pair
-# therefore doubles the even ``m`` and cancels the odd ones, ``m = 1`` included. The NIF
-# ports share that 180° rotation, so the hohlraum without windows has no odd ``m`` either.
-# The table gives the change of each ``m`` from the reference at the peak,
-# ``\sqrt{\sum_{l,\pm} (\Delta c_{l,\pm m}/c_{00})^2}`` through ``l = 6``, for the 2.5 µm
-# foil with its gap:
+# One window at the waist is mirror-symmetric about the waist plane and about the plane
+# through the axis and the window center. Its pattern on the capsule therefore contains
+# every azimuthal order ``m``, but only with even ``l + m``. A second window opposite the
+# first adds the same pattern rotated by 180° about the axis, which multiplies each ``m``
+# component by ``1 + (-1)^m``. The pair therefore doubles the even ``m`` and cancels the
+# odd ones, including ``m = 1``. The NIF ports share that 180° rotation symmetry, so the
+# hohlraum without windows has no odd ``m`` either.
+#
+# The table below lists the peak change in each ``m`` from the reference for the 2.5 µm
+# foil with its gap. Each entry is ``\sqrt{\sum_{l,\pm} (\Delta c_{l,\pm m}/c_{00})^2}``,
+# summed through ``l = 6``.
 
 shape(h, i) = h.ylm[i, :] ./ h.ylm[1, :]
 function by_m(h; lmax = 6)
@@ -506,21 +534,22 @@ odd = maximum(abs(pair.ylm[mode_index(l, m), k]) / pair.ylm[1, k]
               for l in 1:6 for m in -l:l if isodd(m) for k in eachindex(pair.time))
 @printf("two windows, largest odd-m |c_lm|/c₀₀ over the pulse: %.1e\n", odd)
 
-# In these units ``c_{l0}/c_{00}`` is ``(P_l/P_0)/\sqrt{2l+1}``, so the 0.39% of ``m = 0`` is
-# mostly the 0.88% rise of ``P_2/P_0``. One window gives ``m = 1`` the most, then
-# ``m = 2`` and ``m = 3``, and little above ``m = 4``. The second window cancels the odd
-# ``m`` within round-off and doubles the even ones to within 3%; the doubling is not exact,
-# because each window also lowers the radiation temperature of the whole hohlraum, which
-# changes what the other transmits. A pair thus trades the ``m = 1`` of one window for
-# twice its ``P_2`` and ``m = 2``.
+# In these units, ``c_{l0}/c_{00}`` equals ``(P_l/P_0)/\sqrt{2l+1}``, so the 0.39% in
+# ``m = 0`` comes mostly from the 0.88% rise in ``P_2/P_0``. One window contributes most
+# to ``m = 1``, then to ``m = 2`` and ``m = 3``, and little above ``m = 4``. The second
+# window cancels the odd ``m`` within round-off and doubles the even ones to within 3%.
+# The doubling is not exact because each window also lowers the radiation temperature of
+# the whole hohlraum, which changes the flux that the other window transmits. A pair thus
+# trades the ``m = 1`` of one window for twice its ``P_2`` and ``m = 2``.
 #
-# The capsule flux at the end of the peak is mapped below in equal-area (Hammer)
-# projections seen from outside, centered between φ = 90° and 270° (circles: the window
-# and the position of the second window). The maps are drawn from the spherical harmonics
-# through ``l = 6``, which contain the low modes a capsule responds to; the coarse capsule
-# mesh is not used for them. The top row shows the flux relative to the mean flux, without
-# windows and with the 2.5 µm window and its gap. The bottom row subtracts the map without
-# windows and shows what one window and two windows change.
+# The maps below show the capsule flux at the end of the peak in equal-area Hammer
+# projections, viewed from outside and centered at φ = 180°, midway between the window
+# positions. Circles mark the first window and the position of the second. The maps come
+# from the spherical-harmonic coefficients through ``l = 6``, which contain the low modes
+# that a capsule responds to, rather than from the coarse capsule mesh. The top row shows
+# the flux relative to its mean, without windows and with the 2.5 µm window and its gap.
+# The bottom row subtracts the map without windows to show the change from one window and
+# from two windows.
 
 function ylm_field(c; lmax = 6)
     C = ylm_matrix(c, lmax)
@@ -550,22 +579,24 @@ Colorbar(fig[2, 3]; colormap = :balance, colorrange = (-limits[2], limits[2]),
 rowgap!(fig.layout, 6)
 fig
 
-# Without windows this untuned pointing drives the waist hot (``P_2/P_0 \approx -11\%``,
-# which cone tuning would remove). One window cools the waist that faces it, and the
-# rest of the capsule gains relative to the mean: the change is a cold spot centered on
-# the window, the ``m = 1`` and ``P_2`` of the table above with the higher ``m`` that
-# sharpen it. With two windows the cold spots face each other across the axis, and the
-# waist between them gains: the pattern ``\cos 2(\phi - 90°)`` is the ``m = 2``
-# asymmetry.
+# Without windows, this untuned pointing drives the waist harder than the poles, giving a
+# ``P_2/P_0 \approx -11\%`` that cone tuning would remove. One window cools the part of
+# the waist that faces it, and the rest of the capsule gains flux relative to the mean.
+# The change is a cold spot centered on the window, made of the ``m = 1`` and ``P_2`` from
+# the table above plus the higher ``m`` that sharpen it. With two windows, the cold spots
+# face each other across the axis, and the waist between them gains flux. The resulting
+# ``\cos 2(\phi - 90°)`` pattern is the ``m = 2`` asymmetry.
 
 # ### The window energy balance
 #
-# At any time, [`energy_balance`](@ref) splits the loss of a thin-foil window,
-# ``(1 - \alpha) H A``, into what it transmits, ``s\mathcal{T} H A`` with ``s`` the
-# progress of its transition (0 intact, 1 burned through), and what it absorbs like the
-# wall, ``(1 - s\mathcal{T})(1 - \alpha_\mathrm{before}) H A``. The transmitted part plus
-# the escape through the open gap is `window_loss`. At the end of the peak, for the 2.5 µm
-# window with a 50 µm gap:
+# At any time, [`energy_balance`](@ref) splits the thin-foil window loss
+# ``(1 - \alpha) H A`` into a transmitted part and an absorbed part. The transmitted part
+# is ``s\mathcal{T} H A``, where ``s`` is the transition progress, from 0 for an intact
+# foil to 1 once it has burned through. The absorbed part,
+# ``(1 - s\mathcal{T})(1 - \alpha_\mathrm{before}) H A``, is what the foil absorbs as the
+# wall does. `window_loss` is the transmitted part plus the escape through the open gap.
+# The code below evaluates the balance at the end of the peak for the 2.5 µm window with a
+# 50 µm gap.
 
 t = build(windows(2.5; gap = 0.05))
 F, op = shared[0.05]
@@ -584,14 +615,18 @@ incident = sum(sol.H[e] * t.elem_area[e] for e in elements(t, :window_1))
         incident, bal.transmitted[:window_1] / incident, BurnthroughAlbedo(thickness = 2.5).transmission)
 
 # The accounting closes within round-off, and the burned-through window transmits the
-# fraction ``\mathcal{T}`` of the power on it.
+# fraction ``\mathcal{T}`` of its incident power. The second output line gives the
+# history's `window_loss` at the same time, for comparison with the sum of the
+# transmitted and gap powers.
 
-# ### A transmission that follows the drive
+# ### A transmission that tracks the drive
 #
-# The same windows without gaps, with the transmission following the temperature of the
-# flux on each window element, against the constant transmission above. Each history is
-# compared with the hohlraum without windows solved at the same times, with the measures
-# of the table above:
+# This section reruns the windows without gaps using
+# `transmission = RosselandTransmission()`, so that the transmission tracks the radiation
+# temperature of the incident flux on each window element. The table lists these runs
+# beside the constant-transmission runs above. `costs` compares each history with the
+# hohlraum without windows, solved at the same times, and computes the quantities from the
+# first table.
 
 function costs(h, b)
     on_b(x) = x[indexin(h.time, b.time)]
@@ -617,21 +652,23 @@ end
                                                                  runs[(x, 0.0)].time)])
               for x in (1.7, 2.5, 3.6)), ", "), peak_mean(base, base.wall_Tr))
 
-# The window burns through while the wall is at 150–285 eV, and even at the peak the wall
-# stays near 310 eV, below the 325 eV the constant transmission is pinned at. The
-# transmission that follows the drive therefore loses about a tenth less. For the 1.7 µm
-# foil the flux-weighted ``\Delta P_2`` drops from 0.85% to 0.75% and the capsule-energy
-# cost from 2.8% to 2.5%; for the 3.6 µm foil they drop from 0.34% to 0.31% and from 1.18%
-# to 1.07%. The burnthrough times do not change: the transmission starts only once the
-# front is through.
+# The windows burn through while the wall is at 150–285 eV, and even at the peak the wall
+# stays near 310 eV, below the 325 eV reference of the constant transmission. The
+# temperature-tracking transmission therefore loses about a tenth less energy. For the
+# 1.7 µm foil, the flux-weighted ``\Delta P_2`` drops from 0.85% to 0.75%, and the
+# capsule-energy cost drops from 2.8% to 2.5%. For the 3.6 µm foil, the same two
+# quantities drop from 0.34% to 0.31% and from 1.18% to 1.07%. The burnthrough times do
+# not change, because the transmission starts only after the front is through.
 #
 # ### A gap that closes
 #
-# The 50 µm gap above stays open through the pulse, but plasma blown off its gold
-# walls fills it. [`GapClosure`](@ref) makes a gap open (all the flux on it leaves)
-# until a closure time and wall-like after it, across a 0.4 ns step; the closure time is
-# an input this model does not compute. For the 2.5 µm window with a gap closing at 3 ns
-# (before the window burns through) and at 7 ns (after):
+# The 50 µm gap above stays open throughout the pulse, but plasma blown off its gold walls
+# fills it. [`GapClosure`](@ref) keeps a gap open until a closure time, so that all the
+# flux on it leaves the hohlraum. Across the following 0.4 ns step, the gap becomes
+# wall-like. The closure time is an input, because this model does not compute it. The
+# code below runs the 2.5 µm window with a gap that closes at 3 ns, before the window
+# burns through, and at 7 ns, after burnthrough. The table lists both cases beside the
+# window without a gap and the window with a gap open throughout.
 
 closing_gap(tc) = Material(:Au; albedo = GapClosure(closure = tc), conversion = 0.8)
 gapped(tc) = build([WallWindow(; phi = φw, diameter = 2.0, gap = 0.05, gap_material = closing_gap(tc),
@@ -648,23 +685,25 @@ for (label, h) in (("no gap", runs[(2.5, 0.0)]), ("gap closing at 3 ns", closes[
             label, c.Tr, c.energy, c.loss, c.P2, c.m1)
 end
 
-# A gap that closes at 3 ns costs nothing measurable beyond the window: it leaks only
-# during the picket and the foot. Closing at 7 ns, after the window has burned through
-# but before the peak, it adds 0.17% of capsule energy, 0.03% of ``P_2`` and 0.06% of
-# ``m = 1``, a sixth or less of what a gap open throughout adds (1.05%, 0.27% and 0.38%).
-# How long a gap stays open thus matters more than its width, and the open-gap rows of
-# the first table are the bound.
+# A gap that closes at 3 ns adds no measurable cost beyond the window, because it leaks
+# only during the picket and the foot. A gap that closes at 7 ns, after the window has
+# burned through but before the peak, adds 0.17% to the capsule-energy loss, 0.03% to
+# ``P_2``, and 0.06% to the ``m = 1`` amplitude. These costs are a sixth or less of what a
+# gap open throughout adds, which is 1.05%, 0.27%, and 0.38%. The time that a gap stays
+# open therefore sets most of its cost, and the open-gap rows of the first table give the
+# upper bound.
 
 # ## A linear model about the peak
 #
-# A drive that offsets the window, with cone or quad powers, quad pointing, or quad pulse
-# shapes that change at the burnthrough, is a design problem for the optimization API: a
-# [`Scenario`](@ref), an objective such as [`asymmetry_objective`](@ref) with the shape
-# without the window as its `reference`, and [`optimize_pointing`](@ref). The optimizer
-# needs a model of the capsule flux that is linear in the laser source. At the peak, with
-# the window burned through and the wall at its peak albedo, a `Scenario` with `albedo` set
-# to the converged albedos of a solution is exactly that: its flux response uses fixed
-# albedos, so it reproduces the solution it was taken from.
+# Designing a drive that compensates for the window is a problem for the optimization API.
+# The correction can use cone or quad powers, quad pointing, or quad pulse shapes that
+# change at burnthrough. Set it up with a [`Scenario`](@ref), an objective such as
+# [`asymmetry_objective`](@ref) whose `reference` is the shape without the window, and
+# [`optimize_pointing`](@ref). The optimizer needs a capsule-flux model that is linear in
+# the laser source. At the peak, with the window burned through and the wall at its peak
+# albedo, a `Scenario` whose `albedo` holds the converged albedos of a solution provides
+# exactly that model. Its flux response uses fixed albedos, so it reproduces the solution
+# that supplied them.
 
 tpeak = 8.6
 twin = build(windows(2.5))
@@ -679,57 +718,66 @@ b = flux_moments(evaluate(S_win, initial_parameters(S_win.param)); lmax = 2)
 @printf("P₂/P₀ at %.1f ns with the window: solve %+.6f%%, linearized scenario %+.6f%%\n", tpeak,
         100 * a[3] / a[1], 100 * b[3] / b[1])
 
-# Such a model holds only after the burnthrough. Before it, the window costs nothing, and a
-# correction that acts throughout the pulse makes the asymmetry it was meant to remove. A
-# correction in the powers can be switched on with the burnthrough. The heat front above
-# sets that time to within about 0.2 ns (against the Nova data). A correction in the
-# pointing cannot change during the shot.
+# This linear model holds only after burnthrough. Before burnthrough the window costs
+# nothing, so a correction that acts throughout the pulse would create an asymmetry during
+# that time instead of removing one. A power correction can be switched on at burnthrough,
+# and the heat front above predicts that time to within about 0.2 ns of the Nova data. A
+# pointing correction cannot change during the shot.
 
 # ## What a gray view-factor model leaves out
 #
-# The model gives the geometry of the loss exactly, but its physics after burnthrough
-# is the gray estimate above. The foil is planar and steady. Its mean free path follows
-# the temperature only through the ``T^{1.5}`` of the opacity fit, at a density held at
-# the assumed expansion, and the fit is extrapolated from 100–200 eV. The open hole,
-# `after = 0`, bounds the loss from above. The heated backing absorbs part of what the
-# gold transmits and radiates part back; here all of it is lost. The closure time of a
-# closing gap comes from elsewhere (a hydrodynamic estimate or a measurement). The
-# view-factor model also has no capsule hydrodynamics: it gives flux asymmetries but not
-# the shape they imprint.
+# The model computes the loss geometry exactly, but its physics after burnthrough is the
+# gray estimate above. The open hole, `after = 0`, bounds the loss from above. The model
+# has the following limitations:
+#
+# - The foil is planar and steady.
+# - The mean free path is fixed by default. With `RosselandTransmission`, it tracks the
+#   temperature only through the ``T^{1.5}`` scaling of the opacity fit, the density stays
+#   at the assumed expansion, and the fit is extrapolated beyond its 100–200 eV range.
+# - The heated backing absorbs part of what the gold transmits and radiates part back,
+#   but the model counts all of the transmitted flux as lost.
+# - The closure time of a closing gap comes from outside the model, either from a
+#   hydrodynamic estimate or from a measurement.
+# - The view-factor model has no capsule hydrodynamics, so it computes flux asymmetries
+#   but not the capsule shape they imprint.
 
 # ## What this checks
 #
 # - A circular window and its gap have the areas ``\pi d^2/4`` and
 #   ``\pi[(d/2 + g)^2 - (d/2)^2]`` within round-off. The equal-area edge polygon and the
-#   exact curved areas of triangles on the cylinder make them exact, and wall,
-#   window and gap tile the cylinder exactly.
+#   exact curved triangle areas on the cylinder make these areas exact, and the wall,
+#   window, and gap tile the cylinder exactly.
 # - The integrated heat front reproduces the constant-temperature closed form within
-#   round-off. For ramps it agrees with the exact self-similar solutions of Hammer
-#   and Rosen to 2.2% and of Shussman and Heizler to 0.7%, and with Hammer and
-#   Rosen's simulated ablated mass. The cause of the residual is identified.
+#   round-off. For ramps, it agrees with Hammer and Rosen's exact self-similar solution
+#   to 2.2% and with Shussman and Heizler's to 0.7%. It also agrees with Hammer and
+#   Rosen's simulated ablated mass, and the residual has an identified cause.
 # - Over 0.8–3 µm, the heat front and the transition width reproduce the measured
-#   burnthrough times of gold foils on a 260 eV hohlraum wall to within the scatter
-#   of the data. A constant-temperature estimate does not.
-# - The thin-foil energy accounting closes within round-off at a single time, the
-#   burned-through window transmits the fraction ``\mathcal{T} = 4/(3\tau + 2)`` of
-#   the power on it within round-off, and the accounting agrees with the window loss
+#   burnthrough times of gold foils on a 260 eV hohlraum wall within the data scatter.
+#   A constant-temperature estimate does not.
+# - The thin-foil energy accounting closes within round-off at a single time. The
+#   burned-through window transmits the fraction ``\mathcal{T} = 4/(3\tau + 2)`` of its
+#   incident power within round-off, and the accounting agrees with the window loss that
 #   the drive history tracks.
 # - Two windows related by the 180° rotation about the axis, which the ports share, add
-#   no odd-``m`` harmonics, while one window gives ``m = 1``.
-# - The temperature-following transmission equals the constant one at its 325 eV
-#   reference, and Hammer and Rosen's gold opacity fit puts the 2.5 µm foil at
-#   ``\tau = 5.9`` there, within 20% of the ``\tau \sim 5`` of Lester et al.
-# - A scenario linearized about the albedos of the peak solution reproduces the ``P_2`` of
-#   that solution within round-off.
+#   no odd-``m`` harmonics, while one window produces ``m = 1``.
+# - The temperature-tracking transmission equals the constant one at its 325 eV
+#   reference. At that temperature, Hammer and Rosen's gold opacity fit gives the 2.5 µm
+#   foil ``\tau = 5.9``, within 20% of Lester et al.'s ``\tau \sim 5``.
+# - A scenario linearized about the peak-solution albedos reproduces the ``P_2`` of that
+#   solution within round-off.
 #
-# The test suite (`test/windows.jl`, `test/burnthrough.jl`) adds seven more checks.
-# The view-factor rows of a windowed hohlraum close as well as those without windows.
-# Reciprocity holds. The burnthrough time of each window element in the drive history
-# matches the standalone estimate from the temperature history of that element. Once a
-# window has burned through, the drive history sends exactly the fraction
-# ``\mathcal{T}`` of the power on it to `transmitted`. A history refined through the
-# transitions follows a uniformly fine one five times more closely than the unrefined
-# steps do. The temperature-following transmission of each burned-through element is
-# the one at the converged temperature of that element. An open `GapClosure` gap
-# matches the open (aperture) gap, a closed one the wall, and halfway closed it
-# transmits half the power on it.
+# The test suite (`test/windows.jl`, `test/burnthrough.jl`) adds the following checks:
+#
+# - The view-factor rows of a windowed hohlraum close as well as those of a hohlraum
+#   without windows.
+# - The view factors of a windowed hohlraum satisfy reciprocity.
+# - The burnthrough time of each window element in the drive history matches the
+#   standalone estimate from the temperature history of that element.
+# - Once a window has burned through, the drive history sends exactly the fraction
+#   ``\mathcal{T}`` of its incident power to `transmitted`.
+# - A history refined through the transitions tracks a uniformly fine history five times
+#   more closely than the unrefined steps do.
+# - The temperature-tracking transmission of each burned-through element equals the
+#   transmission at the converged temperature of that element.
+# - An open `GapClosure` gap matches the open aperture gap, and a closed one matches the
+#   wall. A half-closed gap transmits half of its incident power.
