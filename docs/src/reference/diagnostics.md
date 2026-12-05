@@ -1,50 +1,55 @@
 # Diagnostic definitions
 
-A synthetic diagnostic is described by a definition file: one TOML file per instrument,
-holding its line of sight, its hardware and its recording, each value with its source.
-The public definitions ship with the package (`data/diagnostics`); a user group keeps
-separate definitions, including details that are not public, in directories on a search
-path, and modifies a public definition by extending it; the public file is not copied.
-[`diagnostic`](@ref) builds the instrument of a definition (for the soft x-ray power
-kind, a [`DanteView`](@ref) for [`dante`](@ref)); [`check_diagnostics`](@ref) reports
-every problem in the files on the search path, by file and key.
+A definition file describes a synthetic diagnostic. Each instrument has one TOML file
+that holds its line of sight, hardware, and recording, with a source for every value.
+The public definitions ship with the package in `data/diagnostics`, and a user group
+keeps separate definitions, including non-public details, in directories on a search
+path. To modify a public definition, extend it in a new file instead of copying the
+public file. [`diagnostic`](@ref) builds the instrument from a definition, such as a
+[`DanteView`](@ref) for [`dante`](@ref) in the case of the soft x-ray power kind, and
+[`check_diagnostics`](@ref) reports every problem in the files on the search path, by
+file and key.
 
 ## The search path
 
-[`diagnostic_paths`](@ref) lists the directories read, in order of precedence: the
-built-in definitions, the directories saved in the user configuration file
-([`diagnostic_config_path`](@ref), key `diagnostics.paths`), those of the environment
-variable `BRIAREUS_DIAGNOSTICS` (for batch jobs; `;`-separated on Windows,
-`:`-separated elsewhere) and those added for the current session. Directories are read
-recursively. A definition later on the path shadows an earlier one with the same `id`,
-with a warning naming both files. A directory is added once and kept for later
-sessions with
+[`diagnostic_paths`](@ref) lists the directories that the package searches, in order
+of precedence. The built-in definitions come first, followed by the directories saved in
+the user configuration file ([`diagnostic_config_path`](@ref), key `diagnostics.paths`).
+Next come the directories in the environment variable `BRIAREUS_DIAGNOSTICS`, which
+serves batch jobs and separates directories with `;` on Windows and `:` elsewhere. The
+directories added for the current session come last.
+
+The package searches each directory recursively. A definition later on the path shadows
+an earlier one with the same `id`, and a warning names both files. To add a directory
+once and keep it for later sessions, call
 
 ```julia
 add_diagnostic_path("//groupserver/briareus/diagnostics")
 ```
 
-and [`remove_diagnostic_path`](@ref) removes it. The built-in constructors
-([`dante1`](@ref), [`dante1_responses`](@ref)) read the built-in definitions only, so
-user files do not change them; `diagnostic("nif_dante1")` takes the search path.
+[`remove_diagnostic_path`](@ref) removes it again. The built-in constructors
+([`dante1`](@ref), [`dante1_responses`](@ref)) load only the built-in definitions, so
+user files do not change them. `diagnostic("nif_dante1")` uses the whole search path.
 
 ## A definition file
 
-Every file has a header: `schema` (the format version, [`DIAGNOSTIC_SCHEMA`](@ref)),
-`id`, and either `kind` or `extends`; optionally `name`, `facility`, `instrument`,
-`public` (`false` for non-public detail), `valid_from` and `valid_to` (dates), `shots`,
-and the source keys `source`, `confidence` and `note`, which every table may also carry.
-The `confidence` value is H for a primary text, M for an abstract or secondary source,
-and L for an inference. `instrument` names the instrument a
-definition is one configuration of: the Dante 1 channel sets of several years and shots
-all carry `instrument = "NIF Dante 1"`, and a file that extends one of them inherits it
-([`diagnostic_instrument`](@ref)). A list of diagnostics, such as the Diagnostics tab of
-the desktop application, shows each instrument once for the `facility` of the session
-and offers its definitions as configurations. Keys are checked: an unknown key or a value
-of the wrong type is an error naming the file and the key. Units are in the key names
+Every file starts with a header. The header requires `schema` (the format version,
+[`DIAGNOSTIC_SCHEMA`](@ref)), `id`, and either `kind` or `extends`. The optional header
+keys are `name`, `facility`, `instrument`, `public` (`false` for non-public detail), the
+dates `valid_from` and `valid_to`, and `shots`. The source keys `source`, `confidence`,
+and `note` may appear in the header and in every table. The `confidence` value is H for
+a primary text, M for an abstract or secondary source, and L for an inference.
+
+The `instrument` key names the instrument that a definition configures. For example, the
+Dante 1 channel sets of several years and shots all carry `instrument = "NIF Dante 1"`,
+and a file that extends one of them inherits that key ([`diagnostic_instrument`](@ref)).
+A list of diagnostics, such as the Diagnostics tab of the desktop application, shows
+each instrument once for the session `facility` and offers its definitions as
+configurations. The package checks every key, and an unknown key or a value of the wrong
+type is an error that names the file and the key. The key names carry the units
 (`theta_deg`, `energy_eV`, `thickness_um`, `solid_angle_sr`).
 
-The kind `xray_power` (Dante, Sentinel) takes:
+The kind `xray_power` (Dante, Sentinel) takes these tables:
 
 | Table | Keys |
 |---|---|
@@ -54,8 +59,8 @@ The kind `xray_power` (Dante, Sentinel) takes:
 | `[[channel]]` (one per channel) | `number` and `solid_angle_sr` (required); `energy_eV` (nominal band energy; default the peak of the response); `filters` (an array of `{ material, thickness_um }`, optionally `density_g_cm3`, or `{ transmission_csv }`); `grid` (open fraction; default 1); `mirror` (`{ kind = "SiO2", angle_deg }`, calibrated; `{ kind = "mlm", angle_deg = 1.9 }`; `{ kind = "fresnel", material, angle_deg }`, optionally `roughness_nm` and `density_g_cm3`, an uncalibrated [`GrazingMirror`](@ref) for C, Be, B₄C and other coatings; or `{ reflectivity_csv }`); `cathode` (`"Al"`, `"Cr"` or `"Ni"`, [`xrd_sensitivity`](@ref)) or `sensitivity_csv`; or a measured `response_csv` in place of all of these; `field_of_view_mm` (a per-channel field in place of the view field, such as the 12 mm of Dante 1's multilayer channel) |
 | top level | `remove_channels` (numbers dropped from the definition extended) |
 
-The kind `xray_imager` (the SXI, G-LEH and gated imagers) builds an
-[`XrayImager`](@ref) and takes:
+The kind `xray_imager` (the SXI, G-LEH, and gated imagers) builds an
+[`XrayImager`](@ref) and takes these tables:
 
 | Table | Keys |
 |---|---|
@@ -66,15 +71,16 @@ The kind `xray_imager` (the SXI, G-LEH and gated imagers) builds an
 | `[view]` | `width_mm` (the object-plane field; default the extent of the detector over the magnification), `pixels` (samples per side; default 256), `center_part` or `center_mm`, `up` (the up direction of the image, a chamber direction) |
 | `[recording]` | `mode = "integrated"` (default) or `"gated"` with `times_ns`, `gate_ns` (FWHM) and `gate_shape` (`"gaussian"` or `"square"`) |
 
-[`detected_radiance`](@ref) weighs the radiance of each element by the response of the
-imager over its spectrum, [`imager_image`](@ref) renders it on the object plane and
-blurs it by the pinhole, and [`imager_record`](@ref) integrates the images of a history
-over the gates of the recording.
+[`detected_radiance`](@ref) weights the radiance of each element by the imager
+response over its spectrum. [`imager_image`](@ref) renders that radiance on the object
+plane and blurs it by the pinhole. [`imager_record`](@ref) integrates the images of a
+history over the gates of the recording.
 
-The kind `radiography`, for backlit radiographs of an area backlighter imaged through a
-pinhole or by point projection, builds a [`Radiograph`](@ref) for
+The kind `radiography` covers backlit radiographs of an area backlighter, imaged through
+a pinhole or by point projection. It builds a [`Radiograph`](@ref) for
 [`radiograph`](@ref), which takes the target with its backlighter foil, the laser
-deposition on the foil and the parts of the object with their materials. It takes:
+deposition on the foil, and the object parts with their materials. The kind takes these
+tables:
 
 | Table | Keys |
 |---|---|
@@ -86,29 +92,31 @@ deposition on the foil and the parts of the object with their materials. It take
 | `[view]` | `width_mm` (the object-plane field), `pixels` (default 128), `center_part` or `center_mm`, `up` |
 | `[recording]` | as for an imager |
 
-The images are of detected photons per mm² of detector, with the open field (no
-object) and the transmission that a radiograph normalized by it measures; the frames of
-a gated radiograph are the emission recorded through each gate.
+The images give detected photons per mm² of detector. The result also contains the
+open field, which is the image without the object, and the transmission, which is the
+radiograph normalized by the open field. Each frame of a gated radiograph is the
+emission recorded through its gate.
 
-A field of view takes in every surface of the target facing the instrument, occluded by
-any part: a NIF Dante's is ±30 mm at TCC (the 2004 design), wider than any hohlraum, so
-windows, packages and shields enter the signal as they would on the shot. Within an
-extended definition, giving one of `area_mm2` / `area_part`, `center_part` /
-`center_mm` or `port` / `theta_deg` and `phi_deg` drops the other inherited from the
-base.
+A field of view includes every target surface that faces the instrument, with occlusion
+by any part. A NIF Dante field is ±30 mm at TCC in the 2004 design (Dewald et al. 2004),
+which is wider than any hohlraum. Windows, packages, and shields therefore contribute to
+the signal as they would on the shot. In an extending definition, giving one key of the
+pairs `area_mm2` and `area_part`, `center_part` and `center_mm`, or `port` and
+`theta_deg` with `phi_deg` drops the other key inherited from the base.
 
 The response of a channel is the product of its parts ([`DanteResponse`](@ref)).
-Measured curves are CSV files with a header line and two columns, photon energy (eV)
-and value (a fraction, or V/GW for a sensitivity or a response), at a path relative to
-the definition file ([`TabulatedCurve`](@ref)); outside a table a factor keeps
-its end values and a whole response is zero, and [`check_diagnostics`](@ref) warns when
-a table does not cover 50 eV – 20 keV.
+Measured curves are CSV files with a header line and two columns: the photon energy
+(eV) and a value, which is a fraction, or V/GW for a sensitivity or a response. Each
+path is relative to the definition file ([`TabulatedCurve`](@ref)). Outside the
+tabulated range, a factor keeps its end values and a complete response is zero, and
+[`check_diagnostics`](@ref) warns when a table does not cover 50 eV – 20 keV.
 
 ## Built-in definitions
 
-The package contains the public configurations that the literature documents (research
-notes, "Dante-family hardware and geometry: what is public"), each read from the
-table of its source and checked against the energies the source tabulates:
+The package contains the public configurations that the literature documents. Each
+definition takes its values from a table in its source and is checked against the
+energies that the source tabulates. The last column lists the values that are not
+public, which [`check_diagnostics`](@ref) reports as missing.
 
 | `id` | Instrument and configuration | Not public (reported as missing) |
 |---|---|---|
@@ -125,16 +133,18 @@ table of its source and checked against the energies the source tabulates:
 | `nif_gleh2` | NIF G-LEH-2, gated, 1× (Chen et al. 2021, Table I) | the Ti filter, the absorbing layer of the sensor, frame times and gate |
 | `nif_inflight_radiography` | NIF in-flight radiography: Ge He-α area backlighter, pinholes at 8×, two gated MCP strips of ≈ 90 ps (Rygg et al. 2014) | the equatorial port, the diameter and distance of the pinholes, the filters, the detector efficiency, the pulse, the frame times, the field |
 
-A user group completes one by extending it with the values it holds, e.g. Omega's
-solid angles, one `[[channel]]` table per channel with `number` and `solid_angle_sr`.
+A user group completes a built-in definition by extending it with the values that the
+group holds. For Omega Dante, for example, the extension gives the solid angles in one
+`[[channel]]` table per channel, with `number` and `solid_angle_sr`.
 
 ## Extending a definition
 
-A file with `extends = "<id>"` takes that definition and replaces what it gives: tables
-per key, channels by `number` (the keys listed for a channel replace those of the base
-channel; a new number adds a channel), and `remove_channels` drops channels. A campaign
-that replaced Dante 1's channel 6 filter, removed channel 16 and added a calibrated
-channel is, in full:
+A file with `extends = "<id>"` starts from that definition and replaces the values
+that the file gives. Within a table, each key given replaces the base key. Channels match
+by `number`: the keys listed for a channel replace those of the base channel, and a new
+number adds a channel. `remove_channels` drops channels. This complete file describes a
+campaign that replaced the channel 6 filter of Dante 1, removed channel 16, and added a
+calibrated channel:
 
 ```toml
 schema = 1
@@ -156,30 +166,33 @@ solid_angle_sr = 6.5e-7
 response_csv = "calibrations/ch19.csv"
 ```
 
-`DiagnosticDefinition.chain` lists the files a definition was resolved from, and
-`public` is `false` when any of them sets `public = false`. Values a definition lacks
-to be built (Dante 2's channels are not public, for example) are reported as
-`:missing` by [`check_diagnostics`](@ref), with the key to supply.
+`DiagnosticDefinition.chain` lists the files from which the package resolved a
+definition, and `public` is `false` when any of them sets `public = false`.
+[`check_diagnostics`](@ref) reports a value that a definition needs but lacks as
+`:missing`, with the key to supply. The channels of Dante 2, for example, are not
+public.
 
 ## Definitions in sessions
 
-A saved GUI session contains the definitions of the diagnostics it records, so that it
-records the same instruments on any computer. [`diagnostic_table`](@ref) writes a
-resolved definition as one standalone table, without `extends` and with each CSV path
-mapped, for example to a copy stored beside it. [`diagnostic_definition`](@ref) loads
-such a table and checks it in the same way as a file on the search path.
-[`diagnostic_diff`](@ref) lists the keys in which two definitions differ, with CSV files
-compared by content. When a session is opened, a saved definition that differs from the
-definition of the same `id` on the search path is reported with those keys, and the
-saved one is used unless the one on the search path is chosen.
+A saved GUI session contains the definitions of the diagnostics that it records, so
+the session records the same instruments on any computer. [`diagnostic_table`](@ref)
+writes a resolved definition as one standalone table without `extends`, with each CSV
+path mapped, for example to a copy stored beside the session.
+[`diagnostic_definition`](@ref) loads such a table and checks it in the same way as a
+file on the search path. [`diagnostic_diff`](@ref) lists the keys in which two
+definitions differ and compares CSV files by content.
+
+When the application opens a session, it compares each saved definition with the
+search-path definition of the same `id` and reports the keys that differ. The session
+uses the saved definition by default. Select the search-path definition in the
+application to use it instead.
 
 ## New kinds
 
-[`register_diagnostic_kind`](@ref) adds a kind: a schema of
-[`DiagnosticField`](@ref)s and a builder. The format already reserves the recording
-modes of the kinds planned next (time-integrated, gated and streaked imagers,
-radiography, streaked optical diagnostics); see `reference/diagnostics-design.md` in
-the repository.
+[`register_diagnostic_kind`](@ref) adds a kind, given a schema of
+[`DiagnosticField`](@ref)s and a builder function. The package then checks definition
+files with that `kind` against the schema and builds their instruments with the builder.
+Registering a kind again replaces the earlier registration.
 
 ```@autodocs
 Modules = [Briareus]

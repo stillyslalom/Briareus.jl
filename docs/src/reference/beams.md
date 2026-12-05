@@ -1,18 +1,19 @@
 # Beams and facilities
 
-Beams enter from facility ports: [`nif_quads`](@ref) and [`nif_beams`](@ref) (the LMF
-beam table, with measured phase-plate fits), NIF bundles ([`nif_bundle`](@ref)), OMEGA,
-or any port table ([`beams_from_table`](@ref)). Each beam has an elliptical
-super-Gaussian spot, an f-number cone, pointing and defocus. A quad model splits into
-its facility beams, `nif_beams(quads)`, and beams join into quads at their mean aim,
-`nif_quads(beams)`.
+Beams enter from facility ports. [`nif_quads`](@ref) and [`nif_beams`](@ref) build NIF
+beams from the LMF beam table with measured phase-plate fits, and [`nif_bundle`](@ref)
+builds NIF bundles. [`omega_beams`](@ref) builds OMEGA beams, and
+[`beams_from_table`](@ref) builds beams from any port table. Each beam has an elliptical
+super-Gaussian spot, an f-number cone, a pointing, and a defocus. `nif_beams(quads)`
+splits a quad model into its facility beams, and `nif_quads(beams)` joins beams into
+quads at their mean aim.
 
-The direction of a beam is fixed by its port (``\mathbf{k} = -\hat{\mathbf{p}}``), and
-pointing translates its axis through `aim`. Best focus is at `aim + defocus·k`; positive
+The port fixes the beam direction (``\mathbf{k} = -\hat{\mathbf{p}}``), and pointing
+translates the beam axis through `aim`. Best focus lies at `aim + defocus·k`, so positive
 defocus moves the focus along the beam, as in VisRad and the NIF CMT. The spot axes are
 given in the (``\hat\theta``, ``\hat\phi``) frame of the port. [`VisRadProfile`](@ref)
-reproduces VisRad's beam away from focus. It takes the spot shape from the parameters
-that VisRad exports at each beam–target hit, and two constants fitted to VisRad's
+reproduces the VisRad beam away from focus. It takes the spot shape from the parameters
+that VisRad exports at each beam–target hit and uses two constants fitted to VisRad
 deposition on plates normal to single beams ([Verification and validation](@ref)).
 
 ```@autodocs

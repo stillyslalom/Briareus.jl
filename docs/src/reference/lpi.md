@@ -1,26 +1,41 @@
 # Laser–plasma models
 
-Corrections applied between the beam setup and the deposition, differentiable in power
-and Δλ: per-cone, time-dependent [`Backscatter`](@ref); an empirical
-[`CalibratedTransfer`](@ref) (transfer as a function of Δλ); a reduced kinetic
-[`CBET`](@ref) model at the LEHs (multi-species Maxwellian ion-acoustic response, flow
-Doppler shift, polarization smoothing and a smooth δn/n saturation clamp), whose
-multiplier, flow and clamp [`calibrate_cbet`](@ref) fits to transfer data;
-[`TwoZoneCBET`](@ref), which separates the flowing plasma outside the LEH from the
-stagnant one inside, with calibrations to published HYDRA transfer for HYBRID-E shots;
-and inner-beam absorption in the gold bubble ([`BubbleAbsorption`](@ref)), whose picket
-fluence ratio [`picket_ratio`](@ref) can take from the outer picket fluence of a
-pointing on the wall ([`picket_fluence`](@ref)). [`PicketLinkedBubble`](@ref) takes it from
-the beams inside every evaluation, so that the bubble follows a re-pointed design, and
-[`bubble_prediction`](@ref) reports what a re-pointing does to the picket, the bubble
-and the P2 swing. [`picket_irradiance`](@ref) gives the irradiance of the outer cones in a
-phase, and [`picket_ceiling`](@ref) bounds it in a constrained optimization. The
-irradiance is the peak, the energy-weighted mean, the spatially averaged value of the
-published scalings, or the mean near the centerlines of the inner beams.
+The laser–plasma models correct the beams between the laser setup and the deposition.
+Each model maps the setup beams, which the laser delivers to the chamber, to effective
+beams whose powers reach the target and are absorbed there. The models are
+differentiable in power and Δλ, so optimization gradients pass through them.
+[`lpi_deposit`](@ref) deposits the beams under one model or under several models applied
+in order. The package provides the following models:
+
+- [`Backscatter`](@ref), a time-dependent backscattered power fraction per beam group,
+  such as a cone.
+- [`CalibratedTransfer`](@ref), an empirical cross-beam transfer as a function of Δλ.
+- [`CBET`](@ref), a reduced kinetic cross-beam energy transfer model at the LEHs, with a
+  multi-species Maxwellian ion-acoustic response, a flow Doppler shift, polarization
+  smoothing, and a smooth δn/n saturation clamp.
+- [`TwoZoneCBET`](@ref), a CBET model that separates the flowing plasma outside the LEH
+  from the stagnant plasma inside it, with calibrations to published HYDRA transfer for
+  HYBRID-E shots.
+- [`BubbleAbsorption`](@ref), inner-beam absorption in the gold bubble.
+
+The CBET model assumes a uniform LEH plasma and full pairwise beam overlap. Its
+unsaturated coupling overpredicts transfer, so calibrate it against shot data or
+reference transfer points before relying on quantitative transfer magnitudes.
+[`calibrate_cbet`](@ref) fits the multiplier, flow, and clamp of the CBET model to such
+transfer data.
+
+The bubble absorption depends on a picket fluence ratio. [`picket_ratio`](@ref) computes
+that ratio from the outer picket fluence that a pointing deposits on the wall
+([`picket_fluence`](@ref)). [`PicketLinkedBubble`](@ref) recomputes the ratio from the
+beams in every evaluation, so the bubble tracks a re-pointed design.
+[`bubble_prediction`](@ref) reports the effect of a re-pointing on the picket, the
+bubble, and the P2 swing.
+
+[`picket_irradiance`](@ref) computes the outer-cone irradiance in a phase, and
+[`picket_ceiling`](@ref) bounds it in a constrained optimization. The irradiance summary
+is the peak, the energy-weighted mean, the spatially averaged value used by the
+published bubble scalings, or the mean near the inner-beam centerlines.
 [`picket_hot_elements`](@ref) lists the hottest elements.
-[`lpi_deposit`](@ref) applies them together. The CBET model assumes uniform LEH plasma
-and full pairwise overlap, and its unsaturated coupling overpredicts transfer: its
-magnitudes hold only after calibration against shot data or reference transfer points.
 
 ```@autodocs
 Modules = [Briareus]

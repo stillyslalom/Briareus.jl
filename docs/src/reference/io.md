@@ -1,11 +1,12 @@
 # Input and output
 
-Beam tables in a canonical CSV ([`write_beam_table`](@ref), [`read_beam_table`](@ref)),
-with column and unit mapping for foreign tables; STL ([`read_stl`](@ref),
-[`read_stl_solids`](@ref), [`write_stl`](@ref)); and [`write_results`](@ref), which
-exports per-element laser, radiosity and flux, per-component and per-beam power, and the
-Legendre and ``Y_{lm}`` modes of the capsule as CSV for postprocessing. VisRad files are on
-[VisRad interchange](@ref).
+[`write_beam_table`](@ref) and [`read_beam_table`](@ref) write and load beam tables in a
+canonical CSV format, with column and unit mapping for foreign tables.
+[`read_stl`](@ref), [`read_stl_solids`](@ref), and [`write_stl`](@ref) load and write
+STL files. [`write_results`](@ref) exports per-element laser power, radiosity, and flux,
+per-component and per-beam power, and the capsule Legendre and ``Y_{lm}`` modes as CSV
+for postprocessing. The [VisRad interchange](@ref) page documents the VisRad file
+formats.
 
 ```@autodocs
 Modules = [Briareus]

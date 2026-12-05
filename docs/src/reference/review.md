@@ -1,55 +1,78 @@
 # Shot review
 
-Every check is judged on the worst case over pointing, target positioning, hardware
-tolerance and focus errors, never on the nominal beams. [`clearance`](@ref) gives the
-worst-case beam-to-hardware clearance, power and intensity, with intensity-contour
-envelopes, clearance-only spot wings ([`nif_wings`](@ref)) and pass, review and fail
-tiers; its thresholds and wing models are engineering defaults, which the
-review requirements and measured far fields of a facility should replace.
-[`talis_check`](@ref) applies NIF's published target-configuration rules (3ω capture and
-incidence, 3ω and 1ω clearance, unconverted-light management, the TAS stay-in zone), and
-[`unconverted_light_check`](@ref) covers the 1ω and 2ω footprints and the 32 mm zone, and
-[`unconverted_deposition`](@ref) puts their power on the target (a uniform square beam
-per beamlet and color, with shadowing; the unconverted fraction is an input).
-[`unconverted_history`](@ref) follows that light through the pulses, with a fraction and
-a prepulse that may vary in time, and [`irradiance_history`](@ref) the 3ω light;
-[`specular_check`](@ref) and [`preplasma_check`](@ref) compare them with the NIF User
-Guide's 10⁸ W/cm² plasma-onset guideline for metals.
-[`ApertureKeepOut`](@ref) puts the worst-case clearance of each beam from its entrance hole
-into an optimization objective, [`SphereKeepOut`](@ref) its clearance from the capsule
-and [`HardwareKeepOut`](@ref) its clearance from named hardware; each clearance is also a
-separate quantity ([`keepout_clearance`](@ref)) for a hand-written objective or
-constraint, as are the fractions of the laser power on named parts
-([`clipped_fraction`](@ref) beside [`power_fraction`](@ref)). The TaLIS rules that carry
-a margin are such quantities too, each checked against `talis_check`: the 3ω clearance
-is a `HardwareKeepOut` with the rule tolerance, [`CaptureKeepIn`](@ref) gives the 3ω
-capture margin ([`capture_margin`](@ref)), [`IncidenceRule`](@ref) the 3ω incidence
-([`incidence_angle`](@ref)) and [`Omega1KeepOut`](@ref) the 1ω clearance
-([`omega1_clearance`](@ref)). [`omega1_closest_approach`](@ref) gives the geometry behind
-a 1ω clearance: the hardware point, the closest point of the footprint square, the
-beamlet, focal plane and side of the square that hold it, and the terms between the
-nominal distance and the margin ([`Omega1Approach`](@ref)). The square itself comes
-from [`omega1_contour`](@ref) for the rules, the keep-out and the application alike.
-[`omega1_reflection`](@ref) gives the specular reflection behind a 1ω management row: the
-reflected ray, the open port it threatens and the projected area that reflects toward it
-([`Omega1Reflection`](@ref)), and [`omega1_reflected_power`](@ref) turns the share of the
-1ω light on that area into a reflected power. [`omega1_disposition`](@ref) gives the same rules as a field
-over the hardware, one verdict per mesh triangle over all beams: clear, tight, curved
-enough to scatter, clear by its reflection, to review, or failing
-([`Omega1Disposition`](@ref)). [`omega1_slice`](@ref) gives the plane across the beamlet
-through the hardware point of an approach as 2-D geometry, and
-[`write_omega1_slice_svg`](@ref) draws it as a vector file without a graphics context.
-[`corridor_map`](@ref) turns the same keep-outs around: it samples a sphere about a point
-or a plane and gives the margin of each sample to the 3ω envelopes, the 1ω footprints and
-the lines of sight of the diagnostics ([`SightLine`](@ref), [`sight_line`](@ref)), so the
-open region shows where new hardware may be placed. [`corridor_margin`](@ref) gives the
-margins of one point, and [`write_corridor_map_svg`](@ref) draws the map.
-[`sight_intrusions`](@ref) gives the margin of each part of a target to the volume of
-one line of sight, for the hardware that enters the view of a diagnostic.
-[`backlighter_foil`](@ref) and [`line_of_sight`](@ref)
-place a foil on a diagnostic line of sight and check it against shields and beams, and
-[`backlighter_signal`](@ref) follows the deposition through a He-α conversion efficiency
-fitted to published foil data ([`kshell_ce`](@ref)) to the photons at the detector.
+The review checks judge every result on the worst case over pointing, target
+positioning, hardware tolerance, and focus errors, never on the nominal beams.
+[`clearance`](@ref) computes the worst-case beam-to-hardware clearance, power, and
+intensity. It builds intensity-contour envelopes, adds clearance-only spot wings
+([`nif_wings`](@ref)), and sorts each beam–part pair into pass, review, and fail tiers.
+Its thresholds and wing models are engineering defaults. Replace them with the review
+requirements and measured far fields of the facility.
+
+[`talis_check`](@ref) applies NIF's published target-configuration rules. These rules
+cover 3ω capture and incidence, 3ω and 1ω clearance, unconverted-light management, and
+the TAS stay-in zone. [`unconverted_light_check`](@ref) checks the hardware against the
+1ω and 2ω footprints and the 32 mm zone around TCC. [`unconverted_deposition`](@ref)
+deposits the unconverted power on the target with shadowing. It models the light of each
+beamlet and color as a uniform square beam and takes the unconverted fraction as an
+input.
+
+[`unconverted_history`](@ref) tracks that light through the pulses, with an unconverted
+fraction and a prepulse that may vary in time. [`irradiance_history`](@ref) computes the
+same history for the 3ω light. [`specular_check`](@ref) and [`preplasma_check`](@ref)
+compare these histories with the NIF User Guide's plasma-onset guideline for metals,
+10⁸ W/cm².
+
+[`ApertureKeepOut`](@ref) adds the worst-case clearance of each beam from its entrance
+hole to an optimization objective. [`SphereKeepOut`](@ref) adds the clearance from the
+capsule, and [`HardwareKeepOut`](@ref) adds the clearance from named hardware.
+[`keepout_clearance`](@ref) returns each clearance as a separate quantity for a
+hand-written objective or constraint. [`clipped_fraction`](@ref) and
+[`power_fraction`](@ref) return the fractions of the laser power on named parts in the
+same way.
+
+The TaLIS rules that carry a margin are available as quantities too, and each one
+computes the same margin as the corresponding `talis_check` rule:
+
+- The 3ω clearance is a `HardwareKeepOut` with the rule tolerance.
+- [`CaptureKeepIn`](@ref) gives the 3ω capture margin ([`capture_margin`](@ref)).
+- [`IncidenceRule`](@ref) gives the 3ω incidence angle ([`incidence_angle`](@ref)).
+- [`Omega1KeepOut`](@ref) gives the 1ω clearance ([`omega1_clearance`](@ref)).
+
+[`omega1_closest_approach`](@ref) returns the geometry behind a 1ω clearance as an
+[`Omega1Approach`](@ref). The result contains the hardware point, the closest point on
+the footprint square, and the beamlet, focal plane, and square side where that point
+lies. It also lists the terms between the nominal distance and the margin.
+[`omega1_contour`](@ref) supplies the footprint square to the rules, the keep-out, and
+the desktop application, so all three use the same square.
+
+[`omega1_reflection`](@ref) returns the specular reflection behind a 1ω management row
+as an [`Omega1Reflection`](@ref). The result contains the reflected ray, the open port
+that the reflection threatens, and the projected area that reflects toward that port.
+[`omega1_reflected_power`](@ref) converts the share of 1ω light on that area into a
+reflected power.
+
+[`omega1_disposition`](@ref) applies the same rules as a field over the hardware and
+assigns each mesh triangle one verdict over all beams ([`Omega1Disposition`](@ref)). A
+triangle is clear, tight, curved enough to scatter, clear by its reflection, marked for
+review, or failing. [`omega1_slice`](@ref) returns the plane across the beamlet through
+the hardware point of an approach as 2-D geometry. [`write_omega1_slice_svg`](@ref)
+draws that slice as a vector file without a graphics context.
+
+[`corridor_map`](@ref) inverts the keep-outs to show where new hardware may be placed. It
+samples a sphere around a point, or a plane, and computes the margin from each sample to
+the 3ω envelopes, the 1ω footprints, and the diagnostic lines of sight
+([`SightLine`](@ref), [`sight_line`](@ref)). The open region of the map is the space
+available for new hardware. [`corridor_margin`](@ref) computes the margins at one point,
+and [`write_corridor_map_svg`](@ref) draws the map. [`sight_intrusions`](@ref) computes
+the margin from each target part to the volume of one line of sight, which identifies
+hardware that enters the view of a diagnostic.
+
+[`backlighter_foil`](@ref) places a foil on a diagnostic line of sight.
+[`line_of_sight`](@ref) checks that no hardware, such as a shield, obstructs the x rays
+from the foil through the object to the detector, and [`clearance`](@ref) checks the
+heating beams against the same hardware. [`backlighter_signal`](@ref) carries the foil
+deposition through a He-α conversion efficiency to the photons at the detector. The
+conversion efficiency ([`kshell_ce`](@ref)) is fitted to published foil data.
 
 ```@autodocs
 Modules = [Briareus]
