@@ -10,6 +10,10 @@ window: model tree, properties, a 3D viewer with CAD-style navigation, and resul
 panels. Use `Controllers` to do the same from a script without a window. Controller
 state is exposed through `Observables`.
 
+The window is the package extension `BriareusGUIQtExt`, which loads with GLMakie, QML, and
+QMLMakie ([`window_module`](@ref)). The package, the controllers, and the headless
+commands load without Qt or a graphics library.
+
 The package is also the `briareus` command (a Pkg app, `[apps.briareus]` in its
 `Project.toml`), installed as the BriareusGUI README describes:
 
@@ -23,7 +27,8 @@ The package is also the `briareus` command (a Pkg app, `[apps.briareus]` in its
     briareus run script.jl                                # a script with Briareus loaded
 
 `briareus --help` lists the commands. The commands that take a design read a saved
-session or a VisRad workspace (`.vrw`) and need no graphics context.
+session or a VisRad workspace (`.vrw`) and need no graphics context. The window, the
+shortcut, and the `review-1w --images` pictures require the window packages.
 
 A shortcut runs a script that shows a splash while the package loads and writes the
 command's output to `BriareusGUI.log_path()`.
@@ -31,17 +36,10 @@ command's output to `BriareusGUI.log_path()`.
 module BriareusGUI
 
 using Briareus
-using GLMakie
-using QML: QML, JuliaPropertyMap, JuliaItemModel, loadqml, exec, @qmlfunction
-import QMLMakie                       # registers the MakieArea QML type
-import Qt6Base_jll, Qt6Declarative_jll
-using Base64: base64encode
-import Libdl
 using Printf
-using LinearAlgebra: norm, dot, cross, normalize
 
-# The framework-free controller layer. The submodule boundary keeps Makie names out of
-# scope, so controller code cannot grow GL dependencies by accident.
+# The framework-free controller layer. The window is a package extension (app/window.jl),
+# so neither this module nor the controllers can reference Makie or Qt.
 module Controllers
 
 using Briareus
@@ -208,54 +206,14 @@ export TargetSetup, new_target!, set_resolution!, edit_mesh!, add_window!,
        import_visrad_sst!, import_visrad_summary!, export_visrad_sst, export_visrad_summary,
        set_field!, set_view!, export_clearance, export_talis
 
-include("canvas/cad_camera.jl")
-include("canvas/scene_canvas.jl")
-include("canvas/placement_triad.jl")   # the placement triad on the selected part
-include("canvas/map_canvas.jl")
-include("canvas/time_canvas.jl")
-include("qt/platform.jl")               # Qt and GLFW guards, glyph and canvas warm-up, the window icon
-include("qt/models.jl")                 # the rows of the item models
-include("qt/dirty.jl")                  # the dirty domains of the panels
-include("qt/refresh.jl")                # the shell, and what QML shows of the session
-include("qt/callbacks.jl")              # the tick and the functions QML calls
-include("qt/window.jl")                 # `briareus`
+include("app/window.jl")               # the window extension loader: `window_module`, `briareus`
 include("app/commands.jl")             # the headless commands of `briareus`
-include("app/app.jl")                  # the `briareus` command and its shortcuts
+include("app/app.jl")                  # the `briareus` command
 
 using PrecompileTools: @setup_workload, @compile_workload
 
-# The window's first frames on its screen type, which the workload cannot render (no GL
-# context): the `precompile` signatures dev/gui_first_frame.jl records, each resolved
-# against the loaded packages by name. The list holds no signature with a name that
-# changes from one build to the next (dev/gui_first_frame_filter.jl). A signature that no
-# longer resolves or compiles (an update of a dependency renamed a function) is skipped
-# and counted; the counts are logged at the debug level (`JULIA_DEBUG=BriareusGUI` while
-# the package precompiles). Returns `(; compiled, failed)`.
-module _PrecompileNames end                      # the loaded packages, by name
-function _replay_precompiles(path)
-    isfile(path) || return (; compiled = 0, failed = 0)
-    include_dependency(path)                     # a new recording rebuilds the cache
-    names = _PrecompileNames
-    for mod in values(Base.loaded_modules)
-        isdefined(names, nameof(mod)) || Core.eval(names, :(const $(nameof(mod)) = $mod))
-    end
-    compiled = failed = 0
-    for line in eachline(path)
-        startswith(line, "precompile(") || continue
-        ok = try
-            Core.eval(names, Meta.parse(line)) === true
-        catch
-            false
-        end
-        ok ? (compiled += 1) : (failed += 1)
-    end
-    @debug "replayed the first-frame precompile signatures" path compiled failed
-    return (; compiled, failed)
-end
-
-# The time-to-first-window workload runs the controllers on a coarse hohlraum and builds
-# the Figures of the canvases; there is no GL context at precompile time, so nothing is
-# rendered.
+# The workload runs the controllers on a coarse hohlraum, as the window and the headless
+# commands do. The window extension has a separate workload for the canvases and the shell.
 @setup_workload begin
     # BRIAREUSGUI_NO_WORKLOAD=true skips the workload (faster rebuilds while developing)
     get(ENV, "BRIAREUSGUI_NO_WORKLOAD", "") == "true" || @compile_workload begin
@@ -298,9 +256,6 @@ end
             time_chart(sess, c)
         end
         set_time_cursor!(sess, 6.0)
-        sc = scene_canvas(sess)
-        mc = map_canvas(sess)
-        tc = time_canvas(sess)
         # as in a window (jobs on workers, their results queued for the GUI thread):
         # leaving a part out of the calculations and putting it back (0.3 s of compilation
         # on the GUI thread at the first), and a workspace import's call (its body: one
@@ -322,19 +277,7 @@ end
         drain()
         import_visrad_workspace!(sess, joinpath(@__DIR__, "missing.vrw"); done = () -> nothing)
         drain()
-        # the window's Julia side, short of GL: its shell, property map and item models,
-        # their first refresh, and the QML callbacks (QML's `__init__` has created the Qt
-        # application here as well); 14 s of compilation at the first window otherwise
-        sh = BriareusShell(DesignSession(resolution = :coarse))
-        _refresh!(sh)
-        _register_qml_functions()
     end
-    # the window's functions that only a window calls (no closure names, so these stay valid
-    # when the code around them changes)
-    precompile(br_tick, ())
-    precompile(_set_window_icon, ())
-    precompile(briareus, ())
-    _replay_precompiles(joinpath(@__DIR__, "qt", "first_frame.jl"))
     # an import's beams (0.17 s of its commit on the GUI thread)
     kw = NamedTuple{(:preset, :enabled, :cluster),Tuple{Symbol,Vector{Bool},Vector{Symbol}}}
     precompile(Core.kwcall, (kw, typeof(set_beams!), BeamTable, Vector{Beam}))

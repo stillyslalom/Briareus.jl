@@ -1,23 +1,24 @@
-# Builds the relocatable `briareus` application with PackageCompiler (USERBASE_ROADMAP.md,
-# E.1): one system image holding Briareus, the controllers, the window and the headless
-# commands, and a launcher `bin/briareus` (`bin/briareus.exe` on Windows) that needs no
-# Julia installation on the machine that runs it.
+# Builds the relocatable `briareus` application with PackageCompiler (reference/userbase-roadmap.md,
+# E.1): one system image holding Briareus, the controllers and the headless commands, and
+# a launcher `bin/briareus` (`bin/briareus.exe` on Windows) that needs no Julia
+# installation on the machine that runs it. The Qt window is a BriareusGUI package
+# extension with weak dependencies, so the application contains no window
+# (reference/tauri-gui-roadmap.md).
 #
 #     julia --project=dev/release -e 'using Pkg; Pkg.instantiate()'
-#     julia --project=dev/release dev/release/build.jl [out] [--no-window] [--cpu-target=<targets>] [--incremental]
+#     julia --project=dev/release dev/release/build.jl [out] [--cpu-target=<targets>] [--incremental]
 #
 # `out` defaults to build/Briareus. `--cpu-target` replaces PackageCompiler's default
 # targets (a generic build with code for several x86 generations, which runs on any
 # machine of the architecture); `--cpu-target=native` runs only on machines like the one
 # that built it. `--incremental` builds on the system image of the Julia that runs the
-# build. The system image is compiled without debug information (`-g0`): with it, the
-# compile ran out of memory at 13.5 GB on Linux x64, and without it the compile peaks at
-# 12.6 GB (README.md in this folder). The environment variable BRIAREUS_SYSIMAGE_ARGS
-# replaces these flags of the compiling process, for example to measure another choice.
-# The precompile run (precompile.jl) runs every headless command on a starter design, and
-# opens and closes the window unless --no-window is given or no display is available (it
-# needs an OpenGL context). Signing and installers are separate steps (README.md in this
-# folder).
+# build. The system image is compiled without debug information (`-g0`): with the window
+# among the dependencies and debug information, the compile ran out of memory at 13.5 GB
+# on Linux x64, and without debug information it peaked at 12.6 GB (README.md in this
+# folder). The environment variable BRIAREUS_SYSIMAGE_ARGS replaces these flags of the
+# compiling process, for example to measure another choice. The precompile run
+# (precompile.jl) runs every headless command on a starter design. Signing and installers
+# are separate steps (README.md in this folder).
 
 using PackageCompiler
 
@@ -33,7 +34,6 @@ project = joinpath(GUI, "Project.toml")
 saved = read(project, String)
 try
     run(`$(Base.julia_cmd()) --project=$GUI -e "using Pkg; Pkg.develop(PackageSpec(path = raw\"$ROOT\")); Pkg.instantiate()"`)
-    ENV["BRIAREUS_RELEASE_WINDOW"] = "--no-window" in ARGS ? "false" : get(ENV, "BRIAREUS_RELEASE_WINDOW", "true")
     cpu = [a[length("--cpu-target=")+1:end] for a in ARGS if startswith(a, "--cpu-target=")]
     kw = isempty(cpu) ? (;) : (; cpu_target = only(cpu))
     "--incremental" in ARGS && (kw = (; kw..., incremental = true))

@@ -3,7 +3,7 @@
 Archived on 2026-11-25. This was the working copy of the cleanup plan of that date; the
 status section comes first and the plan as handed over follows. The lasting record of what
 stayed open or was declined is item 33 of [reference/ROADMAP.md](../ROADMAP.md). The plan
-that followed is [USERBASE_ROADMAP.md](../../USERBASE_ROADMAP.md).
+that followed is [userbase-roadmap.md](../userbase-roadmap.md).
 
 ## Status (2026-11-25)
 

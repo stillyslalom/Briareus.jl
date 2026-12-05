@@ -1,12 +1,11 @@
 # Relocatable `briareus` applications (dev/release/README.md): one PackageCompiler build
 # per platform, a smoke test of each as a user without Julia would run it, and the archive
 # as a workflow artifact. Signing runs only where its secrets are set; a release on GitHub
-# is drafted by hand from the artifacts. Compiling the system image without debug
-# information peaked at 12.6 GB of resident memory on Linux with one code-generation
-# thread, native CPU code and no window in the precompile run (dev/release/README.md).
-# The builds here compile for the default CPU targets and trace the window, which adds
-# code, so the 16 GB Linux and Windows runners may still run out; the 7 GB macOS arm64
-# runner needs a larger runner.
+# is drafted by hand from the artifacts. The application contains the headless commands
+# and no window, because the Qt window is a BriareusGUI package extension and its packages
+# are not compiled in. The memory figures in dev/release/README.md (a 12.6 GB peak) come
+# from the build that included the window. The windowless build has not been measured, so
+# the 7 GB macOS arm64 runner is untested.
 name: Release
 on:
   push:
@@ -43,21 +42,13 @@ jobs:
         with:
           version: '1'
       - uses: julia-actions/cache@v2
-      - name: Install GL system libraries
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xorg-dev mesa-utils xvfb libgl1 freeglut3-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev
       - name: Install PackageCompiler
         run: julia --project=dev/release -e 'using Pkg; Pkg.instantiate()'
       - name: Build
         env:
           JULIA_NUM_THREADS: '4'
           JULIA_IMAGE_THREADS: '1'
-        run: |
-          if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -s '-screen 0 1600x1000x24' julia --project=dev/release dev/release/build.jl build/Briareus
-          else
-            julia --project=dev/release dev/release/build.jl build/Briareus
-          fi
+        run: julia --project=dev/release dev/release/build.jl build/Briareus
       - name: Smoke test without Julia
         run: dev/release/smoke.sh build/Briareus smoke
       - name: Sign (Windows)

@@ -141,22 +141,23 @@ session. It cannot share a process with a GLMakie window or an offscreen GLMakie
 
 ### From a development checkout
 
-BriareusGUI lives in the `BriareusGUI/` directory of the Briareus repository. Its
-environment takes Briareus from the checkout once the checkout is developed into it:
+BriareusGUI lives in the `BriareusGUI/` directory of the Briareus repository. On the
+main branch, the window is a package extension that Julia loads together with GLMakie,
+QML, and QMLMakie. The repository's `dev/window` environment contains the checkout and
+these packages:
 
 ```
 git clone https://github.com/stillyslalom/Briareus.jl
-julia --project=Briareus.jl/BriareusGUI -e "using Pkg; Pkg.develop(path=\"Briareus.jl\")"
-git -C Briareus.jl checkout BriareusGUI/Project.toml
-julia --project=Briareus.jl/BriareusGUI -t auto -e "using BriareusGUI; briareus()"
+julia --project=Briareus.jl/dev/window -e "using Pkg; Pkg.instantiate()"
+julia --project=Briareus.jl/dev/window -t auto -e "using BriareusGUI; briareus()"
 ```
 
-`Pkg.develop` also writes a `[sources]` entry into `BriareusGUI/Project.toml`. The
-`git checkout` discards that entry, and the developed copy stays in the manifest. The
-package must have no `[sources]` entry, because an app installed from the registry would
-keep the entry's `..` path. That path exists in the installed tree but contains no
-package, so the install would fail. To install the `briareus` command from the checkout,
-run `julia -e "using Pkg; Pkg.Apps.develop(path=\"Briareus.jl/BriareusGUI\")"`.
+The package, the controllers, and the windowless commands such as `briareus talis` load
+without the window packages. To install the `briareus` command from the checkout, run
+`julia -e "using Pkg; Pkg.Apps.develop(path=\"Briareus.jl/BriareusGUI\")"`. That command
+runs the windowless commands but cannot open the window, because an app environment does
+not install weak dependencies. Release 0.4 in the registry lists the window packages as
+regular dependencies, so the installation steps above apply to it unchanged.
 
 ## A first session
 

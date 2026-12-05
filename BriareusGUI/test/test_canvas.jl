@@ -2,7 +2,7 @@
 # their inputs change: the plot count never changes. The CAD camera's gestures are
 # driven through their handlers, as the scene's mouse events would drive them.
 
-const B = BriareusGUI
+const B = BriareusGUI.window_module()
 
 @testset "scene and map canvases (offscreen)" begin
     sess = DesignSession(resolution = :coarse)
@@ -94,15 +94,15 @@ const B = BriareusGUI
     tt = sess.target.target[]
     lab = disposition_label(sess, tk)
     @test startswith(lab, String(tt.components[tt.tri_comp[tk]].name) * "\nclear")
-    onface(p) = (r = BriareusGUI.pixel_ray(sc.camera, p);
-                 BriareusGUI._pick_surface(sc, sess, r...)[2] != 0 && BriareusGUI._pick_beam(sc, sess, p) === nothing)
+    onface(p) = (r = B.pixel_ray(sc.camera, p);
+                 B._pick_surface(sc, sess, r...)[2] != 0 && B._pick_beam(sc, sess, p) === nothing)
     hp = first(p for p in ((Float64(x), Float64(y)) for x in 50:25:850, y in 50:25:750) if onface(p))
-    BriareusGUI.camera_move!(sc.camera, hp)
+    B.camera_move!(sc.camera, hp)
     hk = sc.hover_tri[]
     @test hk != 0 && sc.hover_label.visible[] && only(sc.hover_label.text[]) == disposition_label(sess, hk)
-    BriareusGUI.camera_move!(sc.camera, (-50.0, -50.0))
+    B.camera_move!(sc.camera, (-50.0, -50.0))
     @test sc.hover_tri[] == 0 && !sc.hover_label.visible[]
-    BriareusGUI.camera_move!(sc.camera, hp)
+    B.camera_move!(sc.camera, hp)
     set_color!(sess, :component)
     @test !pick_disposition!(sess, tk) && disposition_label(sess, tk) == ""
     @test sc.hover_tri[] == 0 && !sc.hover_label.visible[]

@@ -511,7 +511,7 @@ end
     p = beam_path(t, b; length = 10.0)
     @test p.start ≈ Briareus.Vec3(b.aim) - 10.0 * direction(b)
     # a beam aimed away from the target misses it
-    away = remake(b; aim = Briareus.Vec3(b.aim) + 20 * BriareusGUI.normalize(BriareusGUI.cross(direction(b), Briareus.Vec3(0, 0, 1))))
+    away = remake(b; aim = Briareus.Vec3(b.aim) + 20 * Controllers.normalize(Controllers.cross(direction(b), Briareus.Vec3(0, 0, 1))))
     @test beam_path(t, away).component === :missed
     # Beam volumes are closed rings around the axis, cut at the target.
     v, f = beam_volume(t, b; nring = 16, nseg = 4)
@@ -610,19 +610,6 @@ end
     @test set_window_round!(ts, 1, false) && !hohlraum_windows(ts)[1].round
     t = ts.target[]
     @test sum(t.elem_area[e] for e in elements(t, :hohlraum_window_1)) ≈ 1.0 rtol = 1e-6
-end
-
-@testset "model rows inserted where a tree changes (no GL)" begin
-    sess = DesignSession(resolution = :coarse)
-    old = model_tree(sess)
-    g = only(r.id for r in old if startswith(r.id, "group:inner23"))
-    toggle_expanded!(sess.view, g)                       # its quads appear below it, or go
-    new = model_tree(sess)
-    length(new) < length(old) && ((old, new) = (new, old))
-    p = BriareusGUI._common_lead(old, new)
-    k = length(new) - length(old)
-    @test k > 0 && old[p].id == g && [r.id for r in old[p+1:end]] == [r.id for r in new[p+k+1:end]]
-    @test BriareusGUI._common_lead(new, old) == p
 end
 
 @testset "renaming beam groups (no GL)" begin

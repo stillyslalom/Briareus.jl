@@ -5,7 +5,7 @@
 #     julia dev/gui_screenshots.jl overview talis   # only the named ones
 #
 # The script opens the real window (it needs a display; on a headless Linux machine run it
-# under `xvfb-run`), drives it through its QML callbacks from `BriareusGUI._TICK_HOOK[]`
+# under `xvfb-run`), drives it through its QML callbacks from the window module's `_TICK_HOOK[]` (`BriareusGUI.window_module()`)
 # as `BriareusGUI/test/qt_window.jl` does, and grabs the window's contents below the
 # toolbar with `request_grab` (QML `grabToImage`, written asynchronously); the Cut
 # settings popup and the Help window are grabbed by themselves (`request_cut_settings`,
@@ -22,7 +22,7 @@
 # 3.12 --with pillow`), which keeps each PNG near 200 kB; without uv the grabs are copied
 # as they are. Rerun after a change to the window's layout or canvases.
 root = dirname(@__DIR__)
-gui = joinpath(root, "BriareusGUI")
+env = joinpath(root, "dev", "window")           # the checkout plus the window packages
 out = joinpath(root, "docs", "src", "assets", "gui")
 raw = mktempdir()
 const ALL = ["optimize", "overview", "xray", "time_history", "diagnostics", "talis", "beam_matrix", "display_cut",
@@ -33,7 +33,7 @@ mkpath(out)
 
 script = """
 using BriareusGUI
-const B = BriareusGUI
+const B = BriareusGUI.window_module()
 raw, wanted = ARGS[1], split(ARGS[2], ",")
 png(name) = joinpath(raw, name * ".png")
 stage = Ref(0)
@@ -261,7 +261,7 @@ B._TICK_HOOK[] = function (sh)
 end
 briareus(resolution = :standard)
 """
-cmd = `$(Base.julia_cmd()) --startup-file=no --threads=auto --project=$gui -e $script $raw $(join(names, ","))`
+cmd = `$(Base.julia_cmd()) --startup-file=no --threads=auto --project=$env -e $script $raw $(join(names, ","))`
 run(addenv(cmd, "QT_ENABLE_HIGHDPI_SCALING" => "0"))
 
 grabs = filter(isfile, [joinpath(raw, n * ".png") for n in names])

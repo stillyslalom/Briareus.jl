@@ -3,7 +3,7 @@
 # built without a window, as in the precompile workload.
 
 @testset "dirty domains: masks (no window)" begin
-    B = BriareusGUI
+    B = BriareusGUI.window_module()
     @test B.DIRTY_DOMAINS == (:tree, :selection, :beams, :drive, :time, :optimize, :review, :talis, :sweep, :view)
     @test B._dirty_mask() == B._DIRTY_EDIT != B._DIRTY_NONE && B._dirty_domains(B._dirty_mask()) == ()
     @test B._dirty_domains(B._DIRTY_ALL) == B.DIRTY_DOMAINS && B._dirty_mask(B.DIRTY_DOMAINS...) == B._DIRTY_ALL
@@ -20,7 +20,7 @@
 end
 
 @testset "dirty domains: a refresh of the marked domains matches a full refresh (no window)" begin
-    B = BriareusGUI
+    B = BriareusGUI.window_module()
     s = DesignSession(resolution = :coarse)
     build_scenario!(s)
     use_pulse_shape!(s; step = 3.0)

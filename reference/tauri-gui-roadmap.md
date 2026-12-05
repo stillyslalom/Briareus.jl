@@ -1,0 +1,266 @@
+# Briareus Tauri GUI Port & UX Redesign Roadmap
+
+Created 2026-12-05 (split out from item E.2 of [userbase-roadmap.md](userbase-roadmap.md)).
+This roadmap covers replacing the Qt/QML + GLMakie frontend (`BriareusGUI/src/qml/`,
+`src/qt/`, `src/canvas/`, ~12.9k lines) with a **Tauri v2 + React/TypeScript + Dockview +
+Three.js + Plotly.js** desktop and web frontend over the existing framework-free
+`BriareusGUI.Controllers` backend (`src/controllers/`, ~15.9k lines).
+
+The rewrite keeps the `src/qt/` presentation layer (`refresh.jl`, `callbacks.jl`,
+`models.jl`, and `dirty.jl`, ~3.2k lines). These files contain almost no Qt or Makie code.
+They already define the window's displayed state and command set: 321 property keys, 24
+row models, about 219 `br_*` commands, and 10 dirty domains. This layer moves to a
+framework-neutral presenter and becomes the protocol (§6).
+
+**Core rule:** Do not 1:1 clone the QML layout. Use the rewrite to eliminate the current
+layout, viewport-clipping, triad, timeline, and multi-plot UX limitations on the first pass,
+while keeping `Controllers` as the single source of truth.
+
+## Status (2026-12-05)
+
+Marks: **done**, **partial**, **open**.
+
+| Phase | Scope | Status | Note |
+|---|---|---|---|
+| **T0 — Backend boundary, presenter & protocol** | Window moved to a package extension, presenter lifted from `src/qt/`, scene layers and picking in `Controllers`, the 3 boundary cleanups, local HTTP/WS server, slim system image measured | partial | Step 1 of §6.2 is done: the window is the package extension `BriareusGUIQtExt`, and the package loads without Qt or GLMakie. `Controllers` is already isolated from Makie/Qt. Three pieces still sit on the Qt side: the presenter (`src/qt/`), the 3D scene content (`canvas/scene_canvas.jl`), and `review_images`, which renders through GLMakie (§6.2) |
+| **T1 — Shell, Model Tree & 3D Viewport** | Tauri v2 + React/TS + Dockview collapsible shell, Three.js WebGL2 (`logarithmicDepthBuffer`), GPU clipping, ViewCube, HUD, context menus | open | Eliminates 1ω clipping, full-chamber depth collapse, and non-collapsible panes |
+| **T2 — Inspector, Global Time Bar & Triad** | Fluid CSS Grid inspector, persistent Global Time Bar, SolidWorks-style opt-in overlay triad (smooth default, `Shift` snap) | open | Eliminates clipped text fields, Time↔Diagnostics tab jumping, and accidental/obscured triad drags |
+| **T3 — Unified 2D Plots & Native Pop-Outs** | Plotly.js scientific charts/heatmaps + interactive SVG engineering diagrams inside shared `PlotWindowChrome` with Tauri `WebviewWindow` pop-outs & monitor-safe persistence | open | Eliminates 2D plots hijacking the 3D viewport and adds per-plot export/save chrome |
+| **Cut-over** | Qt extension, QML, and `canvas/` removed; docs and release workflow rewritten | open | Gate: every `br_*` command and property key has a frontend consumer |
+| **T4 — Packaging, Polish & Web Sandbox** | Workspace presets, `Ctrl+K` command palette, slim headless `PackageCompiler` backend (no Qt/GLMakie), Windows/macOS Tauri installers, public web sandbox | open | Replaces the 2.2 GB / 12.6 GB-RAM-to-build Qt bundle (`dev/release/README.md`) with a slim headless backend |
+
+---
+
+## Locked-In Architecture & UX Decisions
+
+- **Desktop & Docking Shell:** **Tauri v2** + **React** + **TypeScript** + **Dockview** + **Zustand**.
+- **3D Viewport:** **Three.js** (WebGL2 with `logarithmicDepthBuffer: true`, native GPU clipping planes, post-depth-clear overlay pass for gizmos).
+- **2D Plotting:** **Plotly.js** for all standard scientific charts, heatmaps, and synthetic images (reusing built-in box-zoom, pan, autoscale, hover readouts, log/linear axes, and PNG/SVG export rather than maintaining custom plot widgets), paired with interactive **SVG** for Briareus's bespoke engineering diagrams (1ω transverse slice, safe-corridor keep-out map, clickable ROE chamber port map).
+- **Placement Triad:** Explicit opt-in via right-click or `G` (never always-on when selecting); **smooth by default**, hold `Shift` to snap (`Ctrl+Shift` for fine snap), plus click-handle numeric entry.
+- **Window & Pop-Out Persistence:** Persist main window bounds, Dockview layout, pane collapse states, and pop-out window positions in local user config (`appConfigDir`, never in `.briar` files). Validate against Tauri's `availableMonitors()` on restore so off-screen windows (unplugged secondary display, different resolution/DPI, or another machine) clamp onto a visible display or fall back to docked tabs.
+- **Why this also solves Workstream E.1 packaging:** The Qt/GLMakie `PackageCompiler` build (`dev/release/README.md`) is 2.2 GB (1.2 GB sysimage), peaks at 12.6 GB RAM to compile (exceeding 7 GB macOS arm64 CI runners), requires `QT_QPA_PLATFORM=offscreen` for headless CLI commands on Linux, and takes ~15 s to first frame under Xvfb. Stripping `GLMakie`, `QML`, `QMLMakie`, and `Qt6_*_jll` from the Julia backend removes all four bottlenecks at once.
+
+### Decisions of 2026-12-05
+
+- **Slim boundary by package extension:** The Qt window moves to a `BriareusGUI` package extension triggered by GLMakie, QML, and QMLMakie. The extension contains `src/canvas/`, the `src/qt/` Qt glue, `first_frame.jl`, and `review_images`. Those packages and the Qt libraries become weak dependencies, so Julia's package loader guarantees that the backend loads without them. Cut-over then deletes the extension.
+- **No Qt releases from main:** `BriareusGUI` 0.4.x remains the Qt release. Qt fixes go on a release branch cut from the last commit before the extension split. The next release from main is the Tauri application.
+- **Qt layout freeze:** Once the presenter lands (§6.2, step 2), QML and canvas work is limited to bug fixes, and new `Controllers` features appear only in the new frontend. The redesign resolves the open layout and density items in [ROADMAP.md](ROADMAP.md) (23 to 26, 30, and 31), so none of them is done in QML.
+- **Daylight pictures:** At cut-over, `briareus review-1w` writes its packet with the SVG slices but without the rendered Daylight pictures, and the application exports those pictures from the Three.js view. If the command needs pictures again, a depth-sorted SVG rendering of the orthographic Daylight view can be built from the scene layers.
+- **Browser first:** Develop the frontend against `briareus serve` in a browser. Add the Tauri wrapper (sidecar start, native dialogs, and pop-out windows) at the end of T1, so the Rust toolchain is not needed before then.
+- **Measure logarithmic depth before building on it:** A logarithmic depth buffer disables early depth rejection, so 192 translucent beam volumes may not render at 60 fps. The T1 skeleton measures the 192-beam, 5,000 mm case first. A two-pass near/far render is the fallback.
+
+---
+
+## 1. Reference-Software UI Audit
+
+Briareus spans **mechanical CAD** (parametric/STL assemblies, frames, cutaways),
+**optical/laser design** (beams, unconverted light, irradiance/flux maps, port views), and
+**time-varying 3D physics** (drive histories, synthetic diagnostics). Each UI element in
+the new shell maps to a concrete user need established in those domains:
+
+| Reference Tool | UI Element | User Need It Serves | Briareus Tauri Equivalent |
+|---|---|---|---|
+| **SolidWorks / Onshape** | **Right-click context menu** on both 3D geometry and tree nodes | Reach frequent per-object actions without hunting menus or scrolling the inspector | Unified context menus for parts, beams/quads, frames, and empty viewport space (§5) |
+| **SolidWorks** | **Explicit *Move with Triad* mode** (right-click to enter, `Esc`/Done to exit) | Prevent accidental moves when clicking parts for selection or inspection | Opt-in triad mode with overlay pass and smooth/snapped modifier drag (§4) |
+| **SolidWorks / Onshape** | **Heads-Up View Toolbar** (compact translucent strip at top of 3D viewport) | Instant access to view toggles (Fit, Ortho, Cutaway, Beams, Color Field) on the canvas | Floating viewport HUD strip + interactive **ViewCube** orientation triad (§3.3) |
+| **SolidWorks / FreeCAD** | **Interactive GPU Section-Plane Gizmo** | Drag a cut plane through a target at 60 fps instead of typing offsets in a popup | Three.js native GPU clipping planes + draggable plane handle (§3.2) |
+| **Onshape / Blender** | **Collapsible side & bottom drawers** + **Isolate / Hide** | Reclaim space for 3D inspection or wide tables; inspect buried parts without toggling 20 boxes | Collapsible Left/Right/Bottom panes + right-click *Isolate* mode (§2.1, §5.1) |
+| **Zemax OpticStudio / FRED / VisRad** | **Dockable & Pop-Out 2D Analysis Windows** with per-window toolbars | View 3D geometry beside 2D flux maps, slices, or port maps and export PNG/SVG/CSV directly from the plot | First-class dockable/pop-out Plot Panes (`WebviewWindow`) with shared `PlotWindowChrome` (§2.2) |
+| **Zemax / VisRad** | **Linked Selection** between 3D rays/beams, tree, and beam table | Select a beam in 3D or a failing TaLIS row and inspect/edit it everywhere | Bidirectional selection bus over WebSocket synced with `Controllers.ViewState` (§6) |
+| **ParaView / VisIt / Blender** | **Global Time Bar** (decoupled from analysis tabs) | Scrub `t` while watching 3D fields and time-varying diagnostics (Dante, X-ray imagers) update together | Persistent collapsible Timeline Bar pinned above the bottom drawer (§2.3) |
+| **ParaView / VisIt** | **Viewport Scalar Bar (Colorbar) Controls** | Lock min/max scale, toggle log/linear, or filter categorical verdicts on the viewport | Interactive colorbar overlay inside the 3D viewport (§3.3) |
+| **VS Code / Blender / Onshape** | **Command Palette (`Ctrl+K`)** | Reach any command, port view, diagnostic, part, or beam in 2–3 keystrokes | Fuzzy command palette indexing actions, ports, diagnostics, parts, and beams (§5.3) |
+
+---
+
+## 2. Workspace Shell, Docking & Pop-Out Plots
+
+### 2.1 Collapsible & Dockable Shell
+
+```text
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Menu Bar (File · Edit · Insert · Target · Beams · View · Compute · Tools)    │
+│ Workspace Presets: [Setup] [Drive & Time] [1ω / TaLIS] [ROE]   [⌘K Search]  │
+├──────────────┬───────────────────────────────────────────────┬───────────────┤
+│ ◀ Model Tree │ [3D View 📌] [Capsule Map ×] [1ω Slice ×] [+] │ Properties ▶  │
+│  [Filter...] │ ┌───────────────────────────────────────────┐ │               │
+│  ▾ Target    │ │   Viewport HUD (Fit|Ortho|Cut|Beams|Map)  │ │  ▸ Identity   │
+│    ■ hohl... │ │                                 [ViewCube]│ │  ▸ Placement  │
+│    ■ caps... │ │              3D Three.js Scene            │ │  ▸ Geometry   │
+│  ▾ Beams     │ │          (or split side-by-side           │ │  ▸ Material   │
+│    ●●● Inner │ │           with any 2D Plot pane)          │ │  ▸ Mesh       │
+│  ▾ Frames    │ │                              [Colorbar]   │ │               │
+│  ▾ Analyses  │ └───────────────────────────────────────────┘ │               │
+├──────────────┴───────────────────────────────────────────────┴───────────────┤
+│ ⏱ [▶] [◀][▶] ──●━━━━━━━━━━━━━ 6.40 ns / 12.0 ns  [Sparkline] [Static|Hist] ▼ │  ← Global Time Bar
+├──────────────────────────────────────────────────────────────────────────────┤
+│ ▼ Results: [Beams] [Drive] [Time] [Diagnostics] [Optimize] [Clearance] ...   │  ← Collapsible Bottom Drawer
+│   (Sortable/filterable tables, summaries, inline controls)                   │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ Status · Busy progress · Active hover readout · Gesture hint                 │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Collapsible panes:** Left (Model Tree, `Ctrl+B`), Right (Properties, `Ctrl+I`), and Bottom (Results, `Ctrl+J`) each collapse via edge chevron or shortcut; `Shift+Space` toggles viewport-only focus mode.
+- **Never-clipped Properties inputs:** Enforce minimum open width (`>= 320 px`) and fluid CSS Grid rows (`grid-template-columns: minmax(96px, 40%) minmax(84px, 1fr) auto;`) so numeric boxes never clip. Group fields into collapsible accordions (*Identity & Role*, *Placement*, *Dimensions*, *Material & Sidedness*, *Mesh*) and move one-off actions (*Move with Triad*, *Sweep along axis*, *Relink CAD*, *Cut through part*) into context menus and compact section-header strips.
+- **Workspace presets:** One-click arrangements (*Geometry & Setup*, *Drive & Diagnostics*, *1ω / TaLIS Shot Review*, *ROE Outage Review*), customizable and persisted locally.
+
+### 2.2 First-Class Plot Panes & Native Pop-Out Windows
+
+- **Pinned 3D Viewport:** `3D View 📌` stays anchored in the central Dockview group—opening a 2D plot never overwrites it without leaving a single-click tab back to CAD.
+- **Flexible placement:** Any 2D plot can open as a central tab beside `3D View`, split side-by-side with `3D View`, dock in the bottom drawer, or pop out into a native Tauri `WebviewWindow` (`Pop Out ↗`).
+- **Shared `PlotWindowChrome`:** Every plot (docked or popped out) wraps a standard compact menu/action bar: **File** (*Save PNG…*, *Save SVG…*, *Export Data CSV…*, *Copy Image*), **View** (*Reset Zoom*, *Autoscale*, *Log/Linear*, *Settings*), stale badge, and **Pop Out (↗) / Dock Back (↙)**.
+
+| Plot / Visual Type | Renderer | Backing `Controllers` API | Specific Controls |
+|---|---|---|---|
+| **Capsule θ–φ / Face / Foil Flux Map** | Plotly.js (`heatmap` / `contour`) | `flux_map`, `drive_summary` | Field selector, colormap, range lock, log/linear |
+| **Synthetic X-Ray Image (along view)** | Plotly.js (`heatmap` / RGBA) | `xray_image!` | Sync camera / Freeze view, contrast, log/linear |
+| **Time Charts** (Pulses, Drive History, Energy, Irradiance, Retune) | Plotly.js (`scatter`) | `time_chart` | Series toggles, click/drag global time cursor |
+| **Diagnostic Waveforms & X-Ray Imager / Radiograph** | Plotly.js (`scatter` / `heatmap`) | `diagnostic_image`, `diagnostic_here` | Instrument & config switcher, linked to Global Time Bar |
+| **Placement Sweep Chart** | Plotly.js (`scatter`) | `sweep_chart` | Click step to preview ghost in 3D |
+| **1ω Transverse Slice (`s*`)** | Interactive SVG | `slice_drawing`, `write_omega1_slice_svg` | Contour toggles (10% / worst-case) |
+| **Safe-Corridor Keep-Out Map** | Interactive SVG | `corridor_drawing`, `export_corridor_svg` | Shadowing toggle, sphere/plane toggle |
+| **ROE Chamber Port Map** | Interactive SVG | `roe_port_drawing`, `pick_outage!` | Click ports for hypothetical outage, role badges |
+
+- **Monitor-safe pop-out persistence:** Store main bounds, Dockview state, and pop-out bounds `(x, y, width, height, scaleFactor)` in Tauri `appConfigDir`. On startup, verify against `availableMonitors()` that each saved window's title bar intersects a live monitor work area; otherwise clamp/re-center onto the primary monitor or fall back to docking it in the main window.
+
+### 2.3 Global Collapsible Time Bar
+
+- Appears automatically (36 px bar between the central workspace and bottom drawer) whenever a drive history exists (`timeHasHistory`), collapsible/pinnable from `View`.
+- Includes: `Static` vs. `History` toggle, Play/Pause, Step Back (`[`), Step Forward (`]`), Loop, scrub slider over a faint total-power pulse sparkline, numeric time field (`ns`), and stale warning.
+- Scrubbing invokes `set_time_cursor!` once and updates the 3D color field, Time tab charts, and Diagnostics tab (Dante waveforms cursor + time-gated X-ray imager/radiograph frames) simultaneously—eliminating tab jumping.
+
+---
+
+## 3. 3D Viewport Architecture (Three.js / WebGL2)
+
+### 3.1 Zero Viewport Clipping & Full-Chamber-Radius Stability
+
+Fixes the two current GLMakie canvas bugs (`_camera_bounds!` omitting `beam_length` and 1ω footprints in `BriareusGUI/src/canvas/scene_canvas.jl`, and 24-bit linear depth collapse in `BriareusGUI/src/canvas/cad_camera.jl`):
+
+1. **Logarithmic Depth Buffer:** `new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true })` resolves sub-mm capsule/hohlraum features alongside 5,000 mm chamber-radius beams and 7,700 mm optics distances without clipping or z-fighting.
+2. **Three Decoupled Bounding Spheres:**
+   - **Target Home Bounds (`F` / `Fit Target`):** Target geometry only (`t.scale`). Extending beams to chamber radius never blows out camera framing or orbit sensitivity.
+   - **Selection Bounds (`Fit Selection` / double-click):** Selected parts or beams.
+   - **Render Frustum Bounds (`near` / `far`):** Union of all visible geometry—target, ghosts, 3ω/2ω/1ω footprints, closest-approach planes, reflection cones, port rings, and corridor maps—with generous padding (`near = max(1e-3, 1e-4 * distToPivot)`, `far = max(10 * renderRadius, 20_000)`).
+3. **Beam Extent Control & Axial Fade:** Quick viewport popover selector (`Auto 2× target`, `50 mm`, `200 mm`, `Chamber radius (5 m)`) with subtle distance fade on long beam volumes so chamber-scale beams provide context without obscuring the target or hijacking raycast picks.
+
+### 3.2 Native GPU Clipping Planes (Cutaway)
+
+- Replace CPU triangle clipping (`cutaway.jl` per-drag triangle rebuilds) with Three.js `renderer.localClippingEnabled = true` and `material.clippingPlanes` (respecting per-component `cutSet`).
+- Add an interactive SolidWorks-style **section-plane drag handle** in the viewport alongside numeric/angle controls.
+- Implement sector cutaways (`cutKind === "sector"`) via a lightweight custom fragment-shader clip check for 60 fps rotation and width adjustments.
+
+### 3.3 Viewport HUD, ViewCube & Colorbar
+
+- **Top-center Heads-Up View Bar:** `Fit` · `Ortho/Persp` · `Cutaway ▾` · `Beams: Off/Rays/Vol ▾` (with 1ω/2ω/3ω toggles, contour mode, extent, beam coloring) · `Target Color ▾` · `Look From ▾` (Ports, Diagnostics, Selected Beam) · `📷`.
+- **Top-right Interactive ViewCube:** Click faces/edges/corners for standard views with smooth animated transitions; compact `Persp/Ortho` and `Turntable/Free` toggles underneath.
+- **Interactive Colorbar Overlay:** Shown when `colorBy !== "component"`; clickable min/max range lock, `Lin/Log` toggle, and interactive category filter chips in `1ω disposition` mode (e.g., 1-click *"Hide curved-safe"*).
+- **Hover Readout Pill (bottom-left):** Component/beam identity + live scalar value or 1ω verdict (`margin`, `|R₁|, |R₂|`, port angle).
+
+---
+
+## 4. Placement Triad Redesign (SolidWorks-Style)
+
+1. **Explicit Opt-In Mode:** Selecting a part highlights it without displaying a triad. Activate via right-click → **Move with Triad**, hotkey **`G`**, or the Placement section header button. Exit with **`Esc`** or the floating **Done** button.
+2. **Never Obscured by Beams:** Render the triad in a dedicated overlay pass (`renderer.autoClear = false; renderer.clearDepth(); renderer.render(gizmoScene, camera);`) so neither opaque parts nor translucent beam volumes ever occlude arrows, rings, or planar squares.
+3. **Smooth by Default + Modifier Snapping + Direct Numeric Input:**
+   - **Default drag:** Continuous smooth translation (mm) and rotation (degrees)—`Controllers.triad_parts` and `commit_triad!` already accept arbitrary `Float64` values.
+   - **Hold `Shift`:** Snap to discrete increments (`15°` rotation, current `Move-along` step for translation).
+   - **Hold `Ctrl + Shift`:** Fine snap (`1°` rotation, `0.1×` step for translation).
+   - **Click handle to type:** Clicking a handle focuses an inline numeric entry beside it for exact moves (`-2.5` + `Enter`).
+   - **Single-undo commit:** Live preview during drag; mouse release commits one `nudge_part!` / `turn_part!` edit to `EditHistory`.
+
+---
+
+## 5. Right-Click Context Menus, Model Tree & Command Palette
+
+### 5.1 Unified Context Menus (3D Viewport & Model Tree)
+
+| Target | Context Menu Items |
+|---|---|
+| **Part / Component** | **Move with Triad** (`G`) · **Zoom to Part** (`Z`) · **Isolate** (hide others / exit isolate) · ─── · **Display Mode ▸** (*Opaque / Transparent / Wireframe / Hidden*) · **Cutaway Through Part** · **Include in Calculations** · ─── · **Role ▸** (*Wall / Observed / Foil / Hardware / Thin Film*) · **Sweep Along Axis…** · **Prepare CAD Target…** *(STL)* · ─── · **New Assembly from Selection** · **Move into Assembly…** · **Rename…** (`F2`) · **Delete** (`Del`) |
+| **Beam / Quad / Group** | **Look Along Beam** · **Zoom to Beam** · **Highlight in Beam Table** · ─── · **Include in Calculations** · **Show 3ω / 2ω / 1ω** · **1ω Inspection ▸** (*Closest Approach / Daylight View / Grazing View*) · ─── · **Split Quad into Beams** / **Merge into Quad** · **Move to Group…** · **Add to Hypothetical ROE Outage** *(when ROE exists)* |
+| **Frame** | **Move with Triad** *(user frame)* · **Show Axes in 3D** · **Insert Child Frame** · **Coordinate Transform…** · **Rename…** · **Delete** |
+| **Empty 3D Viewport** | **Fit Target** (`F`) · **Fit All** (`Shift+F`) · **Standard Views ▸** · **Look From Port…** · **Look From Diagnostic…** · ─── · **Orthographic Projection** · **Cutaway** · **Clear Active Overlays** *(Diagnostic / Diff / 1ω Focus)* · **Save View as Image…** |
+| **Analysis Node (Tree)** | **Run** · **Open Results Tab** · **Pop Out Plot Window** · **Export Report / CSV…** |
+
+### 5.2 Model Tree Upgrades
+- Preserve component display swatches and the `1ω/2ω/3ω` `BeamDots` matrix.
+- Add a top **search/filter bar** (crucial for 192-beam NIF shots and multi-part CAD), **hover quick-actions** (visibility eye + zoom crosshair), and **drag-and-drop** into/out of assemblies and frames.
+
+### 5.3 Command Palette (`Ctrl+K`)
+- Fuzzy search across all commands, NIF/OMEGA ports, configured diagnostics, target parts, frames, and beams/quads.
+
+---
+
+## 6. Protocol & `Controllers` Boundary Prep
+
+### 6.1 Thin-Client Multi-Window Protocol
+
+```mermaid
+flowchart LR
+    subgraph Julia["Julia Headless Backend (Slim PackageCompiler Sysimage)"]
+        C["BriareusGUI.Controllers (DesignSession)"]
+        P["Presenter (property keys, row models, br_* commands, dirty domains)"]
+        SRV["Local HTTP + WebSocket Server (127.0.0.1:ephemeral)"]
+        C <--> P
+        P <--> SRV
+        C -->|"Scene layers"| SRV
+    end
+
+    subgraph Tauri["Tauri v2 Shell (Native Menus, Dialogs, Multi-Window)"]
+        MAIN["Main WebviewWindow (Dockview + Three.js + Timeline + Inspector)"]
+        POP1["Pop-Out WebviewWindow (Plotly.js Map / Chart)"]
+        POP2["Pop-Out WebviewWindow (Diagnostics / SVG Slice)"]
+    end
+
+    SRV <-->|"JSON RPC + State Diffs (WS)<br/>Float32 Mesh/Field Buffers (HTTP)"| MAIN
+    SRV <-->|"WS State Sub + Plot Data"| POP1
+    SRV <-->|"WS State Sub + Plot Data"| POP2
+```
+
+- **Authoritative state:** `Controllers.DesignSession` holds all domain state; frontend stores only view/shell state (Dockview layout, collapse flags, active `triad_target`, pop-out handles, hover state).
+- **The presenter is the protocol:** After each tick, the server sends the changed property keys and row models, grouped by dirty domain. A client calls a `br_*` command by name. Number, label, and unit formatting stays in Julia, so no panel derives its text in TypeScript. A generator writes the TypeScript row, key, and command types from the Julia definitions, and a test fails when the generated file is out of date.
+- **One presenter per session:** The presenter is an instance with no global shell. The main window and each pop-out subscribe to the same session, and a hosted sandbox can later run one session per visitor.
+- **Local access only:** The server binds 127.0.0.1 on an ephemeral port and requires a token that the Tauri shell passes to its webviews.
+- **Fast mesh/field transport:** Serve triangulated geometry (`Float32Array` positions, normals, component IDs) and scalar fields over localhost HTTP with revision hashes so time-scrubbing and color-mode switches update only the scalar buffer.
+- **Native exports:** Every plot's *Save PNG*, *Save SVG*, and *Export CSV/HTML* uses Tauri's native file dialogs (`@tauri-apps/plugin-dialog` + `plugin-fs`).
+
+### 6.2 Pre-Port Backend Work (Phase T0)
+
+Complete the steps in this order. The Qt window keeps working after each step.
+
+1. **Package boundary (done):** The window is the package extension `BriareusGUI/ext/BriareusGUIQtExt.jl` (Decisions of 2026-12-05), and `BriareusGUI.window_module()` loads it on request. The first test group runs with only `BriareusGUI` loaded and ends with a check that no GLMakie, QML, or Qt library was loaded. The `dev/window` environment opens the Qt window from a checkout.
+2. **Presenter:** Move `refresh.jl`, `callbacks.jl`, `models.jl`, and `dirty.jl` from `src/qt/` to `src/presenter/`. Replace `JuliaPropertyMap` and `JuliaItemModel` with plain dictionaries, row vectors, and a change log. Remove the canvases from the shell struct, and turn the `_SHELL` global into an instance. The Qt extension becomes one presenter consumer. `test_dirty.jl` and `qt_window.jl` are the regression gate.
+3. **Scene layers and picking:** Add a `Controllers` function that returns the 3D scene as data: triangles with component ids, per-element colors or scalar values, beam paths and volumes, 1ω and 2ω footprints, ghosts, and the corridor, sight, and frame overlays. Each layer carries a revision. Move surface, ghost, and beam picking to `Controllers` as well. Rewire the Makie canvas to draw from the layers, so the existing view and `test_canvas.jl` validate them.
+4. **Boundary cleanups:**
+   - **Decouple triad activation from selection:** Treat `triad_subject(sess)` strictly as a capability query ("is the current selection movable?"); hold active `triad_target` in UI state.
+   - **Standardize plot & export payloads:** Expose clean JSON-serializable payloads plus `write_*_csv` / `write_*_svg` helpers for `flux_map`, `time_chart`, `diagnostic_image`, `slice_drawing`, `corridor_drawing`, `roe_port_drawing`, and `sweep_chart` so docked and popped-out views share one export path.
+   - **Separate target vs. overlay bounds:** Provide a controller helper returning `(target_bounds, overlay_bounds)` (including `beam_length`, 1ω footprints, corridor maps, and ghosts) so Three.js camera framing and frustum sizing stay consistent with `Controllers`.
+5. **Server:** Add `briareus serve` on HTTP.jl with the §6.1 WebSocket protocol, the binary endpoints, and the generated TypeScript types. A WebSocket test drives the `qt_window.jl` scenario.
+6. **Packaging spike:** Build the slim system image from the step 1 boundary, and record its size, peak compile memory, and start time in `dev/release/README.md`. This step measures the T4 targets at the start of the port instead of at its end.
+
+---
+
+## 7. Phased Execution & Acceptance Gates
+
+| Phase | Deliverables | Concrete Acceptance Gate |
+|---|---|---|
+| **T0 — Backend Boundary, Presenter & Protocol** | The six §6.2 steps: window in a package extension (zero `GLMakie`/`QML`/`Qt6_*_jll` in the backend), presenter in `src/presenter/`, scene layers and picking in `Controllers`, the 3 cleanups, local HTTP/WS server with binary `Float32` mesh/scalar endpoints, generated TypeScript types and unit tests, slim system image built and measured | `BriareusGUI` loads and passes every test that needs no graphics context without loading Qt or GLMakie; the Qt window passes `qt_window.jl` on the presenter and draws from the scene layers; a WebSocket test drives the `qt_window.jl` scenario; the server started from the slim system image is ready in < 2 s and serves 150k-tri CAD meshes + scalar updates in < 50 ms; the slim image's size, peak compile memory, and start time are recorded |
+| **T1 — Core Shell, Tree & 3D Viewport** | Walking skeleton in a browser against `briareus serve` (tree with selection, one body layer, the `cad_camera.jl` camera, picking, and a generic properties renderer) and the logarithmic-depth measurement; then the Tauri v2 + React/TS + Dockview collapsible shell; searchable Model Tree (`BeamDots`, swatches, drag-and-drop); Three.js viewport (`logarithmicDepthBuffer`, decoupled target/overlay bounds, GPU plane + sector cutaways, ViewCube, Heads-Up bar, Colorbar, unified right-click menus) | Full NIF `.vrw` with 192 beams extended to 5,000 mm chamber radius orbits at 60 fps with zero 1ω footprint clipping or z-fighting; all three outer panes collapse cleanly; right-click works identically in viewport and tree |
+| **T2 — Inspector, Global Time Bar & Triad** | Fluid CSS Grid accordion inspector pages; persistent Global Time Bar with sparkline; SolidWorks-style opt-in overlay triad (`G` / right-click, smooth default, `Shift` snap, click-to-type, single-undo commit) | No clipped text fields at minimum inspector width; scrubbing time updates 3D view, Time charts, and Diagnostics tab simultaneously without switching tabs; triad is never obscured by translucent beams and never triggers on plain selection |
+| **T3 — Unified 2D Plots & Native Pop-Outs** | All 8 plot/diagram types (Plotly.js + interactive SVG) wrapped in `PlotWindowChrome`; tabbed & split beside pinned `3D View`; Tauri `WebviewWindow` pop-outs with Save PNG/SVG/CSV menu bar; monitor-safe layout persistence | Opening any 2D plot preserves the 3D tab; popping out 2+ plots updates live on time scrub and edits; unplugging a secondary monitor restores saved pop-outs safely onto the primary screen or docked tabs |
+| **Cut-over** | A script lists each `br_*` command and property key that no frontend code uses, and each one is wired or deleted; the extension, QML, `canvas/`, and the Qt dependencies are removed in one commit; the Desktop application docs, `BriareusGUI/README.md`, and `Release.yml` are rewritten; `review-1w` drops the Daylight pictures | No `br_*` command or property key is unused; `BriareusGUI` has no GLMakie, QML, or Qt dependency; the documentation describes only the new window |
+| **T4 — Packaging, Polish & Web Sandbox** | Workspace presets; `Ctrl+K` command palette; slim `PackageCompiler` backend bundled inside Windows (`.msi`/`.exe`) and macOS (`.dmg` / `Briareus.app`) Tauri installers; hosted public web sandbox | Clean Windows x64 and macOS arm64 installers < 150–200 MB, cold launch < 2 s, CI builds fit comfortably on standard 7 GB macOS arm64 runners, and `briareus` CLI runs on headless Linux with no `QT_QPA_PLATFORM` workaround; the public sandbox comes last, behind a separate gate (one session per visitor, file access by upload) |
+
+T2 and T3 port one dirty domain at a time (`:tree`, `:selection`, `:beams`, `:drive`,
+`:time`, `:optimize`, `:review`, `:talis`, `:sweep`, and `:view`), because each domain maps
+to one presenter refresh function and one panel group. `qml/common/help.js` carries over
+unchanged.
+
+## 8. Testing
+
+- **Protocol:** Julia tests drive a session over the WebSocket through the `qt_window.jl` scenario, and they replace that file at cut-over.
+- **Frontend:** Vitest covers the stores and the protocol client. Playwright runs the frontend in a browser against a headless server with mock-up fixtures, so these tests need no Tauri build.
+- **Facility workspaces:** The T1 check on a 192-beam NIF `.vrw` runs locally only, because those files never enter the repository.

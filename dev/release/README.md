@@ -1,21 +1,23 @@
 # Release builds
 
 The files in this folder build `briareus` as a relocatable application with
-PackageCompiler (item E.1 of `USERBASE_ROADMAP.md`). The application is a folder holding
-one system image with Briareus, the controllers, the window and the headless commands,
-the Julia runtime and every artifact, and a launcher `bin/briareus` (`bin/briareus.exe`
-on Windows) that needs no Julia installation.
+PackageCompiler (item E.1 of `reference/userbase-roadmap.md`). The application is a folder holding
+one system image with Briareus, the controllers and the headless commands, the Julia
+runtime and every artifact, and a launcher `bin/briareus` (`bin/briareus.exe` on
+Windows) that needs no Julia installation. The application contains no window. The Qt
+window is a BriareusGUI package extension (`BriareusGUI/ext/BriareusGUIQtExt.jl`) with
+weak dependencies, and `reference/tauri-gui-roadmap.md` plans its replacement.
 
 ```bash
 julia --project=dev/release -e 'using Pkg; Pkg.instantiate()'
-julia --project=dev/release dev/release/build.jl build/Briareus      # add --no-window without a display
+julia --project=dev/release dev/release/build.jl build/Briareus
 dev/release/smoke.sh build/Briareus                                   # the launcher, with no Julia on PATH
 ```
 
 `build.jl` develops the core package of this checkout into the GUI environment and puts
 `BriareusGUI/Project.toml` back afterward, since that step writes a `[sources]` entry
-that CI refuses. `precompile.jl` runs every headless command on a starter design and
-opens and closes the window, so a first call compiles nothing. `smoke.sh` writes a
+that CI refuses. `precompile.jl` runs every headless command on a starter design, so a
+first call compiles nothing. `smoke.sh` writes a
 design with `briareus run fixture.jl`, runs `talis`, `review-1w` and `roe` on it, checks
 their files and prints the time of each command.
 
@@ -37,6 +39,11 @@ days. It publishes nothing.
 - The GitHub release itself is drafted by hand from the workflow artifacts.
 
 ## What was measured
+
+The measurements in this section come from the application build that included the Qt
+window, with GLMakie, QML, and QMLMakie as BriareusGUI dependencies. The windowless
+application has not been built or measured (`reference/tauri-gui-roadmap.md`, §6.2,
+step 6).
 
 All runs are on Linux x64 (Julia 1.13.4, PackageCompiler 2.4.5) in a container whose
 processes share a memory limit of about 13.6 GB, with `JULIA_IMAGE_THREADS=1`,

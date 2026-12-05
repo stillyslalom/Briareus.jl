@@ -1,7 +1,7 @@
 using Test
 using BriareusGUI
 using BriareusGUI.Controllers
-using BriareusGUI.GLMakie
+using BriareusGUI.Controllers.Observables: on, off, notify
 using BriareusGUI.Briareus
 using SHA: sha256
 using ZipArchives: ZipReader, zip_names, zip_readentry
@@ -27,13 +27,10 @@ end
 # hohlraum part), on its built target, and it has one.
 closed_design(ts) = (cs = Controllers._closed_cavities(ts); !isempty(cs) && all(c -> c.balanced, cs))
 
+# The first group runs with only the package loaded. The window is a package extension
+# (ext/BriareusGUIQtExt.jl), and test_boundary.jl, the last file in the group, checks that
+# no window package was loaded.
 @testset "BriareusGUI.jl" begin
-    @testset "Controllers are framework-free" begin
-        for name in (:Figure, :Axis, :Axis3, :mesh!, :GLMakie, :Makie, :QML, :QMLMakie)
-            @test !isdefined(BriareusGUI.Controllers, name)
-        end
-    end
-
     include("test_controllers.jl")      # Target and Beams steps (no GL)
     include("test_session.jl")          # Drive, Optimize, Review, background jobs (no GL)
     include("test_talis.jl")            # Review step: TaLIS checks (no GL)
@@ -51,9 +48,18 @@ closed_design(ts) = (cs = Controllers._closed_cavities(ts); !isempty(cs) && all(
     include("test_time_unconverted.jl") # drive histories and retunes with 1ω, 2ω light (no GL)
     include("test_diagnostics.jl")      # diagnostic definitions, their list, folders and sessions (no GL)
     include("test_units.jl")            # quads as units, facilities, instruments, pulse shapes, the history export (no GL)
+    include("test_app.jl")              # the `briareus` command: argument parsing and the headless commands (no GL)
+    include("test_boundary.jl")         # no private Briareus name outside GUIAPI, and no window package loaded
+end
+
+# The second group loads the window extension. GLMakie, QML, and QMLMakie are test
+# dependencies in Project.toml.
+using GLMakie
+@testset "BriareusGUI.jl window" begin
+    include("test_extension.jl")        # the extension loads, and its methods reference no unbound global
+    include("test_shell.jl")            # the shell's rows and row menu (no window)
     include("test_dirty.jl")            # the window's dirty domains, partial against full refreshes (no window)
-    include("test_boundary.jl")         # the application uses no private name of Briareus outside GUIAPI (no GL)
-    include("test_app.jl")              # the `briareus` command: shortcuts, script, splash (no GL)
+    include("test_window_app.jl")       # shortcuts, the shortcut script and splash, Help topics, the first-frame list
     include("test_canvas.jl")           # 3D and map canvases (offscreen GL)
     include("test_triad.jl")            # the edits and handles of the placement triad (offscreen GL)
 end

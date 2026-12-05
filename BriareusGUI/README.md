@@ -58,8 +58,24 @@ environment:
 julia --project=BriareusGUI -e 'using Pkg; Pkg.develop(path=".")'
 git checkout BriareusGUI/Project.toml          # drop the [sources] entry develop wrote
 julia --project=BriareusGUI -t auto -e 'using Pkg; Pkg.test()'
-julia -e 'using Pkg; Pkg.Apps.develop(path="BriareusGUI")'   # `briareus` from the checkout
+julia --project=dev/window -e 'using Pkg; Pkg.instantiate()'
+julia --project=dev/window -t auto -e 'using BriareusGUI; briareus()'   # the window
+julia -e 'using Pkg; Pkg.Apps.develop(path="BriareusGUI")'   # `briareus` without the window
 ```
+
+On the main branch, the window is a package extension, `BriareusGUIQtExt`
+(`ext/BriareusGUIQtExt.jl`), which Julia loads together with GLMakie, QML, and QMLMakie.
+The package, the controllers, and the windowless commands such as `briareus talis` load
+without these packages. The `dev/window` environment contains the checkout and the three
+window packages, and the test environment lists them as test dependencies. `briareus()`
+loads the extension on its first call. `BriareusGUI.window_module()` returns the
+extension module, which contains the canvases and the functions that script an open
+window.
+
+A `briareus` command installed from the checkout runs the windowless commands but cannot
+open the window, because an app environment does not install weak dependencies. Release
+0.4 in the registry lists the window packages as regular dependencies, so the
+installation steps above apply to it unchanged.
 
 `Project.toml` has no `[sources]` entry for Briareus and must not get one. An app
 installed from the registry copies its `Project.toml` into the app environment and
@@ -73,44 +89,49 @@ writes the entry again whenever it rewrites `Project.toml` (`add`, `rm`, or `upd
 this environment). To keep the entry out, run `git checkout BriareusGUI/Project.toml`
 after such a change, or check `git diff` before committing it.
 
-The tests drive every controller without a window and render the canvases offscreen.
-They need a GL context, so wrap them in `xvfb-run` on a headless Linux machine. The Qt
-window test runs in a separate process when `BRIAREUSGUI_QT_TESTS=true` is set on a
-machine with a display. Its file, `test/qt_window.jl`, also runs by itself, and setting
-`BRIAREUSGUI_SHOTS` keeps its window images.
+The tests drive every controller without a window and render the canvases offscreen. The
+first test group runs with only the package loaded and ends with a check that no window
+package was loaded. The second group loads the extension and needs a GL context, so wrap
+the tests in `xvfb-run` on a headless Linux machine. The Qt window test runs in a
+separate process when `BRIAREUSGUI_QT_TESTS=true` is set on a machine with a display. Its
+file, `test/qt_window.jl`, also runs by itself, and setting `BRIAREUSGUI_SHOTS` keeps its
+window images.
 
 `BRIAREUSGUI_NO_WORKLOAD=true` skips the precompile workload for faster rebuilds during
-development. `test/test_app.jl` checks the command, the shortcuts and their script (in
-temporary folders), and the splash screen. `julia dev/gui_screenshots.jl` regenerates the
-documentation screenshots.
+development. `test/test_app.jl` checks the command. `test/test_window_app.jl` checks the
+shortcuts, the shortcut script (in temporary folders), and the splash screen. `julia
+dev/gui_screenshots.jl` regenerates the documentation screenshots.
 
-To shorten the time to the first window, the workload builds the window shell and its
-item models, because the QML Qt application exists during precompilation. The workload
-has no GL context, so precompiled signatures cover the first-frame rendering path for
-the window's screen type. `julia dev/gui_first_frame.jl` records these signatures into
-`src/qt/first_frame.jl`, and the workload replays them. Rerun the recorder after updating
-GLMakie, QMLMakie, or Makie, or after changing what the canvases plot.
+To shorten the time to the first window, the extension workload builds the window shell
+and its item models, because the QML Qt application exists during precompilation. The
+workload has no GL context, so precompiled signatures cover the first-frame rendering
+path for the window's screen type. `julia dev/gui_first_frame.jl` records these
+signatures into `src/qt/first_frame.jl`, and the workload replays them. Rerun the
+recorder after updating GLMakie, QMLMakie, or Makie, or after changing what the canvases
+plot.
 
 Each recording replaces the list and omits signatures whose names change from one build
 to the next, namely numbered anonymous closures and GUI closures
-(`dev/gui_first_frame_filter.jl`). With `JULIA_DEBUG=BriareusGUI`, precompilation logs
-how many signatures compiled and how many failed to resolve. Together, the workload and
-the recorded signatures cut the time to the first frame by more than half. Most of the
-remaining time goes to loading the package images, with GLMakie and QML taking about
+(`dev/gui_first_frame_filter.jl`). With `JULIA_DEBUG=BriareusGUIQtExt`, precompilation
+logs how many signatures compiled and how many failed to resolve. Together, the workload
+and the recorded signatures cut the time to the first frame by more than half. Most of
+the remaining time goes to loading the package images, with GLMakie and QML taking about
 equal shares, and to the QML `__init__`.
 
-`julia -m` loads the whole package of an app before its `@main` runs, so the splash
-screen comes from the shortcut script (`src/app/app.jl`). The script starts Qt's `qml`
-tool on `src/app/splash.qml` and then starts the app. The app closes the splash screen
-through a status file once its window appears.
+The window packages load after the app's `@main` starts, and loading them takes most of
+the time to the first window. The splash screen therefore comes from the shortcut script
+(`src/qt/shortcut.jl`), which starts Qt's `qml` tool on `src/qt/splash.qml` and then
+starts the app. The app closes the splash screen through a status file once its window
+appears.
 
 The package follows the HammerheadGUI architecture. All state and logic live in the
 framework-free `Controllers` submodule, which depends on Briareus and Observables and is
-testable without a GL context. The Makie canvases (`src/canvas/`) create every plot up
-front and afterward update only their inputs. The 3D view sets its camera matrices from a
-`CadCamera`, which takes its gestures from the mouse and keyboard events of the scene and
-picks by ray casting into the target BVH. GLMakie windows (or offscreen renders) and the
-Qt window cannot share a process.
+testable without a GL context. The canvases and the Qt layer below belong to the window
+extension. The Makie canvases (`src/canvas/`) create every plot up front and afterward
+update only their inputs. The 3D view sets its camera matrices from a `CadCamera`, which
+takes its gestures from the mouse and keyboard events of the scene and picks by ray
+casting into the target BVH. GLMakie windows (or offscreen renders) and the Qt window
+cannot share a process.
 
 The files in `src/qt/` connect the controllers to the QML pages (`src/qml/`) through one
 property map, item models, and `br_*` callbacks (`refresh.jl` and `callbacks.jl`).

@@ -1,5 +1,6 @@
 # Records the signatures the Briareus window compiles for its first frames and writes them
-# to BriareusGUI/src/qt/first_frame.jl, which the GUI's precompile workload replays.
+# to BriareusGUI/src/qt/first_frame.jl, which the window extension's precompile workload
+# (BriareusGUI/ext/BriareusGUIQtExt.jl) replays.
 #
 #     julia dev/gui_first_frame.jl
 #
@@ -16,20 +17,21 @@
 # the next are left out (dev/gui_first_frame_filter.jl).
 root = dirname(@__DIR__)
 gui = joinpath(root, "BriareusGUI")
+env = joinpath(root, "dev", "window")           # the checkout plus the window packages
 out = joinpath(gui, "src", "qt", "first_frame.jl")
 include(joinpath(@__DIR__, "gui_first_frame_filter.jl"))
 trace = tempname() * ".jl"
 script = """
 using BriareusGUI
-const B = BriareusGUI
+const B = BriareusGUI.window_module()
 n = Ref(0)
 B._TICK_HOOK[] = sh -> ((n[] += 1) == 180 && B.request_close())
-B.briareus()
+briareus()
 """
 old = isfile(out) ? read(out, String) : nothing
 write_signatures(out, String[])
 try
-    run(`$(Base.julia_cmd()) --startup-file=no --threads=auto --project=$gui --trace-compile=$trace -e $script`)
+    run(`$(Base.julia_cmd()) --startup-file=no --threads=auto --project=$env --trace-compile=$trace -e $script`)
 catch
     old === nothing ? rm(out; force = true) : write(out, old)
     rethrow()

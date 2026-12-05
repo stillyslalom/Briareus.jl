@@ -16,6 +16,7 @@ julia --project=. test/docrefs.jl                        # docs guard, ~3 s
 julia --project=docs -t auto docs/make.jl                # docs; runs every tutorial
 julia --project=docs -t auto docs/literate/<name>.jl     # one tutorial as a script
 julia --project=BriareusGUI -t auto -e 'using Pkg; Pkg.test(; julia_args = ["--heap-size-hint=2G"])'  # GUI (~7 min)
+julia --project=dev/window -t auto -e 'using BriareusGUI; briareus()'   # the Qt window from the checkout
 julia dev/prose/lint.jl [--fix] [files]                  # prose lint; --fix: spelling, %
 ```
 
@@ -126,4 +127,8 @@ published shot data and fitted fixtures, which are not exported from `Briareus`:
 digitized table goes there. `Briareus.GUIAPI` (`gui_api.jl`) lists every internal that
 the application uses; the application calls no other `Briareus._name`. `examples/` holds
 the facility studies (`n221204.jl` is the shot benchmark); `BriareusGUI/` is the GUI
-subpackage.
+subpackage. Its Qt window (`src/canvas/`, `src/qt/`, `src/qml/`) is the package extension
+`ext/BriareusGUIQtExt.jl`. The package, `Controllers`, and the headless commands must load
+without GLMakie and QML (`test/test_boundary.jl`), and they call the window only through
+`window_module`/`window_call`. Pkg writes a `[sources]` entry into
+`BriareusGUI/Project.toml` on `resolve` or `develop`; remove the entry before committing.

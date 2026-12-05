@@ -15,3 +15,11 @@ using Test, Briareus
     used = unique(m.captures[1] for f in files for m in eachmatch(r"Briareus\.GUIAPI\.([A-Za-z_0-9!]+)", read(f, String)))
     @test !isempty(used) && all(n -> isdefined(Briareus.GUIAPI, Symbol(n)), used)
 end
+
+# The first runtests.jl group runs with only the package loaded. This file is the last in
+# that group, so the check below covers every file before it.
+@testset "the package and its tests load no window package" begin
+    window = ("GLMakie", "Makie", "QML", "QMLMakie", "CxxWrap", "Qt6Base_jll", "Qt6Declarative_jll")
+    @test isempty([k.name for k in keys(Base.loaded_modules) if k.name in window])
+    @test Base.get_extension(BriareusGUI, :BriareusGUIQtExt) === nothing
+end

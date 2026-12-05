@@ -5,7 +5,7 @@
 # it in a separate process when BRIAREUSGUI_QT_TESTS=true, and it also runs by itself. The
 # script exits nonzero on failure.
 #
-#   julia --project=BriareusGUI -t 4 BriareusGUI/test/qt_window.jl
+#   julia --project=dev/window -t 4 BriareusGUI/test/qt_window.jl
 using Test
 using BriareusGUI
 using BriareusGUI.Controllers
@@ -31,7 +31,7 @@ using BriareusGUI.Briareus
     reference_csv = joinpath(files, "reference.csv")
     retuned_csv = joinpath(files, "retuned.csv")
     target_stl = joinpath(files, "target.stl")
-    B = BriareusGUI
+    B = BriareusGUI.window_module()
     B._TICK_HOOK[] = function (sh)
         s = sh.sess
         time() - t_start > 600 && return B.request_close()

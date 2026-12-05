@@ -1,0 +1,16 @@
+[deps]
+Briareus = "3e76a6d5-f1ed-43d7-92cb-456a492121d6"
+BriareusGUI = "27459d3e-0914-41cf-82e2-9495bb7270ba"
+GLMakie = "e9467ef8-e4e7-5192-8a1a-b1aee30e663a"
+QML = "2db162a6-7e43-52c3-8d84-290c1c42d82a"
+QMLMakie = "08f9cac3-3b11-4f1c-9d88-d0e81c500f64"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[sources]
+Briareus = {path = "../.."}
+BriareusGUI = {path = "../../BriareusGUI"}
+
+[compat]
+GLMakie = "0.13"
+QML = "0.13"
+QMLMakie = "0.3"

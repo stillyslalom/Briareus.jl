@@ -1,6 +1,7 @@
-# Filters the `precompile` signatures of BriareusGUI/src/qt/first_frame.jl, the list the
-# GUI's precompile workload replays. dev/gui_first_frame.jl includes this file and filters
-# each new recording with it; run as a script, it filters the list in place:
+# Filters the `precompile` signatures in BriareusGUI/src/qt/first_frame.jl, the list that
+# the window extension's precompile workload replays. dev/gui_first_frame.jl includes this
+# file and filters each new recording with it. Run as a script, it filters the list in
+# place:
 #
 #     julia dev/gui_first_frame_filter.jl [file]
 #
@@ -11,11 +12,11 @@
 #   The compiler numbers these in the order it lowers a module, so any edit of that module
 #   gives the name to another closure, and the replay then compiles the wrong method or
 #   none.
-# - Signatures naming a closure of BriareusGUI (`BriareusGUI.var"#f##0#f##1"`). These are
-#   named after the function that holds them and counted within it, so they change with
-#   each edit of the GUI.
-# - Signatures of BriareusGUI's functions themselves (`typeof(BriareusGUI.f)` as the
-#   callee). These belong in the workload of BriareusGUI/src/BriareusGUI.jl as explicit
+# - Signatures naming a BriareusGUI closure or a window-extension closure
+#   (`BriareusGUIQtExt.var"#f##0#f##1"`). These are named after the function that holds
+#   them and counted within it, so they change with each edit of the GUI.
+# - Signatures of the GUI's functions themselves (`typeof(BriareusGUIQtExt.f)` as the
+#   callee). These belong in the BriareusGUI/ext/BriareusGUIQtExt.jl workload as explicit
 #   calls or `precompile` statements.
 #
 # Closures of the dependencies that are named after their function (`GLMakie.var"#f##0#f##1"`)
@@ -23,8 +24,8 @@
 # recorded again.
 
 const NUMBERED_CLOSURE = r"#\d+#\d+\""
-const GUI_CLOSURE = r"BriareusGUI(\.\w+)*\.var\"#"
-const GUI_CALLEE = r"^precompile\(Tuple\{typeof\(BriareusGUI\."
+const GUI_CLOSURE = r"BriareusGUI\w*(\.\w+)*\.var\"#"
+const GUI_CALLEE = r"^precompile\(Tuple\{typeof\(BriareusGUI\w*\."
 
 "Whether `line` is a `precompile` signature the replay keeps."
 keep_signature(line::AbstractString) =

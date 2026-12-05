@@ -1,4 +1,4 @@
-# This file defines `briareus`, which opens the window.
+# This file defines `open_window`, which `briareus` calls to open the window.
 
 # ---------------------------------------------------------------- the window
 
@@ -7,51 +7,10 @@ _launch_session(; starter, resolution, preset, beams) =
     preset === nothing ? DesignSession(; starter, resolution, beams) :
     DesignSession(; starter, resolution, preset, beams)
 
-"""
-    briareus(sess = DesignSession(); starter = :hohlraum, resolution = :standard,
-             preset = nothing, beams = nothing, build = false, shown = nothing) -> DesignSession
-
-Open the Briareus window and return its session when the window closes. The window is
-a design tool in the manner of VisRad; it is not a sequence of steps:
-
-- **Model tree** (left): the target's components (a hohlraum's wall, caps, LEHs and
-  capsule, its diagnostic windows, free parts; each with its display mode), the beams by
-  cone, quad and beam (with VisRad's dots: 1ω, 2ω and 3ω light in the calculations and
-  drawn), and the analyses with their state. Selecting a node selects it in
-  the 3D view and shows it in Properties.
-- **Properties** (right): the selection's settings: the target template, dimensions,
-  materials and mesh element sizes; a window or part's size, placement and material;
-  a cone, quad or beam's pointing, defocus and power; an analysis's settings and Run.
-- **3D view** (center): CAD-style navigation (wheel zooms toward the pointer, left or
-  middle drag orbits about the selection or the point under the pointer, right drag
-  or Shift-drag pans, double click fits the clicked part, `f` fits all), standard
-  views, a perspective or orthographic projection, beams as rays to where they land
-  or as volumes, coloring by component or by a drive field (computed on request), a
-  cutaway (a pie slice or a section plane, clipped exactly), an orientation triad, and
-  a placement triad on the selected part (arrows move it, rings turn it, one edit per
-  drag).
-  The capsule θ–φ (or foil) map shares the canvas.
-- **Results** (bottom): the beam table, the drive (modes, power accounting), time
-  (pulses, the drive history and the retune plotted against time, with a time cursor
-  that colors the 3D view by that step), the optimization, the clearance check and the
-  TaLIS rules.
-- **Menus and toolbar**: new targets, parts and windows, beam presets and imports
-  (CSV, VisRad SST and Laser Beam Summary) and exports, views, and the analyses.
-
-The session starts from `sess`, or a fresh `DesignSession(; starter, resolution,
-preset, beams)`; `build = true` starts computing the drive at once, and `shown()`, when
-given, runs once on the window's first tick (the `briareus` command closes its splash
-then). The call blocks while the window is open (Qt runs its event loop on this thread); start Julia with
-several threads (`julia -t auto`) so background jobs leave the window responsive.
-Closing the window cancels an optimization, clearance or TaLIS check in progress.
-
-The window throws an `ArgumentError` when this Julia session already has a GLMakie
-screen (a GLMakie window or an offscreen `colorbuffer`): GLMakie's windows and the Qt
-window cannot share a process.
-"""
-function briareus(sess::Union{Nothing,DesignSession} = nothing; starter::Symbol = :hohlraum,
-                  resolution::Symbol = :standard, preset = nothing, beams = nothing,
-                  build::Bool = false, shown = nothing)
+# `BriareusGUI.briareus` calls this function. The docstring is in src/app/window.jl.
+function open_window(sess::Union{Nothing,DesignSession} = nothing; starter::Symbol = :hohlraum,
+                     resolution::Symbol = :standard, preset = nothing, beams = nothing,
+                     build::Bool = false, shown = nothing)
     sess === nothing && (sess = _launch_session(; starter, resolution, preset, beams))
     _SHELL[] === nothing || throw(ArgumentError("a BriareusGUI window is already open"))
     _check_no_glfw_screens()
