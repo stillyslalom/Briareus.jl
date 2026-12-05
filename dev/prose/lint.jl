@@ -13,6 +13,14 @@
 #   julia dev/prose/lint.jl --hook               Claude Code PostToolUse: tool JSON on stdin;
 #                                                hard errors (spelling, %, banned, we/you) go
 #                                                to stderr, exit 2; heuristics do not block
+#   julia dev/prose/lint.jl --guide              Claude Code PreToolUse: blocks an edit that
+#                                                adds prose (exit 2) until the session has
+#                                                read reference/prose-style.md
+#   julia dev/prose/lint.jl --guide-read         PostToolUse on Read: records a full read
+#   julia dev/prose/lint.jl --guide-forget       SessionStart (clear, compact) and
+#                                                PostCompact: removes the session's record
+#   julia dev/prose/lint.jl --shell              PreToolUse on Bash and PowerShell: blocks a
+#                                                command that edits files (exit 2)
 #
 # Only prose is read: Markdown outside code, Julia comments and docstrings (outside code
 # blocks and inline code), `#` lines of TOML and CSV files. Quoted text is exempt from the
@@ -486,14 +494,482 @@ function hook()
     2
 end
 
+# --- style guide check: a session reads the guide before the first edit that adds prose ---
+
+const GUIDE = "reference/prose-style.md"
+# File types with whole-line `#` or `//` comments. The lint does not read these files.
+const COMMENT_EXTS = (".qml", ".js", ".py", ".sh", ".yml", ".yaml")
+
+guided(rel) = any(e -> endswith(lowercase(rel), e), (EXTS..., COMMENT_EXTS...)) &&
+              !endswith(rel, "Manifest.toml")
+
+"The prose on each line of `text` that `other` lacks, with `text` read as the file `rel`."
+function prose_on(rel::String, text::AbstractString, other::AbstractString)
+    seen = Set(strip.(split(other, '\n')))
+    lines = String.(split(text, '\n'))
+    only = [i for (i, l) in enumerate(lines) if strip(l) ∉ seen]
+    isempty(only) && return String[]
+    texts = if any(e -> endswith(lowercase(rel), e), COMMENT_EXTS)
+        found = [match(r"^\s*(?:#(?!!)|//)(.*)$", lines[i]) for i in only]
+        String[strip(m[1]) for m in found if m !== nothing]
+    else
+        masked = first(prose(rel, lines, Set(only)))
+        String[strip(replace(String(masked[i]), r"\s+" => " ")) for i in only]
+    end
+    filter!(t -> any(isletter, t), texts)
+end
+
+"The prose lines that `new` adds to `old`, with both texts read as the file `rel`."
+added_prose(rel, old, new) = setdiff(prose_on(rel, new, old), prose_on(rel, old, new))
+
+guide_key(id::AbstractString) = replace(id, r"[^A-Za-z0-9_-]" => "_")
+
+"""The file that records a guide read for the session in the hook input `json`, or
+`nothing` without a session. A subagent has a separate record, because a subagent does
+not share the session's context."""
+function guide_marker(json::String)
+    id = json_string(json, "session_id")
+    id === nothing && return nothing
+    agent = json_string(json, "agent_id")
+    joinpath(tempdir(), "briareus-prose-guide",
+             guide_key(agent === nothing ? id : id * "-" * agent))
+end
+
+# PreToolUse on Edit, Write, and MultiEdit.
+function guide_check()
+    json = read(stdin, String)
+    marker = guide_marker(json)
+    (marker === nothing || isfile(marker)) && return 0
+    file = json_string(json, "file_path")
+    file === nothing && return 0
+    file = abspath(file)
+    dir = dirname(file)
+    while !isdir(dir) && dirname(dir) != dir      # Write creates missing folders
+        dir = dirname(dir)
+    end
+    root = gitout(dir, "rev-parse", "--show-toplevel")
+    (root === nothing || !isfile(joinpath(root, GUIDE))) && return 0
+    rel = replace(relpath(file, root), '\\' => '/')
+    guided(rel) || return 0
+    old = isfile(file) ? replace(read(file, String), "\r\n" => "\n") : ""
+    tool = json_string(json, "tool_name")
+    new = if tool == "Edit"
+        os, ns = json_string(json, "old_string"), json_string(json, "new_string")
+        # the Edit tool reports an edit that does not apply
+        (os === nothing || ns === nothing || !occursin(os, old)) && return 0
+        every = occursin(r"\"replace_all\"\s*:\s*true", json)
+        replace(old, os => ns; count = every ? typemax(Int) : 1)
+    elseif tool == "Write"
+        something(json_string(json, "content"), "")
+    else
+        nothing                                   # MultiEdit: every edit counts
+    end
+    added = new === nothing ? String[] : added_prose(rel, old, new)
+    new === nothing || !isempty(added) || return 0
+    msg = ["Prose guide check (dev/prose/lint.jl --guide): this edit adds prose to $rel, and " *
+           "no full read of the style guide is recorded for this session since it started " *
+           "or was last compacted.",
+           "Read $(replace(joinpath(root, GUIDE), '\\' => '/')) in full with the Read tool, " *
+           "then repeat the edit. Write new comments, docstrings, and Markdown text to the " *
+           "guide, and do not imitate nearby older text."]
+    isempty(added) || push!(msg, "First added prose line: \"" * first(first(added), 100) * "\"")
+    println(stderr, join(msg, '\n'))
+    2
+end
+
+# PostToolUse on Read. A read with an offset or a limit shorter than the guide is not recorded.
+function guide_read()
+    json = read(stdin, String)
+    file = json_string(json, "file_path")
+    (file === nothing || !endswith(replace(file, '\\' => '/'), "/" * GUIDE)) && return 0
+    marker = guide_marker(json)
+    (marker === nothing || !isfile(file)) && return 0
+    input = match(r"\"tool_input\"\s*:\s*\{[^{}]*\}", json)
+    if input !== nothing
+        function number(key)
+            m = match(Regex("\"$key\"\\s*:\\s*(\\d+)"), input.match)
+            m === nothing ? nothing : parse(Int, m[1])
+        end
+        n = countlines(file)
+        (something(number("offset"), 1) > 1 || something(number("limit"), n) < n) && return 0
+    end
+    dir = dirname(marker)
+    mkpath(dir)
+    for f in readdir(dir; join = true)            # records that old sessions left behind
+        time() - mtime(f) > 30 * 86400 && rm(f; force = true)
+    end
+    touch(marker)
+    0
+end
+
+# SessionStart (clear, compact) and PostCompact: the guide has left the session's context.
+function guide_forget()
+    id = json_string(read(stdin, String), "session_id")
+    dir = joinpath(tempdir(), "briareus-prose-guide")
+    (id === nothing || !isdir(dir)) && return 0
+    for f in readdir(dir)
+        startswith(f, guide_key(id)) && rm(joinpath(dir, f); force = true)
+    end
+    0
+end
+
+# --- shell edit check: files change through the Edit and Write tools, which run the checks above ---
+
+const INTERPRETERS = ("python", "python3", "py", "julia", "node", "perl", "ruby", "bash", "sh",
+                      "zsh", "pwsh", "powershell")
+const SHELLS = ("bash", "sh", "zsh")
+const SCRIPT_EXTS = (".py", ".jl", ".js", ".sh", ".ps1", ".pl", ".rb")
+const FILE_CMDLETS = ("set-content", "add-content", "out-file", "clear-content")
+const WRITE_CALLS = [
+    r"\.write_(?:text|bytes)\s*\(" => "a Python `write_text` or `write_bytes` call",
+    r"\bshutil\.(?:copy\w*|move)\s*\(" => "a `shutil` copy or move",
+    r"\b(?:write|append)File(?:Sync)?\s*\(" => "a Node file write",
+    r"(?<![\w.])write\s*\(\s*(?:\"|joinpath\s*\()" => "a Julia `write` to a path",
+    r"(?<![\w.])(?:cp|mv)\s*\(" => "a Julia `cp` or `mv` call",
+    r"\b(?:Set-Content|Add-Content|Out-File|Clear-Content)\b"i => "a PowerShell file write",
+    r"\bIO\.File\]::(?:Write|Append)\w+" => "a .NET file write",
+]
+
+"The top-level arguments of the call whose opening parenthesis is directly before index `i`."
+function call_args(code::AbstractString, i::Int)
+    args, depth, from, quoted = String[], 0, i, '\0'
+    stop = min(lastindex(code), i + 2000)
+    while i <= stop
+        c = code[i]
+        if quoted != '\0'
+            c == '\\' ? (i = nextind(code, i)) : c == quoted && (quoted = '\0')
+        elseif c == '"' || c == '\''
+            quoted = c
+        elseif c in "([{"
+            depth += 1
+        elseif c in ")]}"
+            depth == 0 && return push!(args, strip(SubString(code, from, prevind(code, i))))
+            depth -= 1
+        elseif (c == ',' || c == ';') && depth == 0
+            push!(args, strip(SubString(code, from, prevind(code, i))))
+            from = nextind(code, i)
+        end
+        i = nextind(code, i)
+    end
+    args
+end
+
+"Whether `code` has an `open` call with a write mode or with a Julia write keyword."
+function opens_for_writing(code::AbstractString)
+    mode = r"^(?:mode\s*=\s*)?[\"'][rwaxbt+]*[wax+][rwaxbt+]*[\"']$"
+    keyword = r"^(?:write|append|truncate|create)\s*=\s*true$"
+    for m in eachmatch(r"\bopen\s*\(", code)
+        args = call_args(code, m.offset + ncodeunits(m.match))
+        method = m.offset > 1 && code[prevind(code, m.offset)] == '.'
+        for (k, a) in enumerate(args)
+            k == 1 && !method && continue             # the first argument is the file
+            (occursin(mode, a) || occursin(keyword, a)) && return true
+        end
+    end
+    false
+end
+
+"A description of the first file write in `code`, or `nothing`."
+function write_call(code::AbstractString)
+    opens_for_writing(code) && return "an `open` call with a write mode"
+    for (re, what) in WRITE_CALLS
+        occursin(re, code) && return what
+    end
+    nothing
+end
+
+"""The shell text `cmd` without the heredoc bodies, and each body with the command that
+reads it. The heredoc markers stay in the text."""
+function split_heredocs(cmd::AbstractString)
+    bodies = Tuple{String,String}[]
+    out = IOBuffer()
+    pos, past = 1, ncodeunits(cmd) + 1
+    while pos < past
+        m = match(r"(?<!<)<<(?!<)-?[ \t]*(['\"]?)([A-Za-z_]\w*)\1", cmd, pos)
+        m === nothing && break
+        eol = findnext('\n', cmd, m.offset)
+        eol === nothing && break
+        last = match(Regex("^[ \\t]*\\Q$(m[2])\\E[ \\t]*\\r?\$", "m"), cmd, eol + 1)
+        stop = last === nothing ? past : last.offset
+        start = something(findprev('\n', cmd, m.offset), 0) + 1
+        reader = match(r"(?:^|[;&|(])\s*([^\s;&|()]+)[^;&|(]*$", SubString(cmd, start, prevind(cmd, m.offset)))
+        push!(bodies, (reader === nothing ? "" : String(reader[1]),
+                       String(SubString(cmd, eol + 1, prevind(cmd, stop)))))
+        write(out, SubString(cmd, pos, eol))
+        pos = last === nothing ? past : last.offset + ncodeunits(last.match)
+    end
+    write(out, SubString(cmd, pos, prevind(cmd, past)))
+    String(take!(out)), bodies
+end
+
+struct ShellCommand
+    words::Vector{String}      # the command and its arguments, without quotes
+    targets::Vector{String}    # the files that `>` and `>>` write
+end
+
+"""The simple commands in the shell text `cmd`. The reader handles quotes, comments,
+redirections, and command separators, and it expands nothing. `escape` is the escape
+character: a backslash in POSIX shells and a backtick in PowerShell."""
+function shell_commands(cmd::AbstractString, escape::Char = '\\')
+    cmds = ShellCommand[]
+    words, targets = String[], String[]
+    word = IOBuffer()
+    inword = false
+    next = :word                    # the next word is an argument, a target, or dropped
+    function endword()
+        inword || return nothing
+        w = String(take!(word))
+        next === :word ? push!(words, w) : next === :target && push!(targets, w)
+        inword = false
+        next = :word
+        nothing
+    end
+    function endcmd()
+        endword()
+        (isempty(words) && isempty(targets)) || push!(cmds, ShellCommand(words, targets))
+        words, targets = String[], String[]
+        next = :word
+        nothing
+    end
+    i, n, past = firstindex(cmd), lastindex(cmd), ncodeunits(cmd) + 1
+    while i <= n
+        c = cmd[i]
+        if c == '\''
+            j = something(findnext('\'', cmd, nextind(cmd, i)), past)
+            write(word, SubString(cmd, nextind(cmd, i), prevind(cmd, j)))
+            inword = true
+            i = j
+        elseif c == '"'
+            j = i
+            while true
+                j = findnext('"', cmd, nextind(cmd, j))
+                j === nothing && break
+                k, escapes = prevind(cmd, j), 0
+                while k > i && cmd[k] == escape
+                    escapes += 1
+                    k = prevind(cmd, k)
+                end
+                iseven(escapes) && break
+            end
+            j = something(j, past)
+            write(word, replace(SubString(cmd, nextind(cmd, i), prevind(cmd, j)),
+                                string(escape, '"') => "\""))
+            inword = true
+            i = j
+        elseif c == escape
+            j = nextind(cmd, i)
+            if j <= n && cmd[j] != '\n'
+                write(word, cmd[j])
+                inword = true
+            end
+            i = min(j, past)
+        elseif c == '\n' || c == ';' || c == '|' || c == '(' || c == ')'
+            endcmd()
+        elseif c == '&'
+            j = nextind(cmd, i)
+            j <= n && cmd[j] == '>' ? endword() : endcmd()
+        elseif c == ' ' || c == '\t' || c == '\r'
+            endword()
+        elseif c == '#' && !inword
+            j = findnext('\n', cmd, i)
+            i = j === nothing ? past : prevind(cmd, j)
+        elseif c == '<'
+            endword()
+            rest = SubString(cmd, i)
+            m = match(r"^<<-?[ \t]*(['\"]?)[A-Za-z_]\w*\1", rest)
+            if m !== nothing                          # split_heredocs removed the body
+                i += ncodeunits(m.match) - 1
+            elseif startswith(rest, "<<<")
+                i += 2
+            else
+                next = :skip
+            end
+        elseif c == '>'
+            if inword                                 # a descriptor number directly before `>`
+                w = String(take!(word))
+                inword = false
+                if !all(isdigit, w)
+                    write(word, w)
+                    inword = true
+                    endword()
+                end
+            end
+            j = nextind(cmd, i)
+            j <= n && (cmd[j] == '>' || cmd[j] == '|') && (j = nextind(cmd, j))
+            if j <= n && cmd[j] == '&'                # `>&2` and `>&-` write no file
+                j = nextind(cmd, j)
+                next = j <= n && (isdigit(cmd[j]) || cmd[j] == '-') ? :skip : :target
+            else
+                next = :target
+            end
+            i = prevind(cmd, j)
+        else
+            write(word, c)
+            inword = true
+        end
+        i = i > n ? i : nextind(cmd, i)
+    end
+    endcmd()
+    cmds
+end
+
+"Replace `\$NAME` and `\${NAME}` in the shell word `w` from `vars` and the environment."
+shell_expand(w::AbstractString, vars) = replace(w, r"\$\{?[A-Za-z_]\w*\}?" => function (s)
+    name = String(strip(s, ['$', '{', '}']))
+    get(() -> get(ENV, name, String(s)), vars, name)
+end)
+
+"""The absolute path for the shell word `p` in the folder `base`, or `nothing` when the
+word is not a literal file path."""
+function shell_path(p::AbstractString, base::AbstractString)
+    (isempty(p) || occursin(r"[$`*?<>|]", p)) && return nothing
+    p = replace(p, '\\' => '/')
+    startswith(p, "~/") && (p = replace(homedir(), '\\' => '/') * p[2:end])
+    if Sys.iswindows()
+        m = match(r"^/([A-Za-z])(/.*)?$", p)          # a Git Bash drive path
+        m !== nothing && (p = uppercase(m[1]) * ":" * something(m[2], "/"))
+        startswith(p, "/") && return nothing          # /dev/null and /tmp
+    else
+        startswith(p, "/dev/") && return nothing
+    end
+    normpath(isabspath(p) ? p : joinpath(base, p))
+end
+
+const ROOTS = Dict{String,Union{Nothing,String}}()
+
+"The root of the checkout that contains `path`, or `nothing` without the style guide there."
+function guide_root(path::AbstractString)
+    dir = path
+    while !isdir(dir) && dirname(dir) != dir
+        dir = dirname(dir)
+    end
+    get!(ROOTS, dir) do
+        root = gitout(dir, "rev-parse", "--show-toplevel")
+        root !== nothing && isfile(joinpath(root, GUIDE)) ? root : nothing
+    end
+end
+
+"The reason why the shell text `cmd`, run in the folder `base`, edits files, or `nothing`."
+function shell_reason(cmd::AbstractString, base::AbstractString; escape::Char = '\\', depth::Int = 0)
+    text, bodies = split_heredocs(cmd)
+    for (reader, body) in bodies
+        reader == "cat" && continue                   # `cat` copies the text and runs nothing
+        what = reader in SHELLS && depth < 2 ? shell_reason(body, base; depth = depth + 1) :
+               write_call(body)
+        what === nothing || return reader in SHELLS ? what : "a heredoc contains $what"
+    end
+    vars = Dict{String,String}()
+    into(p) = p !== nothing && guided(p) && guide_root(p) !== nothing
+    command(w) = lowercase(replace(basename(replace(w, '\\' => '/')), r"\.exe$"i => ""))
+    for c in shell_commands(text, escape)
+        words = String[shell_expand(w, vars) for w in c.words]
+        while !isempty(words)
+            if occursin(r"^[A-Za-z_]\w*=", words[1])
+                k, v = split(popfirst!(words), '='; limit = 2)
+                vars[k] = v
+            elseif words[1] in ("time", "exec", "command", "nohup", "env")
+                popfirst!(words)
+            else
+                break
+            end
+        end
+        for t in c.targets
+            p = shell_path(shell_expand(t, vars), base)
+            into(p) && return "the command redirects output into $(basename(p))"
+        end
+        isempty(words) && continue
+        name, args = command(words[1]), words[2:end]
+        plain = filter(a -> !startswith(a, "-"), args)
+        if name in ("xargs", "find")                  # `find -exec sed -i` and `xargs sed -i`
+            k = findfirst(a -> command(a) in ("sed", "perl"), args)
+            k === nothing || ((name, args) = (command(args[k]), args[k+1:end]))
+        end
+        if name in ("cd", "pushd", "set-location")
+            p = isempty(plain) ? nothing : shell_path(plain[end], base)
+            p === nothing || (base = p)
+        elseif name == "sed" && any(a -> occursin(r"^(?:-[A-Za-z]*i|--in-place)", a), args)
+            return "`sed -i` edits a file in place"
+        elseif name == "perl" && any(a -> occursin(r"^-[plnae0-9]*i", a), args)
+            return "`perl -i` edits a file in place"
+        elseif name == "patch"
+            return "`patch` edits files"
+        elseif name == "git"
+            k = 1
+            while k <= length(args) && startswith(args[k], "-")
+                k += args[k] in ("-C", "-c") ? 2 : 1
+            end
+            k <= length(args) && args[k] == "apply" && return "`git apply` edits files from a patch"
+        elseif name in FILE_CMDLETS
+            return "`$(words[1])` writes a file"
+        elseif name == "tee"
+            any(a -> into(shell_path(a, base)), plain) && return "`tee` writes a file in the repository"
+        elseif name in ("cp", "mv", "copy-item", "move-item") && length(plain) >= 2
+            dest = shell_path(plain[end], base)
+            if dest !== nothing && guide_root(dest) !== nothing
+                for a in plain[1:end-1]
+                    src = shell_path(a, base)
+                    src === nothing && continue
+                    guided(isdir(dest) ? src : dest) && guide_root(src) === nothing &&
+                        return "`$name` brings $(basename(src)) into the repository"
+                end
+            end
+        end
+        script = lowercase(splitext(words[1])[2]) in SCRIPT_EXTS
+        name in INTERPRETERS || script || continue
+        if name in INTERPRETERS
+            for k in 1:length(args)-1
+                args[k] in ("-c", "-e", "-E", "--eval", "-Command", "-command") || continue
+                nested = name in SHELLS && depth < 2
+                what = nested ? shell_reason(args[k+1], base; depth = depth + 1) : write_call(args[k+1])
+                what === nothing || return nested ? what : "the inline $name code contains $what"
+            end
+        end
+        # A script in a checkout changes through Edit and Write. A script outside one is read here.
+        for a in (script ? words[1:1] : plain)
+            p = shell_path(a, base)
+            (p === nothing || !isfile(p) || !(lowercase(splitext(p)[2]) in SCRIPT_EXTS)) && continue
+            if guide_root(p) === nothing && filesize(p) < 1_000_000
+                nested = endswith(lowercase(p), ".sh") && depth < 2
+                what = nested ? shell_reason(read(p, String), base; depth = depth + 1) :
+                       write_call(read(p, String))
+                what === nothing ||
+                    return "the script $(basename(p)) " * (nested ? "runs a banned command: " : "contains ") * what
+            end
+            break
+        end
+    end
+    nothing
+end
+
+# PreToolUse on Bash and PowerShell.
+function shell_check()
+    json = read(stdin, String)
+    cmd = json_string(json, "command")
+    cmd === nothing && return 0
+    base = something(json_string(json, "cwd"), pwd())
+    powershell = json_string(json, "tool_name") == "PowerShell"
+    why = powershell && occursin(WRITE_CALLS[end][1], cmd) ? "the command contains a .NET file write" :
+          shell_reason(cmd, base; escape = powershell ? '`' : '\\')
+    why === nothing && return 0
+    println(stderr, "Shell edit check (dev/prose/lint.jl --shell): $why.\n",
+            "This repository bans file edits through the shell (CLAUDE.md, Working rules). ",
+            "Create and change files with the Write and Edit tools, which run the prose ",
+            "checks. This rule covers scratch files and scripts. Print results to standard ",
+            "output, or redirect command output to a path outside the repository.")
+    2
+end
+
 function main(args)
     root = something(gitout(pwd(), "rev-parse", "--show-toplevel"), pwd())
     # a bug here must not get in the way of editing: report it and pass
-    "--hook" in args && return try
-        hook()
-    catch e
-        println(stderr, "dev/prose/lint.jl --hook failed: ", sprint(showerror, e))
-        0
+    for (flag, f) in ("--hook" => hook, "--guide" => guide_check, "--guide-read" => guide_read,
+                      "--guide-forget" => guide_forget, "--shell" => shell_check)
+        flag in args && return try
+            f()
+        catch e
+            println(stderr, "dev/prose/lint.jl $flag failed: ", sprint(showerror, e))
+            0
+        end
     end
     "--staged" in args && return staged(root)
     report(root, filter(a -> !startswith(a, "--"), args), "--fix" in args)

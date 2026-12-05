@@ -51,9 +51,15 @@ of runtests.jl's outer `@testset` (one top-level expression: its locals live to 
   The docs environment has no ForwardDiff/Optim, and `Vec3` clashes with Makie there.
 - User-facing prose (`README.md`, `BriareusGUI/README.md`, `docs/src/`,
   `docs/literate/*.jl`, public docstrings): follow
-  [reference/prose-style.md](reference/prose-style.md). Write clear, unhurried technical
-  English (short 3–5 sentence paragraphs, complete clauses, standard technical verbs,
-  serial commas). Keep prose free of "we"/"you", using direct imperatives for user
+  [reference/prose-style.md](reference/prose-style.md). A hook in `.claude/settings.json`
+  blocks an edit that adds prose (Markdown text, docstrings, or comments) until the session
+  has read that guide in full, and again after each compaction. Edits through the shell
+  are banned: create and change files with the Write and Edit tools only, scratch scripts
+  included. A second hook blocks shell commands that edit files, such as `sed -i`, a
+  redirect or copy into the repository, and inline code or a scratch script that opens a
+  file for writing. Write clear, unhurried technical English (short 3–5 sentence
+  paragraphs, complete clauses, standard technical verbs, serial commas). Keep prose free
+  of "we"/"you", using direct imperatives for user
   actions and active verbs with software subjects for code behavior instead of awkward
   passives. Avoid `of`-chains, telegraphic verb-gapping, mind verbs for software, folksy
   monosyllables, and refactor history. Never point user-facing prose to unpublished

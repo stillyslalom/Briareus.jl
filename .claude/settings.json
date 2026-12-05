@@ -1,5 +1,27 @@
 {
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/dev/prose/lint.jl\"; [ ! -f \"$f\" ] || exec julia --startup-file=no --compile=min \"$f\" --guide",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/dev/prose/lint.jl\"; [ ! -f \"$f\" ] || exec julia --startup-file=no --compile=min \"$f\" --shell",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write|MultiEdit",
@@ -7,6 +29,40 @@
           {
             "type": "command",
             "command": "f=\"$CLAUDE_PROJECT_DIR/dev/prose/lint.jl\"; [ ! -f \"$f\" ] || exec julia --startup-file=no --compile=min \"$f\" --hook",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Read(**/prose-style.md)",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/dev/prose/lint.jl\"; [ ! -f \"$f\" ] || exec julia --startup-file=no --compile=min \"$f\" --guide-read",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/dev/prose/lint.jl\"; [ ! -f \"$f\" ] || exec julia --startup-file=no --compile=min \"$f\" --guide-forget",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/dev/prose/lint.jl\"; [ ! -f \"$f\" ] || exec julia --startup-file=no --compile=min \"$f\" --guide-forget",
             "timeout": 30
           }
         ]
