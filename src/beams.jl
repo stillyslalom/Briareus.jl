@@ -331,8 +331,7 @@ with the beam–target intersection points. These were exported at 299 beam hits
 5 × 10⁻⁴ in f, and 1.3 × 10⁻³ in ΔL. Only M and the cut were fitted, to the VisRad
 deposition on 48 plates normal to single NIF beams (0.06–0.22% rms per element). On
 32 tilted plates and on normal plates up to 15 mm past focus, the model is then within
-0.12–0.27% rms of VisRad, against 1.3–4.6% for the tabulated profile that it replaces
-(`reference/research-notes.md`, "VisRad's beam profile law").
+0.12–0.27% rms of VisRad, against 1.3–4.6% for a tabulated profile.
 
 `envelope` sets ρ for every beam (a number), per beam name (a `Dict`, where beams not in
 it take the default), or `nothing` for the VisRad default (ln 1000)^(1/n₀). The default
@@ -355,8 +354,7 @@ operator use, is unchanged. The band lies where the law is least constrained, si
 VisRad deposition fits a cut at α = ln 1000 or none equally well. `taper = 1` (one
 e-fold, intensities between 10⁻³ and e × 10⁻³ of the local peak) changes the element rms
 against VisRad on 59 probe plates by at most 0.011 percentage points, and NIF wall
-deposition by at most 7 × 10⁻⁵ of its peak (`reference/research-notes.md`, "VisRad's
-beam profile law").
+deposition by at most 7 × 10⁻⁵ of its peak.
 
 Some dependences were not identified:
 - any dependence on the final-optic distance (every run had 769.5 cm) or on the

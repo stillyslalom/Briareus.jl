@@ -35,10 +35,9 @@ al., PoP 26, 2019). Build one with [`capsule_drive`](@ref). Fields:
   From the orthonormal coefficients `cₗₘ` of `ylm_moments` (or
   `drive_history(...; ylm = true)`), `bₗₘ = √((2l+1)/4π) cₗₘ / a₀`.
 
-The angular structure is that of the flux on the initial capsule radius; applying it
-at a moving ablation front far inside that radius changes the geometric smoothing
-(`hydro_coupling.md` §2, pitfall 2). The drive is gray, without a spectral (M-band) split
-(ROADMAP "Spectral radiosity").
+The angular structure is the structure of the flux on the initial capsule radius.
+Applying it at a moving ablation front far inside that radius changes the geometric
+smoothing. The drive is gray, without a spectral (M-band) split.
 """
 struct CapsuleDrive
     time::Vector{Float64}
@@ -105,7 +104,7 @@ end
 The capsule drive of a [`drive_history`](@ref) result for a capsule-only hydrodynamics
 run. The drive is sampled on a uniform grid of spacing `≤ dt` ns that spans the solved
 times of the history, or on the given `times`, which must lie within them. The default
-`dt` is 50 ps (`hydro_coupling.md` §(c)). The Legendre moments `aₗ` are interpolated
+`dt` is 50 ps. The Legendre moments `aₗ` are interpolated
 linearly between the history steps and divided by the interpolated `a₀`. `flux` is `a₀`
 and `Tr` its radiation temperature; at the history times both equal the `flux` and `Tr`
 of the history exactly. Run `drive_history(...; lmax = 8)` for the moments through

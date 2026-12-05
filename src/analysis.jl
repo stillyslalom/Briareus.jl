@@ -320,8 +320,7 @@ by `W = ylm_weights(t, 1:nelements(t); lmax = 30)`, built once, with
 average the illumination over each facet, which lowers `σₗ` at second order in the
 element size. On the 60 OMEGA beams with SG4 spots on R = 0.5 mm, `σ` (l ≤ 30) is 3.5%
 low at `n = 20` (edges 0.055 R) and 1.7% low at `n = 30`, and a Richardson extrapolation
-of the two is 0.3% low (`reference/research-notes.md`, "Hard-sphere direct-drive
-illumination").
+of the two is 0.3% low.
 """
 function mode_rms(c::AbstractVector, lmax::Integer; m::Symbol = :all)
     m in (:all, :zero, :nonzero) ||
