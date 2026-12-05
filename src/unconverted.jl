@@ -37,10 +37,9 @@ NIF 1ω and 2ω footprints (NIF User Guide §4.5, §5.6.1). The 1ω footprint is
 about 22 mm with its nearest edge about 4.8 mm from the 3ω aim point, and the 2ω
 footprint a square of about 12 mm with its nearest edge about 2.9 mm away. The focal
 shift is +460 mm for 1ω (MacFarlane 2003) and about +270 mm for 2ω, derived from
-fused-silica dispersion (see reference/research-notes.md).
+fused-silica dispersion.
 
-The absorption and x-ray conversion relative to 3ω are an *engineering default* with
-low confidence. They are the ratios on gold disks at the lowest intensity measured,
+The absorption and x-ray conversion relative to 3ω are an *engineering default*. They are the ratios on gold disks at the lowest intensity measured,
 about 3 × 10¹³ W/cm² with pulses of about 1 ns, held constant below that intensity.
 - 1ω: absorption 0.82 against 0.93 at 3ω (Ze et al., UCRL-86414 (1981), Fig. 4) gives
   0.88; conversion of the absorbed energy 0.50 against 0.57 (Mead et al., LA-UR-86-300
@@ -52,8 +51,9 @@ about 3 × 10¹³ W/cm² with pulses of about 1 ns, held constant below that int
 Unconverted light reaches hardware at ~10¹⁰–10¹² W/cm², 1.5–3.5 decades below these
 data. The ratios rise toward 1 as the intensity falls, and inverse-bremsstrahlung
 absorption is near complete in that regime. Before a plasma forms, cold metals reflect
-1ω almost entirely, and cold silicon transmits it (research notes, "Unconverted
-light: absorption and conversion vs. wavelength").
+1ω almost entirely, and cold silicon transmits it (optical constants of Johnson and
+Christy, Phys. Rev. B 6, 4370, 1972, and Palik, Handbook of Optical Constants of Solids,
+1985).
 """
 nif_unconverted() = [UnconvertedColor(:omega1; footprint = 22.0, edge = 4.8, focal_shift = 460.0,
                                       absorption = 0.88, conversion = 0.88),
@@ -251,7 +251,7 @@ beam is expanded into its four beamlets, and `offsets` sets the displacement dir
 of other beams, as in [`talis_check`](@ref). The light at a target is the image of the
 near-field aperture, so its intensity is taken to be uniform across the square, as a
 flat top. The blur of the edge by the phase plate, about 0.1 mm, is not modeled. The
-geometry is *derived* (confidence medium; research notes, "Unconverted light (NIF)").
+geometry is *derived*.
 
 `ratio` gives, per color, the unconverted power as a fraction of the 3ω `power` of each
 beam, e.g. `(omega1 = 0.05, omega2 = 0.01)`, as a number or as a vector with one entry
@@ -879,12 +879,12 @@ A surface below the threshold stays a cold mirror, and the NIF curvature rule di
 its specular 1ω reflection. The rule requires a curvature radius ≤ 2 mm in one
 dimension, ≤ 5 mm in two, or dimpling (User Guide §5.6.1). Above the threshold a plasma
 forms, and the cold-mirror reflection no longer applies. The default 10⁸ W/cm² is an
-*engineering default* with low confidence. It is the general guideline of the User
+*engineering default*. It is the general guideline of the User
 Guide for the onset of weakly ionized plasma on a metal surface (§4.4, citing Spaeth et
 al., Fusion Sci. Technol. 69, 25 (2016)), taken as the end of specular reflection. No
 facility criterion for specularity sets it. It applies only to metals, and silicon and
 plastics need separate values. A fluence-driven change of the surface (melting,
-roughening) is not modeled. See the research notes, "Unconverted light over time".
+roughening) is not modeled.
 """
 function specular_check(h::IrradianceHistory; threshold::Real = 1e8, parts = nothing, colors = nothing)
     t = h.target

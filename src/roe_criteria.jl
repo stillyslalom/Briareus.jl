@@ -44,8 +44,7 @@ The velocity per percent of mode 1 ([`HOTSPOT_VELOCITY_PER_PERCENT`](@ref)) is l
 about 0.75%, 75 km/s at the default, and saturates past it, so a larger score, such as
 that of a lost NIF quad (1.3 to 1.7% of mode 1), is an upper bound of the speed. The
 default thresholds lie inside the linear range and the saturation is monotone, so the
-tiers hold; a threshold above the linear range needs a saturation model (research
-notes, "Beam rules of engagement").
+tiers hold; a threshold above the linear range needs a saturation model.
 """
 function roe_hotspot_velocity(; green::Real = 30.0, amber::Real = 65.0, measure::Symbol = :change,
                               name = :hotspot_velocity, case::Symbol = :default, kwargs...)
@@ -279,7 +278,8 @@ raises the `ArgumentError` of the proxy.
 
 The thresholds are engineering defaults and not facility criteria: those of
 [`roe_corona_rms`](@ref) scaled by 0.38, the ratio of the pressure nonuniformity to the
-nonuniformity of the absorbed intensity on an OMEGA case (research notes), and rounded.
+nonuniformity of the absorbed intensity computed by Briareus on an OMEGA case, and
+rounded.
 """
 function roe_ablation_pressure(op::CoronaOperator; lmax::Integer = 30, green::Real = 0.008,
                                amber::Real = 0.02, measure::Symbol = :rise,

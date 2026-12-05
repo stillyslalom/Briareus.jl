@@ -87,8 +87,7 @@ infeasibility–complementarity measure halved?) requires a solved one. After a 
 run that ends above the limits, the multipliers are updated, while the penalty, the
 inner tolerance and the reference of the test are held. A cap therefore never grows the
 penalty toward the infeasible verdict. The usual test is applied to a capped run that
-ends within the limits. `capped` in the result counts both kinds (research notes, "Least
-violation, capped inner runs and phase 1's budget"). A run that ends above its limits,
+ends within the limits. `capped` in the result counts both kinds. A run that ends above its limits,
 infeasible or stopped by a budget, the time limit or the callback, returns its iterate
 of least violation instead of its last (the `least_violation` and `last_feasible` fields
 of [`PointingResult`](@ref)).
@@ -98,9 +97,8 @@ a thousand evaluations; the dropped-bundle tutorial passes 1,000. Small early ca
 measured as an alternative: they saved evaluations on some of these cases and cost drive
 on others. A problem with hundreds of parameters, whose evaluations take seconds and
 whose start is far from the limits, gains from a cap of about 100, which updates the
-multipliers sooner. A 276-parameter re-pointing completed one outer iteration in an hour with
-`iterations = 1000`, and six in 40 minutes with 100 (research notes, "The inner
-budget").
+multipliers sooner. On a re-pointing with a few hundred parameters, a cap of 100
+completed several outer iterations in less time than a cap of 1000 needed for one.
 
 The cap on iterations does not bound the evaluations of an inner run, which line
 searches consume. An inner run can spend hundreds of them on 1e-4 of the objective
@@ -113,8 +111,7 @@ the cap at the final tolerance, and a small cap needs a larger `outer`. A coarse
 of the run within limits in the dropped-bundle tutorial has 92 parameters, and its
 default run spent 795 of its 1,044 evaluations in one inner run. With a cap of 100, it
 converged in 10 outer iterations and 766 evaluations at 0.06% less drive. With a cap of
-30, it ended at `outer = 30` unconverged (research notes, "Inner-run options, a
-wall-loss scenario warning and laser delivery figures").
+30, it ended at `outer = 30` unconverged.
 
 `inner_reltol` (default 1e-10; 0 turns it off) is the relative value tolerance of the
 inner runs above, also used by phase 1. The default ends the inner runs of a drive
@@ -122,8 +119,7 @@ objective where the objective is flat along the limits, short of stationarity; t
 distance is recorded in the `stationarity` of the result. A tighter tolerance costs
 evaluations. On the run within limits in the dropped-bundle tutorial, a tolerance of 1e-12
 gives a stationarity of 1.9e-5 against 1.2e-3 for 2.1 times the evaluations, with the drive
-the same within the 1e-4 spread of the flat family (research notes, "Multipliers from the
-converged active set"). When the multipliers or bound sensitivities of a result matter,
+the same within the 1e-4 spread of the flat family. When the multipliers or bound sensitivities of a result matter,
 continue it tighter through `from` with a smaller `inner_reltol`.
 
 The `constraints` and `outcome` of the result report each constraint against its limit,
@@ -165,10 +161,9 @@ display.
 
 On the dropped-bundle test case made infeasible, phase 1 reached the verdict in 577
 evaluations, where the augmented Lagrangian had none after 2,195. On feasible starts,
-phase 1 cost 8% fewer to 29% more evaluations (research notes, "A verdict on
-conflicting constraints"). On the constrained cases of the test suite that start
+phase 1 cost 8% fewer to 29% more evaluations. On the constrained cases of the test suite that start
 outside their limits, it cost −23% to +54%, with drive designs 3e-4 apart on a flat
-family (research notes, "Defaults changed (2026-11-19)").
+family.
 
 **VisRad's hard cut.** A scenario can deposit with a [`VisRadProfile`](@ref) at its
 hard cut (`taper = 0`, its default). Every deposition-derived quantity then jumps where
@@ -207,8 +202,7 @@ by the multipliers from one inner run to the next. The limits are met without st
 which stall the line search, and without stages of loosened limits set by hand. The
 design also ends at its limits. With penalty terms, it ends where the terms balance the
 objective. On the dropped-bundle tutorial, this gave 0.35% more drive in a comparable
-number of evaluations, 997 against 1,072 for the penalty form (research notes,
-"Constrained re-pointing").
+number of evaluations, 997 against 1,072 for the penalty form.
 """
 Base.@nospecializeinfer function optimize_pointing(
                            s::_AbstractScenario, @nospecialize(objective);
@@ -539,8 +533,7 @@ or beyond them, and the other components get zero (complementarity). The iterate
 estimate `λ ← max(0, λ + μ g)` after each inner run is exact only when the inner run
 ended at a stationary point. The inner runs of a drive objective end on their value
 tolerance instead. At a large penalty `μ`, the update then zeroes the multipliers of
-active limits at which the design ends a few 1e-5 inside (research notes, "Multipliers
-from the converged active set").
+active limits at which the design ends a few 1e-5 inside.
 
 The fit costs one Jacobian of the objective and the constraints after the run, the
 cost of a gradient, which is not counted in `evaluations`. Several sets of multipliers
@@ -583,8 +576,7 @@ constraints and bounds can leave a flat family of designs, as for a drive object
 under several active gates, and the run can end short of stationarity when its inner
 runs end on their value tolerance. In both cases the derivative can differ from the
 gain of a wider box by its whole size. A sign that would move the parameter inward
-marks a bound that does not hold it (research notes, "Multipliers from the converged
-active set"). A restart with `from` in the wider box measures the gain.
+marks a bound that does not hold it. A restart with `from` in the wider box measures the gain.
 
 **VisRad's hard cut.** When `optimize_pointing` optimized a scenario with the hard cut
 on a profile tapered below its cut (`smooth_cut`, its default), `tapered_value` is the
@@ -1015,7 +1007,7 @@ Print a power accounting and flux-moment summary of an evaluation. The summary l
 The residual is the delivered power minus the power absorbed and clipped. It is the
 light that does not strike a surface plus the error of the deposition quadrature;
 `DepositionOperator` conserves the power of each beam to 1e-4 when nothing clips. The
-residual prints as `missed` when positive and as `quadrature excess` when negative,
+residual displays as `missed` when positive and as `quadrature excess` when negative,
 where the quadrature counts more power than the beams deliver.
 """
 function report(io::IO, ev::Evaluation; lmax::Integer = 6, minor::Real = 1e-3)

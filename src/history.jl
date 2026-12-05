@@ -143,8 +143,7 @@ solution of the step is then split by `spectral_solve` with the `edges`, `therma
 and group albedos of the split, and `spectral` contains the other keywords of
 `spectral_solve` (`spot`, `tol`, ...). The M-band is a diagnostic, and the gray history
 (every other record) is identical with or without it. It costs about 6% of a small
-history (600 elements), and less than the run-to-run spread on N221204 (research notes,
-"Per-cone M-band in the drive history (2026-10-27)"). `mband = nothing` turns it off.
+history (600 elements), and less than the run-to-run spread on N221204. `mband = nothing` turns it off.
 
 The temperature-dependent albedos of each step are iterated to `tol` (see `solve`),
 starting from the temperatures of the previous step.
@@ -173,8 +172,7 @@ transition and after it, `α_before` comes from the history, and the stored ener
 it re-emits (below) is that of the wall element scaled by `α/α_before` (`1 − s f`). Its
 heat front does not depend on this. `wall_history = false` evaluates the albedo at `t`,
 for walls and foils alike. This was the behavior before 2026-10-24, and for foils before
-2026-11-19. See the research notes, "N221204 late-time drive (2026-10-24)" and "Intact
-windows follow the wall's history (2026-11-19)".
+2026-11-19.
 
 **Wall re-emission.** The self-similar loss never gives energy back: when `T` falls,
 `t_eff` grows and the loss only shrinks. With `wall_release = true` (the default, with
@@ -201,9 +199,7 @@ it at half its running maximum. An element without flux would otherwise take
 `reference_temperature`. A wall heated again after cooling takes back the energy of its
 surface layer, but never more than the flux on it: its radiosity is kept ≥ 0 (albedo 0,
 no emission, *engineering*). `released` records the re-emitted power per component, and
-`energy_budget` integrates it; `absorbed` is net of it. See the research notes, "Wall
-re-emission and the capsule radius (2026-10-24)" for the closure and "Capsule
-absorption, conversion and the ablating-wall release (2026-10-25)" for `release` 1.0.
+`energy_budget` integrates it; `absorbed` is net of it.
 
 **Computed lip closure.** Each entrance-hole lip with a [`LipClosure`](@ref) albedo has
 a closure depth `d`, open at `times[1]`. The depth is advanced over each step from the
@@ -842,8 +838,7 @@ history. A standalone `solve` at a time partway through a pulse, or the default 
 of a scenario, evaluate a [`WallLossAlbedo`](@ref) as if the wall had been at its
 present (or reference) temperature since `t = 0`, without the history or the
 re-emission. On a NIF-like mock-up the capsule drive then differs from that of the
-history by −15 to +64%, and P2/P0 by up to 3.6 percentage points (research notes, "Drive
-histories: sliver steps and the albedo of a phase (2026-11-18)").
+history by −15 to +64%, and P2/P0 by up to 3.6 percentage points.
 """
 function history_state(t::Target, h, τ::Real; mean = ())
     alb = get(h, :albedo, nothing)

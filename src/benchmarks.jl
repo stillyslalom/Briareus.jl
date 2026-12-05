@@ -180,7 +180,7 @@ and a fitted multiplier of 0.30; the inside zone is at Mach 0 with a fitted mult
 of the HYBRID-E hohlraum fitted, and a caller with a target passes its half-length, as
 `examples/n221204.jl` does with `geometry.length / 2`.
 
-*Derived* (research notes, "Two-zone CBET calibrated to PRE 109 Fig. 9"): the model is an
+*Derived*: the model is an
 effective calibration to one HYDRA simulation of one shot and does not describe a
 measured plasma state. Times are shot times, so the model applies to pulses timed like
 N221204's.
@@ -221,9 +221,8 @@ Its dCF/dΔλ at peak is 0.17–0.20 per Å, whereas HYDRA's N220919 and N221204
 shifts the time tables for a pulse whose rise comes `delay` later than N221204's (a
 negative `delay` for an earlier rise); `leh_z` is as in [`n221204_cbet`](@ref).
 
-*Derived* (research notes, "Joint multi-shot CBET calibration (2026-10-24)"): the
-parameters are effective values fitted to HYDRA and do not describe a measured plasma
-state.
+*Derived*: the parameters are effective values fitted to HYDRA and do not describe a
+measured plasma state.
 """
 hybride_cbet(; leh_z = _HYBRIDE_LEH_Z, offset::Real = 0.5, delay::Real = 0.0) =
     _calibrated_two_zone(_HYBRIDE_FIT; leh_z, offset, delay)
@@ -258,11 +257,13 @@ and 0.028 (N210808), and 0.024 over all shots, against 0.027 / 0.016 / 0.047 and
 over all shots for `hybride_cbet`. Its loss is 0.059, against 0.120 with the null in
 1–1.55 Å. The null is 0.24 ± 0.20 Å at 5.6 ns (0.29 at 7 ns), and dCF/dΔλ is 0.137 ± 0.011
 per Å at peak (2.5–2.75 Å), linear from 1 Å. HYDRA's cross-shot response stays 2–3×
-flatter, which is not supported by the measured hot-spot P2 sensitivity (research notes).
+flatter, which the measured hot-spot P2 sensitivity of about 50–75 µm per Å does not
+support (Ralph et al., Nat. Commun. 15, 2975 (2024); Kritcher et al., PRE 109, 025204
+(2024)).
 `delay` and `leh_z` are as in [`hybride_cbet`](@ref).
 
-*Derived* (research notes, "Joint multi-shot CBET calibration: the null"): the parameters
-are effective values fitted to HYDRA and do not describe a measured plasma state.
+*Derived*: the parameters are effective values fitted to HYDRA and do not describe a
+measured plasma state.
 """
 hybride_cbet_iraum(; leh_z = _HYBRIDE_LEH_Z, offset::Real = 0.5, delay::Real = 0.0) =
     _calibrated_two_zone(_HYBRIDE_IRAUM_FIT; leh_z, offset, delay)
@@ -343,9 +344,7 @@ until about 3.6 ns, near the breakout of the first shock from the ablator into t
 ice–gas surface can move. The curve therefore follows the ablator–fuel interface
 (1.050 mm initially) or the center of mass of the fuel, and the ablation front is ruled
 out. It reaches its minimum at bang time (9.53 ns). It is the only published radius
-history of the N221204 capsule. See the research notes, "Capsule radius schedules:
-published histories and the API (2026-10-26)"; [`kritcher2024_radius`](@ref) gives it
-as a schedule.
+history of the N221204 capsule. [`kritcher2024_radius`](@ref) gives it as a schedule.
 """
 kritcher2024_capsule() = _data_table("kritcher2024_fig1.csv")
 
@@ -478,8 +477,7 @@ SBS starts as the inner power reaches its peak. On this axis the pre-CBET quad p
 at half its 9 TW peak at 4.74 ns. SBS peaks at 5.3 ns (23°) and 5.75 ns (30°) and ends
 by 6.6–6.9 ns. The 30° cone ends first, which the paper attributes to refraction and
 absorption by an on-axis density spike (§III C). `examples/n221204.jl` uses this table
-for `backscatter=history`. Research notes, "Inner-cone SBS time histories and the
-late-time refraction (2026-10-25)".
+for `backscatter=history`.
 """
 kemp2026_sbs() = _data_table("kemp2026_fig2.csv")
 

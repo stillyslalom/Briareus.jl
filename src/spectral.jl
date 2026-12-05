@@ -104,8 +104,7 @@ source of the element is `ηP/A` less the M-band (which is capped at `ηP/A`).
 
 By default the conversion of laser light to M-band (> 1.8 keV) in gold at normal incidence
 is ~1% at 10¹⁴ and ~20% at 10¹⁵ W/cm² (Dewald et al., PoP 15, 072706, 2008, as quoted in
-Dewald et al., PoP 27, 2020, **M**; sources in the research notes, "Spectral radiosity,
-M-band and a synthetic Dante"). With the upper band edge at 2.85 keV, 1/3 of a flat band
+Dewald et al., PoP 27, 2020, **M**). With the upper band edge at 2.85 keV, 1/3 of a flat band
 lies above 2.5 keV, which is Dewald 2020's share of the hohlraum M-band above the Mo edge
 (**L**). The element-averaged intensity of the default form depends on the mesh across a
 spot (the fraction goes as I^1.3); the per-group form does not.
@@ -240,8 +239,7 @@ lower M-band edge `m.band[1]` (which must be one of `edges`) and the gray albedo
 (`nothing`) below it. Use with `thermalize = true`: the rest of the gray albedo is
 re-emitted thermally, so the group sums stay equal to the gray solution.
 
-The default ``α_M`` = 0.55 is **calibrated** (research notes, "Spectral radiosity, M-band
-and a synthetic Dante" and "Laser-spot spectrum"): with `nif_mband()`, thermalized and
+The default ``α_M`` = 0.55 is **calibrated**: with `nif_mband()`, thermalized and
 the laser spots thermal at the local radiation temperature (`spot = :radiation`), it
 gives Dewald et al. 2020's recirculating-to-laser M-band ratio ``F_M`` ≈ 2 on their setup
 (`examples/mband_dewald2020.jl`; 0.5 under the `:brightness` rule). It is fitted to
@@ -365,9 +363,10 @@ e.g. `spectral_edges()`).
   The rest is split by Planck fractions, by `spot`:
   - `:radiation` (default): the converted x-rays less the M-band are split at the
     radiation temperature `(H/σ)^¼` of the element, which its incident flux sets. The
-    coronal emission of a laser spot is thermal at about the cavity temperature, and its
-    hard part is non-Planckian M-band (research notes, "Laser-spot spectrum"). The
-    stored-energy emission, and with `thermalize` the thermal re-emission, is split at
+    hard part of the coronal emission of a laser spot is non-Planckian M-band (Chen et
+    al., Phys. Rev. E, 2024). The rest is taken as thermal at about the cavity
+    temperature, after the Planckian-plus-power-law source of Sacks et al.
+    (LA-UR-23-31376, 2024). The stored-energy emission, and with `thermalize` the thermal re-emission, is split at
     the wall temperature `((B − ηP/A)/σ)^¼`, the brightness of the element radiosity
     without its converted laser part;
   - `:wall`: the converted x-rays also at the wall temperature;

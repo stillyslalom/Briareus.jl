@@ -62,7 +62,7 @@ two regions:
   `D` normal to the line of sight about `center`, cut to the target extent, with
   `pixels` rays across it. `center` is a point (mm) or a part name, which stands for the
   area-weighted centroid of the part. The field of view of a NIF Dante is ±30 mm at TCC
-  in the 2004 design (research notes, "Dante-family hardware and geometry"). Every
+  in the 2004 design (Dewald et al., RSI 75, 3759 (2004)). Every
   surface of a target that faces the detector therefore lies inside it, such as walls
   seen through windows, packages and shields.
 

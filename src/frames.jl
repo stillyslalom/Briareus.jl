@@ -143,8 +143,8 @@ The frame equals [`euler_frame`](@ref)`(origin, theta, phi, roll)`. The second f
 the port of a beam ([`port_angles`](@ref)), and the third takes a facility port by name
 ([`port_angles`](@ref)`(facility, port)`). According to the documentation of the VisRad
 coordinate transform tool, its diagnostic-port frames share the origin and `z`. The `x`
-axis along θ̂ is an assumption at low confidence, because VisRad port frames have not been
-seen in a sample workspace (research notes, "Frames and placement (2026-10-28)").
+axis along θ̂ is an unverified assumption, because no sample workspace shows a VisRad port
+frame.
 """
 port_frame(θ, φ; roll = 0.0, origin = (0.0, 0.0, 0.0)) = euler_frame(origin, θ, φ, roll)
 port_frame(b::Beam; roll = 0.0, origin = (0.0, 0.0, 0.0)) = port_frame(port_angles(b)...; roll, origin)

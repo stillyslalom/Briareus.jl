@@ -153,7 +153,7 @@ photon energy (eV) include filter transmissions, mirror reflectivities, detector
 sensitivities (V/GW) and the responses of whole channels (V/GW); curves against time (ns)
 include area histories ([`DanteView`](@ref)). Outside the table, the end values are held
 (`extrapolate = :hold`, for factors and histories), or the curve is zero (`:zero`, for a
-whole response). The file form reads a CSV with a header line and two columns, the
+whole response). The file form loads a CSV file with a header line and two columns, the
 abscissa and the value.
 
 Linear interpolation is kept for every kind of curve. Henke's constants themselves are
@@ -164,8 +164,7 @@ response. On the filters of 17 of the 18 Dante 1 channels tabulated at 167 point
 decade, the worst Planck-weighted response error is 4% read linearly and 9% read
 log-log. Log-log is far better only on smooth, steep curves, such as the 250 µm Al filter
 of channel 16 (44% read linearly against 0.3% read log-log). Tabulate a curve at the
-edge energies (research notes, "Dante channel responses and the unfold", interpolation
-of tabulated curves).
+edge energies.
 """
 struct TabulatedCurve
     E::Vector{Float64}

@@ -340,10 +340,8 @@ end
 The distance (mm) of the NIF final focus lens upstream of the 3ω focus, 7700 mm. The
 unconverted-light footprints ([`unconverted_deposition`](@ref), [`talis_check`](@ref),
 [`Omega1KeepOut`](@ref)) converge on the chief ray from the lens center at this distance,
-and it is the default of their `lens_distance`. The value is *derived* for the 1ω
-footprint model, with medium confidence (research notes, "Later search (2026-10-16): LMF
-Shot RI Resources and the VisRad manual", under the 1ω footprint model). No facility
-document gives it as a design-rule constant.
+and it is the default of their `lens_distance`. The value is a *derived* estimate
+for the 1ω footprint model, not a facility design-rule constant.
 """
 const NIF_LENS_DISTANCE = 7700.0
 

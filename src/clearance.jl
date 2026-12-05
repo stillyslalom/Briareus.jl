@@ -235,8 +235,8 @@ UniformScatter(fraction; radius = 23.0) = UniformScatter(fraction, radius)
 """
     nif_wings(; halo = 0.01, rmax = 1.5, scatter = 1e-3, scatter_radius = 23.0)
 
-Returns the default NIF clearance wing model. Its values are engineering defaults (see
-reference/research-notes.md), and no facility criterion sets them; override them with
+Returns the default NIF clearance wing model. Its values are engineering defaults, and no
+facility criterion sets them; override them with
 measured far-field data. The model has two wings:
 
 - a 1% power-law halo, truncated at the spatial-filter angle. OMEGA measured < 1%

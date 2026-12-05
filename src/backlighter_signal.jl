@@ -129,8 +129,7 @@ coefficient `c_c` differ by class, so each class has a separate peak and optimum
   3.2% at and below hνₛ;
 - a prepulsed optimum of 2.0e15 for Ge.
 
-**Why this form.** The reasons are recorded in the research notes, "He-α CE: saturating
-peak (2026-10-26)". The earlier form, `a_c + bL + c_c X + dX² + eXL`, has a peak
+**Why this form.** The earlier form, `a_c + bL + c_c X + dX² + eXL`, has a peak
 `a_c + bL + (c_c + eL)²/(4|d|)` that is convex in `L`. Its peak therefore rose steeply
 toward low `hν`, to 4.1% for Cr and 9.2% for Ti, against the Cr data (3.0% at 0.93e15)
 and the held-out Ti foil. Writing the parabola about its optimum `Y` removes that

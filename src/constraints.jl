@@ -240,8 +240,9 @@ cone at most 1). With a [`drive_floor`](@ref) beside it, the drive is held.
 
 A ceiling on the peak wall irradiance at the value of the reference is an engineering
 limit and is not a published criterion. The published scalings of the growth of the gold
-bubble are written in terms of the picket fluence of the outer cones on the wall (research
-notes), and a `weight` computes that fluence on the same machinery.
+bubble are written in terms of the picket fluence of the outer cones on the wall (Ralph et
+al., PoP 25, 082701 (2018); Izumi et al., PoP 28, 022706 (2021)), and a `weight` computes
+that fluence on the same machinery.
 
 With `exact = true` (the default) the peak itself is held at the limit. The optimizer
 works on the norm, but once the constrained run has converged it compares the
@@ -251,15 +252,14 @@ limit/peak and the run continues from the same design, multipliers and penalty. 
 reported value ([`check_constraints`](@ref), `PointingResult.constraints`) is the peak
 against the limit, and a converged run ends with the peak at or below the limit within
 `feasibility`. The cost is the further outer iterations, when the peak ends above the
-limit (research notes, "Constrained re-pointing").
+limit.
 
 `exact = false` bounds only the norm, and the norm is the reported value. At the limit the
 hot spots of the field are as hot, in the `p`-norm mean, as those of the reference, but
 the peak over the elements may exceed the limit by a margin that depends on where the run
 ends. On the tutorial mesh the margin is 0.1% at `p = 64` and 3% at `p = 16`. On the
 dropped-bundle test case (0.45 mm wall elements) it is 3% at `p = 64` for one of two
-designs that meet the same gates, under another floating-point rounding of the same run
-(research notes, "Constrained re-pointing").
+designs that meet the same gates, under another floating-point rounding of the same run.
 
 Across meshes the ceiling is a ratio to the reference on the same mesh, which changes
 less with the element size than the ratio of the peaks does (rms
@@ -416,14 +416,14 @@ its limit, with one component per beam. A smaller scale, e.g. a pointing toleran
 0.05 mm, makes the same shortfall weigh twenty times more. On a re-pointing whose
 gates conflicted with the keep-out and a ceiling, that change moved the violation from the
 keep-out onto the gates and the ceiling, and each of them ended several times further
-over (research notes, "Least violation, capped inner runs and phase 1's budget", § 6). The
+over. The
 scale should be chosen for the trade the design accepts.
 
 The floor applies to each beam separately. In the augmented Lagrangian each beam
 component has a separate multiplier, which stays zero for a beam clear of its minimum, and
 the term of that beam then vanishes from the inner problem. Each term is as smooth as the
 clearance of its beam. The smallest clearance over the beams would instead have a kink
-wherever the closest beam changes (research notes, "Constrained re-pointing"). The
+wherever the closest beam changes. The
 components follow the beams of the evaluation, so the same constraint can be used for a
 stage on quads and a stage on their beams.
 
@@ -488,8 +488,7 @@ that a ceiling at or near zero (a part meant to stay dark) is met to 1e-6 of the
 delivered power at `feasibility = 1e-3` (an engineering default). The fraction comes
 from the deposition operator, which samples the spot edges: compare a ray trace
 ([`raytrace_deposition`](@ref)) where the light on hardware must be known to better than
-the sampling of the operator (research notes, "Capture and clearance rules as optimization
-quantities").
+the sampling of the operator.
 """
 light_ceiling(reference::Evaluation, names::Symbol...; limit = nothing, kwargs...) =
     _light_constraint(true, _light_limit(reference, names, limit), names; kwargs...)
@@ -601,12 +600,12 @@ error alone produces. Laser delivery and the hohlraum plasma move the shape from
 shot by more, in ways a view-factor model does not carry. A tolerance per degree in
 physical units, chosen for the design, is therefore the usual gate. At
 the pointing floor the gates can cost re-pointing and drive that a tolerance within
-that shot-to-shot spread does not (research notes, "Mode gates in physical units").
+that shot-to-shot spread does not.
 The share of laser delivery can be included in the floor through `mode_uncertainty`'s
 `power`, an rms fraction per pointing unit. On the case of the dropped-bundle tutorial,
 3% per quad raises the floor by 40% at `l = 1` and 21% at `l = 2`, and 5% raises it by 92%
-and 51%. NIF's published beam-to-beam balance is better than 5% (research notes,
-"Inner-run options, a wall-loss scenario warning and laser delivery figures", § 7).
+and 51%. NIF's published beam-to-beam energy balance is better than 5% for full-system
+shots (NIF User Guide, § 4.8, "Laser Performance Operations Model").
 With [`drive_objective`](@ref) the optimizer finds the largest drive within the gates;
 with [`shift_objective`](@ref) it finds the least re-pointing that meets them.
 
@@ -630,8 +629,7 @@ come from an evaluation with the `lpi` and time of the scenario.
 - `floor` (a [`mode_uncertainty`](@ref) result, or a vector of departures per degree)
   makes the floor a lower bound of physical gates: the gate per degree is the larger of
   `gates[l]` and `fraction × floor[l]`, so that a tolerance in physical units is never
-  tighter than the departure pointing error alone produces (research notes, "Mode
-  gates in physical units"). `gates` and `floor` cover the same degrees.
+  tighter than the departure pointing error alone produces. `gates` and `floor` cover the same degrees.
 - `shift` moves the target shape away from the reference shape: the departure is measured
   from the reference coefficients with each listed mode shifted, the laser–plasma model and
   time of the reference still checked. A shift is a pair `l => Δ` (the axisymmetric mode

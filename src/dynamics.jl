@@ -27,8 +27,7 @@ default assumes a turn-on at 0. For HYBRID-E (N221204) the HYDRA laser-absorptio
 of the wall at the waist is 0.38 ± 0.04 mm in at 6 ns (PRE 109, 025204 Fig. 1a, digitized
 as [`pre109_fig1a_wall`](@ref Briareus.Benchmarks.pre109_fig1a_wall)). The emission surface lies outside it, so this value is
 an upper bound on the `saturation` of that platform. Chen et al. 2020 (G-LEH) observed
-the emitting wall 0.5 mm in by 5.5 ns at 0.3 mg/cc and 0.4 mm in at 0.45 mg/cc. See the
-research notes, "Hohlraum dynamics calibrated to published data (2026-10-24)".
+the emitting wall 0.5 mm in by 5.5 ns at 0.3 mg/cc and 0.4 mm in at 0.45 mg/cc.
 """
 struct WallMotion
     speed::Float64
@@ -117,8 +116,7 @@ of the target, and it may be `true`, `false` or cavities of the elements of
 built at that time ([`deposition_at`](@ref)). Before the first keyframe and after the
 last, the nearest keyframe is used. The error against rebuilding at every time falls as
 the square of the spacing. On a NIF hohlraum whose wall moves at 0.1 mm/ns, keyframes
-2, 1 and 0.5 ns apart keep P2/P0 within 0.035, 0.012 and 0.009 percentage points
-(research notes, "Moving wall").
+2, 1 and 0.5 ns apart keep P2/P0 within 0.035, 0.012 and 0.009 percentage points.
 
 Keyframes are built when first needed, and only the `keep` most recently used models are
 held, since the view factors of a fine hohlraum take over 1 GB each. Deposition

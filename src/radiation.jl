@@ -79,7 +79,7 @@ select a solver). The storage of a given `F` is kept unless `storage` names anot
 `HMatrix` is solved only iteratively. Each GMRES iteration is one product with `F`
 accumulated in Float64, so iterative solves reach the same relative residual (1e-12) as
 the preconditioned ones. Float32 storage changes the capsule moments by about 1e-8
-relative (research notes, "Large radiation models"). `RadiationModel(target, F;
+relative. `RadiationModel(target, F;
 solver = :auto)` wraps a given matrix as is.
 """
 struct RadiationModel{M<:AbstractMatrix{Float64}}
@@ -106,7 +106,7 @@ Element count above which `RadiationModel` stores the view factors it computes i
 Float32 (`storage = :auto`) and solves iteratively (`solver = :auto`), 10,000 by
 default. A dense Float64 model stores the view factors and up to two LU
 factorizations, 24N² bytes (6 GB at 16k elements, 38 GB at 40k). The large path needs
-4N² bytes and a Krylov basis (research notes, "Large radiation models").
+4N² bytes and a Krylov basis.
 """
 const LARGE_MODEL = Ref(10_000)
 
@@ -117,7 +117,7 @@ Element count above which `RadiationModel` computes hierarchical view factors
 ([`HMatrix`](@ref), `storage = :auto`), 15,000 by default. At 17.6k elements (the fine
 hohlraum preset), hierarchical view factors are assembled in half the time of the
 Float32 matrix and use a fifth of its memory. They change the capsule moments by about
-1e-8 (research notes, "Hierarchical view factors").
+1e-8.
 """
 const HMATRIX_MODEL = Ref(15_000)
 
@@ -249,8 +249,7 @@ the apertures. Apertures stop the rays here, as walls would. A target is closed,
 `closed = true` balancing (`enforce_closure!`) applies, when every opening has an
 aperture. The fraction is then zero up to cracks where meshes meet without sharing
 vertices, as for a disk aperture of 24 sides in a bore of 20 or 360. Such cracks give
-2–7 × 10⁻⁴ on the cavities of "Closure on bored, windowed and CAD cavities" in the
-research notes. The holes of `hohlraum` meet its caps at shared vertices, and the
+2–7 × 10⁻⁴ on bored, windowed and CAD test cavities. The holes of `hohlraum` meet its caps at shared vertices, and the
 hohlraum does not leak; the fraction was 2.7 × 10⁻³ at h = 1 when the holes had half the
 count of the caps. An opening left without an aperture shows as the share of the view
 that it takes, which may be no larger: 4 × 10⁻³ for a 40 µm waist gap, and 7 × 10⁻² for
@@ -855,8 +854,7 @@ that wall differs from the wall found by a [`drive_history`](@ref) of the pulse.
 NIF-like mock-up the wall albedo is 0.74 against 0.67 at the picket, 0.81 against 0.86
 in the trough and 0.94 against 0.87 at the peak, and the capsule drive is 15–44% off. A
 fixed-time scenario of such a phase takes its albedos from the history
-([`history_state`](@ref); research notes, "Drive histories: sliver steps and the albedo
-of a phase (2026-11-18)").
+([`history_state`](@ref)).
 
 `unconverted` adds the x-ray source of unconverted (1ω, 2ω) light absorbed by the
 target. It is the result of [`unconverted_deposition`](@ref), which contains the
@@ -873,8 +871,8 @@ with ηᵢ the [`conversion_efficiency`](@ref) of its material, `P` the 3ω powe
 absorbed power of the color and `r_c` the `conversion` of the color relative to 3ω. The
 conversion of each color is evaluated at the absorbed flux of that color, an
 *engineering default*. The relative conversions come from gold disks irradiated at one
-wavelength at a time, and no measurement of the conversion of overlapping colors was
-found (research notes, "Unconverted light: absorption and conversion vs. wavelength").
+wavelength at a time (Ze et al., UCRL-86414, 1981; Mead et al., LA-UR-86-300, 1985), and
+no measurement of the conversion of overlapping colors was found.
 With a conversion independent of intensity, this is the 3ω solve of the equivalent
 power `P + Σ_c r_c P_c`, within rounding. `sol.laser` is then the absorbed power of all
 colors, `P + Σ_c P_c`, and `sol.converted` the source above, which

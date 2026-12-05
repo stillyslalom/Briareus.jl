@@ -57,8 +57,7 @@ A scenario with a response (`observe` and a model) warns at construction when it
 built without `albedo` on a target whose materials include a [`WallLossAlbedo`](@ref),
 or a [`BurnthroughAlbedo`](@ref) whose `before` is one. The loss is then taken at the
 reference temperature (250 eV by default). Mid-pulse, this overstated the drive against
-a drive history by up to 1.64 times on a public mock-up (research notes, "Drive
-histories: sliver steps and the albedo of a phase"). `albedo = :reference` marks the
+a drive history by up to 1.64 times on a public mock-up. `albedo = :reference` marks the
 reference temperature as intended and builds the same scenario without the warning.
 
 Objectives need only the moments of the observed flux, so the response is stored

@@ -26,9 +26,10 @@ albedo(m::Material, t = 0.0) = albedo(m.albedo, t)
 Gold hohlraum wall for static solves. Its laser-to-x-ray `conversion` is a constant 0.9
 whatever the `albedo`. Both defaults are the inputs of a published static VisRad model of
 a NIF hohlraum (Young et al., PoP 27, 082702 (2020)). The conversion lies within the
-0.85–0.95 published for NIF hohlraums near peak power, above the 0.68–0.85 of 1 ns Nova
-and Omega hohlraums, which `gold(conversion = 0.75)` suits. The research notes section
-"Material defaults and their sources (2026-11-18)" gives the sources. For a drive history
+0.85–0.95 published for NIF hohlraums near peak power (Olson et al., PoP 19, 053301
+(2012); Swadling et al., PoP 32, 052707 (2025)). It is above the 0.68–0.85 of 1 ns Nova
+and Omega hohlraums (Lindl et al., PoP 11, 339 (2004), Sec. IV), which
+`gold(conversion = 0.75)` suits. For a drive history
 on NIF, use [`nif_gold`](@ref), whose albedo and conversion follow the drive. For a
 directly irradiated foil, use [`foil_material`](@ref).
 """

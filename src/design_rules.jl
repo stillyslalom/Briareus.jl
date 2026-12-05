@@ -90,7 +90,7 @@ equal) the keep-out is the TaLIS 3ω clearance rule of `talis_check` for each be
                     minimum = 0.5)
 
 a surrogate checked against `talis_check` in this package (its `:clearance_3w` worst
-values; see the research notes), not against the facility tool. `talis_check` reports
+values), not against the facility tool. `talis_check` reports
 each hardware part on a separate row, where the keep-out takes the minimum over its parts
 (one keep-out per part gives the rows), and it passes a clearance strictly above
 0.5 mm; on an `leh` component its failure is a review, which a keep-out does not
@@ -591,8 +591,8 @@ no part has a free edge. The margin jumps where the landing moves from one part 
 
 The defaults are the TaLIS values (the 10% contour at least 0.5 mm inside the edge
 with a 0.5° tolerance about TCC; `talis_check` passes a margin at or above 0.5 mm). The
-quantity is a surrogate checked against `talis_check` in this package (see the
-research notes), not against the facility tool. Pass it as `keepout` to the objectives,
+quantity is a surrogate checked against `talis_check` in this package, not against the
+facility tool. Pass it as `keepout` to the objectives,
 which add `weight × Σᵢ max(0, minimum − mᵢ)²` ([`keepout_penalty`](@ref)).
 """
 struct CaptureKeepIn <: AbstractKeepOut
@@ -698,8 +698,8 @@ rule that such a beam fails.
 
 As a keep-out ([`keepout_clearance`](@ref), [`keepout_penalty`](@ref)) the quantity of the
 rule is the margin `max_incidence − incidence` in degrees, held at or above `minimum`. The
-quantity is a surrogate checked against `talis_check` in this package (see the research
-notes), not against the facility tool.
+quantity is a surrogate checked against `talis_check` in this package, not against the
+facility tool.
 """
 struct IncidenceRule <: AbstractKeepOut
     names::Vector{Symbol}
@@ -830,8 +830,7 @@ those of the footprint distance at that point (Danskin's theorem; one-sided at t
 corners of the footprint and where the footprints of two beamlets are equally near). Not
 clearing calls for unconverted-light management (`:management_1w`), a review outside the
 scope of this quantity. The defaults are `talis_check`'s; the quantity is a surrogate
-checked against `talis_check` in this package (see the research notes), not against the
-facility tool.
+checked against `talis_check` in this package, not against the facility tool.
 """
 struct Omega1KeepOut{O,B} <: AbstractKeepOut
     names::Vector{Symbol}

@@ -49,9 +49,9 @@ cones) on the elements of `components`, and its summaries ([`PicketFluence`](@re
 takes the `power` of each beam as its picket power (TW) over a picket of `duration` ns,
 or, with `duration = 1`, as its picket energy (kJ). The second form integrates the pulse
 of each beam (`pulses` keyed as for [`with_pulses`](@ref), with `by`) over
-`window = (t0, t1)` ns. An example window is the first ns after the outer turn-on, the
-convention of the research notes for the pickets of the basecamp and N221204; the same
-window should be used in a design and its reference. The other beams are deposited at
+`window = (t0, t1)` ns. An example window is the first ns after the outer turn-on, over
+which Izumi et al. (2021) average the outer picket fluence. The same window should be
+used in a design and its reference. The other beams are deposited at
 zero power. Deposition is linear in power, so F is the deposition of those beams at
 their picket energies over the area of each element. It is the fluence on the wall,
 with the incidence and the overlap of the spots. Backscatter or transfer in the picket
@@ -78,15 +78,14 @@ half the peak for a Gaussian. k coincident spots give k times the value of one, 
 separated spots the same value as one. `mean` therefore includes the split-quad change
 of Izumi 2021, which a fixed area does not. As an integral, it is smooth in the pointing
 and nearly independent of the mesh. The two measures differ when the picket energies of
-the beams are uneven or their spots move onto one another (research notes, "The
-published picket fluence, the trough and the inner-beam corridor (2026-11-18)").
+the beams are uneven or their spots move onto one another.
 `peak` follows one element and the mesh, and it measures neither quantity.
 
 **Mesh.** An element average lowers ∫F² dA by about h²/(6a²) for a Gaussian spot of 1/e
 radius a on elements of size h. `mean` therefore converges as O(h²) and is low on a
 coarse mesh. With the NIF outer spots (0.67 × 0.39 mm 1/e semi-axes) on NIF hohlraums,
 it is about 1% low at h = 0.2 mm and 0.3% low at 0.1 mm, and its ratio between two
-hohlraums is 0.35% high at 0.2 mm (research notes). A design and its reference should
+hohlraums is 0.35% high at 0.2 mm. A design and its reference should
 be compared on the same mesh size, where most of the error cancels in the ratio. A
 radiation mesh of 0.8 mm is too coarse for the map, and a separate target used only for
 the deposition is cheap.
@@ -159,8 +158,7 @@ sizes) and the picket energy.
 
 **Relative to what.** The tip speed of the bubble (0.36 mm/ns, ∝ E^0.2, Izumi 2021) was
 fitted at E = 1, on the HDC basecamp of Izumi et al., PoP 28, 022706 (2021). That
-platform is a 5.75 mm Au hohlraum with unsplit outer quads (research notes, "Hohlraum
-dynamics calibrated to published data (2026-10-24)"). With
+platform is a 5.75 mm Au hohlraum with unsplit outer quads. With
 `reference =` [`basecamp_picket_fluence`](@ref Briareus.Benchmarks.basecamp_picket_fluence)`()` and `at = 1`, E is relative to that
 calibration. Its pointing is a proxy, since the facility pointing is unpublished, and
 its picket energy was read from a figure by eye. The absolute E is therefore uncertain
@@ -175,7 +173,7 @@ default uses it; the exponents and calibrated constants are those of the model. 
 in the number type. *Derived*; no facility criterion sets it. The exponents are
 published (Izumi 2021: 0.2 ± 0.03 on seven shots), but their application to a
 re-pointing at fixed energy is not. No re-pointing study is published, and the nearest
-test is the split-quad shot of Izumi 2021 (research notes).
+test is the split-quad shot of Izumi 2021.
 """
 picket_ratio(design::PicketFluence, reference::PicketFluence; at::Real = 1.0) =
     at * (design.mean / reference.mean)     # `at` itself, exactly, at the reference
@@ -326,9 +324,7 @@ power is *net of backscatter* when the powers are, either with `lpi = true` and 
 backscatter model or with powers net of backscatter. A ratio to a reference does not
 depend on the area, and an absolute value uses the convention of Callahan. A fixed area
 does not count the overlap of the spots, which `:weighted` does. The two measures
-differ for uneven powers between beams and for spots moved onto one another (research
-notes, "The published picket fluence, the trough and the inner-beam corridor
-(2026-11-18)").
+differ for uneven powers between beams and for spots moved onto one another.
 
 **The inner-beam corridor** (`:corridor`). Izumi et al., PoP 30, 032706 (2023) found
 that outer bubble spikes in line with the 23.5° beams clip those beams and make the core
@@ -339,8 +335,8 @@ centroid, in 3-D, to the nearest centerline. The weight is one minus the product
 the centerlines of (1 − s), where s rises from 0 to 1 across the edge as a quintic
 smoothstep. The weight is therefore smooth (C²) in the aims of the inner beams as they
 move, and exactly 0 or 1 away from the edge; elements beyond every edge are skipped.
-`corridor = 1.3` mm and `edge = 0.3` mm are engineering defaults. The value 1.3 mm was
-chosen for re-pointing (user, 2026-11-18). The edge is wider than an element of a
+`corridor = 1.3` mm and `edge = 0.3` mm are engineering defaults. The value 1.3 mm is a
+design choice for re-pointing. The edge is wider than an element of a
 0.2 mm deposition map, so that the mean changes smoothly as centroids cross it. Neither
 value is a published criterion.
 
@@ -551,14 +547,12 @@ such as a trough or a foot, the powers of the phase are given by `pulses` and `w
 `power`, or the constraint is built on an evaluation of that phase.
 
 *Derived*; no facility criterion sets the limit. The picket fluence is the measure of
-the published bubble scalings, and holding it at the value of a reference was chosen for
-re-pointing (user, 2026-11-18). A re-pointing then limits first its peak, as an
+the published bubble scalings, and holding it at the value of a reference is a design
+choice for re-pointing. A re-pointing then limits first its peak, as an
 engineering limit on the hottest element of the picket, then the published `:average` in
 the picket, the trough and the second step, with the `:corridor` reported. The model
 predicts the bubble of a design from the ratio of the means to the 0.2 power
-([`PicketLinkedBubble`](@ref), [`bubble_prediction`](@ref)), with low confidence
-(research notes, "The swing and the bubble without new data (2026-11-18)" §5, and "The
-published picket fluence, the trough and the inner-beam corridor (2026-11-18)").
+([`PicketLinkedBubble`](@ref), [`bubble_prediction`](@ref)). This prediction is rough.
 """
 function picket_ceiling(reference::Evaluation, names::Symbol...; pulses = nothing, window = nothing,
                         by = :group, power = nothing, groups = (:outer44, :outer50), lpi::Bool = false,
@@ -675,7 +669,7 @@ the calibration platform. At the reference the model is therefore identical to
 
 The picket map is computed on `target`. It is the hohlraum on a mesh fine enough for the map
 (h ≤ 0.2 mm), a separate target used only for the deposition; the radiation mesh of a
-drive history is usually too coarse (research notes). A deposition operator is built on
+drive history is usually too coarse. A deposition operator is built on
 it for the `reference` beams in `groups` (with `deposition_kw`). The beams that the
 model is applied to are matched to those beams by name, and they must enter through the
 same ports. A beam of `groups` not among them is an error, and a missing one, as in a
@@ -703,10 +697,7 @@ shots, and E^-0.16 from Izumi et al., RSI 89, 10K111 (2018). Their use for a flu
 changed by re-pointing at fixed energy has no published test. F̄ counts the overlap of
 the spots, as the split-quad shot of Izumi 2021 does. The energy over a fixed area used
 in the papers (the `:average` of [`picket_irradiance`](@ref)) does not, and it differs
-from F̄ on uneven powers. See the research notes, "The swing and the bubble without new
-data (2026-11-18)" §5, and "The published picket fluence, the trough and the inner-beam
-corridor (2026-11-18)" §5, which measures the link through the fixed area instead. No
-facility criterion sets the model, and no default uses it.
+from F̄ on uneven powers. No facility criterion sets the model, and no default uses it.
 """
 struct PicketLinkedBubble{S<:Real,F} <: LaserPlasmaModel
     bubble::BubbleAbsorption{S}
@@ -840,8 +831,7 @@ gives `shift`, the value of the design minus that of the reference, and with `fi
 *Derived* (confidence low). The response of the bubble to the pointing rests on the
 published exponents (tip speed ∝ E^0.2, Izumi 2021; collision ∝ E^-0.16, Izumi 2018)
 applied to a fluence changed by re-pointing, which has no published test
-([`PicketLinkedBubble`](@ref)). Ratios between pointings on one mesh converge to < 1%
-(research notes, "The swing and the bubble without new data (2026-11-18)" §5).
+([`PicketLinkedBubble`](@ref)). Ratios between pointings on one mesh converge to < 1%.
 """
 Base.@nospecializeinfer function bubble_prediction(m::PicketLinkedBubble, design::AbstractVector{<:Beam},
                                                    reference::AbstractVector{<:Beam};

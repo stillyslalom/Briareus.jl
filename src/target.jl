@@ -82,7 +82,7 @@ the capsule drive within 0.07%, and moves the capsule a₂/a₀ by at most 0.08 
 reference where it moves it most). With `:centroid`, rims leave the raw loss 2–3% high and
 balancing brings it within 0.4%, but moves a₂/a₀ by 0.1–0.3 pp, toward the reference or away
 from it. Flat facets must be watertight for it: balancing a cracked mesh adds the exchange
-the cracks lose (research notes, "Closure on bored, windowed and CAD cavities").
+the cracks lose.
 
 `visibility` is the `view_factors` visibility rule `RadiationModel` uses by default:
 `:centroid` (one ray per pair) or `:sampled` (the visible fraction of pairs partly
@@ -91,8 +91,7 @@ shadowed by a rim). Targets with rims set `:sampled`: `cad_target` and `visrad_t
 1% off on walls and 6% on LEH apertures; `hohlraum` and assembled targets keep
 `:centroid`: on flush entrance holes the largest row-sum error is on the wall, 0.3–0.7%,
 and after balancing `:sampled` moves the drive by less than 3e-5 relative and a₂/a₀ by
-less than 0.03 pp for 3–4 times the build (research notes, "Partial visibility" and
-"Visibility default on the GUI presets").
+less than 0.03 pp for 3–4 times the build.
 
 A `Target` is immutable in all its fields but has identity (a `mutable struct` of
 `const` fields), so that caches of derived data (the footprint of a Dante view, the pixels

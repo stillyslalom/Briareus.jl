@@ -275,7 +275,7 @@ Precomputed laser absorption in the static, spherically symmetric corona `profil
 ([`CoronaProfile`](@ref)) about `center`, for polar and symmetric direct drive on a bare
 sphere: `deposit(op, beams)` gives the absorbed power per steradian on the sphere about
 `center` as real spherical harmonics up to degree `lmax`, the primary output of
-direct-drive designs (`reference/litreview/polar_direct_drive.md`, decision 4).
+direct-drive designs.
 
 Each beam is `ncone` collimated sub-beams along its f-cone directions
 (`cone_directions`), each carrying the best-focus profile, as in
@@ -306,16 +306,15 @@ evaluation, so the evaluation time grows in proportion to the number of shells.
 Scope and limits:
 - **Spherical corona only.** A non-spherical corona is outside the model: a P₂ of 4% in
   the critical radius moves σ₂ by about 3% of its value and the absorption by 1 point
-  (measured by 3-D ray tracing; research notes, "Corona model prototype").
+  (measured by 3-D ray tracing).
 - **Bare sphere only.** Nothing but the corona interacts with the light: no other target
   parts, stalks or shields, which would need separate shadowing; the profile must reach
   ``n_c`` (`CoronaProfile`), so no light reaches the surface inside.
-- **No cross-beam energy transfer** (decision 8 of the review; deferred). The results
+- **No cross-beam energy transfer.** The results
   are CBET-free, and optimistic where CBET matters (the PDD equator).
 
 `deposit(op, beams; absorption = η⊥)` on a hard sphere is the limit of this model for
-a thin corona; oblique and grazing rays depart from it at finite scale lengths (research
-notes, "Corona model prototype").
+a thin corona; oblique and grazing rays depart from it at finite scale lengths.
 """
 struct CoronaOperator
     profile::CoronaProfile
@@ -714,7 +713,7 @@ over their hydrodynamic cells, ``Σ_r r^2 n_r^{2/3} I_r / (R_{351}^2 n_{351}^{2/
 as `shells` this is their sum; finer shells converge to the radial integral, with an error
 of second order in the shell width (on an OMEGA case, shells of an eighth of the density
 scale length L out to 4L past the critical radius put σ₂ within 0.1% of its converged value,
-a quarter of L within 1%; research notes). ``n_c`` is the critical density at the wavelength
+a quarter of L within 1%). ``n_c`` is the critical density at the wavelength
 of the profile, Ba24's ``n_{351}`` at 351 nm. `exponent` replaces the outer 2/3 and
 `density_exponent` the 2/3 of the density weight.
 
@@ -784,8 +783,7 @@ exponent; the text defines it as the power with which the shell velocity scales 
 laser energy, which this function follows. The linear reading
 ``\\bar d\\,(1 + 0.72 (E/\\bar E - 1))`` agrees with it to first order in ``E/\\bar E - 1``,
 and Ye21's statement that their velocity modes are 0.72 times those of the energy holds
-exactly for that reading and to first order for this one (research notes, "Corona
-deposition per radius and drive proxies"). ``E`` is the field of all of `ylm` (its full
+exactly for that reading and to first order for this one. ``E`` is the field of all of `ylm` (its full
 degree; `length(ylm)` must be a square), the map is formed on a Gauss–Legendre product
 grid for that degree, and the result is projected back to degree `lmax`, so it is ``d``
 filtered to l ≤ `lmax`; with a smaller `lmax` the leading coefficients of the full-degree

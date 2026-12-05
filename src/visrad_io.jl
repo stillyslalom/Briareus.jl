@@ -347,7 +347,7 @@ plate at rotation 0), with the major axis along φ̂ of the port as for
 horizontal of its quad, so the spots of the VisRad beams are
 `nif_beams(; spot = visrad_spot, spot_frame = :quad)`. With
 `deposition_kw = (; profile = VisRadProfile())`, the deposition follows the VisRad beam
-model (research notes, "VisRad deposition parity").
+model.
 """
 visrad_spot(cone::Symbol) = visrad_spot(VISRAD_NIF_PLATES[cone])
 

@@ -566,8 +566,7 @@ oblique ray approaches ``η_a`` only as ``L/r_c`` → 0. At sin ψ = 0.9 it is 4
 ``L/r_c`` = 0.0025 and 13% off at 0.01, and at 0.1 it is 0.33 against ``η_a`` = 0.18.
 Rays that miss the critical sphere also still absorb. On a 40-beam OMEGA PDD pointing
 with ``L/r_c`` = 0.2, ``η_a`` on a hard sphere at ``r_c`` gives σ = 5.7% (l ≤ 30), where
-the corona gives 10.4% (research notes, "Corona model prototype: impact-parameter kernels
-vs 3-D ray tracing"). Polar direct drive gets its equatorial drive from exactly those
+the corona gives 10.4%. Polar direct drive gets its equatorial drive from exactly those
 grazing rays.
 
 The unabsorbed light is dropped, and no reflection is followed. `element`, `backside` and

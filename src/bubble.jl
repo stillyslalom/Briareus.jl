@@ -103,8 +103,7 @@ first, and the bubble then takes its share of the power in the inner beams.
 - Numerics: `edge` (0.05 mm); spot points, `nr` (12) equal-power radii by `nangle` (24)
   angles per f-cone direction, over `ncone` (13) directions.
 
-Defaults (research notes, "Hohlraum dynamics calibrated to published data (2026-10-24)";
-the data are [`izumi2021_bubble`](@ref Briareus.Benchmarks.izumi2021_bubble) and [`izumi2021_absorption`](@ref Briareus.Benchmarks.izumi2021_absorption)):
+Defaults (the data are [`izumi2021_bubble`](@ref Briareus.Benchmarks.izumi2021_bubble) and [`izumi2021_absorption`](@ref Briareus.Benchmarks.izumi2021_absorption)):
 - `speed` 0.36 mm/ns at 0.3 mg/cc and the basecamp picket, ∝ E^0.2 ρ₀^-0.2, and
   `delay` 0.25 ns after the outer turn-on are *fitted* to the 28 measured tip positions
   of Izumi et al., PoP 28, 022706 (2021) Fig. 8a. The data cover seven HDC SymCap shots

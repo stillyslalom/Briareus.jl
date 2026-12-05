@@ -81,8 +81,7 @@ Yeamans et al., Nucl. Fusion 61, 046031, 2021, Table 1; Hohenberger et al., PoP 
 The aim is the surface point itself, `aim = center + R * port_vector(θ, φ)`, which the
 axis meets first when it faces the port (`Beam`). Best focus is then at
 `aim + defocus * k`, so defocus is measured from the surface aim point, as VisRad
-measures the focus offset from its reference point (research notes, "Pointing and focus
-conventions"). The angles of each template beam are those of the first point where its
+measures the focus offset from its reference point. The angles of each template beam are those of the first point where its
 axis meets the sphere; an `ArgumentError` is thrown if the axis misses. Listed spherical
 values are shared by the members of a group. For an angle not set by a listed field, the
 value of each beam is kept. The aim moves to the surface along the template axis, so the

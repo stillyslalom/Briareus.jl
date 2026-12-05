@@ -447,7 +447,7 @@ function _vr_readme(io, t, beams, sol, dep, pulses, time, observe, obs_ok, terms
     println(io, "3. Spatial profile of every beam: Custom Supergaussian, elliptical, spot size")
     println(io, "   defined at 36.8% (1/e), exponent, major/minor radii and rotation per group as")
     println(io, "   listed above (beam_summary.csv has them per beam). Check the rotation sense")
-    println(io, "   (see research notes) on one elliptical beam with a spot overlay.")
+    println(io, "   on one elliptical beam with a spot overlay.")
     if pulses === nothing
         println(io, "4. Powers: constant, per beam as in beam_summary.csv (\"Power\", TW).")
     else
@@ -505,7 +505,7 @@ Compare a kit written by `write_visrad_kit` with the VisRad results for the same
   Rad Pwr", "Pwr Src Term", "Surface Area"; TW and cm²). `names` maps VisRad object
   names to Briareus component names, e.g. `Dict("hohlraum_barrel" => "wall")`.
 
-Returns rows `(; quantity, unit, briareus, visrad, difference, relative)` and prints
+Returns rows `(; quantity, unit, briareus, visrad, difference, relative)` and writes
 them to `io` when given.
 """
 function compare_visrad_kit(kit_dir::AbstractString; elements = nothing, power_summary = nothing,

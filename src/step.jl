@@ -100,7 +100,7 @@ the curvature estimated from the mesh.
 Each solid of the file gives one [`StepSolid`](@ref), named by its label. The faces outside
 every solid (sheets, such as a foil drawn as a surface) give one more each, named by
 their label or `sheet<k>`. The defaults of `size`, `minsize` and `angle` are engineering
-defaults (research notes, "STEP import").
+defaults.
 """
 function read_step(path::AbstractString; kwargs...)
     reader = _STEP_READER[]

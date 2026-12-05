@@ -159,9 +159,7 @@ self-similar solution (Rosen, OSTI 885380 (2005), Lecture 1) to 1–3% in stored
 and 3–7% in heated mass at constant and ramped temperature, within the first-order
 accuracy of that solution. A static (non-ablating) wall needs 0.77 (the value before
 2026-10-25): its cooled surface throttles the release more, while Lindl's loss, which
-this model uses, is the ablative one. Research notes, "Wall re-emission and the capsule
-radius (2026-10-24)" and "Capsule absorption, conversion and the ablating-wall release
-(2026-10-25)".
+this model uses, is the ablative one.
 """
 Base.@kwdef struct WallLossAlbedo <: AlbedoModel
     coefficient::Float64 = 0.32
@@ -377,8 +375,7 @@ flux-limited diffusion and hydrodynamics. On a public ignition-scale drive, N221
 temperature at ×1 and ×0.95, those foils transmit over 4–9 ns 0.76–0.79 of the energy this
 model gives for 1.5–3 µm of gold. They transmit 0.49–0.54 of the energy the constant
 default gives and 0.59–0.62 of that of `RosselandTransmission`. The remainder of the gap
-is the later onset of the 1-D foil. The research notes section "A diffusion transmission
-for burned-through windows (2026-11-18)" gives the comparison. Generic in the number type.
+is the later onset of the 1-D foil. Generic in the number type.
 """
 Base.@kwdef struct DiffusionTransmission
     reference_temperature::Float64 = 325.0
@@ -509,8 +506,6 @@ about 0.18 of the flux on a 2.5 µm window near 8.5 ns, between 0.16 for the 1-D
 0.235 for this default. A study should bracket the transmission and start time of a window
 accordingly: `transmission = DiffusionTransmission()` (lower, temperature-following)
 against the default, and the arrival of the front against a start up to 0.6 ns later.
-Research notes, "Backed windows: what delays the emergent flux, and eq. 3 (2026-11-18)"
-and "A diffusion transmission for burned-through windows (2026-11-18)".
 """
 struct BurnthroughAlbedo <: AlbedoModel
     thickness::Float64
@@ -676,8 +671,7 @@ of `after`, `α = s α_after`, and `1 − s` escapes (as for `GapClosure`). A si
 `solve` treats the lip as open unless given its closed fraction per element as
 `burnthrough`. `lip_depth` integrates the closure for given histories.
 
-The defaults are *calibrated*, and the research notes section "Computed LEH closure
-(2026-10-24)" records the fit. `speed`, `depth` and `hold_time` are fitted to the
+The defaults are *calibrated*. `speed`, `depth` and `hold_time` are fitted to the
 measured effective LEH radius of five HDC basecamp shots (Chen 2020 Fig. 27, 3.37 mm
 LEHs, `chen2020_leh()`), with the lip temperature that the model computes for the
 basecamp history. The hold intensities bracket the rise, with free closure at 110 TW and
@@ -772,9 +766,12 @@ Concrete schedules: [`TabulatedRadius`](@ref) (a table, linear, held at its ends
 keywords also take a `(times, R/R₀)` table, which becomes a `TabulatedRadius`, or a
 function `t -> R/R₀`.
 
-Which radius a published history follows (ablation front, ablator–fuel interface, fuel
-center of mass) and which shot it belongs to matters: research notes, "Capsule radius
-schedules: published histories and the API (2026-10-26)".
+Which radius a published history follows (ablation front, ablator–fuel interface, or fuel
+center of mass) and which shot it belongs to both matter. Kritcher et al., PoP 31, 070502
+(2024), Fig. 1 does not name its radius, but the curve starts to move before the first
+shock could cross the ice, so it follows the ablator–fuel interface or the fuel center of
+mass. Young et al., PoP 27, 082702 (2020), Fig. 3a gives the ablation front of a model of
+another shot (N170827).
 """
 abstract type RadiusSchedule end
 
@@ -856,8 +853,7 @@ checked against Kritcher 2024 Fig. 1, which was not used to build it. N221204's 
 are a keyhole start at 3.864 ns, bang at 9.53 ns and 383 km/s, with peak velocity
 0.44 ns before bang at 197 µm; these two values come from the N210207/N210307/N210808
 HYDRA rows. With these anchors, R/R₀ lies within 0.019 of the published history (0.029
-in R²) from 3 ns to peak velocity. Research notes, "Capsule radius schedules:
-published histories and the API (2026-10-26)".
+in R²) from 3 ns to peak velocity.
 """
 struct TrajectoryRadius <: RadiusSchedule
     start::Float64
@@ -1179,8 +1175,9 @@ with `s` = `time_exponent`, `t - start` clamped below at `t0` (ns), and `η₀(I
 the constant `efficiency` or, with `intensities` (W/cm²) and `efficiencies`, the table
 interpolated linearly in log₁₀ I and held at its ends. The default `efficiency` 0.9 is the
 conversion of [`gold`](@ref), the input of a published static VisRad model of a NIF hohlraum
-(Young et al., PoP 27, 082702 (2020)); 0.75 suits 1 ns Nova and Omega hohlraums. Research
-notes, "Material defaults and their sources (2026-11-18)". `I` is the absorbed laser flux
+(Young et al., PoP 27, 082702 (2020)). The value 0.75 suits 1 ns Nova and Omega
+hohlraums, for which published conversions are 0.68–0.85 (Lindl et al., PoP 11, 339
+(2004); Rosen, OSTI 885380 (2005)). `I` is the absorbed laser flux
 `P/A` of each element (×1e14 W/cm²): a property of the element mesh too (coarse elements
 average a spot over more area). Evaluate with `conversion_efficiency`.
 
@@ -1252,8 +1249,7 @@ of the pulse, ns) capped at 0.95. Extrapolated to a NIF pulse it gives 0.80 at 3
 235–345 eV (Olson et al., PoP 19, 053301 (2012), abstract); the cap is the 10¹⁴ W/cm²
 plateau of Dewald 2008 and the value of the only published VisRad energetics
 calibration (η 0.95 with albedo 0.77, Au, 400 TW; Swadling et al., PoP 32, 052707
-(2025)). The preset is *derived*, and the research notes section "Wall material, conversion
-and capsule energetics (2026-10-24)" gives the derivation. It is the conversion of the
+(2025)). The preset is *derived* from these published values. It is the conversion of the
 drive-history walls [`nif_gold`](@ref) and [`nif_uranium`](@ref); [`gold`](@ref) and
 [`uranium`](@ref) keep the constant 0.9.
 """

@@ -889,7 +889,7 @@ conditions for a torus are:
 
 A fillet then becomes one region in place of a patchwork of small cones and spheres.
 `kinds` without `:torus` gives the fits as they were before tori (2026-10-24). On the
-NIF CAD parts that change affects only fillet regions (research notes, "Tori").
+NIF CAD parts that change affects only fillet regions.
 
 On a finely faceted face of none of the `kinds`, such as a tapered tube without `:cone`
 or a fine fillet without `:torus`, every patch would seed such a growth, at a cost
@@ -1290,7 +1290,7 @@ is h²/8R. `minfraction` defaults to 1e-3, since small holes and edge faces of C
 tiny cylinders, cones and spheres, as did the fillet pieces before tori. On a NIF CAD
 cavity (remeshed at 0.6 and 0.3 mm), the default keeps 68 of 158–159 components, with
 the incident flux on the capsule within 3e-4 and its Legendre moments within 0.04
-percentage points of fitting everything (research notes, "Fitting CAD by default").
+percentage points of fitting everything.
 `minfraction = 0` fits every region. `maxradius` is off by default.
 
 The radiation model then integrates over the true curved surface, as it does for the

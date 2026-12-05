@@ -422,7 +422,7 @@ uses the true geometry. The target is declared `closed`, so `RadiationModel` bal
 its view factors (`enforce_closure!`) unless given `closed = false`. Windows, their gaps
 and closing lips are apertures, and the sombreros have no view of the cavity. With open
 windows and gaps, the balanced loss and capsule drive agree with a continuum Monte Carlo
-within 0.1% (research notes, "Closure on bored, windowed and CAD cavities").
+within 0.1%.
 
 Each end (`top_end` at `+length/2`, `bottom_end` at `−length/2`) is set as follows:
 
@@ -470,9 +470,9 @@ flux escapes until `closure.closure` (ns), and across the next `closure.width` n
 lip turns into plasma that re-emits with the albedo of `closure.after`, the wall albedo,
 e.g. `WallLossAlbedo()`. In the engineering default for low-fill NIF hohlraums, the
 hole stays open through the foot and closes over about 0.5 ns at the rise to peak, to
-`leh_open_radius = 0.84 leh_radius`. Schneider et al. 2015 find about 0.84 r₀ through
-the peak, and Young et al. 2020 use 85% static radii (research notes, "Closing entrance
-holes"). Beams pass the lip unclipped, since the path of the laser stays open (Chen et
+`leh_open_radius = 0.84 leh_radius`. Schneider et al. (PoP 22, 122705, 2015) find about
+0.84 r₀ through the peak, and Young et al. (PoP 27, 082702, 2020) use 85% static radii.
+Beams pass the lip unclipped, since the path of the laser stays open (Chen et
 al. 2020).
 
 `leh_closure = :computed` (or a `LipClosure`) computes the closure instead. The plasma
@@ -516,7 +516,7 @@ including the `:wall` component.
 `π capsule_radius / capsule_ntheta`. `:latlong` is a `sphere_mesh` of `capsule_ntheta ×
 capsule_nphi`. The capsule mesh sets the P4 of the flux. Lat-long cells are slivers near
 the poles, and the compact mesh reaches the same P4 error with several times fewer
-elements (research notes, "Compact capsule mesh"). `:latlong` is the comparison mesh of
+elements. `:latlong` is the comparison mesh of
 that convergence study (`examples/capsule_mesh.jl`, `test/capsule_mesh.jl`).
 """
 function hohlraum(; length::Union{Nothing,Real} = nothing, radius::Union{Nothing,Real} = nothing,

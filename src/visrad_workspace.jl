@@ -481,8 +481,7 @@ absolute power (TW), a fraction of the total beam power (the rest is then in the
 cone, as `read_visrad_workspace` imports it) or a fraction of the blue-cone power. The
 power multiplier of each color and the random multiplier of the beam are applied as to
 the blue cone. The numbering of the models and the blue fraction of the third are
-measured on a workspace; the treatment of the multipliers is assumed (research notes,
-"VisRad workspace files"). A beam with unconverted light and no 3ω power has ratio 0 and a
+measured on a workspace, and the treatment of the multipliers is assumed. A beam with unconverted light and no 3ω power has ratio 0 and a
 warning, since a ratio cannot carry its power.
 """
 function visrad_unconverted(ws::VisRadWorkspace)

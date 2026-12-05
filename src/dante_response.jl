@@ -62,8 +62,7 @@ cathode at photon energy `E` (eV). The sensitivity is in volts into 50 Ω per GW
 on the cathode, where 1 MV/GW = 2 × 10⁻⁵ A/W. The model is a Henke total-yield model
 fitted to the curves digitized from Rubery et al., RSI 2023. Cr is fitted to Fig. 3b over
 0.075–1 keV and Al to Fig. 8b over 1–4.5 keV. Ni takes the Cr parameters as an
-*assumption*, since no curve is published for it. See `data/rubery2023_dante.csv` and the
-research notes, "Dante channel responses and the unfold".
+*assumption*, since no curve is published for it. See `data/rubery2023_dante.csv`.
 """
 function xrd_sensitivity(cathode::Symbol, E::Real)
     haskey(_XRD_FIT, cathode) || throw(ArgumentError("no XRD model for :$cathode (have :Al, :Cr, :Ni)"))

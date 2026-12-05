@@ -57,7 +57,7 @@ end
 
 The elements of `target` that bound the free-space region containing `point` (mm). They
 are returned as a new `Target` (`enc.target`) with each component cut to those patches,
-with diagnostics (`Enclosure`; `show` prints the elements and area kept per component).
+with diagnostics (`Enclosure`; `show` lists the elements and area kept per component).
 Imported CAD assemblies model a target as closed solids, with outer faces, end faces
 and mounting structure that cannot exchange radiation with the cavity, while view
 factors cost O(n²) in the elements. Only element sides that face the free space are
@@ -432,8 +432,7 @@ among the `parts`) cover every opening of the kept cavity, and
 0.1 mm bores and a 20 µm waist gap closed by apertures, balancing brings the LEH and gap
 loss from 0.7–0.8% above a continuum Monte Carlo to within 0.2%. It brings the capsule
 drive within 0.06%, against up to 0.16% raw, and moves its a₂/a₀ by under 0.08 pp,
-toward the reference at 0.5 mm (research notes, "Closure on bored, windowed and CAD
-cavities"). The default is `false`, with raw view factors, since a cavity selected from
+toward the reference at 0.5 mm. The default is `false`, with raw view factors, since a cavity selected from
 CAD is open wherever no aperture was given.
 
 `material`, `two_sided`, `remesh` and `coarsen` take one value for every CAD part, a

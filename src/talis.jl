@@ -234,7 +234,7 @@ listed under the part name.
   is at most 0.1 and its normals spread by at most 25°; every other facet in the footprint
   is given the reflection check, with the spread of its vertex normals as on a curved
   surface, and a failing check is a `:review`. The estimate is exact on regular meshes of
-  cylinders and within about 20% on spheres (the research notes). A `curvature` entry is
+  cylinders and within about 20% on spheres. A `curvature` entry is
   `(:cylinder, r)`, `(:sphere, r)`, `:flat`, or `(:dimpled, r)` / `(:dimpled, r, half_side)` for a surface covered with spherical
   dimples of radius of curvature `r`, e.g. the dimpled 1ω "sombrero" shield around the LEH
   of an ignition hohlraum, modeled as a flat `annulus_mesh`. A dimpled surface is judged
@@ -695,8 +695,9 @@ the required angle of an open port, when the beam of `x` carries `power` of 1ω 
 
 `reflectivity = 1.0` is an *engineering default*, an upper bound: cold metals reflect 1ω
 almost entirely before a plasma forms (gold about 0.98, aluminum about 0.94 at normal
-incidence), and a plasma absorbs most of it (research notes, "Unconverted light:
-absorption and conversion vs. wavelength"). The estimate takes the reflection as
+incidence, from the optical constants of Johnson and Christy, Phys. Rev. B 6, 4370, 1972,
+and Palik, Handbook of Optical Constants of Solids, 1985). A plasma absorbs most of it.
+The estimate takes the reflection as
 specular and the light as uniform over the nominal footprint, and leaves out shadowing,
 so it bounds the light reflected toward the port. The part of that light that reaches
 the optics of the port is not estimated.

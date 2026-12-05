@@ -7,8 +7,8 @@
 
 One quantity of a [`MaterialDefault`](@ref) with its sources. The fields are `value` (a
 number, an `AlbedoModel` or a [`Conversion`](@ref)), `basis` (how the value was
-obtained, one of [`MATERIAL_BASES`](@ref)), `source` (the citation, and the
-research-notes section that records it) and `uncertainty` (the stated or estimated
+obtained, one of [`MATERIAL_BASES`](@ref)), `source` (the citation or the derivation)
+and `uncertainty` (the stated or estimated
 spread, or the published values around it). `source` must not be empty, since a value
 without a source does not enter the library.
 """
@@ -66,11 +66,9 @@ function MaterialDefault(name::Symbol, description, material_name::Symbol, albed
     return MaterialDefault(name, String(description), m, albedo, conversion, collect(Pair{Symbol,SourcedValue}, other))
 end
 
-# Shared source strings. Each names the citation and the research-notes section that
-# records the number.
+# Shared source strings. Each names the published citation for the number.
 const _SRC_YOUNG_STATIC = "Young et al., Phys. Plasmas 27, 082702 (2020): the static VisRad model of " *
-    "N170827 (albedo 0.8 Au, 0.3 ablator, conversion 0.9, radii at 85%); research notes, " *
-    "\"Young 2020 validation (2026-10-24)\" and \"Literature review against Kritcher et al. 2024 (2026-10-22)\""
+    "N170827 (albedo 0.8 Au, 0.3 ablator, conversion 0.9, radii at 85%)"
 const _UNC_GOLD_ALBEDO = "published static and 0-D wall albedos 0.77 (Swadling 2025, VisRad calibrated to " *
     "Dante at 400 TW) to 0.84 (Swadling 2025 0-D, 288 eV); Lindl's loss gives 0.88-0.94 at a NIF peak; " *
     "a single static value stands for an albedo that rises in time"
@@ -79,20 +77,17 @@ const _UNC_CONV_STATIC = "0.85-0.90 in NIF vacuum hohlraums at 235-345 eV (Olson
     "Nova and Omega hohlraums (Lindl 2004 Sec. IV, Rosen 2005), so gold(conversion = 0.75) for those"
 const _SRC_LINDL_LOSS = "Lindl et al., Phys. Plasmas 11, 339 (2004), eq. 4-31: 1 - α = 0.32 T^-0.7 t^-0.38 " *
     "(T in heV, t in ns); re-emission `release` 1.0 calibrated against 1-D ablating-wall " *
-    "radiation hydrodynamics; research notes, \"Gold wall loss and thin-foil burnthrough (2026-10-16)\" " *
-    "and \"Capsule absorption, conversion and the ablating-wall release (2026-10-25)\" sec. 1"
+    "radiation hydrodynamics"
 const _UNC_LINDL_LOSS = "Hammer & Rosen 2003 and Shussman & Heizler 2015 losses within about 10% of " *
     "Lindl's over 1-3 heV and 1-10 ns (derived); release 1.0, range 0.84-1.07"
 const _SRC_DU = "du_wall_loss(): Rosen, OSTI 885380 (2005) sec. VI and Schein et al., PRL 98, 175003 " *
     "(2007) for the T^-0.2 scaling; factor 0.836 at 300 eV calibrated to the 6.5% peak-power " *
-    "equivalence of Döppner et al., PRL 115, 055001 (2015); 0.7 µm gold liner from the same paper; " *
-    "research notes, \"Energetics defaults and the capsule share (2026-10-25)\" and \"Wall material, " *
-    "conversion and capsule energetics (2026-10-24)\" sec. 1"
+    "equivalence of Döppner et al., PRL 115, 055001 (2015); 0.7 µm gold liner from the same paper"
 const _UNC_DU = "factor 0.827-0.838 over effective wall times 2-4 ns; independent cocktail ratios " *
     "0.83 (Rosen) and 0.825 (Schein); check: +4.8 eV at equal power against the measured +5 ± 6 eV"
 const _SRC_NIF_CONV = "nif_conversion(): Lindl 2004 Fig. 4-4 caption (0.7 t^0.12), capped at 0.95 " *
     "(Dewald et al., PoP 15, 072706 (2008) plateau at 1e14 W/cm²; Swadling et al., PoP 32, 052707 " *
-    "(2025)); research notes, \"Wall material, conversion and capsule energetics (2026-10-24)\" sec. 2"
+    "(2025))"
 const _UNC_NIF_CONV = "0.80/0.85/0.90 at 3/5/8 ns against Olson et al., PoP 19, 053301 (2012): " *
     "0.85-0.90 in NIF vacuum hohlraums at 235-345 eV; published time exponents 0.12-0.2"
 
@@ -100,9 +95,8 @@ const _UNC_NIF_CONV = "0.80/0.85/0.90 at 3/5/8 ns against Olson et al., PoP 19, 
     material_library() -> Vector{MaterialDefault}
 
 The named material defaults for which every quantity has a published source, a
-derivation recorded in the research notes ("Material defaults and their sources
-(2026-11-18)") or, flagged with the basis `:suggested`, a suggested range bracketed by
-published values. The defaults are built afresh on each call. Each entry is a
+derivation stated in its `source` or, flagged with the basis `:suggested`, a suggested
+range bracketed by published values. The defaults are built afresh on each call. Each entry is a
 [`MaterialDefault`](@ref). `material_default(name)` returns one, and its `material` is
 the `Material` to use. The entries named after a constructor build exactly the material
 that the constructor builds:
@@ -146,8 +140,7 @@ function material_library()
     nifconv = SourcedValue(nif_conversion(), :derived, _SRC_NIF_CONV, _UNC_NIF_CONV)
     swadling = "Swadling et al., Phys. Plasmas 32, 052707 (2025), Fig. 7 caption: VisRad of a " *
                "5.75 mm Au hohlraum at a constant 400 TW, conversion set to 0.95 and the wall albedo " *
-               "adjusted to 0.77 to match the Dante 1 and 2 peak intensity; research notes, \"Energetics " *
-               "(energetics.md)\" under \"Literature review against Kritcher et al. 2024 (2026-10-22)\""
+               "adjusted to 0.77 to match the Dante 1 and 2 peak intensity"
     black = SourcedValue(0.0, :definition, "a perfect absorber that emits nothing (by construction)", "none")
     return [
         MaterialDefault(:gold, "gold hohlraum wall for static solves (gold()); a published static VisRad " *
@@ -167,24 +160,20 @@ function material_library()
                                      :published,
                                      "Dewald et al., Phys. Plasmas 15, 072706 (2008), abstract: the " *
                                      "backscatter-corrected plateau after ~0.5 ns on Au, U and cocktail " *
-                                     "spheres; research notes, \"Wall material, conversion and capsule " *
-                                     "energetics (2026-10-24)\" (Inputs read)",
+                                     "spheres",
                                      "Mead et al., LA-UR-86-300 (1985) Fig. 16: 0.51-0.59 of the absorbed " *
                                      "energy on open 3ω disks at 2e13-4e14 W/cm² (0.5-1 ns, older " *
-                                     "small spots); Dewald's values read from the abstract only (confidence M)"),
+                                     "small spots); Dewald's values read from the abstract only"),
                         [:absorption => SourcedValue((intensities = (3e13, 1.5e14, 3e14), values = (0.93, 0.95, 0.91)),
                                                      :published,
-                                                     "Ze et al., UCRL-86414 (1981), Fig. 4, 0.35 µm on gold disks; " *
-                                                     "research notes, \"Unconverted light: absorption and " *
-                                                     "conversion vs. wavelength (2026-10-28)\"",
+                                                     "Ze et al., UCRL-86414 (1981), Fig. 4, 0.35 µm on gold disks",
                                                      "read from a figure, two of three marked approximate; Briareus deposits " *
                                                      "all incident light (absorption 1) and books backscatter " *
                                                      "separately"),
                          :cold_reflectance_1w => SourcedValue(0.98, :published,
                                                               "Johnson & Christy / Palik optical constants at 1.06 µm, " *
-                                                              "normal incidence; research notes, \"Unconverted light: " *
-                                                              "absorption and conversion vs. wavelength (2026-10-28)\"",
-                                                              "approximate, confidence M; holds below plasma onset " *
+                                                              "normal incidence",
+                                                              "approximate; holds below plasma onset " *
                                                               "(about 1e8 W/cm², NIF User Guide sec. 4.4)")]),
         _gold_foil_default(),
         (_midz_foil_default(e, n, z) for (e, n, z) in FOIL_ELEMENTS[2:end])...,
@@ -262,17 +251,16 @@ end
 function _gold_foil_default()
     albedo = SourcedValue(_FOIL_ALBEDO_AU, :range,
                           "Lindl et al., Phys. Plasmas 11, 339 (2004), eq. 4-31 at 1 ns: 1 - α = 0.32 T^-0.7 " *
-                          "(T in heV); research notes, \"Gold wall loss and thin-foil burnthrough (2026-10-16)\"",
+                          "(T in heV)",
                           "0.76-0.85 over 150-300 eV at 1 ns (0.80 at 200 eV); enters only through x-rays " *
                           "incident from other surfaces")
     conv = SourcedValue(_FOIL_CONVERSION_AU, :published,
                         "Dewald et al., Phys. Plasmas 15, 072706 (2008), abstract: the backscatter-corrected " *
                         "plateau at 1e15 W/cm² on Au, U and cocktail spheres, the end of the :gold_disk table, " *
                         "held at higher intensity, where backlighter foils are driven (He-α optima 1-5e15 " *
-                        "W/cm², research notes \"He-α CE: saturating peak (2026-10-26)\"); research notes, " *
-                        "\"Material defaults and their sources (2026-11-18)\"",
+                        "W/cm²)",
                         "0.95 at 1e14 W/cm² (Dewald); 0.51-0.59 of the absorbed energy on open 3ω disks at " *
-                        "2e13-4e14 W/cm² (Mead et al., LA-UR-86-300 (1985) Fig. 16); confidence M (abstract)")
+                        "2e13-4e14 W/cm² (Mead et al., LA-UR-86-300 (1985) Fig. 16); Dewald's value read from the abstract only")
     return MaterialDefault(:gold_foil, "directly irradiated gold foil, static (foil_material(); foil(), " *
                            "backlighter_foil())", :Au, albedo, conv)
 end
@@ -286,7 +274,7 @@ function _midz_foil_default(element::Symbol, name::AbstractString, z::Integer)
                         "(Pérez et al., Phys. Plasmas 19, 083101 (2012), Table I; steel-lined cavities " *
                         "0.60-0.75), and Eidmann & Kishimoto, Appl. Phys. Lett. 49, 377 (1986) (0.53 µm, 3 ns, " *
                         "planar targets: 2% for Be rising to nearly 50% for the heaviest elements, oscillating " *
-                        "in Z); research notes, \"Material defaults and their sources (2026-11-18)\"",
+                        "in Z)",
                         "suggested range $lo-$hi (Z = $z), the value its midpoint; not a measurement")
     alo, ahi = _MIDZ_ALBEDO_RANGE
     albedo = SourcedValue(_MIDZ_ALBEDO, :suggested,
