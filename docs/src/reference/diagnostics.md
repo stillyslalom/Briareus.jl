@@ -33,8 +33,9 @@ user files do not change them; `diagnostic("nif_dante1")` takes the search path.
 Every file has a header: `schema` (the format version, [`DIAGNOSTIC_SCHEMA`](@ref)),
 `id`, and either `kind` or `extends`; optionally `name`, `facility`, `instrument`,
 `public` (`false` for non-public detail), `valid_from` and `valid_to` (dates), `shots`,
-and the source keys `source`, `confidence` (H, M or L, as in the research notes) and
-`note`, which every table may also carry. `instrument` names the instrument a
+and the source keys `source`, `confidence` and `note`, which every table may also carry.
+The `confidence` value is H for a primary text, M for an abstract or secondary source,
+and L for an inference. `instrument` names the instrument a
 definition is one configuration of: the Dante 1 channel sets of several years and shots
 all carry `instrument = "NIF Dante 1"`, and a file that extends one of them inherits it
 ([`diagnostic_instrument`](@ref)). A list of diagnostics, such as the Diagnostics tab of
@@ -165,8 +166,8 @@ to be built (Dante 2's channels are not public, for example) are reported as
 A saved GUI session contains the definitions of the diagnostics it records, so that it
 records the same instruments on any computer. [`diagnostic_table`](@ref) writes a
 resolved definition as one standalone table, without `extends` and with each CSV path
-mapped, for example to a copy stored beside it. [`diagnostic_definition`](@ref) reads
-such a table back and checks it as a file on the search path is checked.
+mapped, for example to a copy stored beside it. [`diagnostic_definition`](@ref) loads
+such a table and checks it in the same way as a file on the search path.
 [`diagnostic_diff`](@ref) lists the keys in which two definitions differ, with CSV files
 compared by content. When a session is opened, a saved definition that differs from the
 definition of the same `id` on the search path is reported with those keys, and the

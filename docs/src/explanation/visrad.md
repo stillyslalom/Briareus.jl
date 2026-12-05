@@ -3,7 +3,7 @@
 VisRad (Prism Computational Sciences; MacFarlane, J. Quant. Spectrosc. Radiat.
 Transfer 81, 287 (2003)) is the view-factor code most hohlraum and backlighter pointing
 work is done in. Briareus covers the same core calculation (laser deposition, 3D
-view-factor radiosity and capsule drive symmetry), reads and writes VisRad's files, and
+view-factor radiosity and capsule drive symmetry), imports and exports VisRad's files, and
 has been compared with VisRad 21 on NIF hohlraums. This page maps VisRad's concepts to
 Briareus's, lists the files each reader and writer handles, summarizes how the results
 of the two codes compare, and states where they differ, including what VisRad does that
@@ -58,13 +58,12 @@ the two depositions through the same Briareus radiosity, agreed to 0.014 and 0.0
 percentage points. [Verification and validation](@ref) gives the setup and all the
 numbers. On a foil workspace with four beams, the totals agree to the precision of the
 table (3.6000 TW), elements above 20 TW/cm² agree within 1.4%, and the faint wings near
-focus (2–30 TW/cm²) differ by 8–15% (research notes, "VisRad workspace files
-(2026-10-17)").
+focus (2–30 TW/cm²) differ by 8–15%.
 
 [`write_visrad_kit`](@ref) and [`compare_visrad_kit`](@ref) set up the same comparison for
 any case. The comparison covers deposition only: the VisRad
 radiosity, absolute drive levels and mode amplitudes have not yet been compared with
-Briareus's (ROADMAP, "Benchmark against VisRad").
+Briareus's.
 
 **Modes.** VisRad's Surface Element Statistics fit Legendre polynomials and real
 spherical harmonics by least squares to the element values; the weighting is not
@@ -146,11 +145,11 @@ cylinder and spheres of [`hohlraum`](@ref), and the cylinders, cones and spheres
 [`visrad_target`](@ref) fits to remeshed CAD (`fit`). On flat facets, the exchange
 between neighboring elements is misstated by an amount of order one, which shows in
 the flux next to a laser spot; on the curved surface an integrating sphere is uniform
-within round-off ([Integrating sphere](@ref)). The research notes do not record VisRad's
-view-factor quadrature, so how much of this difference appears in a VisRad calculation
-is not known. When rebuilding a VisRad primitive by hand, note that VisRad's grid size
-of a sphere, cylinder or cylindrical hohlraum is that of its outer wall, with the inner
-wall inward by the wall thickness.
+within round-off ([Integrating sphere](@ref)). VisRad's view-factor quadrature has not
+been compared with Briareus's, so how much of this difference appears in a VisRad
+calculation is not known. When rebuilding a VisRad primitive by hand, note that VisRad's
+grid size of a sphere, cylinder or cylindrical hohlraum is that of its outer wall, with
+the inner wall inward by the wall thickness.
 
 ### Closure and visibility
 
@@ -160,7 +159,7 @@ every opening), Briareus rescales the view factors so that every row sums to one
 reciprocity holds ([`enforce_closure!`](@ref)). [`hohlraum`](@ref) declares its targets
 closed; [`visrad_target`](@ref) does not, and takes `closed = true` once the apertures
 close the cavity ([`open_fraction`](@ref) checks for leaks). Whether VisRad applies a
-comparable correction is not recorded in the research notes.
+comparable correction has not been established.
 
 Visibility between two elements is determined from their centroids by default
 (`visibility = :centroid`); `:sampled` traces a grid of rays where the centroid rays
@@ -176,10 +175,9 @@ the two codes compare in TW per element.
 
 ### What VisRad has that Briareus does not
 
-From the import warnings and ROADMAP ("VisRad import: what is skipped", "CAD", "GUI
-requests"):
+The following VisRad features have no counterpart in Briareus:
 
-- STEP CAD import (Briareus reads STL and the CAD bundled in workspaces), and the NIF
+- STEP CAD import (Briareus imports STL and the CAD bundled in workspaces), and the NIF
   CMT XML.
 - Most of VisRad's primitives: cylinders, cones, disks, boxes, polygons, halfraums,
   rugby and slotted hohlraums, surfaces of revolution, multi-element objects, wall
@@ -218,9 +216,9 @@ profile = visrad_profile(ws)   # VisRad's beam model, with this workspace's enve
 computed, a target on the VisRad elements (no remeshing) takes VisRad's per-element
 deposition. [`visrad_deposition`](@ref) maps only onto components on those elements, so
 this target is used for the comparison only; step 3 builds the radiation target. VisRad
-saves a computed workspace as JSON, which [`read_visrad_workspace`](@ref) reads as it
-reads the text format. VisRad deposits on a CAD triangle whichever way it is wound, and
-CAD windings are often inconsistent, so the comparison target takes CAD meshes two-sided
+saves a computed workspace as JSON, which [`read_visrad_workspace`](@ref) parses in the
+same way as the text format. VisRad deposits on a CAD triangle whichever way it is
+wound, and CAD windings are often inconsistent, so the comparison target takes CAD meshes two-sided
 (`visrad_target` warns about inconsistent windings otherwise):
 
 ```julia
@@ -294,6 +292,13 @@ compare_visrad_kit("kit"; elements = "capsule_elements.txt",
                names = Dict("hohlraum_barrel" => "wall"), io = stdout)
 ```
 
-The research notes ("VisRad interchange formats" and the sections after it) record how
-each format detail was established, its confidence, and the items still to confirm on
-real files ("To verify with real files at work").
+The file readers and writers take their format details from the public VisRad manual,
+including its screenshots and example tables. A few details remain unconfirmed on
+exported files:
+
+- the Laser Beam Summary headers after "Power" for elliptical phase plates, and the
+  focus-offset units when the preferences are set to mm;
+- the header strings, preamble lines, and extra columns of a NIF SST file, and whether
+  the file lists beams that are turned off;
+- the delimiter, header spellings, and row indices of a sphere's Save Data for Object
+  export.

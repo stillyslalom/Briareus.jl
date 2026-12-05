@@ -8,11 +8,10 @@ constructors [`gold`](@ref), [`uranium`](@ref), [`nif_gold`](@ref),
 defaults.
 
 [`material_library`](@ref) lists named material defaults whose every quantity has a
-published source or a derivation recorded in the research notes ("Material defaults and
-their sources (2026-11-18)"). Each entry, a [`MaterialDefault`](@ref), contains the
-`Material` it builds and, per quantity, a [`SourcedValue`](@ref): the value, how it was
-obtained (one of [`MATERIAL_BASES`](@ref)), its source and its uncertainty. Displaying an
-entry prints that record:
+published source or a stated derivation. Each entry, a [`MaterialDefault`](@ref),
+contains the `Material` it builds and, per quantity, a [`SourcedValue`](@ref): the value,
+how it was obtained (one of [`MATERIAL_BASES`](@ref)), its source and its uncertainty.
+Displaying an entry shows that record:
 
 ```julia
 d = material_default(:gold)

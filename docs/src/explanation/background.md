@@ -35,8 +35,9 @@ cones in each hemisphere, at polar angles of 23.5° and 30° (the *inner* cones)
 44.5° and 50° (the *outer* cones). Outer-cone beams strike the wall near the LEHs;
 inner-cone beams cross the hohlraum at a shallower angle and strike it near the waist.
 The share of the laser power carried by the inner cones, the **cone fraction**, is the
-main control of the pole-to-waist balance of the drive. The HYBRID-E designs run a
-peak cone fraction near 33% (research notes, "Wavelength detuning (NIF)").
+main control of the pole-to-waist balance of the drive. HYBRID-E designs typically
+operate near a 33% peak inner-cone fraction (Kritcher et al., Phys. Rev. E 109, 025204
+(2024)).
 
 **In Briareus.** A [`Target`](@ref) is a list of [`Component`](@ref)s: meshed surfaces
 with a [`Material`](@ref) (albedo and conversion efficiency) and, for curved walls, the
@@ -233,8 +234,7 @@ energy stored in the wall and the plasma in the hohlraum.
 The hohlraum changes during the pulse in ways that move the drive symmetry:
 
 - **Wall motion.** The ablated wall plasma moves the x-ray emission surface inward,
-  at about 50–100 µm/ns (research notes, "Literature review against Kritcher et al.
-  2024").
+  at about 50–100 µm/ns (Chen et al., Phys. Plasmas 27, 022702 (2020)).
 - **LEH closure.** Gold blown off the LEH rims shrinks the holes, lowering the loss
   through them and moving the outer-cone footprints.
 - **The gold bubble.** The picket of the outer cones blows off a bubble of high-Z plasma
@@ -248,9 +248,9 @@ The hohlraum changes during the pulse in ways that move the drive symmetry:
   other: from the higher frequency to the lower, in the frame of the flowing plasma. A
   wavelength detuning Δλ between cones sets the direction and size of the transfer. With
   Δλ = λ(inner) − λ(outer) positive, power moves from the outer cones to the inner ones;
-  on NIF it is quoted at 1ω, three times its 3ω value. N221204 ran 2.75 Å at 1ω (research
-  notes, "Wavelength detuning (NIF)"; Michel et al., Phys. Rev. Lett. 102, 025004
-  (2009)).
+  on NIF it is quoted at 1ω, three times its 3ω value (Michel et al., Phys. Rev. Lett.
+  102, 025004 (2009)). N221204 used 2.75 Å at 1ω (Kritcher et al., Phys. Rev. E 109,
+  025204 (2024)).
 - **Backscatter.** Stimulated Brillouin and Raman scattering return part of the
   power of a beam out of the LEH before it reaches the wall (Kruer 1988).
 
@@ -258,7 +258,7 @@ The hohlraum changes during the pulse in ways that move the drive symmetry:
 the radiosity is solved for the deposition, wall albedos and geometry at that time. The
 loss of each wall element follows its temperature history. Wall motion, LEH closure, the
 bubble, CBET and backscatter are reduced models, calibrated to published simulations and
-measurements that the research notes record. Briareus does not solve hydrodynamics,
+measurements that each model's docstring cites. Briareus does not solve hydrodynamics,
 trace refraction or store energy in the hohlraum plasma. After the laser turns off, the
 synthetic Dante therefore comes out low, by 37–54 eV at 9 ns on three shots
 ([Verification and validation](@ref)). The CBET model assumes a uniform LEH plasma and
@@ -299,6 +299,6 @@ benchmark against N221204.
 - A. L. Kritcher et al., Phys. Rev. E 109, 025204 (2024). The modeling chain behind
   N221204's symmetry tuning, and the benchmark data Briareus checks against.
 
-`reference/research-notes.md` in the repository gives the source and confidence of
-every number Briareus uses, and `reference/litreview/` reviews the literature on
-hohlraum dynamics, CBET calibration, energetics and asymmetry transfer.
+The docstrings cite the primary source of each default and calibrated number, and they
+state when a value is an engineering default or a derived model rather than a published
+measurement.

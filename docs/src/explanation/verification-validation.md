@@ -45,8 +45,8 @@ out.
 | NIF polar-direct-drive pointing (Barlow et al. 2024's Optimized Config) against an independent plane-wave quadrature; σ₁ compared with Barlow's, not fitted | solution verification, approximate validation | [Polar direct drive: a published NIF pointing](@ref) |
 | Clearance envelopes, wings, worst-case formulas | code verification | "clearance" |
 | Differentiable entrance-hole keep-out against the clearance check | code verification | "clearance"; [Designing a hohlraum pointing](@ref) |
-| Laser deposition against VisRad 21 on NIF hohlraum workspaces | calibration (beam profile), validation (deposition) | research notes, "VisRad deposition parity: hohlraum runs" |
-| N221204 drive history against PRE 109 Fig. 10 and Dante (blind) | approximate validation | `examples/n221204.jl`; research notes, "N221204 time-dependent benchmark" and later sections |
+| Laser deposition against VisRad 21 on NIF hohlraum workspaces | calibration (beam profile), validation (deposition) | [Comparison with VisRad](@ref) |
+| N221204 drive history against PRE 109 Fig. 10 and Dante (blind) | approximate validation | `examples/n221204.jl`; [The N221204 benchmark](@ref) |
 
 ## Comparison with VisRad
 
@@ -73,15 +73,9 @@ surfaces that played no part in the fit, the law matches VisRad's deposition per
   0.20%, and on a foil to 0.55%;
 - in total wall power, which is 0.07% below VisRad's.
 
-With the tabulated profile this law replaced, the absolute capsule P2 and P4 from the
-depositions of the two codes, through the same Briareus radiosity, agreed to 0.014 and
-0.004 percentage points. The change of P2 between the two pointings was 0.104% against
-VisRad's 0.092%.
-
-The numbers, the setup and what remains open (VisRad's per-beam renormalization, and its
-shadowing, which is not along the beam axis) are in
-`reference/research-notes.md`. [`write_visrad_kit`](@ref) and [`compare_visrad_kit`](@ref)
-set up the same kind of comparison for any case.
+Two VisRad behaviors remain unexplained: its per-beam renormalization, and its
+shadowing, which is not cast along the beam axis. [`write_visrad_kit`](@ref) and
+[`compare_visrad_kit`](@ref) set up the same kind of comparison for any case.
 
 ## The N221204 benchmark
 
@@ -95,5 +89,4 @@ the default settings (coarse mesh, measured backscatter), the P2 swing reaches �
 The synthetic Dante 1 at 8 ns gives 290.9 and 314.2 eV over the initial and open LEH
 areas, against the measured 310.1 eV. After the laser falls, the synthetic Dante is
 37–54 eV low at 9 ns on three shots, because the quasi-static radiosity has no plasma
-energy store. The research notes record each run and the inputs that remain
-unconstrained.
+energy store.
