@@ -48,36 +48,27 @@ of runtests.jl's outer `@testset` (one top-level expression: its locals live to 
   `@ref` resolves. Docs follow CompactLES.jl: Literate tutorials in `docs/literate/`,
   registered in `docs/make.jl`, each ending in "What this checks" with exact references.
   The docs environment has no ForwardDiff/Optim, and `Vec3` clashes with Makie there.
-- Docs and docstring prose: neutral academic register, no "we"/"you" (passive, or name the
-  thing); software takes literal verbs (a solver solves, a test checks), not verbs for
-  minds or bodies (asks, says, decides, wants). American spelling everywhere, comments and
-  data headers included. `dev/prose/lint.jl` checks each edit (a hook in
-  `.claude/settings.json`) and, with `git config core.hooksPath dev/githooks`, each commit.
-- Banned everywhere (the lint fails a commit): "its own" and "'s own"; doubled nouns
-  ("bit for bit", "vertex for vertex": write "matches", "is unchanged", "at every
-  vertex"); a space before a percent sign ("0.5%", in output strings too).
-- Discouraged (the lint warns where it can): "provenance" (say references or sources);
-  "bitwise" (say "matches", "is identical to", "the same"; keep it only where exact
-  floating-point identity is the point); "reads", "prints", "printed" and "to round-off"
-  outside literal I/O; "<verb> no" ("solves no hydrodynamics": say what it does); "a, not
-  b" (state what the thing is); possessives on things where a compound or "of" reads as
-  well ("the beam's axis": "the beam axis"); "the can: its wall and its lid" (write "the
-  wall and lid of the can"); preambles and noun-plus-colon openings; fragments with no
-  main verb and trailing absolute phrases ("…, its properties beside the tree's dots");
-  inanimate subjects given actions ("one quad draws its light": "light is drawn for one
-  quad"); example lists with an article on each item ("(a shield, a stalk, a closed
-  window)": "such as shields, stalks and closed windows"); lines that open with "thing:
-  description" (write "The thing is ..."); colons or nested parentheses inside
-  parentheses; "the former/the latter" and vague "here"/"there"; "rather than"; clipped
-  "the 3ω light alone" ("only the 3ω light"); arrows in sentences ("from oi to oj"; arrows
-  stay in math, code, tables and displayed output); pronouns and "the source" with more
-  than one candidate referent; sentences of stacked clauses (split them); vague
-  qualifiers ("seen so far"); timings that depend on the machine ("loads in 1.6 s": say
-  "the study takes about 15 seconds on a desktop", where it matters).
-- Sources: docstrings say when a value is derived or an engineering default rather than
-  a facility criterion; numbers go in the research notes with source and confidence.
-  Papers are cite-only (numbers with citations, never copied text or figures).
-  Non-public data *never* enters the repository; public examples use mock-ups.
+- User-facing prose (`README.md`, `BriareusGUI/README.md`, `docs/src/`,
+  `docs/literate/*.jl`, public docstrings): follow
+  [reference/prose-style.md](reference/prose-style.md). Write clear, unhurried technical
+  English (short 3–5 sentence paragraphs, complete clauses, standard technical verbs,
+  serial commas). Keep prose free of "we"/"you", using direct imperatives for user
+  actions and active verbs with software subjects for code behavior instead of awkward
+  passives. Avoid `of`-chains, telegraphic verb-gapping, mind verbs for software, folksy
+  monosyllables, and refactor history. Never point user-facing prose to unpublished
+  research notes or internal files (`reference/notes/`, `reference/research-notes.md`,
+  `ROADMAP.md`): either pull the findings and citations into published docs (or developer
+  docs) or remove the reference.
+- Hard prose lint (`dev/prose/lint.jl`, run on edits via `.claude/settings.json` and on
+  commits with `git config core.hooksPath dev/githooks`): American spelling everywhere
+  (comments and data headers included), no space before `%` (`0.5%`, including in output
+  strings), no `"its own"` / `"'s own"`, no doubled-noun idioms (`bit for bit`, `vertex
+  for vertex`), and no "we"/"you" in docs or docstrings.
+- Sources: docstrings state when a value is derived or an engineering default rather than
+  a facility criterion; record sources and confidence in `reference/notes/`,
+  and cite primary papers directly in published docs. Papers are cite-only (numbers with
+  citations, never copied text or figures). Non-public data *never* enters the
+  repository; public examples use mock-ups.
 - Windows: Python `open()` defaults to cp1252 and writes CRLF in text mode — pass
   `encoding='utf-8', newline='\n'`, or use the Edit tool. Julia triple-quoted strings
   dedent, so multi-line `replace` patterns built from them miss indented code.

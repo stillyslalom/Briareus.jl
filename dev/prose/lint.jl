@@ -11,7 +11,8 @@
 #                                                mind verbs and discouraged hits warn, the
 #                                                rest fail
 #   julia dev/prose/lint.jl --hook               Claude Code PostToolUse: tool JSON on stdin;
-#                                                hits in the edited text go to stderr, exit 2
+#                                                hard errors (spelling, %, banned, we/you) go
+#                                                to stderr, exit 2; heuristics do not block
 #
 # Only prose is read: Markdown outside code, Julia comments and docstrings (outside code
 # blocks and inline code), `#` lines of TOML and CSV files. Quoted text is exempt from the
@@ -273,17 +274,10 @@ function lint(rel::String, text::String, only = nothing)
         for m in eachmatch(r"\b(cannot|can't|can not) tell\b", s)
             push!(hits, Hit(i, length(s, 1, m.offset), :mind, m.match, ""))
         end
-        so = String(unquote(cs))       # original case: a capitalized possessor is a name
+        so = String(unquote(cs))
         for (re, why) in DISCOURAGED
             for m in eachmatch(re, so)
-                w = m.match
-                if why == "possessive on a thing"
-                    stem = lowercase(match(r"^[\p{L}-]+", w).match)
-                    (stem in HUMAN || stem in OWNERS || stem in ("it", "one", "let", "that", "there",
-                                                                 "here", "what", "who")) && continue
-                end
-                why == "\"<verb> no\"" && lowercase(split(w)[1]) in NO_OK && continue
-                push!(hits, Hit(i, length(so, 1, m.offset), :discouraged, w, why))
+                push!(hits, Hit(i, length(so, 1, m.offset), :discouraged, m.match, why))
             end
         end
     end
@@ -301,34 +295,22 @@ const BANNED = [
 # `Regex` from literal characters: `r""` hands `\x{a0}` to PCRE as the letters x, {, a, 0, }
 const PERCENT = Regex("(?<=[0-9⁰¹²³⁴⁵⁶⁷⁸⁹)])[    ]%")
 
-# discouraged in the docs register (warnings): heuristics, so a literal use stays
+# discouraged in the docs register (warnings in --staged and report; never block --hook)
 const DISCOURAGED = [
     (r"(?i)\bprovenance\b", "\"provenance\" (say references or sources)"),
     (r"(?i)\b(reads|prints|printed)\b", "\"reads\"/\"prints\" (literal file I/O is fine)"),
     (r"(?i)\bto round-?off\b", "\"to round-off\""),
-    (r"(?i)\b\p{L}+s no\b(?! (longer|more|less|matter|doubt|one|other)\b)", "\"<verb> no\""),
-    (r"(?i), not (a|an|the)\b", "\"a, not b\" (state what it is)"),
     (r"(?i)\bbitwise\b", "\"bitwise\" (say matches, identical to, the same, unchanged)"),
     (r"(?i): its \p{L}+ and its\b", "\"the can: its wall and its lid\" (the wall and lid of the can)"),
     (r"(?i)\b(seen|so far seen|known) so far\b", "\"seen so far\" (vague; say which)"),
     (r"(?i)\ban? [\p{L}-]+( [\p{L}-]+)?, an? [\p{L}-]+( [\p{L}-]+)?, an? [\p{L}-]+",
-     "\"(a shield, a stalk, a window)\" (such as shields, stalks and windows)"),
+     "\"(a shield, a stalk, a window)\" (such as shields, stalks, and windows)"),
     (r"(?i)\bthe (former|latter)\b", "\"the former/latter\" (name the thing)"),
-    (r"(?i)\brather than\b", "\"rather than\" (state what it is)"),
     (r"\([^()]*\p{L}: \p{L}[^()]*\)", "colon inside parentheses (make the aside a sentence)"),
-    (r"(?i)\b(holds|sees|serves|lands|carries|keeps) (the|a|an|its|every|each|no|here|on|in)\b",
-     "inanimate subject given an action (passive or a literal verb)"),
     (r"\(\d+(\.\d+)? ?(s|ms|min)\)", "timing claim (machine specific)"),
-    (r"\b[\p{Ll}][\p{L}-]*['’]s\b|\b[\p{Ll}][\p{L}-]*s['’](?=\s)", "possessive on a thing"),
+    (r"(?i:\bresearch notes\b)|\bROADMAP\b|reference/(notes|research-notes|ROADMAP)",
+     "unpublished internal reference (pull findings into published docs or remove)"),
 ]
-# words before " no" that are not the dispreferred "<verb> no" ("has no", "is no")
-const NO_OK = Set(split("""
-    is was has does as its this thus plus yes less unless whereas always perhaps sometimes
-    ones others"""))
-# lowercase possessors that are people or groups of people
-const OWNERS = Set(split("""
-    person team teams group groups lab lab's experimenter designer designers operator
-    operators reviewer reviewers student students"""))
 
 "Banned phrases and percent spacing in one masked line."
 function banned!(hits, i, cs)
@@ -491,15 +473,15 @@ function hook()
     else                                              # Write, MultiEdit: lines new since HEAD
         added_hits(rel, head_text(root, rel), new)
     end
-    isempty(hits) && return 0
+    # Only block edits on hard mechanical rules; soft heuristics never force retries.
+    hard = filter(h -> !(h.kind in (:mind, :discouraged)), hits)
+    isempty(hard) && return 0
     msg = ["Prose lint (dev/prose/lint.jl) on text just written:";
-           [describe(rel, lines, h) for h in hits];
-           "Docs register: neutral academic prose; no we/you (use the passive or name the " *
-           "thing); software takes literal verbs (computes, checks, selects), not verbs for " *
-           "minds or bodies (asks, says, decides, wants). American spelling throughout. Banned: " *
-           "\"its own\"/\"'s own\", doubled nouns (\"bit for bit\"), a space before %. " *
-           "Mind-verb and discouraged hits are heuristic: leave literal uses (a function that " *
-           "reads a file reads it)."]
+           [describe(rel, lines, h) for h in hard];
+           "Hard rules: American spelling throughout, no space before %, no \"its own\"/\"'s own\", " *
+           "no doubled-noun idioms (\"bit for bit\"), and no we/you in docs or docstrings " *
+           "(use imperatives for user actions and active verbs with software subjects). " *
+           "See reference/prose-style.md for full prose guidance."]
     println(stderr, join(msg, '\n'))
     2
 end
