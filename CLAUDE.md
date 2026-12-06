@@ -139,7 +139,9 @@ commands without a window toolkit: a command acts on the calling task's presente
 view only through `view_command!` and `view_camera`. `Controllers.scene_layers`
 (`src/controllers/scene_layers.jl`) holds the 3D scene as data with a revision per layer,
 and the picking functions: scene content and picking go there, and a renderer only draws
-the layers. Its Qt window (`src/canvas/`, `src/qt/`, `src/qml/`) is the package extension
+the layers. `src/controllers/plots.jl` holds each 2D plot as data (`plot_data`,
+`plot_payload`) and the one export path (`export_plot`): a new plot or export format goes
+there. Its Qt window (`src/canvas/`, `src/qt/`, `src/qml/`) is the package extension
 `ext/BriareusGUIQtExt.jl`, one presenter consumer. The package, `Controllers`, the presenter, and the headless commands must load
 without GLMakie and QML (`test/test_boundary.jl`), and they call the window only through
 `window_module`/`window_call`. Pkg writes a `[sources]` entry into

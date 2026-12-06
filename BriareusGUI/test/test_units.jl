@@ -311,6 +311,27 @@ end
     show_diagnostic_image!(s, "nif_sxi_lower", 1)
     @test s.drive.view[] === :image && s.drive.image[].title == di.title
     @test "image.csv" in basename.(export_results(s, dir))
+    # The plots of this session as JSON payloads and as files. An image has a row per y,
+    # and the flux map's file has the map's values.
+    fm = flux_map(s.drive)
+    pf = plot_payload(s, :flux_map)
+    @test pf["kind"] == String(fm.kind) && pf["x"] == fm.x && pf["title"] == fm.title &&
+          length(pf["values"]) == length(fm.y) && pf["values"][2] == fm.values[:, 2]
+    fl = readlines(export_plot(s, :flux_map, joinpath(dir, "flux.csv")))
+    @test s.status[] == "exported the flux map to flux.csv" && length(fl) == length(fm.y) + 2 &&
+          startswith(fl[1], "# " * fm.title) && startswith(fl[2], fm.ylabel * "\\" * fm.xlabel * ",")
+    @test isapprox(parse.(Float64, split(fl[4], ',')), [fm.y[2]; fm.values[:, 2]]; rtol = 1e-5)
+    pd = plot_payload(s, :diagnostic_image; id = "nif_sxi_lower", frame = 1)
+    @test pd["title"] == di.title && pd["unit"] == di.unit && length(pd["values"]) == n && pd["x"] == collect(di.x)
+    @test length(readlines(export_plot(s, :diagnostic_image, joinpath(dir, "frame.csv"); id = "nif_sxi_lower", frame = 1))) == n + 2
+    # a chart: the payload has the series of each axis, and the file has a row per point
+    ch = time_chart(s, :drive)
+    pc = plot_payload(s, :time_chart; chart = :drive)
+    @test pc["chart"] == "drive" && [x["label"] for x in pc["left"]["series"]] == [x.label for x in ch.left.series] &&
+          pc["left"]["series"][1]["y"] == ch.left.series[1].y && pc["left"]["series"][1]["style"] == "solid"
+    cl = readlines(export_plot(s, :time_chart, joinpath(dir, "drive.csv"); chart = :drive))
+    npts = sum(length(x.x) for a in (ch.left, ch.right) if a !== nothing for x in a.series)
+    @test cl[1] == "# " * ch.title && cl[4] == "series,axis,x,y" && length(cl) == 4 + npts
     # a history out of date is not exported, and the status says so
     edit_beam_set!(s.beams, [1], :power, "7")
     files = basename.(export_results(s, mktempdir()))

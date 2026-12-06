@@ -128,22 +128,22 @@ function roe_marks(rs::ROEState)
 end
 
 """
-    roe_port_drawing(rs::ROEState) -> String
+    roe_port_drawing(rs::ROEState) -> Union{Nothing,NamedTuple}
 
-The port map of the Outages tab as the JSON text that its canvas draws: one entry per
-mark ([`roe_marks`](@ref)) with its `name`, its position `x`, `y` on the unit disk of its
-hemisphere, `upper` (whether it lies in the upper hemisphere), its `tier`, the tier
-`beam` of its single beams, whether it is `picked`, and its `role` with the `badge` of the
-role (`Briareus.role_badges`, empty when every mark has the same role). Empty before a
-scan.
+Return the data that the Outages tab draws for the port map, as `(; marks)`, or `nothing`
+before a scan. Each mark ([`roe_marks`](@ref)) has a `name` and a position `x`, `y` on the
+unit disk of its hemisphere, and `upper` tells whether that hemisphere is the upper one.
+`tier` is the mark's tier, `beam` is the tier of its single beams, and `picked` tells
+whether the mark belongs to the hypothetical outage. `role` is the mark's role and `badge`
+is the role's badge (`Briareus.role_badges`), which is empty when every mark has the same
+role.
 """
 function roe_port_drawing(rs::ROEState)
     ms = roe_marks(rs)
-    isempty(ms) && return ""
-    item(m) = @sprintf("{\"name\":\"%s\",\"x\":%.5f,\"y\":%.5f,\"upper\":%s,\"tier\":\"%s\",\"beam\":\"%s\",\"picked\":%s,\"badge\":\"%s\",\"role\":\"%s\"}",
-                       escape_string(m.name), m.x, m.y, m.hemisphere === :upper, m.tier, m.beam, m.picked,
-                       escape_string(m.badge), escape_string(String(m.role)))
-    return "[" * join((item(m) for m in ms), ",") * "]"
+    isempty(ms) && return nothing
+    return (; marks = [(; name = String(m.name), x = m.x, y = m.y, upper = m.hemisphere === :upper,
+                        tier = String(m.tier), beam = String(m.beam), picked = m.picked,
+                        badge = String(m.badge), role = String(m.role)) for m in ms])
 end
 
 """

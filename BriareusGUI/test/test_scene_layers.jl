@@ -71,6 +71,32 @@
     select!(sess.view, "")
     @test selection_bounds(sess) === nothing && isempty(scene_layer(s, :selected_beams).rays)
 
+    # The target sphere has the target's bounding radius. The overlay sphere reaches the
+    # farthest drawn point: a beam start, at the drawn beam length.
+    far() = maximum(p -> sqrt(sum(abs2, p.start)), scene_layer(s, :beams).paths)
+    b = scene_bounds(s)
+    @test b.target == (Briareus.Vec3(0, 0, 0), t.scale) && b.overlay[1] == b.target[1]
+    @test isapprox(b.overlay[2], far(); rtol = 1e-6) && b.overlay[2] > 1.5 * t.scale
+    sess.view.beam_length[] = 40.0
+    @test isapprox(scene_bounds(s).overlay[2], far(); rtol = 1e-6) && far() > 35
+    # With no beam drawn, the overlay sphere is the target sphere. The 1ω light of one
+    # beam extends it, and so does a part left out of the calculations.
+    sess.view.beams[] = :off
+    @test scene_bounds(s).overlay == scene_bounds(s).target
+    sess.view.beams[] = :rays
+    set_beams_drawn!(sess.view, [sess.beams.beams[][1].name], 1, true)
+    uc = maximum(p -> sqrt(sum(abs2, Float64.(p))), scene_layer(s, :unconverted).lines.positions)
+    @test uc > far() && isapprox(scene_bounds(s).overlay[2], uc; rtol = 1e-6)
+    set_beams_drawn!(sess.view, [sess.beams.beams[][1].name], 1, false)
+    sess.view.beam_length[] = 0.0
+    sess.view.beams[] = :off
+    include_components!(sess, [:hohlraum], false; spawn = false)
+    bg = scene_bounds(s)
+    @test bg.target[2] == sess.target.target[].scale < t.scale && isapprox(bg.overlay[2], t.scale; rtol = 1e-6)
+    include_components!(sess, [:hohlraum], true; spawn = false)
+    sess.view.beams[] = :rays
+    t = sess.target.target[]
+
     # window outlines and frame triads
     @test isempty(scene_layer(s, :windows).outlines) && isempty(scene_layer(s, :frames).axes)
     add_window!(sess.target)

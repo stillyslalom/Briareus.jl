@@ -36,10 +36,11 @@ that the plots show (`Controllers.scene_layers`). `colorbar` is the scale of a d
 field, `triad` is the orientation triad scene, and `dirty` is the flag that the shell reads
 to request a redraw.
 
-The placement triad on the selected part (`place_arrows`, `place_rings`) shows a drag
-preview in `place_ghost`, `place_beams`, and `place_label`. Its arrows and squares snap to
-`triad_step` (mm), which the shell sets from the Move-along row's step, and the handle
-under the pointer is highlighted (`triad_hover`). See [`TriadDrag`](@ref).
+The placement triad (`place_arrows`, `place_rings`) is drawn on the part that
+[`set_triad_target!`](@ref) names, and it shows a drag preview in `place_ghost`,
+`place_beams`, and `place_label`. Its arrows and squares snap to `triad_step` (mm), which
+the shell sets from the Move-along row's step, and the handle under the pointer is
+highlighted (`triad_hover`). See [`TriadDrag`](@ref).
 """
 struct SceneCanvas
     fig::Figure
@@ -74,6 +75,7 @@ struct SceneCanvas
     place_beams::Any                             # the beams aimed in the moved frames,
     place_label::Any                             # and the amount
     triad_step::Base.RefValue{Float64}           # the arrows' snap step (the Move-along row's, mm)
+    triad_target::Base.RefValue{Union{Nothing,Symbol}}   # the part that the triad moves (`set_triad_target!`)
     triad_at::Base.RefValue{Any}                 # (part index, name, frame) of the triad shown
     placing::Base.RefValue{Any}                  # the `TriadDrag` in progress, or nothing
     triad_hover::Base.RefValue{Any}              # the triad handle under the pointer, or nothing
@@ -155,6 +157,7 @@ function scene_canvas(sess::DesignSession)
                     outlines, cb, triad, Ref{Any}(nothing), Ref(true), Ref(0), ghost, translucent, wire,
                     sections, uc_volumes, uc_lines, sweep_ghost, frame_axes, frame_names,
                     place_arrows, place_rings, place_ghost, place_beams, place_label, Ref(0.1),
+                    Ref{Union{Nothing,Symbol}}(nothing),
                     Ref{Any}(nothing), Ref{Any}(nothing), Ref{Any}(nothing), focus_mesh, focus_lines, corridor,
                     Ref{Any}(nothing), sight_frame, sight_image, compare_ghost, compare_arrows,
                     hover_label, Ref(0))
@@ -185,8 +188,7 @@ function scene_canvas(sess::DesignSession)
     on(p -> _apply_camera!(c, p), v.camera)
     onany((_...) -> _disposition_hover!(c, sess, nothing), sess.target.target, sess.talis.disposition, v.color)
     on_layers(names -> _draw_layers!(c, sess, names), layers)
-    onany((_...) -> _place_triad!(c, sess), sess.target.parts, sess.target.target, sess.target.ghost,
-          v.selection, v.extra)
+    onany((_...) -> _place_triad!(c, sess), sess.target.parts, sess.target.target, sess.target.ghost)
     _draw_layers!(c, sess, SCENE_LAYERS)
     _place_triad!(c, sess)
     return c
@@ -383,6 +385,7 @@ end
 # Redraw the plots of the rebuilt layers `names`. The body's pieces take their colors from
 # the coloring layer, so the two layers are drawn together.
 function _draw_layers!(c::SceneCanvas, sess::DesignSession, names)
+    _camera_bounds!(c)
     geometry = :body in names
     (geometry || :coloring in names) && _draw_body!(c, sess; geometry)
     for n in names
@@ -443,8 +446,6 @@ end
 function _draw_body!(c::SceneCanvas, sess::DesignSession; geometry::Bool = true)
     body, col = scene_layer(c.layers, :body), scene_layer(c.layers, :coloring)
     if geometry
-        _camera_bounds!(c, sess)
-        c.camera.home = (Makie.Vec3d(0, 0, 0), body.target.scale)
         if c.fitted[] === nothing
             _apply_camera!(c, sess.view.camera[])          # a session's pose, or the default
             c.fitted[] = body.target
@@ -516,13 +517,13 @@ function _draw_sight!(c::SceneCanvas, l)
     return c
 end
 
-# The sphere that the clip planes of the camera hold: the target with the beams drawn, the
-# parts left out of the calculations (CAD mounting hardware can reach 10² mm) and the
-# keep-out map.
-function _camera_bounds!(c::SceneCanvas, sess::DesignSession)
-    t, g, m = sess.target.target[], sess.target.ghost[], sess.corridor.map[]
-    c.camera.bounds = (Makie.Vec3d(0, 0, 0), max(2.2 * t.scale, g === nothing ? 0.0 : 1.05 * g.scale,
-                                                 m === nothing ? 0.0 : 1.05 * corridor_extent(m)))
+# Set the camera's two spheres from the scene layers (`scene_bounds`). The home view fits
+# the target. The clip planes enclose every layer, with a margin, and at least 2.2 target
+# radii, which leaves room for the placement triad that this canvas draws.
+function _camera_bounds!(c::SceneCanvas)
+    b = scene_bounds(c.layers)
+    c.camera.home = (Makie.Vec3d(b.target[1]...), b.target[2])
+    c.camera.bounds = (Makie.Vec3d(b.overlay[1]...), max(2.2 * b.target[2], 1.05 * b.overlay[2]))
     return c
 end
 
@@ -539,7 +540,6 @@ function _draw_corridor!(c::SceneCanvas, sess::DesignSession, l)
              radius = l.radius, colors)
         _update!(c.corridor, pts, _faces(n); color = colors, visible = true)
     end
-    _camera_bounds!(c, sess)
     # an eye inside the sphere sees none of it: move the eye out until the whole map is in view
     m = sess.corridor.map[]
     m === nothing || m.surface === :plane || norm(c.camera.eye - c.camera.lookat) > 1.5 * m.radius ||

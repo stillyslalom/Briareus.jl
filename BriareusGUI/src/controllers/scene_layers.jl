@@ -125,8 +125,22 @@ const SCENE_LAYERS = (:frames, :ghost, :body, :coloring, :beams, :unconverted, :
 
 mutable struct SceneLayer
     revision::Int
+    reach::Float64          # the greatest distance (mm) from TCC of a point in the layer
     data::Any
 end
+
+const ScenePrimitive = Union{SceneTriangles,SceneSegments,ScenePoints,SceneLabels}
+
+# The greatest distance (mm) from TCC of a point in a layer field. A field that holds no
+# primitive has no reach.
+_reach(x::ScenePrimitive) =
+    sqrt(maximum(p -> Float64(p[1])^2 + Float64(p[2])^2 + Float64(p[3])^2, x.positions; init = 0.0))
+_reach(x) = 0.0
+
+# The body pieces lie within the target's bounding sphere, so the body layer takes that
+# radius without a pass over its points.
+_layer_reach(name::Symbol, data) =
+    name === :body ? Float64(data.target.scale) : maximum(_reach, values(data); init = 0.0)
 
 """
     SceneLayers
@@ -199,7 +213,7 @@ style. [`show_sight!`](@ref) and [`show_comparison!`](@ref) set the two overlays
 session observable holds.
 """
 function scene_layers(sess::DesignSession)
-    s = SceneLayers(sess, Dict(n => SceneLayer(0, nothing) for n in SCENE_LAYERS), Any[],
+    s = SceneLayers(sess, Dict(n => SceneLayer(0, 0.0, nothing) for n in SCENE_LAYERS), Any[],
                     Ref{Union{Nothing,String}}(nothing), Ref{Any}(nothing))
     foreach(n -> _set_layer!(s, n), SCENE_LAYERS)
     dr, v, tl = sess.drive, sess.view, sess.talis
@@ -228,8 +242,29 @@ function scene_layers(sess::DesignSession)
     return s
 end
 
-_set_layer!(s::SceneLayers, name::Symbol) =
-    (l = s.layers[name]; l.data = _build_layer(s, name); l.revision += 1; l)
+function _set_layer!(s::SceneLayers, name::Symbol)
+    l = s.layers[name]
+    l.data = _build_layer(s, name)
+    l.reach = _layer_reach(name, l.data)
+    l.revision += 1
+    return l
+end
+
+"""
+    scene_bounds(s::SceneLayers) -> (; target, overlay)
+
+Return two bounding spheres about target chamber center, each as `(center, radius)` in mm.
+The `target` sphere bounds the target, and a 3D view fits its home view to this sphere.
+The `overlay` sphere bounds every point in every layer: the target, the beams at their
+drawn length, the 1ω and 2ω light, the parts left out of the calculations, the keep-out
+map, and the other overlays. A 3D view that sets its clip planes from the `overlay` sphere
+clips nothing that the layers hold.
+"""
+function scene_bounds(s::SceneLayers)
+    center = Vec3(0.0, 0.0, 0.0)
+    return (; target = (center, s.layers[:body].reach),
+            overlay = (center, maximum(l -> l.reach, values(s.layers))))
+end
 
 # Rebuild the named layers in order and report them. The coloring reads the body pieces,
 # so a body left from another target is rebuilt first.

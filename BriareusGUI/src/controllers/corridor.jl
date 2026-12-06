@@ -199,19 +199,20 @@ corridor_extent(m::CorridorMap) =
     m.surface === :sphere ? norm(m.origin) + m.radius : norm(m.origin) + sqrt(2) * maximum(abs, m.u)
 
 """
-    corridor_drawing(map; tight = 1.0) -> String
+    corridor_drawing(map; tight = 1.0) -> NamedTuple
 
-A keep-out map as the JSON text that the Clearance tab draws: the `surface` (`"sphere"` or
-`"plane"`), the numbers of samples `nu` and `nv` (polar angle and azimuth on a sphere, the
-two axes of a plane), the half-width `extent` of a plane in mm, and the drawing class of
-each sample (`Briareus.corridor_fills`, 1 to 5) as a string of digits `fills`, the first
-index fastest. A sphere is drawn as the two hemispheres about its axis, each with the
-polar angle as the distance from the center of a disk, as `Briareus.corridor_map_svg`
-draws it.
+Return the data that the Clearance tab draws for a keep-out map, as `(; surface, nu, nv,
+extent, fills)`. `surface` is `"sphere"` or `"plane"`. `nu` and `nv` count the samples
+along the polar angle and the azimuth on a sphere, or along the two axes of a plane.
+`extent` is the half-width of a plane in mm, and 0 for a sphere. `fills` is a string with
+one digit per sample, the sample's drawing class (`Briareus.corridor_fills`), with the
+first index varying fastest.
+
+A sphere is drawn as the two hemispheres about its axis, each with the polar angle as the
+distance from the center of a disk, as `Briareus.corridor_map_svg` draws it.
 """
 function corridor_drawing(m::CorridorMap; tight::Real = 1.0)
     cls = corridor_fills(m; tight)
-    e = m.surface === :plane ? @sprintf("%.4f", m.u[end]) : "0"
-    return "{\"surface\":\"" * String(m.surface) * "\",\"nu\":" * string(length(m.u)) * ",\"nv\":" *
-           string(length(m.v)) * ",\"extent\":" * e * ",\"fills\":\"" * join(cls) * "\"}"
+    return (; surface = String(m.surface), nu = length(m.u), nv = length(m.v),
+            extent = m.surface === :plane ? Float64(m.u[end]) : 0.0, fills = join(cls))
 end

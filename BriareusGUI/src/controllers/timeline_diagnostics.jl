@@ -434,19 +434,6 @@ function diagnostic_image(sess::DesignSession, id::AbstractString, frame::Intege
     return (; x, y = x, values, title, unit, window = _signal_window(x, x, values))
 end
 
-# An image as CSV: a comment line with `title`, then a header of the x coordinates (mm)
-# and one row per y coordinate (mm) with the values; `values[i, j]` is at `(x[i], y[j])`.
-function _write_image(path::AbstractString, x, y, values, title::AbstractString)
-    open(path, "w") do io
-        println(io, "# ", title, "; rows: y_mm, columns: x_mm")
-        println(io, "y_mm\\x_mm,", join((@sprintf("%.6g", a) for a in x), ","))
-        for j in eachindex(y)
-            println(io, @sprintf("%.6g", y[j]), ",", join((@sprintf("%.6g", values[i, j]) for i in eachindex(x)), ","))
-        end
-    end
-    return path
-end
-
 """
     export_history(sess::DesignSession, dir) -> Vector{String}
 
@@ -523,8 +510,8 @@ function export_history(sess::DesignSession, dir::AbstractString)
             title = isempty(d.frames.times) ? d.name * ", time-integrated" :
                     @sprintf("%s, frame %d (%.2f ns)", d.name, k, d.frames.times[k])
             values = permutedims(1e5 .* img[end:-1:1, :])               # kJ/mm²/sr to J/cm²/sr
-            push!(files, _write_image(joinpath(dir, "image_$(d.id)_$name.csv"), x, x, values,
-                                      title * ", J/cm²/sr (detected)"))
+            push!(files, write_image_csv(joinpath(dir, "image_$(d.id)_$name.csv"),
+                                         (; x, y = x, values, title, unit = "J/cm²/sr (detected)")))
         end
     end
     return files

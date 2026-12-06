@@ -400,21 +400,21 @@ function focus_talis_row!(tl::TaLISState, i::Integer)
 end
 
 """
-    slice_drawing(slice) -> String
+    slice_drawing(slice) -> NamedTuple
 
-The plane across a 1ω beamlet through the hardware point (`Briareus.omega1_slice`) as the
-JSON text that the TaLIS tab draws: `window` (`p0, p1, q0, q1`, mm), the `nominal` and
-`worst` squares (center `p`, `q` and half side), the `hardware` cross-section (four numbers
-per segment), the `caliper` (its two ends) and its `distance`. Lengths are written to 0.1 µm.
+Return the data that the TaLIS tab draws for the plane across a 1ω beamlet through the
+hardware point (`Briareus.omega1_slice`), with lengths in mm. `window` holds the drawn
+region as `p0, p1, q0, q1`. `nominal` and `worst` hold the two footprint squares, each as
+the center `p`, `q` and the half side. `hardware` holds the hardware cross-section, four
+numbers per segment, and `caliper` holds the two ends of the shortest distance, whose
+length is `distance`. `caption` is [`slice_text`](@ref).
 """
 function slice_drawing(sl)
-    n(v) = @sprintf("%.4f", v)
-    list(vs) = "[" * join((n(v) for v in vs), ",") * "]"
-    sq(s) = list((s.center..., s.half))
-    hw = list(Iterators.flatten((u..., v...) for (u, v) in sl.hardware))
-    return "{\"window\":" * list(sl.window) * ",\"nominal\":" * sq(sl.nominal) * ",\"worst\":" * sq(sl.worst) *
-           ",\"hardware\":" * hw * ",\"caliper\":" * list((sl.caliper[1]..., sl.caliper[2]...)) *
-           ",\"distance\":" * n(sl.distance) * "}"
+    sq(s) = Float64[s.center..., s.half]
+    return (; window = collect(Float64, sl.window), nominal = sq(sl.nominal), worst = sq(sl.worst),
+            hardware = Float64[x for (u, v) in sl.hardware for x in (u..., v...)],
+            caliper = Float64[sl.caliper[1]..., sl.caliper[2]...], distance = Float64(sl.distance),
+            caption = slice_text(sl))
 end
 
 """

@@ -273,6 +273,12 @@ end
     @test ch.chart === :sweep && length(ch.left.series) == 1 && ch.left.series[1].x == [-1.0, 0.0, 1.0]
     select_sweep_step!(sw, 3)
     @test sweep_chart(s).cursor == 1.0 && length(sweep_rows(sw)) == 3
+    # the chart as a payload and as a file, with a row per step of each series
+    pc = plot_payload(s, :sweep_chart)
+    @test pc["cursor"] == 1.0 && pc["left"]["series"][1]["x"] == [-1.0, 0.0, 1.0] && pc["xlabel"] == ch.xlabel
+    cl = readlines(export_plot(s, :sweep_chart, joinpath(mktempdir(), "sweep.csv")))
+    nseries = length(ch.left.series) + (ch.right === nothing ? 0 : length(ch.right.series))
+    @test length(cl) == 4 + 3 * nseries && startswith(cl[5], ch.left.series[1].label * ",left,-1,")
     # the step applied as one edit, and undone as one
     record!(s)
     before = (ts.parts[], bt.beams[])

@@ -1,4 +1,4 @@
-# The placement triad on the selected part (controllers/placement_triad.jl): three
+# The placement triad on its target part (controllers/placement_triad.jl): three
 # arrows, three rings and three squares (one per plane of two axes) in the axes of the
 # frame the part is placed in, a constant size on screen, drawn over the geometry in thin
 # lines; the handle under the pointer is drawn brighter and thicker. A left drag from a
@@ -224,19 +224,7 @@ function _triad_release!(c, sess, px)
     g = c.placing[]
     c.placing[] = nothing
     g === nothing && return
-    ts = sess.target
-    i = part_index(ts, g.name)
-    if i !== nothing && !all(iszero, g.amount)
-        ok = commit_triad!(ts, i, g.handle, g.amount)
-        kind, k = g.handle
-        frame = ts.parts[][i].frame
-        ax(j) = ("x", "y", "z")[mod1(j, 3)]
-        sess.status[] = !ok ? "not moved: " * ts.error[] :
-                        kind === :move ? @sprintf("moved %s by %+g mm along %s of %s", g.name, g.amount, ax(k), frame) :
-                        kind === :plane ? @sprintf("moved %s by %+g mm along %s and %+g mm along %s of %s", g.name,
-                                                   g.amount[1], ax(k + 1), g.amount[2], ax(k + 2), frame) :
-                        @sprintf("turned %s by %+g° about %s of %s", g.name, g.amount, ax(k), frame)
-    end
+    move_with_triad!(sess, g.name, g.handle, g.amount)
     _place_triad!(c, sess)
     return
 end
@@ -255,17 +243,24 @@ function _triad_hover!(c, sess, px)
     return true
 end
 
-# Where the triad is: the part of the selection and its triad frame, or nothing.
+"""
+    set_triad_target!(c::SceneCanvas, sess, part) -> c
+
+Show the placement triad on the part named `part`, or hide the triad for `nothing`. The
+triad stays on this part through later edits and selection changes, and it is hidden
+while the design has no such part.
+"""
+function set_triad_target!(c, sess, part::Union{Nothing,Symbol})
+    c.triad_target[] = part
+    return _place_triad!(c, sess)
+end
+
+# Where the triad is: the target part and its triad frame, or nothing.
 function _place_triad!(c, sess)
     c.triad_hover[] = nothing
-    i = triad_subject(sess)
-    c.triad_at[] = i === nothing ? nothing :
-                   (try
-                        (i, sess.target.parts[][i].name, triad_frame(sess.target, i))
-                    catch err
-                        err isa ArgumentError || rethrow()
-                        nothing
-                    end)
+    part = c.triad_target[]
+    at = part === nothing ? nothing : triad_target(sess, part)
+    c.triad_at[] = at === nothing ? nothing : (at.index, at.name, at.frame)
     _draw_placement_triad!(c, sess)
     return c
 end

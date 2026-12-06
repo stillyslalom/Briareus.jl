@@ -71,6 +71,10 @@ function _apply!(sh::BriareusShell, c::Change)
             _show_figures!(sh)
         elseif key == "diagCategory"
             _show_diagnostics_figure!(sh)
+        elseif key == "triadSubject"
+            # This window shows the triad on every movable selection.
+            part = c.value::String
+            set_triad_target!(sh.scene, sh.presenter.sess, isempty(part) ? nothing : Symbol(part))
         end
     elseif c.kind === :rows
         name = c.key::Symbol

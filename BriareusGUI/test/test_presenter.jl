@@ -111,6 +111,32 @@ end
         @test sh.shown["ortho"] === true && sh.shown["turntable"] === false
         f, u = P._camera_frame(P._camera(sh))
         @test collect(f) ≈ [0, 1, 0] && collect(u) ≈ [0, 0, 1]
+
+        # The triad: a property names the part that the selection can move, and the
+        # commands take the part that a consumer's triad moves.
+        P.br_select("comp:hohlraum_wall")
+        P._refresh!(sh)
+        @test sh.shown["triadSubject"] == "hohlraum"
+        F = P.br_triad_frame("hohlraum")
+        tf = triad_frame(s.target, part_index(s.target, :hohlraum))
+        @test F[1:3] == collect(tf.origin) && F[4:12] == vec(collect(tf.R)) && isempty(P.br_triad_frame("nowhere"))
+        P.br_select("")
+        P._refresh!(sh)
+        @test sh.shown["triadSubject"] == ""
+        P.br_triad_move("hohlraum", "move", 3, 0.3)
+        @test P.br_triad_frame("hohlraum")[1:3] ≈ F[1:3] + [0, 0, 0.3] && occursin("moved hohlraum by +0.3 mm along z", s.status[])
+        P.br_triad_move("hohlraum", "plane", 3, 0.1, -0.2)
+        @test P.br_triad_frame("hohlraum")[1:3] ≈ F[1:3] + [0.1, -0.2, 0.3]
+        P.br_triad_move("hohlraum", "spin", 3, 1.0)                   # logs the error
+        @test occursin("no triad handle spin 3", s.status[])
+
+        # a plot exported by name: the status reports the file, or the reason for none
+        use_pulse_shape!(s; step = 3.0)
+        csv = joinpath(mktempdir(), "pulses.csv")
+        P.br_export_plot("time_chart", "file:///" * replace(csv, "\\" => "/"), "pulses")
+        @test s.status[] == "exported the time chart to pulses.csv" && readlines(csv)[4] == "series,axis,x,y"
+        P.br_cm_export(joinpath(dirname(csv), "map.svg"))             # logs the error
+        @test occursin("no keep-out map to export: show the map first", s.status[]) && !isfile(joinpath(dirname(csv), "map.svg"))
     finally
         P.use_presenter!(nothing)
     end

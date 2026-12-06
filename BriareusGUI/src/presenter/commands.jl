@@ -764,6 +764,28 @@ function br_nudge_part(sign)
                                     _frame_label(frame))
     end
 end
+# The placement triad of the part named `part`, for a consumer that draws the handles: the
+# origin (mm), then the x, y, and z axes of the frame that the handles move in, 12 numbers.
+# Empty when the part cannot take a triad (`triad_target`).
+function br_triad_frame(part)
+    sh = current_presenter()
+    sh === nothing && return Float64[]
+    at = triad_target(sh.sess, Symbol(String(part)))
+    at === nothing && return Float64[]
+    F = at.frame
+    return Float64[F.origin..., F.R[:, 1]..., F.R[:, 2]..., F.R[:, 3]...]
+end
+# Commit a triad drag on the part named `part`: one edit. `kind` is "move", "turn", or
+# "plane", and `axis` is 1, 2, or 3 (`TRIAD_HANDLES`). `amount` is in mm for an arrow and in
+# degrees for a ring. A square takes `amount` and `second`, in mm along its two axes.
+function br_triad_move(part, kind, axis, amount, second = 0)
+    _with_shell() do sh
+        handle = (Symbol(String(kind)), Int(axis))
+        handle in TRIAD_HANDLES || throw(ArgumentError("no triad handle $(handle[1]) $(handle[2])"))
+        a = handle[1] === :plane ? (Float64(amount), Float64(second)) : Float64(amount)
+        move_with_triad!(sh.sess, Symbol(String(part)), handle, a)
+    end
+end
 # Set up a sweep of the selected part along the move row's axis, and show it.
 function br_sweep_part()
     _with_shell() do sh
@@ -1366,7 +1388,18 @@ function br_cm_shadows(on)
     end
 end
 br_cm_edit(key, text) = _with_shell(sh -> edit_corridor!(sh.sess, _sym(key), string(text)))
-br_cm_export(url) = _with_shell(sh -> export_corridor_svg(sh.sess, _url_to_path(String(url))))
+br_cm_export(url) = br_export_plot("corridor", url)
+# Write the plot `name` (`PLOT_FORMATS`) to a file. Every view of a plot exports through
+# this command. `key` is the chart of the time chart ("" for the chart shown) or the imager
+# of a diagnostic image, and `frame` is the image's frame.
+function br_export_plot(name, url, key = "", frame = 0)
+    _with_shell() do sh
+        plot, k = Symbol(String(name)), String(key)
+        kwargs = plot === :time_chart && !isempty(k) ? (; chart = Symbol(k)) :
+                 plot === :diagnostic_image ? (; id = k, frame = Int(frame)) : (;)
+        export_plot(sh.sess, plot, _url_to_path(String(url)); kwargs...)
+    end
+end
 br_rv_wings(on) = _with_shell(sh -> (sh.sess.review.wings[] = Bool(on)))
 br_rv_quality(q) = _with_shell(sh -> (q = _sym(q); haskey(REVIEW_QUALITY, q) &&
                                                    Controllers._assign!(sh.sess.review.quality, q)))
@@ -1770,7 +1803,7 @@ begin
     @commands br_add_window br_edit_window br_window_open
     @commands br_section_edit br_section_add br_section_remove
     @commands br_add_part br_add_stl br_edit_part br_part_flag br_part_frame br_part_coords
-    @commands br_move_frame br_move_axis br_move_step br_nudge_part br_sweep_part
+    @commands br_move_frame br_move_axis br_move_step br_nudge_part br_sweep_part br_triad_frame br_triad_move
     @commands br_step_add br_step_remove br_step_move br_step_edit br_step_choice
     @commands br_sw_subject br_sw_frame br_sw_axis br_sw_edit br_sw_check br_sw_object
     @commands br_sw_quality br_sw_start br_sw_cancel br_sw_select br_sw_apply
@@ -1792,7 +1825,7 @@ begin
     @commands br_opt_set_by br_opt_free br_opt_edit br_opt_objective br_opt_hold
     @commands br_opt_keepout br_opt_capsule br_opt_start br_opt_cancel br_opt_accept
     @commands br_rv_role br_rv_edit br_rv_wings br_rv_quality br_rv_start br_rv_cancel br_cm_show br_cm_radius br_roe_pick br_roe_clear br_cm_surface br_cm_shadows br_cm_edit br_cm_export
-    @commands br_rv_export br_tl_role br_tl_edit br_tl_pivot br_tl_omega1 br_tl_start
+    @commands br_rv_export br_export_plot br_tl_role br_tl_edit br_tl_pivot br_tl_omega1 br_tl_start
     @commands br_tl_cancel br_tl_export br_tl_review br_canvas_grab_started br_cancel_all br_tl_tight br_tl_hide_curved br_tl_focus br_tl_view br_tl_pinch
     @commands br_set_color br_beam_style br_beam_color br_roe_start br_beam_length br_set_cutaway br_show_off br_omega1_contour
     @commands br_cut_width br_cut_azimuth br_cut_toward_view br_cut_component

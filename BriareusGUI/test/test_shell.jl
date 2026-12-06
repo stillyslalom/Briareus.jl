@@ -22,6 +22,14 @@ end
     BriareusGUI.use_presenter!(sh.presenter)
     try
         refresh() = B._refresh!(sh)
+        # this window shows the placement triad on every movable selection
+        B.br_select("comp:hohlraum_wall")
+        refresh()
+        @test sh.shown["triadSubject"] == "hohlraum" && sh.scene.triad_target[] === :hohlraum &&
+              sh.scene.triad_at[][2] === :hohlraum
+        B.br_select("group:inner23")
+        refresh()
+        @test sh.shown["triadSubject"] == "" && sh.scene.triad_target[] === nothing && sh.scene.triad_at[] === nothing
         # the row menu's numbers: shown, included, quads to split and merge, piece roles
         @test B.br_node_menu("group:inner23") == [1, 1, 8, 0, 0, 0, 0, 0, 0]
         m = B.br_node_menu("comp:hohlraum_cap_top")

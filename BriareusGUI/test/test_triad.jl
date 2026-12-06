@@ -112,6 +112,26 @@ end
     @test add_port_frame!(u.target, "Q31T", 23.5, 78.75)
     pf = findfirst(is_port_frame, u.target.parts[])
     @test !turn_part!(u.target, pf, 10.0) && occursin("port", u.target.error[])
+
+    # The triad's target is a named part, whatever is selected. The selection only
+    # determines which part it can move.
+    m, ref = _triad_design(), _triad_design()
+    select!(m.view, "")
+    at = triad_target(m, :shield)
+    @test triad_subject(m) === nothing && at.index == i && at.name === :shield && at.frame == triad_frame(m.target, i)
+    @test triad_target(m, :nowhere) === nothing
+    select!(m.view, "part:plate")
+    @test triad_subject(m) == part_index(m.target, :plate) && triad_target(m, :shield).index == i
+    # A move of the named part is the Move-along row's edit, and the status line reports it.
+    @test nudge_part!(ref.target, i, 0.3; frame = :tcc, axis = :y)
+    @test move_with_triad!(m, :shield, (:move, 2), 0.3) && _same_parts(m.target.parts[], ref.target.parts[])
+    @test m.status[] == "moved shield by +0.3 mm along y of tcc"
+    m.status[] = ""
+    @test move_with_triad!(m, :shield, (:plane, 3), (0.0, 0.0)) && m.status[] == "" &&
+          _same_parts(m.target.parts[], ref.target.parts[])
+    @test !move_with_triad!(m, :nowhere, (:move, 1), 0.1) && m.status[] == "not moved: no part named nowhere"
+    @test add_port_frame!(m.target, "Q31T", 23.5, 78.75)
+    @test triad_target(m, m.target.parts[][findfirst(is_port_frame, m.target.parts[])].name) === nothing
 end
 
 @testset "placement triad: the 3D view's handles (offscreen)" begin
@@ -120,13 +140,21 @@ end
     c = sc.camera
     nplots = length(sc.lscene.scene.plots)
     V(x) = B.Makie.Vec3d(x...)
-    # hidden with nothing selected and with a beam selected; on a piece, its part's
+    # Hidden until a part is its target, whatever is selected. Once shown, the triad stays
+    # on its target through a selection change.
     select!(sess.view, "")
     @test sc.triad_at[] === nothing && !sc.place_arrows.visible[] && !sc.place_rings.visible[]
-    select!(sess.view, beam_id(sess.beams.beams[][1]))
-    @test sc.triad_at[] === nothing && !sc.place_arrows.visible[]
     select!(sess.view, "comp:hohlraum_wall")
+    @test sc.triad_at[] === nothing && triad_subject(sess) == part_index(sess.target, :hohlraum)
+    B.set_triad_target!(sc, sess, :hohlraum)
     @test sc.triad_at[] !== nothing && sc.triad_at[][2] === :hohlraum && sc.place_arrows.visible[]
+    select!(sess.view, beam_id(sess.beams.beams[][1]))
+    @test sc.triad_at[][2] === :hohlraum && sc.place_arrows.visible[]
+    B.set_triad_target!(sc, sess, :nowhere)
+    @test sc.triad_at[] === nothing && !sc.place_arrows.visible[]
+    B.set_triad_target!(sc, sess, nothing)
+    @test sc.triad_at[] === nothing
+    B.set_triad_target!(sc, sess, :hohlraum)
     select!(sess.view, "part:hohlraum")
     i, _, F = sc.triad_at[]
     @test F == triad_frame(sess.target, i)

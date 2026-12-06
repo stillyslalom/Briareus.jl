@@ -178,13 +178,17 @@ end
     # the slice of the row, as the tab draws it: the numbers of the core slice in order
     sl = tl.focus[].slice
     @test sl.distance == tl.focus[].approach.distance && sl.component === :near
-    js = slice_drawing(sl)
-    nums(key) = parse.(Float64, split(match(Regex("\"$key\":\\[([^\\]]*)\\]"), js).captures[1], ','; keepempty = false))
-    @test startswith(js, "{\"window\":[") && endswith(js, "}") && !occursin("NaN", js) && !occursin(" ", js)
-    @test maximum(abs.(nums("window") .- collect(sl.window))) < 1e-4
-    @test maximum(abs.(nums("nominal") .- [sl.nominal.center..., sl.nominal.half])) < 1e-4
-    @test maximum(abs.(nums("worst") .- [sl.worst.center..., sl.worst.half])) < 1e-4
-    @test length(nums("hardware")) == 4 * length(sl.hardware) && length(nums("caliper")) == 4
+    sd = slice_drawing(sl)
+    @test sd.window == collect(sl.window) && sd.distance == sl.distance
+    @test sd.nominal == [sl.nominal.center..., sl.nominal.half] && sd.worst == [sl.worst.center..., sl.worst.half]
+    @test length(sd.hardware) == 4 * length(sl.hardware) && sd.hardware[1:4] == [sl.hardware[1][1]..., sl.hardware[1][2]...]
+    @test sd.caliper == [sl.caliper[1]..., sl.caliper[2]...] && sd.caption == slice_text(sl)
+    # the slice of a session's row under inspection, as a payload and as the core drawing
+    q = DesignSession(resolution = :coarse)
+    q.talis.focus[] = tl.focus[]
+    @test plot_payload(q, :slice) == json_ready(sd) && plot_payload(q, :slice)["window"] == collect(sl.window)
+    svg = read(export_plot(q, :slice, joinpath(mktempdir(), "slice.svg")), String)
+    @test svg == omega1_slice_svg(sl) && q.status[] == "exported the 1ω slice to slice.svg"
     @test occursin("1ω margin", slice_text(sl)) && startswith(slice_text(sl), tl.focus[].approach.beam)
     im = findfirst(x -> x.rule === :management_1w && x.component === :mirror, rows)
     focus_talis_row!(tl, im)
@@ -322,9 +326,9 @@ end
     @test corridor_extent(mp) ≈ 3 + sqrt(2) * 5 && corridor_extent(m) == 50
     # the drawing of the Clearance tab: the classes as digits, the first index fastest
     dm = corridor_drawing(m)
-    @test startswith(dm, "{\"surface\":\"sphere\",\"nu\":$nθ,\"nv\":$nφ,") &&
-          occursin("\"fills\":\"" * join(vec(fl)) * "\"", dm)
-    @test occursin("\"surface\":\"plane\",\"nu\":5,\"nv\":5,\"extent\":5.0000,", corridor_drawing(mp))
+    @test (dm.surface, dm.nu, dm.nv, dm.extent) == ("sphere", nθ, nφ, 0.0) && dm.fills == join(vec(fl))
+    dp = corridor_drawing(mp)
+    @test (dp.surface, dp.nu, dp.nv, dp.extent) == ("plane", 5, 5, 5.0) && length(dp.fills) == 25
     clear_corridor!(cs)
     @test cs.map[] === nothing && cs.status[] == "" && !corridor_stale(cs, rv, tl, [b], sl)
 
@@ -367,7 +371,7 @@ end
     @test !cm.shown[] && cm.map[] === nothing
     set_corridor_radius!(sess, 80.0)
     @test cm.radius[] == 80.0 && cm.map[] === nothing
-    @test_throws ArgumentError export_corridor_svg(sess, tempname())
+    @test_throws ArgumentError export_plot(sess, :corridor, tempname())
     # a plane through the mounting zone, set from text; a shown map follows the settings
     @test edit_corridor!(sess, :point, "0, 0, 8") && edit_corridor!(sess, :normal, "0 0 2") &&
           edit_corridor!(sess, :extent, "6")
@@ -383,8 +387,10 @@ end
     @test edit_corridor!(sess, :extent, "4") && cm.map[].u[end] == 4.0
     @test !corridor_stale(cm, sess.review, sess.talis, active_beams(sess.beams), corridor_sight_lines(sess);
                           target = sess.target.target[])
-    path = export_corridor_svg(sess, joinpath(mktempdir(), "map.svg"))
+    path = export_plot(sess, :corridor, joinpath(mktempdir(), "map.svg"))
     @test read(path, String) == corridor_map_svg(cm.map[]; tight = sess.talis.tight[])
+    @test sess.status[] == "exported the keep-out map to map.svg"
+    @test plot_payload(sess, :corridor) == json_ready(corridor_drawing(cm.map[]; tight = sess.talis.tight[]))
     @test_throws ArgumentError set_corridor_surface!(sess, :cylinder)
     set_corridor_surface!(sess, :sphere)
     @test cm.map[].surface === :sphere && cm.map[].radius == 80.0
@@ -462,11 +468,16 @@ end
     # and of their single beams.
     ms = roe_marks(rs)
     @test [m.name for m in ms] == r.beams && all(m -> m.tier === :red && m.beam === tiers[m.name] && !m.picked, ms)
-    pd = roe_port_drawing(rs)
-    @test startswith(pd, "[{\"name\":\"" * ms[1].name * "\",") && count("\"tier\":", pd) == length(ms) &&
-          count("\"beam\":", pd) == length(ms)
+    pd = roe_port_drawing(rs).marks
+    @test [p.name for p in pd] == [m.name for m in ms] && all(p -> p.tier == "red" && !p.picked, pd) &&
+          [p.beam for p in pd] == [String(tiers[m.name]) for m in ms] &&
+          [(p.x, p.y, p.upper) for p in pd] == [(m.x, m.y, m.hemisphere === :upper) for m in ms]
     # one role (every quad drives the hohlraum): no badges
-    @test length(unique(m.role for m in ms)) == 1 && all(m -> m.badge == "", ms) && occursin("\"badge\":\"\"", pd)
+    @test length(unique(m.role for m in ms)) == 1 && all(m -> m.badge == "", ms) && all(p -> p.badge == "", pd)
+    # the map as a payload, and exported as the core drawing of the report
+    @test [p["name"] for p in plot_payload(sess, :roe_ports)["marks"]] == [m.name for m in ms]
+    svg = read(export_plot(sess, :roe_ports, joinpath(mktempdir(), "ports.svg")), String)
+    @test svg == port_map_svg(r, rs.inputs[][2]) && sess.status[] == "exported the port map to ports.svg"
     # A hypothetical outage picked on the map: a pair of quads agrees with the linear pair
     # of the scan, and a third quad joins it.
     a, b, c = r.units[49].name, r.units[50].name, r.units[51].name

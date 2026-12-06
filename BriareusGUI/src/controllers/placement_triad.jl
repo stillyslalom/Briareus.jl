@@ -1,9 +1,10 @@
 # The placement triad of the 3D view (assemblies design, decision 6): arrows that move
-# the selected part along, and rings that turn it about, the axes of the frame it is
-# placed in. A drag previews its move and, on release, makes one edit through
-# `nudge_part!` or `turn_part!` (the Move-along row's commit), so it is undone as one and
-# the placement stays parametric. The canvas (canvas/placement_triad.jl) maps the mouse
-# to a handle and an amount; this file holds what is framework-free.
+# a part along, and rings that turn it about, the axes of the frame it is placed in. A
+# drag previews its move and, on release, makes one edit through `nudge_part!` or
+# `turn_part!` (the Move-along row's commit), so it is undone as one and the placement
+# stays parametric. A user interface stores which part the triad moves (`triad_target`),
+# and the selection only determines which part can take a triad (`triad_subject`). A
+# renderer maps the pointer to a handle and an amount; this file holds the rest.
 
 """
 The placement triad's handles, `(kind, k)`: `(:move, k)` the arrow along axis `k` (1 x,
@@ -36,11 +37,15 @@ const TRIAD_FINE = 10
 """
     triad_subject(sess) -> Union{Nothing,Int}
 
-The part (its index in `sess.target.parts[]`) the placement triad moves: with one node
-selected, the part, assembly or user frame it names, or the part a piece, a window or
-a part's component belongs to (pieces are not separately movable). `nothing` with
-nothing or several nodes selected, a beam or an analysis selected, or a port frame (its
-axis is its port's).
+Return the part that the selection can move with a placement triad, as an index into
+`sess.target.parts[]`. With one node selected, the result is the part, assembly, or user
+frame that the node names, or the part that a selected piece, window, or component belongs
+to, because pieces do not move separately. The result is `nothing` with no node or several
+nodes selected, with a beam or an analysis selected, and for a port frame, whose axis
+belongs to its port.
+
+This function only reports whether the selection is movable. A user interface activates
+the triad separately and stores the part that it moves ([`triad_target`](@ref)).
 """
 function triad_subject(sess)
     ids = selected_ids(sess.view)
@@ -60,6 +65,59 @@ function triad_subject(sess)
     end
     (i === nothing || is_port_frame(ts.parts[][i])) && return nothing
     return i
+end
+
+"""
+    triad_target(sess, part::Symbol) -> Union{Nothing,NamedTuple}
+
+Return the placement triad of the part named `part` as `(; index, name, frame)`: the part
+index in `sess.target.parts[]`, the part name, and the [`triad_frame`](@ref) where a 3D
+view draws the handles. The result is `nothing` when the design has no such part, when the
+part is a port frame, or when the part frames do not resolve.
+
+The triad's target does not depend on the selection. A user interface stores the name of
+the part that it moves, typically the [`triad_subject`](@ref) at the time the user
+activates the triad, and calls this function after each edit to place the handles again.
+"""
+function triad_target(sess, part::Symbol)
+    ts = sess.target
+    i = part_index(ts, part)
+    (i === nothing || is_port_frame(ts.parts[][i])) && return nothing
+    frame = try
+        triad_frame(ts, i)
+    catch err
+        err isa ArgumentError || rethrow()
+        return nothing
+    end
+    return (; index = i, name = part, frame)
+end
+
+"""
+    move_with_triad!(sess, part::Symbol, handle, amount) -> Bool
+
+Commit a placement-triad drag of `amount` on `handle` ([`TRIAD_HANDLES`](@ref)) of the part
+named `part` with [`commit_triad!`](@ref), and report the move on the status line. The
+function returns `false` and reports the reason when the design has no such part or the
+edit is rejected. A zero amount edits nothing and returns `true`.
+"""
+function move_with_triad!(sess, part::Symbol, handle::Tuple{Symbol,Int}, amount)
+    ts = sess.target
+    i = part_index(ts, part)
+    if i === nothing
+        sess.status[] = "not moved: no part named $part"
+        return false
+    end
+    all(iszero, amount) && return true
+    ok = commit_triad!(ts, i, handle, amount)
+    kind, k = handle
+    frame = ts.parts[][i].frame
+    ax(j) = ("x", "y", "z")[mod1(j, 3)]
+    sess.status[] = !ok ? "not moved: " * ts.error[] :
+                    kind === :move ? @sprintf("moved %s by %+g mm along %s of %s", part, amount, ax(k), frame) :
+                    kind === :plane ? @sprintf("moved %s by %+g mm along %s and %+g mm along %s of %s", part,
+                                               amount[1], ax(k + 1), amount[2], ax(k + 2), frame) :
+                    @sprintf("turned %s by %+g° about %s of %s", part, amount, ax(k), frame)
+    return ok
 end
 
 # The part a target component (drawn, or a ghost left out of the calculations) belongs to.

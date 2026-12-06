@@ -225,18 +225,6 @@ function edit_corridor!(sess::DesignSession, key::Symbol, text)
 end
 
 """
-    export_corridor_svg(sess::DesignSession, path) -> path
-
-Write the keep-out map shown in the session to `path` as an SVG drawing
-(`Briareus.write_corridor_map_svg`, with the tight threshold of the TaLIS settings).
-"""
-function export_corridor_svg(sess::DesignSession, path::AbstractString)
-    m = sess.corridor.map[]
-    m === nothing && throw(ArgumentError("no keep-out map to export: show the map first"))
-    return write_corridor_map_svg(path, m; tight = sess.talis.tight[])
-end
-
-"""
     run_task!(sess::DesignSession, task::Symbol; spawn = true) -> sess
 
 Start analysis `task`, one of [`TASKS`](@ref): `:drive` builds the scenario

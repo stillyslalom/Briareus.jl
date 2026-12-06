@@ -346,7 +346,8 @@ function _refresh_view!(sh::Presenter)
     bs = sh.sess.beams.beams[]
     _set!(sh, "roeText", rs.status[] * (roe_stale(sh.sess) ? " (out of date)" : ""))
     _set!(sh, "roeBeamText", isempty(sel) || rs.report[] === nothing ? "" : roe_beam_text(rs, bs[sel[1]].name))
-    _set!(sh, "roePorts", roe_port_drawing(rs))
+    ports = plot_payload(sh.sess, :roe_ports)
+    _set!(sh, "roePorts", ports === nothing ? "" : JSON.json(ports["marks"]))
     _set!(sh, "roeOutageText", roe_outage_text(rs))
     _set!(sh, "roeOutageRows", _roe_rows_json(roe_outage_rows(rs)))
     _set!(sh, "beamLength", v.beam_length[] > 0 ? _num(v.beam_length[]) : "")
@@ -495,6 +496,11 @@ function _refresh_selection!(sh::Presenter)
     _set!(sh, "selection", id)
     _set!(sh, "selKind", String(kind))
     _set!(sh, "selKey", key)
+    # The part that the selection can move with a placement triad, or "". A consumer
+    # stores the part that its triad moves and passes it to `br_triad_frame` and
+    # `br_triad_move`.
+    i = triad_subject(sess)
+    _set!(sh, "triadSubject", i === nothing ? "" : String(sess.target.parts[][i].name))
     kind in (:comp, :part, :window) && _refresh_component_props!(sh)
     if kind in (:part, :frame, :assembly)
         _refresh_part_props!(sh, key)
@@ -981,7 +987,7 @@ function _refresh_review!(sh::Presenter)
     _set!(sh, "cmNormal", join((_num(v) for v in cm.normal[]), ", "))
     _set!(sh, "cmExtent", _num(cm.extent[]))
     _set!(sh, "cmError", cm.error[])
-    _set!(sh, "cmMap", cm.map[] === nothing ? "" : corridor_drawing(cm.map[]; tight = sess.talis.tight[]))
+    _set!(sh, "cmMap", _plot_json(sess, :corridor))
     _set!(sh, "cmStale", cm.map[] !== nothing &&
                          corridor_stale(cm, rv, sess.talis, active_beams(sess.beams), corridor_sight_lines(sess);
                                         target = sess.target.target[]))
@@ -1083,7 +1089,7 @@ function _refresh_talis!(sh::Presenter)
     _set!(sh, "tlFocusText", talis_focus_text(tl))
     _set!(sh, "tlPinch", tl.pinch[])
     sl = tl.focus[] === nothing ? nothing : tl.focus[].slice
-    _set!(sh, "tlSlice", sl === nothing ? "" : slice_drawing(sl))
+    _set!(sh, "tlSlice", _plot_json(sess, :slice))
     _set!(sh, "tlSliceText", sl === nothing ? "" : slice_text(sl))
     _set!(sh, "tlRunning", tl.running[])
     _set!(sh, "tlElapsed", tl.running[] ? Controllers._seconds(time() - tl.started[]) : "")
@@ -1113,6 +1119,9 @@ function _refresh_talis!(sh::Presenter)
 end
 
 # The rows of the hypothetical outage of the Outages tab, as the JSON its table reads.
+# A plot's payload as JSON text, or "" when the plot has no content.
+_plot_json(sess, name::Symbol) = (p = plot_payload(sess, name); p === nothing ? "" : JSON.json(p))
+
 function _roe_rows_json(rows)
     item(r) = @sprintf("{\"criterion\":\"%s\",\"score\":\"%.3g%s\",\"green\":\"%.3g\",\"amber\":\"%.3g\",\"tier\":\"%s\",\"binding\":%s}",
                        escape_string(r.criterion), r.score, isempty(r.label) ? "" : " " * escape_string(r.label),

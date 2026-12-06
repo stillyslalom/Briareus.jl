@@ -131,6 +131,14 @@ named layers of triangles, segments, points, and colors, each with a revision th
 increases when the layer is rebuilt. The picking functions (`pick_scene` and the
 functions it calls) cast rays into the target BVH.
 
+`Controllers.scene_bounds` returns the bounding spheres of the target and of all scene
+layers, from which a 3D view sets its home view and clip planes. `plot_data` returns the
+content of each 2D plot, and `plot_payload` converts that content to a JSON object for a
+consumer that draws the plot. `export_plot` writes a plot to a CSV file or an SVG drawing,
+and every view of a plot exports through this function. The placement triad moves the
+part that the user interface names (`triad_target`), and the selection only determines
+which part can take a triad (`triad_subject`).
+
 The canvases and the Qt layer below belong to the window extension. The Makie canvases
 (`src/canvas/`) create every plot up front and afterward update only their inputs, and
 the 3D canvas draws its plots from the scene layers. The 3D view sets its camera matrices

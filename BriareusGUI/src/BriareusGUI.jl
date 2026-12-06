@@ -84,6 +84,7 @@ include("controllers/workspace.jl")           # session files, undo and redo
 include("controllers/script_export.jl")       # the session as a Julia script
 include("controllers/placement_triad.jl")     # the 3D view's placement triad
 include("controllers/scene_layers.jl")        # the 3D scene as data, and picking in it
+include("controllers/plots.jl")               # the plots as data, and their exports
 
 export display_number
 export import_visrad_workspace!, export_visrad_workspace, export_results, retune_pulses,
@@ -127,8 +128,8 @@ export WindowSpec, WINDOW_FIELDS, add_window!, remove_window!, edit_window!, set
 export FACILITIES, FACILITY_LABELS, FACILITY_PRESETS, facility_of, set_facility!, session_tasks
 export set_aim_frame!, follow_frames!, frame_point, beam_frames, preset_pointing,
        HOHLRAUM_PRESETS, facing_lehs, aim_in_lehs!
-export TRIAD_HANDLES, TRIAD_TURN_STEP, TRIAD_FINE, triad_subject, triad_frame, triad_parts,
-       commit_triad!, triad_snap, triad_preview
+export TRIAD_HANDLES, TRIAD_TURN_STEP, TRIAD_FINE, triad_subject, triad_target, triad_frame, triad_parts,
+       commit_triad!, move_with_triad!, triad_snap, triad_preview
 export SweepState, SWEEP_QUALITY, SWEEP_AXES, SWEEP_MAX_STEPS, SWEEP_MODES, set_sweep!, set_sweep_step!,
        edit_sweep!, sweep_values, step_numbers, step_number,
        sweep_subjects, sweep_subject, sweep_frame, sweep_los, sweep_los_object, start_sweep!, cancel_sweep!,
@@ -173,7 +174,9 @@ export TaLISState, TALIS_PIVOTS, TALIS_RULE_LABELS, TALIS_TOLERANCE_NOTE, TALIS_
 export PORT_MARK_ANGLE, OMEGA1_CONTOURS, set_omega1_contour!
 export CorridorState, CORRIDOR_COLORS, CORRIDOR_OPACITY, corridor_kwargs, update_corridor!, clear_corridor!,
        corridor_stale, corridor_text, corridor_surface, corridor_sight_lines, corridor_omitted, show_corridor!, set_corridor_radius!,
-       set_corridor_surface!, edit_corridor!, export_corridor_svg, corridor_extent, corridor_drawing
+       set_corridor_surface!, edit_corridor!, corridor_extent, corridor_drawing
+export PLOT_FORMATS, plot_data, plot_payload, json_ready, export_plot, write_chart_csv, write_image_csv,
+       write_slice_svg
 export BEAM_STYLES, BeamPath, beam_path, beam_paths, beam_volume, beam_hit_distance,
        has_unconverted, unconverted_footprint, unconverted_beamlets, unconverted_square,
        closest_approach_surface, reflection_cone, daylight_view, grazing_view,
@@ -192,7 +195,7 @@ export ViewState, COLOR_MODES, COLOR_LABELS, BEAM_COLORINGS, PALETTE, component_
 export SceneLayers, SCENE_LAYERS, scene_layers, scene_layer, layer_revision, on_layers, ScenePoint, SceneColor,
        SceneTriangles, SceneSegments, ScenePoints, SceneLabels, scene_color, show_sight!, clear_sight!,
        show_comparison!, clear_comparison!, PICK_PIXELS, pick_surface, pick_ghost, pick_beam, pick_scene,
-       select_pick!, selection_bounds, selection_center, beam_status
+       select_pick!, selection_bounds, selection_center, scene_bounds, beam_status
 export DesignSession, TASKS, TASK_LABELS, task_status, run_task!, follow_renames!, set_color!, drive_stale,
        build_scenario!, accept_optimum!, radiation_size, include_components!,
        RADIATION_MAX_ELEMENTS
@@ -219,6 +222,7 @@ include("app/app.jl")                  # the `briareus` command
 using Base64: base64encode
 using LinearAlgebra: norm, dot, cross, normalize
 using Observables: on
+import JSON
 include("presenter/view.jl")           # the changes, the view commands, and the command list
 include("presenter/models.jl")         # the row types of the presenter's models
 include("presenter/dirty.jl")          # the dirty domains of the panels

@@ -185,7 +185,7 @@ using BriareusGUI.Briareus
             B.br_cm_radius("40")
             B.br_cm_show(true)
             B._refresh!(sh)
-            startswith(sh.app["tlSlice"], "{\"window\":[") && sh.app["tlSliceText"] != "" && sh.app["cmShown"] &&
+            occursin("\"window\":[", sh.app["tlSlice"]) && sh.app["tlSliceText"] != "" && sh.app["cmShown"] &&
                 startswith(sh.app["cmText"], "sphere of 40 mm") && push!(seen, :slice)
             B.request_grab(png("talis")); next!()
         elseif k == 13 && grabbed(png("talis"))
