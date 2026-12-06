@@ -38,7 +38,7 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Read(**/prose-style.md)",
+            "if": "Read(/reference/prose-style.md)",
             "command": "f=\"$CLAUDE_PROJECT_DIR/dev/prose/lint.jl\"; [ ! -f \"$f\" ] || exec julia --startup-file=no --compile=min \"$f\" --guide-read",
             "timeout": 30
           }
