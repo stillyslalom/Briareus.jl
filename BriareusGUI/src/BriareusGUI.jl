@@ -229,6 +229,17 @@ include("presenter/dirty.jl")          # the dirty domains of the panels
 include("presenter/presenter.jl")      # the presenter and the refresh, one function per panel
 include("presenter/commands.jl")       # the tick and the `br_*` commands
 
+# The session server gives the presenter to local clients over a WebSocket and HTTP.
+import HTTP
+import Random
+import Sockets
+include("server/protocol.jl")          # the messages and the client requests
+include("server/buffers.jl")           # the scene layers as binary buffers
+include("server/server.jl")            # the server and the `briareus serve` command
+include("server/typescript.jl")        # the generated TypeScript types of the protocol
+export SessionServer, serve_session, session_url, layer_url, encode_layer, layer_buffer,
+       typescript_protocol, write_typescript_protocol
+
 using PrecompileTools: @setup_workload, @compile_workload
 
 # The workload runs the controllers on a coarse hohlraum, as the window and the headless
@@ -300,6 +311,16 @@ using PrecompileTools: @setup_workload, @compile_workload
         sh = Presenter(sess; queue)
         with_presenter(() -> br_select("target"), sh)
         tick!(sh)
+        # The session server builds its messages and layer buffers, without a socket.
+        layers = scene_layers(sess)
+        view = ServerView(layers)
+        sh.view = view
+        JSON.json(state_message(sh, layers))
+        handle_request(sh, view, JSON.parse("{\"call\": \"br_select\", \"args\": [\"part:hohlraum\"]}"))
+        handle_request(sh, view, JSON.parse("{\"call\": \"bounds\"}"))
+        tick!(sh)
+        JSON.json(changes_message(sh, take_changes!(sh), layers, SCENE_LAYERS))
+        foreach(name -> layer_buffer(layers, name), SCENE_LAYERS)
     end
     # an import's beams (0.17 s of its commit on the GUI thread)
     kw = NamedTuple{(:preset, :enabled, :cluster),Tuple{Symbol,Vector{Bool},Vector{Symbol}}}

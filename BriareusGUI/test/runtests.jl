@@ -53,6 +53,7 @@ closed_design(ts) = (cs = Controllers._closed_cavities(ts); !isempty(cs) && all(
     include("test_plots.jl")            # the plots as data: JSON payloads, the CSV writers (no GL)
     include("test_presenter.jl")        # the presenter: changes, commands, view commands, the tick (no GL)
     include("test_dirty.jl")            # the presenter's dirty domains, partial against full refreshes (no GL)
+    include("test_server.jl")           # the session server: messages, layer buffers, the window scenario (no GL)
     include("test_boundary.jl")         # no private Briareus name outside GUIAPI, and no window package loaded
 end
 

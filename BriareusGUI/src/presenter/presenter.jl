@@ -43,12 +43,13 @@ mutable struct Presenter
     session_path::String                           # the session file, once saved or opened
     last_refresh::Float64                          # `time()` at the last refresh
     grab::Any                                      # the state of a running 1ω review export, or `nothing`
+    domain::Symbol                                 # the dirty domain under refresh, or `:shell`
 end
 
 function Presenter(sess::DesignSession; queue::Channel{Any} = Channel{Any}(Inf))
     rows = Dict{Symbol,Vector}(k => R[] for (k, R) in pairs(_MODEL_ROWS))
     sh = Presenter(sess, rows, Dict{String,Any}(), Change[], nothing, nothing, queue,
-                   Ref(_DIRTY_ALL), "", 0.0, nothing)
+                   Ref(_DIRTY_ALL), "", 0.0, nothing, :shell)
     _set!(sh, "diagCategory", "xray_power")
     _set!(sh, "pulseShapeKeys", [String(k) for k in PULSE_SHAPES])
     _set!(sh, "pulseShapeLabels", [PULSE_SHAPE_LABELS[k] for k in PULSE_SHAPES])
@@ -211,7 +212,18 @@ take_changes!(sh::Presenter) = splice!(sh.changes, 1:length(sh.changes))
 function _set!(sh::Presenter, key::String, val)
     haskey(sh.shown, key) && isequal(sh.shown[key], val) && return
     sh.shown[key] = val
-    _emit!(sh, Change(:property, key, val))
+    _emit!(sh, Change(:property, key, val, sh.domain))
+    return
+end
+
+# Run the refresh function `f` of dirty domain `d`. The changes that `f` reports carry `d`.
+function _refresh_domain!(f, sh::Presenter, d::Symbol)
+    sh.domain = d
+    try
+        f(sh)
+    finally
+        sh.domain = :shell
+    end
     return
 end
 
@@ -311,23 +323,24 @@ function _refresh_panels!(sh::Presenter, mask::UInt16)
     pose = something(view_camera(sh.view), sess.view.camera[], (; ortho = false, turntable = true))
     _set!(sh, "ortho", pose.ortho)
     _set!(sh, "turntable", pose.turntable)
-    dirty(:view) && _refresh_view!(sh)
-    dirty(:tree) && _refresh_target!(sh)
-    dirty(:beams) && _refresh_beams!(sh)
-    dirty(:selection) && _refresh_selection!(sh)
-    dirty(:tree) && _refresh_frames!(sh)
-    dirty(:drive) && _refresh_drive!(sh)
-    dirty(:time) && _refresh_time!(sh)
-    dirty(:optimize) && _refresh_optimize!(sh)
-    dirty(:review) && _refresh_review!(sh)
-    dirty(:talis) && _refresh_talis!(sh)
-    dirty(:sweep) && _refresh_sweep!(sh)
-    if dirty(:tree)
+    refresh(f, d) = dirty(d) && _refresh_domain!(f, sh, d)
+    refresh(_refresh_view!, :view)
+    refresh(_refresh_target!, :tree)
+    refresh(_refresh_beams!, :beams)
+    refresh(_refresh_selection!, :selection)
+    refresh(_refresh_frames!, :tree)
+    refresh(_refresh_drive!, :drive)
+    refresh(_refresh_time!, :time)
+    refresh(_refresh_optimize!, :optimize)
+    refresh(_refresh_review!, :review)
+    refresh(_refresh_talis!, :talis)
+    refresh(_refresh_sweep!, :sweep)
+    refresh(:tree) do sh
         tree = [TreeItem(r...) for r in model_tree(sess)]
         _set!(sh, "selectionCount", length(selected_ids(sess.view)))
         _sync_rows!(sh, :treeModel, tree)
     end
-    if dirty(:drive)
+    refresh(:drive) do sh
         # the flux map (or the x-ray image) when chosen, in place of the 3D view or beside it
         side = sess.drive.side[]
         _set!(sh, "mainCanvas", !side && sess.drive.view[] in (:map, :image) ? "map" : "scene")

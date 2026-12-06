@@ -12,6 +12,7 @@ const USAGE = """
 usage:
   briareus [design.briar] [--tab <name>]      open the window (tabs: $(join(TABS, ", ")))
   briareus run script.jl [args...]            run a Julia script with Briareus and the controllers loaded
+  briareus serve [design.briar] [--port n]    serve the session to local clients; prints the port and the token
   briareus talis <design> --out report.csv [--json]
                                               the TaLIS checks as CSV (and JSON); exit code 2 when a check fails
   briareus review-1w <design> --out dir/ [--threshold 1.0] [--json] [--images]
@@ -28,33 +29,43 @@ usage:
 """
 
 """
-    parse_command(args) -> (; command, files, out, threshold, json, images, tab, rest)
+    parse_command(args) -> (; command, files, out, threshold, port, json, images, tab, rest)
 
-The arguments of the `briareus` command. `command` is `"run"`, `"talis"`, `"review-1w"`,
-`"roe"`, `"diff"` or `"optimize"`, or `""` for the window. `files` are the arguments that are not options,
-`out`, `threshold` and `tab` the values of `--out`, `--threshold` and `--tab` (`nothing`
-when absent), `json` and `images` whether `--json` and `--images` were given, and `rest`
-every argument after the
-script of `run`. An option without its value or a `--threshold` that is not a number
-throws an `ArgumentError`.
+Parse the arguments of the `briareus` command. `command` is `"run"`, `"serve"`, `"talis"`,
+`"review-1w"`, `"roe"`, `"diff"`, or `"optimize"`, or `""` for the window. `files` holds
+the arguments that are not options. `out`, `threshold`, `port`, and `tab` hold the values
+of `--out`, `--threshold`, `--port`, and `--tab`, or `nothing` for an absent option.
+`json` and `images` report whether `--json` and `--images` were given, and `rest` holds
+every argument after the script of `run`. An option without a value, a `--threshold` that
+is not a number, or a `--port` that is not a port number throws an `ArgumentError`.
 """
 function parse_command(args::AbstractVector{<:AbstractString})
-    command = !isempty(args) && args[1] in ("run", "talis", "review-1w", "roe", "diff", "optimize") ? String(args[1]) : ""
+    command = !isempty(args) && args[1] in ("run", "serve", "talis", "review-1w", "roe", "diff", "optimize") ?
+              String(args[1]) : ""
     as = command == "" ? collect(String, args) : collect(String, args[2:end])
     if command == "run"
-        return (; command, files = first(as, 1), out = nothing, threshold = nothing, json = false, images = false,
-                tab = nothing, rest = as[2:end])
+        return (; command, files = first(as, 1), out = nothing, threshold = nothing, port = nothing, json = false,
+                images = false, tab = nothing, rest = as[2:end])
     end
-    files, out, threshold, tab, json, images = String[], nothing, nothing, nothing, false, false
+    files, out, threshold, port, tab, json, images = String[], nothing, nothing, nothing, nothing, false, false
     i = 1
     while i <= length(as)
         a = as[i]
-        if a in ("--out", "--threshold", "--tab")
+        if a in ("--out", "--threshold", "--port", "--tab")
             i < length(as) || throw(ArgumentError("$a needs a value"))
             v = as[i += 1]
-            a == "--out" ? (out = v) : a == "--tab" ? (tab = v) :
-            (threshold = something(tryparse(Float64, v), Some(nothing));
-             threshold === nothing && throw(ArgumentError("--threshold needs a number of mm, got \"$v\"")))
+            if a == "--out"
+                out = v
+            elseif a == "--tab"
+                tab = v
+            elseif a == "--port"
+                port = tryparse(Int, v)
+                (port !== nothing && 0 <= port <= 65535) ||
+                    throw(ArgumentError("--port needs a port number from 0 to 65535, got \"$v\""))
+            else
+                threshold = tryparse(Float64, v)
+                threshold === nothing && throw(ArgumentError("--threshold needs a number of mm, got \"$v\""))
+            end
         elseif a == "--json"
             json = true
         elseif a == "--images"
@@ -64,7 +75,7 @@ function parse_command(args::AbstractVector{<:AbstractString})
         end
         i += 1
     end
-    return (; command, files, out, threshold, json, images, tab, rest = String[])
+    return (; command, files, out, threshold, port, json, images, tab, rest = String[])
 end
 
 """
@@ -258,6 +269,12 @@ function _run_command(c, io::IO = stdout)
     if c.command == "run"
         isempty(c.files) && (println(stderr, "briareus run: give a script"); return 1)
         run_script(c.files[1], c.rest)
+        return 0
+    end
+    if c.command == "serve"
+        length(c.files) <= 1 || (println(stderr, "briareus serve: give at most one design file\n", USAGE); return 1)
+        isempty(c.files) || isfile(c.files[1]) || throw(ArgumentError("no such file: $(c.files[1])"))
+        wait(serve_command(isempty(c.files) ? nothing : c.files[1], io; port = something(c.port, 0)))
         return 0
     end
     if c.command == "diff"

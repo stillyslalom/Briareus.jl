@@ -1,0 +1,198 @@
+# This file defines the messages of the session server. A message is a JSON object. The
+# server sends the presenter's state and each later change, and a client sends requests
+# that name a `br_*` command or a server method.
+
+"The version of the session server's protocol. A client checks it on connection."
+const PROTOCOL_VERSION = 1
+
+"""
+The requests that a client can send besides the `br_*` commands in `COMMANDS`.
+
+| Method | Arguments | Result |
+|---|---|---|
+| `plot` | `name`, `options` | The payload of plot `name` (`Controllers.plot_payload`), or `null` |
+| `pick` | `origin`, `direction`, `options` | The scene pick along a ray (`Controllers.pick_scene`) |
+| `camera` | `pose` | `null`. Stores the client's camera for the commands that read it |
+| `bounds` | | The target, overlay, and selection spheres |
+| `shutdown` | | `null`. Stops the server |
+
+The `options` of `plot` are `chart`, `id`, and `frame`. The `options` of `pick` are
+`select` and `add`, which select the picked node, and `pixel`, `matrix`, and `viewport`,
+which add the beams to the pick. `matrix` is the client's view-projection matrix as 16
+numbers by column, `viewport` is the view's width and height in pixels, and `pixel` is the
+pointer position from the view's top left corner. The pick result has `kind`, `id`,
+`triangle`, `beam`, and `distance`. `triangle` and `beam` count from 1, and 0 means no
+item. The `pose` of `camera` has `eye`, `lookat`, `up`, `ortho`, `turntable`, and `fov` in
+degrees.
+"""
+const SERVER_METHODS = ("plot", "pick", "camera", "bounds", "shutdown")
+
+# A value as JSON data. A struct becomes an object with one member per field, and any
+# other value that JSON cannot hold becomes its text.
+_wire(x::Union{AbstractString,Symbol,Real,Nothing,Missing}) = json_ready(x)
+_wire(x::Union{AbstractVector,Tuple}) = Any[_wire(v) for v in x]
+_wire(x::AbstractMatrix) = Any[_wire(view(x, :, j)) for j in axes(x, 2)]
+_wire(x::Union{NamedTuple,AbstractDict}) = Dict{String,Any}(String(k) => _wire(v) for (k, v) in pairs(x))
+_wire(x) = isstructtype(typeof(x)) && fieldcount(typeof(x)) > 0 ?
+    Dict{String,Any}(String(f) => _wire(getfield(x, f)) for f in fieldnames(typeof(x))) : string(x)
+
+# A row of a presenter model as a JSON object with one member per field.
+_wire_row(r) = Dict{String,Any}(String(f) => json_ready(getfield(r, f)) for f in fieldnames(typeof(r)))
+_wire_rows(rows) = Any[_wire_row(r) for r in rows]
+
+_wire_revisions(layers::SceneLayers, names) =
+    Dict{String,Any}(String(n) => layer_revision(layers, n) for n in names)
+
+"""
+    state_message(sh::Presenter, layers::SceneLayers) -> Dict{String,Any}
+
+Return the message that a client receives on connection: the protocol version, every
+property, the rows of every model, and the revision of every scene layer. A key that
+starts with `_` is the presenter's private state, which the message omits.
+"""
+function state_message(sh::Presenter, layers::SceneLayers)
+    return Dict{String,Any}(
+        "type" => "state", "protocol" => PROTOCOL_VERSION,
+        "properties" => Dict{String,Any}(k => _wire(v) for (k, v) in sh.shown if !startswith(k, "_")),
+        "rows" => Dict{String,Any}(String(k) => _wire_rows(v) for (k, v) in sh.rows),
+        "layers" => _wire_revisions(layers, SCENE_LAYERS))
+end
+
+"""
+    changes_message(sh::Presenter, changes, layers::SceneLayers, rebuilt) -> Dict{String,Any}
+
+Return the message for the `changes` that `sh` reported in one tick, grouped by dirty
+domain. `domains` maps each domain with changes to its changed `properties` and the new
+`rows` of its changed models. `reshow` lists the rows that a client must show again, with
+the row index counted from 0. `layers` maps each rebuilt scene layer to its new revision.
+"""
+function changes_message(sh::Presenter, changes, layers::SceneLayers, rebuilt)
+    domains = Dict{String,Any}()
+    reshow = Any[]
+    for c in changes
+        if c.kind === :row
+            push!(reshow, Dict{String,Any}("model" => String(c.key), "index" => c.value - 1))
+            continue
+        end
+        d = get!(() -> Dict{String,Any}("properties" => Dict{String,Any}(), "rows" => Dict{String,Any}()),
+                 domains, String(c.domain))
+        if c.kind === :property
+            # the value now, which a later change of the same key in this tick has replaced
+            startswith(c.key, "_") || (d["properties"][c.key] = _wire(sh.shown[c.key]))
+        else
+            d["rows"][String(c.key)] = _wire_rows(sh.rows[c.key])
+        end
+    end
+    filter!(p -> !isempty(p.second["properties"]) || !isempty(p.second["rows"]), domains)
+    return Dict{String,Any}("type" => "changes", "domains" => domains, "reshow" => reshow,
+                            "layers" => _wire_revisions(layers, rebuilt))
+end
+
+"""
+    ServerView(layers::SceneLayers)
+
+The 3D view that a session server gives to its presenter. `view_command!` sets the sight
+and comparison overlays in `layers`, because no session observable holds them. Every other
+view command becomes a `view` message for the clients, which own the cameras.
+`view_camera` returns the pose that a client last sent with the `camera` method.
+"""
+struct ServerView
+    layers::SceneLayers
+    camera::Base.RefValue{Any}                     # the pose that a client last sent, or `nothing`
+    outbox::Vector{Any}                            # the view messages since the last broadcast
+end
+ServerView(layers::SceneLayers) = ServerView(layers, Ref{Any}(nothing), Any[])
+
+function view_command!(v::ServerView, name::Symbol, args...; kwargs...)
+    name === :show_sight && return show_sight!(v.layers, args...)
+    name === :clear_sight && return (clear_sight!(v.layers); nothing)
+    name === :show_comparison && return (show_comparison!(v.layers, args...); nothing)
+    name === :clear_comparison && return (clear_comparison!(v.layers); nothing)
+    # The layer revisions report a redraw, and a client reads a diagnostic image with the
+    # `plot` method, so neither message carries data.
+    name === :redraw && return nothing
+    name === :diagnostic_image && (args = ())
+    push!(v.outbox, Dict{String,Any}("type" => "view", "command" => String(name), "args" => _wire(args),
+                                     "options" => Dict{String,Any}(String(k) => _wire(x) for (k, x) in kwargs)))
+    return nothing
+end
+
+view_camera(v::ServerView) = v.camera[]
+
+_vec3(x) = (Float64(x[1]), Float64(x[2]), Float64(x[3]))
+
+# The camera pose that a client sent, as `view_camera` returns it.
+_camera_pose(p) = (; eye = _vec3(p["eye"]), lookat = _vec3(p["lookat"]), up = _vec3(p["up"]),
+                   ortho = Bool(get(p, "ortho", false)), turntable = Bool(get(p, "turntable", true)),
+                   fov = Float64(get(p, "fov", 30.0)))
+
+# The projection of a client's view: a chamber point to a pixel from the view's top left
+# corner. `matrix` holds the view-projection matrix by column.
+function _projection(matrix, viewport)
+    length(matrix) == 16 || throw(ArgumentError("the view-projection matrix has 16 numbers"))
+    m = Float64.(matrix)
+    w, h = Float64(viewport[1]), Float64(viewport[2])
+    return function (p)
+        x, y, z = Float64(p[1]), Float64(p[2]), Float64(p[3])
+        cx = m[1] * x + m[5] * y + m[9] * z + m[13]
+        cy = m[2] * x + m[6] * y + m[10] * z + m[14]
+        cw = m[4] * x + m[8] * y + m[12] * z + m[16]
+        return ((cx / cw + 1) / 2 * w, (1 - cy / cw) / 2 * h)
+    end
+end
+
+function _pick_request(sh::Presenter, layers::SceneLayers, origin, direction, options)
+    pixel = haskey(options, "pixel") ? (Float64(options["pixel"][1]), Float64(options["pixel"][2])) : nothing
+    project = haskey(options, "matrix") ? _projection(options["matrix"], options["viewport"]) : nothing
+    pick = pick_scene(layers, _vec3(origin), _vec3(direction); pixel, project)
+    if get(options, "select", false)
+        select_pick!(sh.sess, pick; add = Bool(get(options, "add", false)))
+        _mark!(sh.dirty, _DIRTY_OBSERVED)
+    end
+    return Dict{String,Any}("kind" => String(pick.kind), "id" => pick.id, "triangle" => pick.triangle,
+                            "beam" => pick.beam, "distance" => json_ready(pick.distance))
+end
+
+_wire_sphere(b) = b === nothing ? nothing : Dict{String,Any}("center" => collect(Float64, b[1]), "radius" => Float64(b[2]))
+
+function _bounds_request(sh::Presenter, layers::SceneLayers)
+    b = scene_bounds(layers)
+    return Dict{String,Any}("target" => _wire_sphere(b.target), "overlay" => _wire_sphere(b.overlay),
+                            "selection" => _wire_sphere(selection_bounds(sh.sess)))
+end
+
+function _plot_request(sh::Presenter, name, options)
+    kwargs = (; (Symbol(k) => (k == "chart" ? Symbol(v) : k == "frame" ? Int(v) : String(v))
+                 for (k, v) in options if k in ("chart", "id", "frame"))...)
+    return plot_payload(sh.sess, Symbol(name); kwargs...)
+end
+
+"""
+    handle_request(sh::Presenter, view::ServerView, request) -> value
+
+Run one client request on the calling task and return its result as JSON data. `request`
+has the member `call`, which names a command in `COMMANDS` or a method in
+[`SERVER_METHODS`](@ref), and `args`, the list of arguments. A command runs with `sh` as
+the current presenter. An unknown name throws an `ArgumentError`.
+"""
+function handle_request(sh::Presenter, view::ServerView, request)
+    name = get(request, "call", nothing)
+    name isa AbstractString || throw(ArgumentError("a request names a command in \"call\""))
+    args = get(request, "args", Any[])
+    args isa AbstractVector || throw(ArgumentError("the \"args\" of a request are a list"))
+    arg(i, default) = length(args) >= i ? args[i] : default
+    if Symbol(name) in COMMANDS
+        f = getfield(@__MODULE__, Symbol(name))
+        return _wire(with_presenter(() -> f(args...), sh))
+    elseif name == "plot"
+        return _plot_request(sh, arg(1, ""), arg(2, Dict{String,Any}()))
+    elseif name == "pick"
+        return _pick_request(sh, view.layers, args[1], args[2], arg(3, Dict{String,Any}()))
+    elseif name == "camera"
+        view.camera[] = _camera_pose(args[1])
+        return nothing
+    elseif name == "bounds"
+        return _bounds_request(sh, view.layers)
+    end
+    throw(ArgumentError("no command or method \"$name\""))
+end

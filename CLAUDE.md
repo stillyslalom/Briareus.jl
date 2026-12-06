@@ -141,7 +141,10 @@ view only through `view_command!` and `view_camera`. `Controllers.scene_layers`
 and the picking functions: scene content and picking go there, and a renderer only draws
 the layers. `src/controllers/plots.jl` holds each 2D plot as data (`plot_data`,
 `plot_payload`) and the one export path (`export_plot`): a new plot or export format goes
-there. Its Qt window (`src/canvas/`, `src/qt/`, `src/qml/`) is the package extension
+there. The session server (`src/server/`, `briareus serve`) is a presenter consumer over a
+WebSocket and HTTP: after a change to the presenter's rows, properties, or commands, run
+`BriareusGUI.write_typescript_protocol()` to regenerate `frontend/src/protocol.ts`
+(`test/test_server.jl` fails on a stale file). The Qt window (`src/canvas/`, `src/qt/`, `src/qml/`) is the package extension
 `ext/BriareusGUIQtExt.jl`, one presenter consumer. The package, `Controllers`, the presenter, and the headless commands must load
 without GLMakie and QML (`test/test_boundary.jl`), and they call the window only through
 `window_module`/`window_call`. Pkg writes a `[sources]` entry into

@@ -249,6 +249,6 @@ function _replace_rows!(sh, name::Symbol, rows::Vector{R}, new::AbstractVector) 
     length(rows) == length(new) && all(i -> _same(rows[i], new[i]), eachindex(rows)) && return
     empty!(rows)
     append!(rows, new)
-    _emit!(sh, Change(:rows, name, nothing))
+    _emit!(sh, Change(:rows, name, nothing, sh.domain))
     return
 end

@@ -30,7 +30,9 @@ function unbound_globals(M::Module)
     hits = Set{String}()
     function walk(x, m)
         if x isa GlobalRef
-            isdefined(x.mod, x.name) ||
+            # `@async` and `Threads.@spawn` read the variable of an enclosing `@sync` only
+            # after checking that it is a local, so that name is never an unbound global.
+            isdefined(x.mod, x.name) || x.name === Base.sync_varname ||
                 push!(hits, string(x.mod, ".", x.name, " in ", m.name, " (", basename(string(m.file)), ":", m.line, ")"))
         elseif x isa Expr
             foreach(a -> walk(a, m), x.args)

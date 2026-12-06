@@ -152,6 +152,28 @@ its consumer. The `br_*` functions in `COMMANDS` edit the session through the pr
 that `with_presenter` or `use_presenter!` sets for the calling task. Camera and overlay
 requests reach the consumer's 3D view through `view_command!`.
 
+The session server (`src/server/`) is a presenter consumer that loads without the window
+packages. `briareus serve [design]` starts it on 127.0.0.1, at a port that the operating
+system assigns, and prints one JSON line with the port and a random token. Every request
+must carry the token. A client opens the WebSocket at `/session` and first receives a
+`state` message with every property, the rows of every model, and each scene layer's
+revision. After each tick with changes, the server sends a `changes` message that groups
+the changed properties and row models by dirty domain.
+
+A client calls a `br_*` command by name, for example `{"id": 1, "call": "br_select",
+"args": ["part:hohlraum"]}`. The server sends the resulting changes before the reply, and
+each request is one undo step. The `plot`, `pick`, `camera`, `bounds`, and `shutdown`
+methods serve the plot payloads, pick along a ray, and store the client's camera. Camera
+commands such as *Fit all* reach the clients as `view` messages. `GET /layer/<name>`
+returns a scene layer as one binary buffer of little-endian `Float32` and `Int32` arrays
+behind a JSON header, with the layer's revision as the `ETag`.
+
+`BriareusGUI.write_typescript_protocol()` writes `frontend/src/protocol.ts`, which
+declares the row types, the property keys, the command signatures, and the message
+shapes. Regenerate the file after changing the presenter's rows, properties, or commands.
+`test/test_server.jl` fails while the file differs from the generated source, and it
+drives the scenario of the Qt window test through a WebSocket client.
+
 The files in `src/qt/` are the presenter's Qt consumer. The window shell copies each
 change into one QML property map and the item models for the QML pages (`src/qml/`), and
 it registers the commands as QML functions. Background jobs run on worker threads and

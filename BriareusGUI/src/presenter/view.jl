@@ -12,12 +12,18 @@ One change that a [`Presenter`](@ref) reports to its consumer.
   the new rows.
 - `:row`: the consumer must show row `value` of the model `key` again, because the
   presenter rejected an edit that the consumer still displays.
+
+`domain` is the dirty domain whose refresh made the change (`DIRTY_DOMAINS`), or `:shell`
+for a change outside the panel refreshes, such as the title, the status line, or a
+command's request.
 """
 struct Change
     kind::Symbol
     key::Union{String,Symbol}
     value::Any
+    domain::Symbol
 end
+Change(kind::Symbol, key, value) = Change(kind, key, value, :shell)
 
 """
     view_command!(view, name::Symbol, args...; kwargs...)

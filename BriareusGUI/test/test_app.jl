@@ -22,6 +22,12 @@ const A = BriareusGUI
         @test A.parse_command(String[]).files == String[] && A.parse_command(["--from-shortcut"]).files == String[]
         @test_throws ArgumentError A.parse_command(["talis", "a.briar", "--out"])
         @test_throws ArgumentError A.parse_command(["review-1w", "a.briar", "--threshold", "wide"])
+        c = A.parse_command(["serve", "design.briar", "--port", "8123"])
+        @test (c.command, c.files, c.port) == ("serve", ["design.briar"], 8123) && A.parse_command(["serve"]).port === nothing
+        @test_throws ArgumentError A.parse_command(["serve", "--port", "70000"])
+        @test_throws ArgumentError A.parse_command(["serve", "--port", "http"])
+        @test A._main(["serve", "a.briar", "b.briar"]) == 1 && A._main(["serve", "absent.briar"]) == 1 &&
+              occursin("briareus serve", A.USAGE)
         @test A._main(["--help"]) == 0 && all(t -> occursin(t, A.USAGE), A.TABS)
         mktempdir() do dir
             f = joinpath(dir, "d.briar.toml")
