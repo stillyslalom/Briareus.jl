@@ -6,11 +6,19 @@
 module BriareusGUIQtExt
 
 using BriareusGUI
-using BriareusGUI: Controllers, load_design, compare_design, log_path, _talis_inputs
+using BriareusGUI: Controllers, log_path, Presenter, Change, COMMANDS, tick!, take_changes!,
+                   with_presenter, use_presenter!, current_presenter, view_command!, view_camera,
+                   _MODEL_ROWS, _DIRTY_ALL, _refresh!, _same, _common_lead
+# Scripts and tests call the presenter's commands and scripting functions through this
+# module, so the module imports each of them by name.
+for name in (COMMANDS..., :request_grab, :request_tab, :request_window_size, :request_popup,
+             :request_cut_settings, :DOCS_URL)
+    @eval import BriareusGUI: $name
+end
 using BriareusGUI.Controllers
 using Briareus
 using GLMakie
-using QML: QML, JuliaPropertyMap, JuliaItemModel, loadqml, exec, @qmlfunction
+using QML: QML, JuliaPropertyMap, JuliaItemModel, loadqml, exec
 import QMLMakie                       # registers the MakieArea QML type
 import Qt6Base_jll, Qt6Declarative_jll
 using Base64: base64encode
@@ -26,10 +34,8 @@ include(joinpath(SRC, "canvas", "placement_triad.jl"))   # the placement triad o
 include(joinpath(SRC, "canvas", "map_canvas.jl"))
 include(joinpath(SRC, "canvas", "time_canvas.jl"))
 include(joinpath(SRC, "qt", "platform.jl"))               # Qt and GLFW guards, glyph and canvas warm-up, the window icon
-include(joinpath(SRC, "qt", "models.jl"))                 # the rows of the item models
-include(joinpath(SRC, "qt", "dirty.jl"))                  # the dirty domains of the panels
-include(joinpath(SRC, "qt", "refresh.jl"))                # the shell, and what QML shows of the session
-include(joinpath(SRC, "qt", "callbacks.jl"))              # the tick and the functions QML calls
+include(joinpath(SRC, "qt", "shell.jl"))                  # the shell: the presenter's consumer
+include(joinpath(SRC, "qt", "callbacks.jl"))              # the tick and the QML registration
 include(joinpath(SRC, "qt", "window.jl"))                 # `open_window`
 include(joinpath(SRC, "qt", "review_images.jl"))          # the `review-1w --images` Daylight pictures
 include(joinpath(SRC, "qt", "shortcut.jl"))               # the shortcuts and the splash screen

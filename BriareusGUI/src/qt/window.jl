@@ -29,6 +29,7 @@ function open_window(sess::Union{Nothing,DesignSession} = nothing; starter::Symb
         sh = BriareusShell(sess; queue)
         _warm_canvases!(sh)
         _SHELL[] = sh
+        use_presenter!(sh.presenter)
         _CLOSE_REQUESTED[] = false
         _register_qml_functions()
         build && build_scenario!(sess)
@@ -40,6 +41,7 @@ function open_window(sess::Union{Nothing,DesignSession} = nothing; starter::Symb
     finally
         finer && ccall((:timeEndPeriod, "winmm"), UInt32, (UInt32,), 1)
         _SHELL[] = nothing
+        use_presenter!(nothing)
         _ON_SHOWN[] = nothing
         Controllers._abandon_jobs!(sess)
         sess.deliver[] = previous_deliver

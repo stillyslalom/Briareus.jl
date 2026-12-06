@@ -19,6 +19,7 @@ end
     B = BriareusGUI.window_module()
     sh = B.BriareusShell(s)
     B._SHELL[] = sh
+    BriareusGUI.use_presenter!(sh.presenter)
     try
         refresh() = B._refresh!(sh)
         # the row menu's numbers: shown, included, quads to split and merge, piece roles
@@ -126,7 +127,13 @@ end
         # the tick's bits: the Diagnostics tab's canvases
         sh.diag.dirty[] = true
         @test B.br_tick() & 16 == 16
+        # the shell's copies: the property map and the item models' rows match the presenter
+        @test all(k -> startswith(k, "_") || isequal(sh.app[k], sh.shown[k]), keys(sh.shown))
+        @test all(k -> length(sh.mirror[k]) == length(sh.rows[k]) && all(sh.mirror[k] .=== sh.rows[k]), keys(sh.rows))
+        fig = sh.shown["diagCategory"] == "xray_imager" ? sh.diag_image.fig : sh.diag.fig
+        @test sh.diag_figure === fig && sh.app["diagCanvas"] === fig
     finally
+        BriareusGUI.use_presenter!(nothing)
         B._SHELL[] = nothing
     end
 end

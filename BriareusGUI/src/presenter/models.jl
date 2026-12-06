@@ -1,5 +1,5 @@
-# This file defines the rows the item models of the window hold, and the helpers that bring a
-# model to a new list of rows.
+# This file defines the row types of the presenter's models and the helpers that replace
+# a model's rows.
 
 # ---------------------------------------------------------------- bridge rows
 
@@ -238,37 +238,17 @@ function _common_lead(old::AbstractVector, new::AbstractVector)
     return p
 end
 
-# Replace the rows of an item model. Only changed rows are re-sent, and a change in the
-# count inserts or removes rows where the old and new rows part, aligned on their first
-# field (the id of a tree node), so the view keeps the delegates of the others. A full reset
-# rebuilt every delegate of the model tree, a noticeable delay on a CAD workspace each time
-# a node was expanded or a part added. `new` may be an empty comprehension whose eltype
-# inference gave up on (`Vector{Union{}}`).
-function _sync_rows!(rows::Vector{R}, model::JuliaItemModel, new::AbstractVector) where {R}
+# Replace the rows of the presenter's model `name` and report the change to the consumer.
+# Unchanged rows report nothing. The presenter never mutates a row that it has reported,
+# so a consumer can compare its copy with the new rows. `new` may be an empty
+# comprehension whose eltype inference gave up on (`Vector{Union{}}`).
+_sync_rows!(sh, name::Symbol, new::AbstractVector) = _replace_rows!(sh, name, sh.rows[name], new)
+
+function _replace_rows!(sh, name::Symbol, rows::Vector{R}, new::AbstractVector) where {R}
     new = convert(Vector{R}, new)
-    n, m = length(rows), length(new)
-    if n != m && n > 0 && m > 0
-        p = _common_lead(rows, new)
-        if m > n
-            QML.begin_insert_rows(model, p + 1, p + m - n)
-            for k in 1:m-n
-                insert!(rows, p + k, new[p+k])
-            end
-            QML.@deferredcall QML.end_insert_rows(model)
-        else
-            QML.remove_rows!(model, p + 1, n - m)
-        end
-    end
-    if length(new) == length(rows)
-        for (i, r) in enumerate(new)
-            _same(rows[i], r) && continue
-            rows[i] = r
-            model[i] = r
-        end
-    else
-        empty!(rows)
-        append!(rows, new)
-        QML.force_model_update(model)
-    end
+    length(rows) == length(new) && all(i -> _same(rows[i], new[i]), eachindex(rows)) && return
+    empty!(rows)
+    append!(rows, new)
+    _emit!(sh, Change(:rows, name, nothing))
     return
 end

@@ -175,30 +175,6 @@ function _release_qml_screens!()
     return
 end
 
-# Convert QML FileDialog URLs to local paths.
-function _url_to_path(url::AbstractString)
-    s = String(url)
-    startswith(s, "file://") || return s
-    s = s[8:end]                                   # drop "file://"
-    Sys.iswindows() && startswith(s, "/") && occursin(r"^/[A-Za-z]:", s) && (s = s[2:end])
-    return _percent_decode(s)
-end
-
-function _percent_decode(s::String)
-    io = IOBuffer()
-    i = firstindex(s)
-    while i <= lastindex(s)
-        if s[i] == '%' && i + 2 <= lastindex(s)
-            write(io, parse(UInt8, s[i+1:i+2]; base = 16))
-            i += 3
-        else
-            write(io, s[i])
-            i = nextind(s, i)
-        end
-    end
-    return String(take!(io))
-end
-
 # The Briareus icon (docs/make_icons.jl writes it).
 const ICON_ICO = joinpath(QML_DIR, "icons", "briareus.ico")
 const _ICON_TRIES = Ref(0)

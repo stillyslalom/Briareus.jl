@@ -6,11 +6,11 @@ This roadmap covers replacing the Qt/QML + GLMakie frontend (`BriareusGUI/src/qm
 Three.js + Plotly.js** desktop and web frontend over the existing framework-free
 `BriareusGUI.Controllers` backend (`src/controllers/`, ~15.9k lines).
 
-The rewrite keeps the `src/qt/` presentation layer (`refresh.jl`, `callbacks.jl`,
-`models.jl`, and `dirty.jl`, ~3.2k lines). These files contain almost no Qt or Makie code.
-They already define the window's displayed state and command set: 321 property keys, 24
-row models, about 219 `br_*` commands, and 10 dirty domains. This layer moves to a
-framework-neutral presenter and becomes the protocol (§6).
+The rewrite keeps the presentation layer, which is the framework-neutral presenter in
+`src/presenter/` (`presenter.jl`, `commands.jl`, `models.jl`, and `dirty.jl`, ~3.2k
+lines). The presenter defines the window's displayed state and command set: 321 property
+keys, 24 row models, about 219 `br_*` commands, and 10 dirty domains. This layer becomes
+the protocol (§6).
 
 **Core rule:** Do not 1:1 clone the QML layout. Use the rewrite to eliminate the current
 layout, viewport-clipping, triad, timeline, and multi-plot UX limitations on the first pass,
@@ -22,7 +22,7 @@ Marks: **done**, **partial**, **open**.
 
 | Phase | Scope | Status | Note |
 |---|---|---|---|
-| **T0 — Backend boundary, presenter & protocol** | Window moved to a package extension, presenter lifted from `src/qt/`, scene layers and picking in `Controllers`, the 3 boundary cleanups, local HTTP/WS server, slim system image measured | partial | Step 1 of §6.2 is done: the window is the package extension `BriareusGUIQtExt`, and the package loads without Qt or GLMakie. `Controllers` is already isolated from Makie/Qt. Three pieces still sit on the Qt side: the presenter (`src/qt/`), the 3D scene content (`canvas/scene_canvas.jl`), and `review_images`, which renders through GLMakie (§6.2) |
+| **T0 — Backend boundary, presenter & protocol** | Window moved to a package extension, presenter lifted from `src/qt/`, scene layers and picking in `Controllers`, the 3 boundary cleanups, local HTTP/WS server, slim system image measured | partial | Steps 1 and 2 of §6.2 are done. The window is the package extension `BriareusGUIQtExt`, and the package loads without Qt or GLMakie. The presenter is in `src/presenter/` and runs without a window. `Controllers` is already isolated from Makie/Qt. Two pieces still sit on the Qt side: the 3D scene content (`canvas/scene_canvas.jl`) and `review_images`, which renders through GLMakie (§6.2) |
 | **T1 — Shell, Model Tree & 3D Viewport** | Tauri v2 + React/TS + Dockview collapsible shell, Three.js WebGL2 (`logarithmicDepthBuffer`), GPU clipping, ViewCube, HUD, context menus | open | Eliminates 1ω clipping, full-chamber depth collapse, and non-collapsible panes |
 | **T2 — Inspector, Global Time Bar & Triad** | Fluid CSS Grid inspector, persistent Global Time Bar, SolidWorks-style opt-in overlay triad (smooth default, `Shift` snap) | open | Eliminates clipped text fields, Time↔Diagnostics tab jumping, and accidental/obscured triad drags |
 | **T3 — Unified 2D Plots & Native Pop-Outs** | Plotly.js scientific charts/heatmaps + interactive SVG engineering diagrams inside shared `PlotWindowChrome` with Tauri `WebviewWindow` pop-outs & monitor-safe persistence | open | Eliminates 2D plots hijacking the 3D viewport and adds per-plot export/save chrome |
@@ -44,7 +44,7 @@ Marks: **done**, **partial**, **open**.
 
 - **Slim boundary by package extension:** The Qt window moves to a `BriareusGUI` package extension triggered by GLMakie, QML, and QMLMakie. The extension contains `src/canvas/`, the `src/qt/` Qt glue, `first_frame.jl`, and `review_images`. Those packages and the Qt libraries become weak dependencies, so Julia's package loader guarantees that the backend loads without them. Cut-over then deletes the extension.
 - **No Qt releases from main:** `BriareusGUI` 0.4.x remains the Qt release. Qt fixes go on a release branch cut from the last commit before the extension split. The next release from main is the Tauri application.
-- **Qt layout freeze:** Once the presenter lands (§6.2, step 2), QML and canvas work is limited to bug fixes, and new `Controllers` features appear only in the new frontend. The redesign resolves the open layout and density items in [ROADMAP.md](ROADMAP.md) (23 to 26, 30, and 31), so none of them is done in QML.
+- **Qt layout freeze:** The freeze is in effect, because the presenter is in place (§6.2, step 2). QML and canvas work is limited to bug fixes, and new `Controllers` features appear only in the new frontend. The redesign resolves the open layout and density items in [ROADMAP.md](ROADMAP.md) (23 to 26, 30, and 31), so none of them is done in QML.
 - **Daylight pictures:** At cut-over, `briareus review-1w` writes its packet with the SVG slices but without the rendered Daylight pictures, and the application exports those pictures from the Three.js view. If the command needs pictures again, a depth-sorted SVG rendering of the orthographic Daylight view can be built from the scene layers.
 - **Browser first:** Develop the frontend against `briareus serve` in a browser. Add the Tauri wrapper (sidecar start, native dialogs, and pop-out windows) at the end of T1, so the Rust toolchain is not needed before then.
 - **Measure logarithmic depth before building on it:** A logarithmic depth buffer disables early depth rejection, so 192 translucent beam volumes may not render at 60 fps. The T1 skeleton measures the 192-beam, 5,000 mm case first. A two-pass near/far render is the fallback.
@@ -232,7 +232,7 @@ flowchart LR
 Complete the steps in this order. The Qt window keeps working after each step.
 
 1. **Package boundary (done):** The window is the package extension `BriareusGUI/ext/BriareusGUIQtExt.jl` (Decisions of 2026-12-05), and `BriareusGUI.window_module()` loads it on request. The first test group runs with only `BriareusGUI` loaded and ends with a check that no GLMakie, QML, or Qt library was loaded. The `dev/window` environment opens the Qt window from a checkout.
-2. **Presenter:** Move `refresh.jl`, `callbacks.jl`, `models.jl`, and `dirty.jl` from `src/qt/` to `src/presenter/`. Replace `JuliaPropertyMap` and `JuliaItemModel` with plain dictionaries, row vectors, and a change log. Remove the canvases from the shell struct, and turn the `_SHELL` global into an instance. The Qt extension becomes one presenter consumer. `test_dirty.jl` and `qt_window.jl` are the regression gate.
+2. **Presenter (done):** `src/presenter/` contains the refresh (`presenter.jl`), the `br_*` commands (`commands.jl`), the row types (`models.jl`), and the dirty domains (`dirty.jl`), and it loads with the package. A `Presenter` stores properties in a dictionary and rows in vectors, and it reports each `Change` to an `emit` function or to a change log. A command acts on the calling task's presenter (`with_presenter`, `use_presenter!`), and `COMMANDS` lists the command names for a consumer to register. Camera and overlay requests go to the consumer's 3D view through `view_command!` and `view_camera`, so the presenter has no canvas. The Qt extension is one consumer: `src/qt/shell.jl` copies the changes into the QML property map and the item models. `test_presenter.jl` and `test_dirty.jl` run without a window package, and `qt_window.jl` passes on the Qt window.
 3. **Scene layers and picking:** Add a `Controllers` function that returns the 3D scene as data: triangles with component ids, per-element colors or scalar values, beam paths and volumes, 1ω and 2ω footprints, ghosts, and the corridor, sight, and frame overlays. Each layer carries a revision. Move surface, ghost, and beam picking to `Controllers` as well. Rewire the Makie canvas to draw from the layers, so the existing view and `test_canvas.jl` validate them.
 4. **Boundary cleanups:**
    - **Decouple triad activation from selection:** Treat `triad_subject(sess)` strictly as a capability query ("is the current selection movable?"); hold active `triad_target` in UI state.

@@ -1,7 +1,7 @@
-# This file defines the shell of the window and the refresh that sets what QML shows from the
-# session, one function per panel.
+# This file defines the presenter and the refresh that sets the presenter's properties and
+# rows from the session, with one function per panel.
 
-# ---------------------------------------------------------------- shell
+# ---------------------------------------------------------------- presenter
 
 const _MODEL_ROWS = (treeModel = TreeItem, partFieldModel = FieldRow,
                      stepModel = StepRow,
@@ -15,53 +15,46 @@ const _MODEL_ROWS = (treeModel = TreeItem, partFieldModel = FieldRow,
                      issueModel = IssueRow, diagImageModel = ImageRow)
 
 """
-State shared between a `DesignSession` and its QML window: the property map `app`,
-the item models (by their QML names) and their rows, the 3D and map canvases, and
-the queue of background updates that `br_tick` drains.
+    Presenter(sess::DesignSession; queue = Channel{Any}(Inf))
+
+The state that a window shows for a `DesignSession`, independent of the window toolkit.
+
+- `shown` contains the properties by key, and `rows` contains the rows of each model by
+  name (`_MODEL_ROWS`).
+- `emit` receives each [`Change`](@ref) immediately. Without `emit`, the changes collect
+  in `changes` until [`take_changes!`](@ref) removes them.
+- `view` is the consumer's 3D view for [`view_command!`](@ref) and
+  [`view_camera`](@ref), or `nothing`.
+- `queue` contains the background updates that [`tick!`](@ref) runs, and `dirty` contains
+  the domains to refresh (`DIRTY_DOMAINS`).
+
+The `br_*` functions in `COMMANDS` edit the session through the presenter that
+[`with_presenter`](@ref) or [`use_presenter!`](@ref) sets for the calling task.
 """
-mutable struct BriareusShell
+mutable struct Presenter
     sess::DesignSession
-    scene::SceneCanvas
-    map::MapCanvas
-    time::TimeCanvas
-    sweep::TimeCanvas
-    diag::TimeCanvas                               # the Diagnostics tab's chart
-    diag_image::MapCanvas                          # and its image, on the tab's one canvas in turn
-    app::JuliaPropertyMap
     rows::Dict{Symbol,Vector}
-    models::Dict{Symbol,JuliaItemModel}
-    queue::Channel{Any}
-    dirty::Base.RefValue{UInt16}                   # the domains to refresh (dirty.jl)
     shown::Dict{String,Any}
-    figure::Any                                    # the figure on the canvas
+    changes::Vector{Change}
+    emit::Any                                      # a function of one `Change`, or `nothing`
+    view::Any
+    queue::Channel{Any}
+    dirty::Base.RefValue{UInt16}
     session_path::String                           # the session file, once saved or opened
-    side_figure::Any                               # the figure on the side canvas
-    blank::Any                                     # what the side canvas shows when hidden
+    last_refresh::Float64                          # `time()` at the last refresh
+    grab::Any                                      # the state of a running 1ω review export, or `nothing`
 end
 
-function BriareusShell(sess::DesignSession; queue::Channel{Any} = Channel{Any}(Inf))
+function Presenter(sess::DesignSession; queue::Channel{Any} = Channel{Any}(Inf))
     rows = Dict{Symbol,Vector}(k => R[] for (k, R) in pairs(_MODEL_ROWS))
-    models = Dict{Symbol,JuliaItemModel}(k => JuliaItemModel(rows[k]) for k in keys(_MODEL_ROWS))
-    scene = scene_canvas(sess)
-    sh = BriareusShell(sess, scene, map_canvas(sess), time_canvas(sess), sweep_canvas(sess),
-                       diagnostics_canvas(sess), image_canvas(),
-                       JuliaPropertyMap(), rows, models, queue, Ref(_DIRTY_ALL), Dict{String,Any}(),
-                       scene.fig, "", nothing, Figure(size = (40, 40)))
-    sh.app["canvas"] = scene.fig
-    sh.app["timeCanvas"] = sh.time.fig
-    sh.app["sweepCanvas"] = sh.sweep.fig
-    # the Diagnostics tab's one canvas shows the chart or the image, by category
-    sh.app["diagCanvas"] = sh.diag.fig
-    sh.shown["_diagFigure"] = sh.diag.fig
+    sh = Presenter(sess, rows, Dict{String,Any}(), Change[], nothing, nothing, queue,
+                   Ref(_DIRTY_ALL), "", 0.0, nothing)
     _set!(sh, "diagCategory", "xray_power")
     _set!(sh, "pulseShapeKeys", [String(k) for k in PULSE_SHAPES])
     _set!(sh, "pulseShapeLabels", [PULSE_SHAPE_LABELS[k] for k in PULSE_SHAPES])
     _set!(sh, "facilityKeys", [String(f) for f in FACILITIES])
     _set!(sh, "facilityLabels", [FACILITY_LABELS[f] for f in FACILITIES])
-    # a figure is shown on one canvas at a time: the side canvas holds a blank one
-    # unless the map sits beside the 3D view
-    sh.side_figure = sh.blank
-    sh.app["sideCanvas"] = sh.blank
+    _set!(sh, "mainCanvas", "scene")
     _set!(sh, "sideView", false)
     _set!(sh, "grabPath", "")
     _set!(sh, "resultsRequest", "")
@@ -110,7 +103,6 @@ function BriareusShell(sess::DesignSession; queue::Channel{Any} = Channel{Any}(I
     _set!(sh, "moveFrame", 0)
     _set!(sh, "moveAxis", 2)
     _set!(sh, "moveStep", "0.1")
-    sh.scene.triad_step[] = 0.1
     _set!(sh, "partRole", 0)
     _set!(sh, "partFilm", false)
     _set!(sh, "cavitySummary", "")
@@ -204,12 +196,75 @@ function _dirty_sources(sess::DesignSession)
                             tm.progress => progress(:time)]
 end
 
-# Assign a QML property only when its value changed.
-function _set!(sh::BriareusShell, key::String, val)
+# Report `c` to the consumer: immediately through `emit`, or through the change log.
+_emit!(sh::Presenter, c::Change) = (sh.emit === nothing ? push!(sh.changes, c) : sh.emit(c); nothing)
+
+"""
+    take_changes!(sh::Presenter) -> Vector{Change}
+
+Remove and return the changes that `sh` has collected since the last call, in order. A
+presenter with an `emit` function collects none.
+"""
+take_changes!(sh::Presenter) = splice!(sh.changes, 1:length(sh.changes))
+
+# Set a property and report it, unless the value is unchanged.
+function _set!(sh::Presenter, key::String, val)
     haskey(sh.shown, key) && isequal(sh.shown[key], val) && return
     sh.shown[key] = val
-    sh.app[key] = val
+    _emit!(sh, Change(:property, key, val))
     return
+end
+
+# Report a property or a model row again. The consumer then shows the presenter's value
+# in place of an edit that the presenter rejected.
+_resend!(sh::Presenter, key::String) =
+    haskey(sh.shown, key) ? _emit!(sh, Change(:property, key, copy(sh.shown[key]))) : nothing
+_resend_row!(sh::Presenter, name::Symbol, i::Integer) =
+    i <= length(sh.rows[name]) ? _emit!(sh, Change(:row, name, Int(i))) : nothing
+
+const _PRESENTER_KEY = :briareus_presenter
+
+"""
+    current_presenter() -> Union{Nothing,Presenter}
+
+Return the presenter that the calling task's commands act on, or `nothing`.
+"""
+current_presenter() = get(task_local_storage(), _PRESENTER_KEY, nothing)::Union{Nothing,Presenter}
+
+"""
+    with_presenter(f, sh::Presenter)
+
+Call `f()` with `sh` as the presenter for the `br_*` commands, and return its value.
+"""
+with_presenter(f, sh::Presenter) = task_local_storage(f, _PRESENTER_KEY, sh)
+
+"""
+    use_presenter!(sh::Union{Nothing,Presenter})
+
+Set `sh` as the presenter for the commands that the calling task runs from now on.
+`nothing` removes the setting.
+"""
+function use_presenter!(sh::Union{Nothing,Presenter})
+    sh === nothing ? delete!(task_local_storage(), _PRESENTER_KEY) : task_local_storage(_PRESENTER_KEY, sh)
+    return sh
+end
+
+# The camera for a command that needs the view direction: the consumer's camera, or the
+# session's saved pose. The field of view defaults to the 3D view's 30°.
+function _camera(sh::Presenter)
+    pose = something(view_camera(sh.view), sh.sess.view.camera[], Some(nothing))
+    pose === nothing && throw(ArgumentError("the 3D view has no camera yet"))
+    return (; pose..., fov = get(pose, :fov, 30.0))
+end
+
+# The forward and up directions of a camera pose, as the 3D view derives them.
+function _camera_frame(pose)
+    eye, lookat, up = Briareus.Vec3(pose.eye...), Briareus.Vec3(pose.lookat...), Briareus.Vec3(pose.up...)
+    f = normalize(lookat - eye)
+    r = cross(f, up)
+    r = norm(r) < 1e-9 ? normalize(cross(f, abs(f[3]) < 0.9 ? Briareus.Vec3(0, 0, 1) : Briareus.Vec3(1, 0, 0))) :
+        normalize(r)
+    return f, cross(r, f)
 end
 
 _num(x::Real) = isfinite(x) ? Controllers.display_number(x) : ""
@@ -228,12 +283,16 @@ _power_text(p::Real) = abs(p) < 1e-3 ? "< 0.001" : @sprintf("%.4g", p)
 _power_pct(x::Real) = isfinite(x) && abs(x) < 5e-5 ? "< 0.01%" : _pct(x)
 
 """
-    _refresh!(sh::BriareusShell, mask = _DIRTY_ALL)
+    _refresh!(sh::Presenter, mask = _DIRTY_ALL)
 
-Set what QML shows from the session: the title, the status and the undo state, and the
-panels of the domains `mask` holds ([`DIRTY_DOMAINS`](@ref)); every panel by default.
+Set the presenter's properties and rows from the session. Every call updates the title,
+the status, and the undo state. The panels update for the domains in `mask`
+(`DIRTY_DOMAINS`), which contains every domain by default. `sh` is the current presenter
+during the refresh.
 """
-function _refresh!(sh::BriareusShell, mask::UInt16 = _DIRTY_ALL)
+_refresh!(sh::Presenter, mask::UInt16 = _DIRTY_ALL) = with_presenter(() -> _refresh_panels!(sh, mask), sh)
+
+function _refresh_panels!(sh::Presenter, mask::UInt16)
     sess = sh.sess
     dirty(d) = _is_dirty(mask, d)
     file = isempty(sh.session_path) ? "" : basename(sh.session_path) * " | "
@@ -248,8 +307,10 @@ function _refresh!(sh::BriareusShell, mask::UInt16 = _DIRTY_ALL)
                            join(cad_source.(Ref(sess), changed), "\n") *
                            "\n\nThe design reads the copies saved in the session. Read the changed files instead?")
     _set!(sh, "status", sess.status[])
-    _set!(sh, "ortho", sh.scene.camera.ortho)             # (a session's camera sets them too)
-    _set!(sh, "turntable", sh.scene.camera.turntable)
+    # the projection and the orbit mode follow the camera, which a session file also sets
+    pose = something(view_camera(sh.view), sess.view.camera[], (; ortho = false, turntable = true))
+    _set!(sh, "ortho", pose.ortho)
+    _set!(sh, "turntable", pose.turntable)
     dirty(:view) && _refresh_view!(sh)
     dirty(:tree) && _refresh_target!(sh)
     dirty(:beams) && _refresh_beams!(sh)
@@ -264,27 +325,18 @@ function _refresh!(sh::BriareusShell, mask::UInt16 = _DIRTY_ALL)
     if dirty(:tree)
         tree = [TreeItem(r...) for r in model_tree(sess)]
         _set!(sh, "selectionCount", length(selected_ids(sess.view)))
-        _sync_rows!(sh.rows[:treeModel], sh.models[:treeModel], tree)
+        _sync_rows!(sh, :treeModel, tree)
     end
     if dirty(:drive)
         # the flux map (or the x-ray image) when chosen, in place of the 3D view or beside it
         side = sess.drive.side[]
-        fig = !side && sess.drive.view[] in (:map, :image) ? sh.map.fig : sh.scene.fig
-        sidefig = side ? sh.map.fig : sh.blank
-        if fig !== sh.figure
-            sh.figure = fig
-            sh.app["canvas"] = fig
-        end
-        if sidefig !== sh.side_figure
-            sh.side_figure = sidefig
-            sh.app["sideCanvas"] = sidefig
-        end
+        _set!(sh, "mainCanvas", !side && sess.drive.view[] in (:map, :image) ? "map" : "scene")
         _set!(sh, "sideView", side)
     end
     return
 end
 
-function _refresh_view!(sh::BriareusShell)
+function _refresh_view!(sh::Presenter)
     v = sh.sess.view
     _set!(sh, "colorBy", String(v.color[]))
     _set!(sh, "beamStyle", String(v.beams[]))
@@ -349,7 +401,7 @@ function _refresh_view!(sh::BriareusShell)
     return
 end
 
-function _refresh_target!(sh::BriareusShell)
+function _refresh_target!(sh::Presenter)
     ts = sh.sess.target
     _set!(sh, "targetResolution", String(ts.resolution[]))
     _set!(sh, "mesh_h", _num(ts.mesh[].h))
@@ -362,7 +414,7 @@ function _refresh_target!(sh::BriareusShell)
     rows = [WindowRow(k, String(window_name(k)), _num(w.phi), _num(w.z), _num(w.width),
                       _num(w.height), w.open, _num(w.albedo), _num(w.conversion), w.round)
             for (k, w) in enumerate(ws)]
-    _sync_rows!(sh.rows[:windowModel], sh.models[:windowModel], rows)
+    _sync_rows!(sh, :windowModel, rows)
     _set!(sh, "windowCount", length(ws))
     _set!(sh, "hasHohlraum", any(p -> p.kind === :hohlraum, ts.parts[]))
     _set!(sh, "partCount", length(ts.parts[]))
@@ -399,7 +451,7 @@ function _window_part_index(sess)
     return findfirst(p -> p.kind === :hohlraum, ts.parts[])
 end
 
-function _refresh_beams!(sh::BriareusShell)
+function _refresh_beams!(sh::Presenter)
     bt = sh.sess.beams
     _set!(sh, "preset", String(bt.preset[]))
     _set!(sh, "presetLabel", Controllers.beams_label(bt))
@@ -429,14 +481,14 @@ function _refresh_beams!(sh::BriareusShell)
                      f === nothing ? "The row's beams aim in different frames" :
                      "Aims held in " * (f === :tcc ? "the chamber (TCC)" : _frame_label(f))))
             for i in beam_row_order(br, col, desc)]
-    _sync_rows!(sh.rows[:beamModel], sh.models[:beamModel], rows)
+    _sync_rows!(sh, :beamModel, rows)
     return
 end
 
 const _BY_OF_KIND = Dict(:group => :group, :quad => :quad, :beam => :beam)
 
 # The inspector shows what is selected and its editable values.
-function _refresh_selection!(sh::BriareusShell)
+function _refresh_selection!(sh::Presenter)
     sess = sh.sess
     id = sess.view.selection[]
     kind, key = selection_kind(id)
@@ -456,7 +508,7 @@ end
 
 # The selected component, part or window as a component: what it is, its elements and area,
 # its display mode, and the role of a piece of a hohlraum part.
-function _refresh_component_props!(sh::BriareusShell)
+function _refresh_component_props!(sh::Presenter)
     sess = sh.sess
     t = sess.target.target[]
     name = selected_component(sess)
@@ -503,7 +555,7 @@ end
 
 # The selected part, frame or assembly `key`: its kind, name and file, its frame and the
 # frames of the move row, its flags and role, its fields, and its placement steps.
-function _refresh_part_props!(sh::BriareusShell, key)
+function _refresh_part_props!(sh::Presenter, key)
     sess = sh.sess
     i = part_index(sess.target, Symbol(key))
     i === nothing && return
@@ -580,15 +632,15 @@ function _refresh_part_props!(sh::BriareusShell, key)
             deleteat!(fields, k)
         end
     end
-    _sync_rows!(sh.rows[:partFieldModel], sh.models[:partFieldModel], fields)
+    _sync_rows!(sh, :partFieldModel, fields)
     rows, note = _step_rows(sess, i)
-    _sync_rows!(sh.rows[:stepModel], sh.models[:stepModel], rows)
+    _sync_rows!(sh, :stepModel, rows)
     _set!(sh, "placementNote", note)
     return
 end
 
 # The selected window `key`: its number among the windows of its hohlraum part.
-function _refresh_window_props!(sh::BriareusShell, key)
+function _refresh_window_props!(sh::Presenter, key)
     sess = sh.sess
     w = window_of(sess.target, Symbol(key))
     _set!(sh, "windowNumber", w === nothing ? 0 : w[2])
@@ -597,7 +649,7 @@ end
 
 # The selected beams (a group, a quad, a beam, or several of them): their shared values,
 # their aim frame, the quads to split or merge, and where the first beam lands.
-function _refresh_beam_props!(sh::BriareusShell, kind::Symbol, key)
+function _refresh_beam_props!(sh::Presenter, kind::Symbol, key)
     sess = sh.sess
     t = sess.target.target[]
     bt = sess.beams
@@ -650,7 +702,7 @@ function _refresh_beam_props!(sh::BriareusShell, kind::Symbol, key)
     return
 end
 
-function _refresh_drive!(sh::BriareusShell)
+function _refresh_drive!(sh::Presenter)
     sess = sh.sess
     dr = sess.drive
     res = dr.result[]
@@ -696,11 +748,11 @@ function _refresh_drive!(sh::BriareusShell)
                                    s.radius, s.mean, s.peak, 100 * s.rms, 100 * s.fraction))
     modes = res === nothing ? ModeRow[] :
             [ModeRow(m.l, _pct(m.epsilon), _pct(m.legendre), "", "") for m in res.modes]
-    _sync_rows!(sh.rows[:modeModel], sh.models[:modeModel], modes)
+    _sync_rows!(sh, :modeModel, modes)
     power = res === nothing ? PowerRow[] :
             [PowerRow(p.name, _power_text(p.power), _power_pct(p.fraction))
              for p in res.power]
-    _sync_rows!(sh.rows[:powerModel], sh.models[:powerModel], power)
+    _sync_rows!(sh, :powerModel, power)
     _set!(sh, "delivered", res === nothing ? "" :
                            @sprintf("%.4g TW delivered", res.evaluation.deposition.delivered))
     _set!(sh, "driveCavity", dr.cavity[])
@@ -754,7 +806,7 @@ end
 # The image the Diagnostics tab shows: the chosen one of the history's (`_diagImage`, an
 # `(id, frame)`), else its first; drawn again when the history, the choice or (for the
 # image at the cursor) the cursor's step changes.
-function _refresh_diag_image!(sh::BriareusShell, images)
+function _refresh_diag_image!(sh::Presenter, images)
     sess = sh.sess
     sel = get(sh.shown, "_diagImage", nothing)
     k = sel === nothing ? nothing : findfirst(r -> (r.id, r.frame) == sel, images)
@@ -765,11 +817,11 @@ function _refresh_diag_image!(sh::BriareusShell, images)
     isequal(get(sh.shown, "_diagImageKey", missing), key) && return
     sh.shown["_diagImageKey"] = key
     im = pick === nothing ? nothing : Controllers.diagnostic_image(sess, pick...)
-    show_image!(sh.diag_image, im; empty = "No image yet")
+    view_command!(sh.view, :diagnostic_image, im)
     return
 end
 
-function _refresh_time!(sh::BriareusShell)
+function _refresh_time!(sh::Presenter)
     sess = sh.sess
     tm = sess.time
     # The diagnostics chart belongs to the Diagnostics tab, so a session left on it shows
@@ -809,20 +861,11 @@ function _refresh_time!(sh::BriareusShell)
     _set!(sh, "pulseUnit", src !== nothing && src.kind === :table && src.by !== :beam &&
                            any(b -> !isempty(b.quad), sess.beams.beams[]) ? String(src.unit) : "")
     images = diagnostic_images(sess)
-    _sync_rows!(sh.rows[:diagImageModel], sh.models[:diagImageModel],
-                ImageRow[ImageRow(r.id, r.label, r.frame) for r in images])
+    _sync_rows!(sh, :diagImageModel, ImageRow[ImageRow(r.id, r.label, r.frame) for r in images])
     _refresh_diag_image!(sh, images)
-    # the tab's canvas: the image on the imagers' category, the chart otherwise (a figure
-    # is shown on one canvas at a time)
-    dfig = get(sh.shown, "diagCategory", "") == "xray_imager" ? sh.diag_image.fig : sh.diag.fig
-    if dfig !== sh.shown["_diagFigure"]
-        sh.shown["_diagFigure"] = dfig
-        sh.app["diagCanvas"] = dfig
-        sh.diag.dirty[] = true
-    end
     rows = diagnostic_catalog(sess)
     drows = _diag_rows(sess)
-    _sync_rows!(sh.rows[:diagModel], sh.models[:diagModel], drows)
+    _sync_rows!(sh, :diagModel, drows)
     # the instruments recorded, per category (the tab's toggle shows the counts)
     _set!(sh, "diagCounts", [count(r -> r.ticked && r.kind == String(k), drows) for (k, _) in Controllers._DIAGNOSTIC_GROUPS])
     _set!(sh, "diagKinds", [String(k) for (k, _) in Controllers._DIAGNOSTIC_GROUPS])
@@ -830,25 +873,25 @@ function _refresh_time!(sh::BriareusShell)
     dch = time_chart(sess, :diagnostics)
     _set!(sh, "diagEmpty", dch.empty)
     _set!(sh, "diagTitle", dch.title)
-    _sync_rows!(sh.rows[:diagLegendModel], sh.models[:diagLegendModel],
+    _sync_rows!(sh, :diagLegendModel,
                 LegendRow[LegendRow(r.label, r.color, String(r.style)) for r in dch.legend])
     if get(sh.shown, "_catalog", nothing) !== rows             # the folders and problems, once per reading
         sh.shown["_catalog"] = rows
-        _sync_rows!(sh.rows[:folderModel], sh.models[:folderModel],
+        _sync_rows!(sh, :folderModel,
                     FolderRow[FolderRow(f.path, f.saved) for f in diagnostic_folders()])
-        _sync_rows!(sh.rows[:issueModel], sh.models[:issueModel],
+        _sync_rows!(sh, :issueModel,
                     IssueRow[IssueRow(String(i.level), basename(i.file) * (isempty(i.key) ? "" : " [" * i.key * "]"),
                                       i.message, i.file) for i in tm.issues[]])
         _set!(sh, "diagCount", length(rows))
         _set!(sh, "diagFolders", length(sh.rows[:folderModel]))
         _set!(sh, "diagIssues", count(i -> i.level !== :warning, tm.issues[]))
     end
-    _sync_rows!(sh.rows[:timeLegendModel], sh.models[:timeLegendModel],
+    _sync_rows!(sh, :timeLegendModel,
                 LegendRow[LegendRow(r.label, r.color, String(r.style)) for r in ch.legend])
     return
 end
 
-function _refresh_optimize!(sh::BriareusShell)
+function _refresh_optimize!(sh::Presenter)
     st = sh.sess.optimize
     _set!(sh, "optBy", String(st.by[]))
     for f in OPTIMIZE_FIELDS
@@ -894,11 +937,11 @@ function _refresh_optimize!(sh::BriareusShell)
     modes = r === nothing || isempty(r.after.modes) ? ModeRow[] :
             [ModeRow(a.l, _pct(a.epsilon), _pct(a.legendre), _pct(b.epsilon), _pct(a.epsilon))
              for (b, a) in zip(r.before.modes, r.after.modes)]
-    _sync_rows!(sh.rows[:optModeModel], sh.models[:optModeModel], modes)
+    _sync_rows!(sh, :optModeModel, modes)
     params = r === nothing ? ParamRow[] :
              [ParamRow(p.name, _fix(p.start), _fix(p.optimized), _fix(p.lower), _fix(p.upper), p.at_bound)
               for p in parameter_rows(r)]
-    _sync_rows!(sh.rows[:paramModel], sh.models[:paramModel], params)
+    _sync_rows!(sh, :paramModel, params)
     return
 end
 
@@ -911,7 +954,7 @@ function _clear_row(x)
                     _fix(x.nominal), @sprintf("%.3g", x.power), @sprintf("%.3g", x.peak_intensity))
 end
 
-function _refresh_review!(sh::BriareusShell)
+function _refresh_review!(sh::Presenter)
     sess = sh.sess
     rv = sess.review
     e = rv.errors[]
@@ -945,13 +988,13 @@ function _refresh_review!(sh::BriareusShell)
     _set!(sh, "cmShadows", cm.shadows[])
     comps = [CompRow(String(n), component_label(n), n in rv.targets[] ? "target" : n in rv.hardware[] ? "hardware" : "none")
              for n in surface_names(sess.target.target[])]
-    _sync_rows!(sh.rows[:compModel], sh.models[:compModel], comps)
-    _sync_rows!(sh.rows[:clearModel], sh.models[:clearModel], ClearRow[_clear_row(x) for x in clearance_rows(rv)])
-    _sync_rows!(sh.rows[:worstModel], sh.models[:worstModel], ClearRow[_clear_row(x) for x in worst_rows(rv)])
+    _sync_rows!(sh, :compModel, comps)
+    _sync_rows!(sh, :clearModel, ClearRow[_clear_row(x) for x in clearance_rows(rv)])
+    _sync_rows!(sh, :worstModel, ClearRow[_clear_row(x) for x in worst_rows(rv)])
     return
 end
 
-function _refresh_sweep!(sh::BriareusShell)
+function _refresh_sweep!(sh::Presenter)
     sess = sh.sess
     sw = sess.sweep
     subs = sweep_subjects(sess)
@@ -1004,12 +1047,12 @@ function _refresh_sweep!(sh::BriareusShell)
                              _pct(w.blocked, 1), _pct(w.covered, 1), _pct(w.captured, 2),
                              isnan(w.objective_after) ? "–" : @sprintf("%.3g → %.3g", w.objective_before, w.objective_after))
                 for (k, w) in enumerate(sweep_rows(sw))]
-        _sync_rows!(sh.rows[:sweepModel], sh.models[:sweepModel], rows)
+        _sync_rows!(sh, :sweepModel, rows)
     end
     ch = sweep_chart(sess)
     _set!(sh, "swEmpty", ch.empty)
     _set!(sh, "swTitle", ch.title)
-    _sync_rows!(sh.rows[:sweepLegendModel], sh.models[:sweepLegendModel],
+    _sync_rows!(sh, :sweepLegendModel,
                 LegendRow[LegendRow(r.label, r.color, String(r.style)) for r in ch.legend])
     return
 end
@@ -1026,7 +1069,7 @@ function _talis_row(x::TaLISRow)
                     _val0(x.nominal, x.unit), _val0(x.required, x.unit), x.note)
 end
 
-function _refresh_talis!(sh::BriareusShell)
+function _refresh_talis!(sh::Presenter)
     sess = sh.sess
     tl = sess.talis
     _set!(sh, "tlTolerance", _num(tl.tolerance[]))
@@ -1051,7 +1094,7 @@ function _refresh_talis!(sh::BriareusShell)
     _set!(sh, "tlStale", talis_stale(tl, sess.review, sess.target.target[], active_beams(sess.beams)))
     comps = [CompRow(String(n), component_label(n), String(talis_role(tl, n)))
              for n in surface_names(sess.target.target[])]
-    _sync_rows!(sh.rows[:talisCompModel], sh.models[:talisCompModel], comps)
+    _sync_rows!(sh, :talisCompModel, comps)
     # The rows, often hundreds, change only with the report, so they are not re-sent on
     # every refresh.
     if get(sh.shown, "_talisReport", missing) !== tl.report[]
@@ -1060,11 +1103,11 @@ function _refresh_talis!(sh::BriareusShell)
                          _val(r.worst.margin, r.worst.unit), r.worst.beam * " / " * component_label(r.worst.component),
                          r.fail > 0 ? "fail" : r.review > 0 ? "review" : "pass")
                  for r in talis_rule_rows(tl)]
-        _sync_rows!(sh.rows[:ruleModel], sh.models[:ruleModel], rules)
-        _sync_rows!(sh.rows[:talisModel], sh.models[:talisModel],
+        _sync_rows!(sh, :ruleModel, rules)
+        _sync_rows!(sh, :talisModel,
                     TalisRow[_talis_row(x) for x in talis_rows(tl)])
     end
-    _sync_rows!(sh.rows[:noteModel], sh.models[:noteModel],
+    _sync_rows!(sh, :noteModel,
                 NoteRow[NoteRow(String(n.kind), n.text) for n in talis_notes(tl)])
     return
 end

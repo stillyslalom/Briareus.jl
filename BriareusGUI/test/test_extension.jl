@@ -63,8 +63,8 @@ end
     @test n == 1 && length(hits) == 1 && occursin("no_such_global_here", only(hits))
     # neither the extension nor the package references an unbound global
     n, hits = unbound_globals(W)
-    @test n > 500
+    @test n > 250
     @test isempty(hits)
     n, hits = unbound_globals(BriareusGUI)
-    @test n > 20 && isempty(hits)
+    @test n > 500 && isempty(hits)
 end

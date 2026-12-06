@@ -133,10 +133,18 @@ takes its gestures from the mouse and keyboard events of the scene and picks by 
 casting into the target BVH. GLMakie windows (or offscreen renders) and the Qt window
 cannot share a process.
 
-The files in `src/qt/` connect the controllers to the QML pages (`src/qml/`) through one
-property map, item models, and `br_*` callbacks (`refresh.jl` and `callbacks.jl`).
-Background jobs run on worker threads and pass their observable updates to a queue that
-the 16 ms window tick applies on the GUI thread. Long core calls report progress and
+The presenter (`src/presenter/`) defines the window's state and commands without a
+window toolkit, so it loads with the package. A `Presenter` stores the displayed
+properties in a dictionary and the table rows in vectors, and it reports each change to
+its consumer. The `br_*` functions in `COMMANDS` edit the session through the presenter
+that `with_presenter` or `use_presenter!` sets for the calling task. Camera and overlay
+requests reach the consumer's 3D view through `view_command!`.
+
+The files in `src/qt/` are the presenter's Qt consumer. The window shell copies each
+change into one QML property map and the item models for the QML pages (`src/qml/`), and
+it registers the commands as QML functions. Background jobs run on worker threads and
+pass their observable updates to a queue that the 16 ms window tick applies on the GUI
+thread. Long core calls report progress and
 accept cancellation through callbacks that run on the job's task. `optimize_pointing`
 calls one per objective evaluation, and `clearance` calls one per batch of beams.
 `talis_check` takes no callback, so its Cancel discards the result instead.

@@ -527,7 +527,7 @@ end
 
 @testset "Daylight pictures of the 1ω review (offscreen)" begin
     sess = DesignSession(resolution = :coarse)
-    inp = B._talis_inputs(sess)
+    inp = BriareusGUI._talis_inputs(sess)
     review = omega1_review(inp.target, inp.beams; threshold = 50.0, inp.kw...)
     @test length(review.items) >= 2
     pics = B.review_images(sess, review; max_images = 2)
@@ -547,7 +547,7 @@ end
     ref = DesignSession(resolution = :coarse)
     sess = DesignSession(resolution = :coarse)
     @test edit_part!(sess.target, part_index(sess.target, :capsule), :z, "0.5")
-    cmp = B.compare_design(sess, ref)
+    cmp = BriareusGUI.compare_design(sess, ref)
     moved = only(p for p in cmp.diff.parts if p.status !== :same)
     @test moved.part === :capsule && moved.status === :moved && collect(moved.shift) ≈ [0, 0, 0.5]
     @test [c.part for c in cmp.ghost] == [:capsule] && isempty(cmp.arrows)

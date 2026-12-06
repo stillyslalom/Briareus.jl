@@ -210,6 +210,16 @@ include("app/window.jl")               # the window extension loader: `window_mo
 include("app/commands.jl")             # the headless commands of `briareus`
 include("app/app.jl")                  # the `briareus` command
 
+# The presenter contains the window's state and commands without a window toolkit.
+using Base64: base64encode
+using LinearAlgebra: norm, dot, cross, normalize
+using Observables: on
+include("presenter/view.jl")           # the changes, the view commands, and the command list
+include("presenter/models.jl")         # the row types of the presenter's models
+include("presenter/dirty.jl")          # the dirty domains of the panels
+include("presenter/presenter.jl")      # the presenter and the refresh, one function per panel
+include("presenter/commands.jl")       # the tick and the `br_*` commands
+
 using PrecompileTools: @setup_workload, @compile_workload
 
 # The workload runs the controllers on a coarse hohlraum, as the window and the headless
@@ -277,6 +287,10 @@ using PrecompileTools: @setup_workload, @compile_workload
         drain()
         import_visrad_workspace!(sess, joinpath(@__DIR__, "missing.vrw"); done = () -> nothing)
         drain()
+        # The presenter on this session runs its first refresh, a command, and a tick.
+        sh = Presenter(sess; queue)
+        with_presenter(() -> br_select("target"), sh)
+        tick!(sh)
     end
     # an import's beams (0.17 s of its commit on the GUI thread)
     kw = NamedTuple{(:preset, :enabled, :cluster),Tuple{Symbol,Vector{Bool},Vector{Symbol}}}

@@ -1,9 +1,9 @@
-# The dirty domains of the window (qt/dirty.jl): the masks, the domains each observable of
-# a session marks, and a refresh of the marked domains against a full refresh. A shell is
-# built without a window, as in the precompile workload.
+# This file tests the presenter's dirty domains (presenter/dirty.jl): the masks, the
+# domains that each session observable marks, and a refresh of the marked domains against
+# a full refresh. The tests run on a presenter without a window.
 
 @testset "dirty domains: masks (no window)" begin
-    B = BriareusGUI.window_module()
+    B = BriareusGUI
     @test B.DIRTY_DOMAINS == (:tree, :selection, :beams, :drive, :time, :optimize, :review, :talis, :sweep, :view)
     @test B._dirty_mask() == B._DIRTY_EDIT != B._DIRTY_NONE && B._dirty_domains(B._dirty_mask()) == ()
     @test B._dirty_domains(B._DIRTY_ALL) == B.DIRTY_DOMAINS && B._dirty_mask(B.DIRTY_DOMAINS...) == B._DIRTY_ALL
@@ -20,13 +20,13 @@
 end
 
 @testset "dirty domains: a refresh of the marked domains matches a full refresh (no window)" begin
-    B = BriareusGUI.window_module()
+    B = BriareusGUI
     s = DesignSession(resolution = :coarse)
     build_scenario!(s)
     use_pulse_shape!(s; step = 3.0)
     start_history!(s)
-    sh = B.BriareusShell(s)
-    B._SHELL[] = sh
+    sh = B.Presenter(s)
+    B.use_presenter!(sh)
     try
         # every observable the window shows marks its domains, once
         src = B._dirty_sources(s)
@@ -41,10 +41,9 @@ end
         s.view.expanded[] = Set(r.id for r in model_tree(s))
         B._refresh!(sh)
         B._take_dirty!(sh.dirty)
-        # what QML shows: the properties (figures aside) and the rows of every model
+        # the presenter's state: the properties and the rows of every model
         fields(r) = Any[getfield(r, f) for f in fieldnames(typeof(r))]
-        snapshot() = (Dict{String,Any}(k => v for (k, v) in sh.shown if !(v isa Figure)),
-                      Dict{Symbol,Any}(k => fields.(rows) for (k, rows) in sh.rows))
+        snapshot() = (copy(sh.shown), Dict{Symbol,Any}(k => fields.(rows) for (k, rows) in sh.rows))
         # After `edit`, the domains marked, and whether refreshing them shows what a full
         # refresh shows.
         function narrow(edit)
@@ -100,6 +99,6 @@ end
         B.br_time_chart("no such chart")
         @test sh.dirty[] == B._DIRTY_ALL && startswith(s.status[], "error")
     finally
-        B._SHELL[] = nothing
+        B.use_presenter!(nothing)
     end
 end

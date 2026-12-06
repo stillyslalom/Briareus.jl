@@ -1,13 +1,22 @@
-# This file defines the dirty domains of the window. An edit marks the panels it can change,
-# and the next tick refreshes those panels only (`_refresh!`).
+# This file defines the presenter's dirty domains. An edit marks the panels that it can
+# change, and the next tick refreshes only those panels (`_refresh!`).
 
 """
-The domains of what the window shows, each refreshed by one function of refresh.jl:
-`:tree` (the model tree, the target page and the frames), `:selection` (the inspector),
-`:beams` (the beam table), `:drive`, `:time` (the Time and Diagnostics tabs), `:optimize`,
-`:review` (the clearance check), `:talis`, `:sweep` and `:view` (the viewer's options and
-the list of running jobs). The title, the status line and the undo state belong to no
-domain: they are refreshed after every edit.
+The domains of a presenter's state. One function in presenter.jl refreshes each domain.
+
+- `:tree`: the model tree, the target page, and the frames
+- `:selection`: the inspector
+- `:beams`: the beam table
+- `:drive`: the Drive tab
+- `:time`: the Time and Diagnostics tabs
+- `:optimize`: the Optimize tab
+- `:review`: the clearance check
+- `:talis`: the TaLIS check
+- `:sweep`: the placement sweep
+- `:view`: the viewer's options and the list of running jobs
+
+The title, the status line, and the undo state belong to no domain. Every refresh
+updates them.
 """
 const DIRTY_DOMAINS = (:tree, :selection, :beams, :drive, :time, :optimize, :review, :talis, :sweep, :view)
 

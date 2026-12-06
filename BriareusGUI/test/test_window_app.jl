@@ -197,8 +197,9 @@ end
     @test !any(l -> occursin(r"#\d+#\d+\"", l), lines)
     @test !any(l -> occursin(r"BriareusGUI\w*(\.\w+)*\.var\"#", l), lines)
     @test !any(l -> occursin(r"^precompile\(Tuple\{typeof\(BriareusGUI\w*\.", l), lines)
-    # window names carry the extension's module name
-    @test !any(l -> occursin(r"BriareusGUI\.(?!Controllers)", l), lines)
+    # each GUI name in the list is defined in the module that the list names for it
+    named(mod) = unique(Symbol(m[1]) for l in lines for m in eachmatch(Regex("\\b" * mod * "\\.(\\w+)"), l))
+    @test all(n -> isdefined(WA, n), named("BriareusGUIQtExt")) && all(n -> isdefined(BriareusGUI, n), named("BriareusGUI"))
     # the recorder's filter keeps the whole list (in the repository, where dev/ exists)
     filter_file = joinpath(pkgdir(BriareusGUI), "..", "dev", "gui_first_frame_filter.jl")
     if isfile(filter_file)
@@ -213,7 +214,7 @@ end
         @test !keep("precompile(Tuple{typeof(BriareusGUIQtExt.open_window)})")
         @test !keep("precompile(Tuple{typeof(BriareusGUI.briareus)})")
         @test !keep("# a comment")
-        @test keep("precompile(Tuple{typeof(QML.rowcount), QML.ItemModelData{Array{BriareusGUIQtExt.TreeItem, 1}}})")
+        @test keep("precompile(Tuple{typeof(QML.rowcount), QML.ItemModelData{Array{BriareusGUI.TreeItem, 1}}})")
         @test keep("precompile(Tuple{GLMakie.var\"#add_scene!##2#add_scene!##3\"{GLMakie.Screen{QMLMakie.QMLWindow}}, Bool})")
     end
     # the replay counts what compiles and what does not

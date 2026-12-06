@@ -133,8 +133,12 @@ published shot data and fitted fixtures, which are not exported from `Briareus`:
 digitized table goes there. `Briareus.GUIAPI` (`gui_api.jl`) lists every internal that
 the application uses; the application calls no other `Briareus._name`. `examples/` holds
 the facility studies (`n221204.jl` is the shot benchmark); `BriareusGUI/` is the GUI
-subpackage. Its Qt window (`src/canvas/`, `src/qt/`, `src/qml/`) is the package extension
-`ext/BriareusGUIQtExt.jl`. The package, `Controllers`, and the headless commands must load
+subpackage. Its presenter (`src/presenter/`) holds the window's state and the `br_*`
+commands without a window toolkit: a command acts on the calling task's presenter
+(`with_presenter`), reports changes through `_set!` and `_sync_rows!`, and reaches the 3D
+view only through `view_command!` and `view_camera`. Its Qt window (`src/canvas/`,
+`src/qt/`, `src/qml/`) is the package extension `ext/BriareusGUIQtExt.jl`, one presenter
+consumer. The package, `Controllers`, the presenter, and the headless commands must load
 without GLMakie and QML (`test/test_boundary.jl`), and they call the window only through
 `window_module`/`window_call`. Pkg writes a `[sources]` entry into
 `BriareusGUI/Project.toml` on `resolve` or `develop`; remove the entry before committing.
