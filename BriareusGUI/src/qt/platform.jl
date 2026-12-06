@@ -139,7 +139,7 @@ function _warm_canvases!(sh)
             # at the third, unless a drive field colors the body by then
             k = (ticks[] += 1)
             k < 2 && return
-            field = _body_coloring(sh.sess) !== nothing
+            field = scene_layer(c.layers, :coloring).colorbar
             if k == 2
                 field || (_field_colorbar!(c.colorbar, 2.6e14); c.dirty[] = true)
                 return

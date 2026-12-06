@@ -94,8 +94,7 @@ const B = BriareusGUI.window_module()
     tt = sess.target.target[]
     lab = disposition_label(sess, tk)
     @test startswith(lab, String(tt.components[tt.tri_comp[tk]].name) * "\nclear")
-    onface(p) = (r = B.pixel_ray(sc.camera, p);
-                 B._pick_surface(sc, sess, r...)[2] != 0 && B._pick_beam(sc, sess, p) === nothing)
+    onface(p) = B._pick(sc, B.pixel_ray(sc.camera, p)..., p).kind === :surface
     hp = first(p for p in ((Float64(x), Float64(y)) for x in 50:25:850, y in 50:25:750) if onface(p))
     B.camera_move!(sc.camera, hp)
     hk = sc.hover_tri[]
@@ -120,13 +119,13 @@ const B = BriareusGUI.window_module()
     @test B.normalize(sc.camera.eye - sc.camera.lookat) ≈ sl.axis && sc.camera.lookat ≈ sl.center
     # and the image it sees is laid over the view: without a drive field on the body, the
     # radiosity of the drive
-    im = B.show_sight!(sc, sess, "nif_sxi_upper")
+    im = show_sight!(sc.layers, "nif_sxi_upper")
     @test im.field === :radiosity && sc.sight_image.visible[] && sc.sight_frame.visible[]
     @test isequal(im.values, render(sess.target.target[], element_values(sess.drive.result[], :radiosity), im.camera))
     @test length(sc.sight_image.color[]) == 6 * count(!isnan, im.values) && length(sc.sight_frame[1][]) == 2 * (2 * 48 + 8)
     @test !isempty(colorbuffer(sc.fig; px_per_unit = 1))
-    B.clear_sight!(sc)
-    @test !sc.sight_image.visible[] && !sc.sight_frame.visible[] && sc.sight[] === nothing
+    clear_sight!(sc.layers)
+    @test !sc.sight_image.visible[] && !sc.sight_frame.visible[] && sc.layers.sight[] === nothing
     # seen from outside, only the cells facing the eye are drawn; from inside, all of them
     clear = Makie.RGBAf(0, 0, 0, 0)
     cls = [Makie.RGBAf(Makie.RGBf(B._hexcolor(CORRIDOR_COLORS[k])), CORRIDOR_OPACITY[k]) for k in gs.fills]
@@ -210,7 +209,7 @@ const B = BriareusGUI.window_module()
     sess.view.cutaway[] = true                                 # cut with the body
     @test length(sc.highlight[1][]) != nh
     sess.view.cutaway[] = false
-    @test B.selection_bounds(sess)[2] > 5                      # the part in pieces is found
+    @test selection_bounds(sess)[2] > 5                     # the part in pieces is found
     sess.view.cutaway[] = true
     # Esc on the canvas clears the selection
     ev = B.Makie.events(sc.lscene.scene)
@@ -220,7 +219,7 @@ const B = BriareusGUI.window_module()
     @test !sc.highlight.visible[] && sc.selected_rays.visible[] && finite(sc.selected_rays[1][]) == 2 * 8
     select_add!(sess.view, "group:inner30")
     @test finite(sc.selected_rays[1][]) == 2 * 16
-    c0 = B.selection_center(sess)
+    c0 = selection_center(sess)
     @test c0 !== nothing && abs(c0[3]) < 3.5
 
     # beams colored by their worst clearance status
@@ -231,11 +230,12 @@ const B = BriareusGUI.window_module()
     notify(bt.enabled)
     start_clearance!(sess; spawn = false)
     sess.view.beam_color[] = :clearance
-    worst = B._beam_status(sess)
+    worst = beam_status(sess)
+    status_color(k) = Makie.RGBAf(Controllers.STATUS_COLORS[k]...)
     @test Set(keys(worst)) == Set(b.name for b in active_beams(bt))
-    @test sc.aims.color[][1] == B.STATUS_COLORS[worst[bt.beams[][1].name]]
+    @test sc.aims.color[][1] == status_color(worst[bt.beams[][1].name])
     sess.view.beam_color[] = :group
-    @test B._beam_status(sess) === nothing
+    @test beam_status(sess) === nothing
 
     # A target change gives a new mesh, and the map is cleared until the drive is computed
     # again.
@@ -332,14 +332,14 @@ end
     B.camera_release!(c, mid)
     @test startswith(sess.view.selection[], "comp:")
     i = 5
-    path = sc.paths[][i]
+    path = scene_layer(sc.layers, :beams).paths[i]
     bpx = B.project_point(c, (path.start + path.aim) / 2)
     c.last_click = -Inf
     B.camera_press!(c, bpx, :left)
     B.camera_release!(c, bpx)
     @test sess.view.selection[] == beam_id(sess.beams.beams[][i])
     j = 9
-    path2 = sc.paths[][j]
+    path2 = scene_layer(sc.layers, :beams).paths[j]
     bpx2 = B.project_point(c, (path2.start + path2.aim) / 2)
     c.last_click = -Inf
     B.camera_press!(c, bpx2, :left; ctrl = true)
@@ -396,7 +396,7 @@ end
     @test finite(sc.outlines[1][]) == 2 * 2 * 48 * 2
     R = sess.target.parts[][1].values[:radius]
     @test all(p -> abs(hypot(p[1], p[2]) - R) < 0.02, filter(p -> all(isfinite, p), sc.outlines[1][]))
-    @test sc.outlines.color[][end] == B.WINDOW_COLORS.open
+    @test sc.outlines.color[][end] == Makie.RGBAf(Controllers.WINDOW_COLORS.open...)
     # the closed window has a color; the open one is a hole
     pal = component_colors(sess.target.target[])
     @test haskey(pal, :hohlraum_window_1) && !haskey(pal, :hohlraum_window_2)
@@ -418,16 +418,17 @@ end
     notify(bt.enabled)
     remove_part!(sess.target, 1)
     start_talis!(sess; spawn = false)
-    @test B._beam_status(sess) === nothing                  # colored by cone
+    @test beam_status(sess) === nothing                  # colored by cone
     sess.view.beam_color[] = :talis
-    worst = B._beam_status(sess)
+    worst = beam_status(sess)
+    status_color(k) = Makie.RGBAf(Controllers.STATUS_COLORS[k]...)
     @test Set(keys(worst)) == Set(b.name for b in active_beams(bt))
-    @test sc.aims.color[][1] == B.STATUS_COLORS[worst[bt.beams[][1].name]]
+    @test sc.aims.color[][1] == status_color(worst[bt.beams[][1].name])
     # by the tier of the rules-of-engagement scan: green, amber and red as pass, review and fail
     start_roe!(sess)
     st = Dict(:green => :pass, :amber => :review, :red => :fail)
     @test sess.view.beam_color[] === :roe &&
-          sc.aims.color[][1] == B.STATUS_COLORS[st[roe_tiers(sess.roe)[bt.beams[][1].name]]]
+          sc.aims.color[][1] == status_color(st[roe_tiers(sess.roe)[bt.beams[][1].name]])
     remove_window!(sess.target, 2)
     remove_window!(sess.target, 1)
     @test finite(sc.outlines[1][]) == 0
@@ -554,10 +555,10 @@ end
     @test startswith(cmp.text, "against the reference: 1 parts moved, 0 changed, 0 removed, 0 added; 0 beams changed")
     # the reference capsule is drawn where it was, translucent
     sc = B.scene_canvas(sess)
-    B.show_comparison!(sc, cmp)
+    show_comparison!(sc.layers, cmp)
     rc = only(c for c in ref.target.target[].components if c.part === :capsule)
     @test sc.compare_ghost.visible[] && length(sc.compare_ghost[1][].position) == 3 * length(rc.mesh.triangles)
     @test !sc.compare_arrows.visible[] && !isempty(colorbuffer(sc.fig; px_per_unit = 1))
-    B.clear_comparison!(sc)
+    clear_comparison!(sc.layers)
     @test !sc.compare_ghost.visible[]
 end

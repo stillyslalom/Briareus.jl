@@ -83,6 +83,7 @@ include("controllers/timeline_diagnostics.jl") # recorded diagnostics, the histo
 include("controllers/workspace.jl")           # session files, undo and redo
 include("controllers/script_export.jl")       # the session as a Julia script
 include("controllers/placement_triad.jl")     # the 3D view's placement triad
+include("controllers/scene_layers.jl")        # the 3D scene as data, and picking in it
 
 export display_number
 export import_visrad_workspace!, export_visrad_workspace, export_results, retune_pulses,
@@ -188,6 +189,10 @@ export ViewState, COLOR_MODES, COLOR_LABELS, BEAM_COLORINGS, PALETTE, component_
        selection_kind, component_id, beam_id, model_tree, node_beams, selected_beams,
        selected_component, component_label, piece_label, window_of, part_node_id, frame_detail,
        set_triad!, drawn_triads
+export SceneLayers, SCENE_LAYERS, scene_layers, scene_layer, layer_revision, on_layers, ScenePoint, SceneColor,
+       SceneTriangles, SceneSegments, ScenePoints, SceneLabels, scene_color, show_sight!, clear_sight!,
+       show_comparison!, clear_comparison!, PICK_PIXELS, pick_surface, pick_ghost, pick_beam, pick_scene,
+       select_pick!, selection_bounds, selection_center, beam_status
 export DesignSession, TASKS, TASK_LABELS, task_status, run_task!, follow_renames!, set_color!, drive_stale,
        build_scenario!, accept_optimum!, radiation_size, include_components!,
        RADIATION_MAX_ELEMENTS

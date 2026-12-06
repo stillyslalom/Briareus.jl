@@ -120,7 +120,7 @@ using BriareusGUI.Briareus
             B.br_select("")
             B.br_standard_view("front")
             o, dvec = B.pixel_ray(c, mid)
-            τ, tri = B._pick_surface(sh.scene, s, o, dvec)
+            τ, tri = pick_surface(sh.scene.layers, o, dvec)
             B.camera_press!(c, mid, :left)
             B.camera_release!(c, mid)
             tri != 0 && (startswith(s.view.selection[], "comp:") || startswith(s.view.selection[], "part:")) &&

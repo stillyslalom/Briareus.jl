@@ -126,12 +126,16 @@ appears.
 
 The package follows the HammerheadGUI architecture. All state and logic live in the
 framework-free `Controllers` submodule, which depends on Briareus and Observables and is
-testable without a GL context. The canvases and the Qt layer below belong to the window
-extension. The Makie canvases (`src/canvas/`) create every plot up front and afterward
-update only their inputs. The 3D view sets its camera matrices from a `CadCamera`, which
-takes its gestures from the mouse and keyboard events of the scene and picks by ray
-casting into the target BVH. GLMakie windows (or offscreen renders) and the Qt window
-cannot share a process.
+testable without a GL context. `Controllers.scene_layers` returns the 3D scene as data:
+named layers of triangles, segments, points, and colors, each with a revision that
+increases when the layer is rebuilt. The picking functions (`pick_scene` and the
+functions it calls) cast rays into the target BVH.
+
+The canvases and the Qt layer below belong to the window extension. The Makie canvases
+(`src/canvas/`) create every plot up front and afterward update only their inputs, and
+the 3D canvas draws its plots from the scene layers. The 3D view sets its camera matrices
+from a `CadCamera`, which takes its gestures from the mouse and keyboard events of the
+scene. GLMakie windows (or offscreen renders) and the Qt window cannot share a process.
 
 The presenter (`src/presenter/`) defines the window's state and commands without a
 window toolkit, so it loads with the package. A `Presenter` stores the displayed

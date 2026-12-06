@@ -1,0 +1,160 @@
+# This file tests the scene layers (controllers/scene_layers.jl): the 3D scene of a session
+# as data, the layer revisions and listeners, and picking. The tests need no window.
+
+@testset "scene layers: content, revisions, and listeners (no window)" begin
+    sess = DesignSession(resolution = :coarse)
+    s = scene_layers(sess)
+    t = sess.target.target[]
+    @test all(n -> layer_revision(s, n) == 1 && scene_layer(s, n) isa NamedTuple, SCENE_LAYERS)
+    @test_throws KeyError scene_layer(s, :nowhere)
+    body, col = scene_layer(s, :body), scene_layer(s, :coloring)
+    # the cut removes some opaque triangles, and each piece names its target triangle
+    nopaque = count(t.tri_opaque)
+    @test 0 < length(body.opaque_source) < nopaque && length(body.opaque.positions) == 3 * length(body.opaque_source)
+    @test body.target === t && body.components == [c.name for c in t.components] && !isempty(body.sections)
+    @test all(k -> body.drawn[k] == 1, body.opaque_source) && body.component === t.tri_comp
+    # colored by component, as the swatches of the model tree are
+    pal = component_colors(t)
+    @test col.kind === :colors && !col.colorbar && length(col.colors) == length(t.tri_area)
+    @test all(k -> col.colors[k] == scene_color(pal[t.components[t.tri_comp[k]].name]), body.opaque_source)
+    @test scene_color("#0072B2", 0.5) == (0.0f0, 0x72 / 255.0f0, 0xB2 / 255.0f0, 0.5f0)
+    @test_throws ArgumentError scene_color("blue")
+
+    # a listener receives the rebuilt layers, and a revision counts the rebuilds
+    seen = Any[]
+    on_layers(n -> push!(seen, n), s)
+    sess.view.cutaway[] = false
+    @test seen == [(:body, :coloring), (:highlight, :selected_beams)]
+    @test layer_revision(s, :body) == 2 && layer_revision(s, :coloring) == 2 && layer_revision(s, :beams) == 1
+    @test length(scene_layer(s, :body).opaque_source) == nopaque && isempty(scene_layer(s, :body).sections)
+    # a drive field rebuilds the coloring only: one value per triangle on one scale
+    empty!(seen)
+    set_color!(sess, :laser)
+    col = scene_layer(s, :coloring)
+    used = scene_layer(s, :body).opaque_source
+    @test !isempty(seen) && all(==((:coloring,)), seen) && layer_revision(s, :body) == 2
+    @test col.kind === :values && col.colorbar && col.label == Controllers.DRIVE_FIELD_LABELS[:laser]
+    @test col.colormap === :inferno && col.limits == (0.0, maximum(filter(isfinite, col.values[used])))
+    @test col.limits[2] > 1e13 && length(col.values) == length(t.tri_area)
+    set_color!(sess, :component)
+    @test scene_layer(s, :coloring).kind === :colors
+
+    # the beams: rays, aim points, and landing points, or volumes
+    b = scene_layer(s, :beams)
+    @test b.style === :rays && length(b.paths) == 48 && length(b.colors) == 48 && isempty(b.volumes)
+    @test length(b.rays.positions) == 96 && length(b.aims.positions) == 48 && length(b.hits.positions) == 48
+    pal = cluster_colors(sess.beams)
+    @test b.colors[1] == scene_color(pal[sess.beams.cluster[][1]]) && b.rays.colors[1:2] == [b.colors[1], b.colors[1]]
+    sess.view.beams[] = :volumes
+    b = scene_layer(s, :beams)
+    @test length(b.volumes.faces) > 48 * 24 && length(b.volumes.colors) == length(b.volumes.positions)
+    @test maximum(maximum, b.volumes.faces) == length(b.volumes.positions) && b.volumes.colors[1][4] ≈ 0.22f0
+    sess.view.beams[] = :off
+    @test isempty(scene_layer(s, :beams).rays) && isempty(scene_layer(s, :beams).volumes)
+    sess.view.beams[] = :rays
+    set_enabled!(sess.beams, 3, false)
+    mem = beam_rows(sess.beams)[3].members
+    @test all(c -> c == Controllers.BEAM_OFF, scene_layer(s, :beams).colors[mem])
+    sess.view.show_off[] = false
+    @test all(c -> c[4] == 0, scene_layer(s, :beams).colors[mem])
+    sess.view.show_off[] = true
+    set_enabled!(sess.beams, 3, true)
+
+    # the selection: a component's triangles, or the selected beams' axes
+    select!(sess.view, "part:capsule")
+    ncap = count(k -> t.components[k].part === :capsule, t.tri_comp)
+    @test length(scene_layer(s, :highlight).triangles.positions) == 3 * ncap
+    ctr, r = selection_bounds(sess)
+    @test selection_center(sess) == ctr && sqrt(sum(abs2, ctr)) < 0.1 && r > 0
+    select!(sess.view, "group:inner23")
+    @test isempty(scene_layer(s, :highlight).triangles) && length(scene_layer(s, :selected_beams).rays.positions) == 16
+    select!(sess.view, "")
+    @test selection_bounds(sess) === nothing && isempty(scene_layer(s, :selected_beams).rays)
+
+    # window outlines and frame triads
+    @test isempty(scene_layer(s, :windows).outlines) && isempty(scene_layer(s, :frames).axes)
+    add_window!(sess.target)
+    @test length(scene_layer(s, :windows).outlines.positions) == 2 * 48 * 2
+    @test add_frame!(sess.target; name = :mount, x = 1.0, theta = 90.0)
+    select!(sess.view, "frame:mount")
+    f = scene_layer(s, :frames)
+    @test length(f.axes.positions) == 6 && f.names.texts == ["mount"] && f.names.positions == [(1.0f0, 0.0f0, 0.0f0)]
+    @test f.axes.colors[1:2:5] == collect(Controllers.TRIAD_COLORS)
+end
+
+@testset "scene layers: picking and the overlays of a consumer (no window)" begin
+    sess = DesignSession(resolution = :coarse)
+    sess.view.cutaway[] = false
+    s = scene_layers(sess)
+    t = sess.target.target[]
+    name_at(hit) = hit[2] == 0 ? :none : t.components[t.tri_comp[hit[2]]].name
+    # a ray toward the axis from outside meets the wall first
+    o, d = (20.0, 0.0, 0.0), (-1.0, 0.0, 0.0)
+    far = (20.0, 0.0, 50.0)
+    τ, tri = pick_surface(s, o, d)
+    R = sess.target.parts[][1].values[:radius]
+    @test name_at((τ, tri)) === :hohlraum_wall && isapprox(τ, 20 - R; atol = 0.05)
+    p = pick_scene(s, o, d)
+    @test p.kind === :surface && p.id == "comp:hohlraum_wall" && p.triangle == tri && p.distance == τ
+    @test pick_scene(s, far, d).kind === :none && pick_surface(s, far, d) == (Inf, 0) && pick_ghost(sess, o, d) == (Inf, :none)
+    # An invisible wall is passed through. An opaque surface behind a see-through wall is
+    # picked, and without one the see-through wall is.
+    set_display!(sess.view, :hohlraum_wall, :invisible)
+    @test name_at(pick_surface(s, o, d)) === :capsule
+    set_display!(sess.view, :hohlraum_wall, :transparent)
+    @test name_at(pick_surface(s, o, d)) === :capsule
+    set_display!(sess.view, :capsule, :invisible)
+    @test name_at(pick_surface(s, o, d)) === :hohlraum_wall
+    set_display!(sess.view, :capsule, :opaque)
+    set_display!(sess.view, :hohlraum_wall, :opaque)
+    # a pick selects its node; a pick of nothing clears the selection unless it adds to it
+    select_pick!(sess, pick_scene(s, o, d))
+    @test sess.view.selection[] == "comp:hohlraum_wall"
+    select_pick!(sess, pick_scene(s, far, d); add = true)
+    @test sess.view.selection[] == "comp:hohlraum_wall"
+    select_pick!(sess, pick_scene(s, far, d))
+    @test sess.view.selection[] == ""
+
+    # a beam is picked by its distance on screen, through the projection of a renderer
+    project(q) = (40 * (q[1] + 0.31 * q[2]), 40 * (q[3] + 0.17 * q[2]))
+    i = 5
+    path = scene_layer(s, :beams).paths[i]
+    px = project(path.start + 0.1 * (path.aim - path.start))
+    @test pick_beam(s, px, project) == i && pick_beam(s, (1e5, 1e5), project) === nothing
+    pb = pick_scene(s, o, d; pixel = px, project)
+    @test pb.kind === :beam && pb.beam == i && pb.id == picked_beam_id(sess, i)
+    select_pick!(sess, pb)
+    @test selected_beams(sess) == [i] || sess.view.selection[] == pb.id
+    sess.view.beams[] = :off
+    @test pick_beam(s, px, project) === nothing && pick_scene(s, o, d; pixel = px, project).kind === :surface
+    sess.view.beams[] = :rays
+    select!(sess.view, "")
+
+    # the view from a diagnostic: the outline of its line of sight and the image
+    seen = Any[]
+    on_layers(n -> push!(seen, n), s)
+    build_scenario!(sess)
+    im = show_sight!(s, "nif_sxi_upper")
+    l = scene_layer(s, :sight)
+    @test im !== nothing && l.image === im && l.id == "nif_sxi_upper" && seen[end] == (:sight,)
+    @test length(l.pixels.positions) == 6 * count(!isnan, im.values) && length(l.frame.positions) == 2 * (2 * 48 + 8)
+    @test im.field === :radiosity && length(l.values) == count(!isnan, im.values) && isempty(l.pixels.colors)
+    # with the same field on the body, the image takes the body's scale
+    set_color!(sess, :radiosity)
+    @test scene_layer(s, :sight).image.field === :radiosity && scene_layer(s, :sight).limits == scene_layer(s, :coloring).limits
+    set_color!(sess, :component)
+    clear_sight!(s)
+    @test s.sight[] === nothing && isempty(scene_layer(s, :sight).pixels) && scene_layer(s, :sight).image === nothing
+    @test show_sight!(s, "no such diagnostic") === nothing && s.sight[] === nothing
+
+    # a reference design: its parts that differ, where the reference had them
+    ref = DesignSession(resolution = :coarse)
+    @test edit_part!(sess.target, part_index(sess.target, :capsule), :z, "0.5")
+    cmp = BriareusGUI.compare_design(sess, ref)
+    show_comparison!(s, cmp)
+    rc = only(c for c in ref.target.target[].components if c.part === :capsule)
+    @test length(scene_layer(s, :comparison).triangles.positions) == 3 * length(rc.mesh.triangles)
+    @test isempty(scene_layer(s, :comparison).arrows) && seen[end] == (:comparison,)
+    clear_comparison!(s)
+    @test isempty(scene_layer(s, :comparison).triangles)
+end

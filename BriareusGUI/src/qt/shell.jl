@@ -170,13 +170,13 @@ function BriareusGUI.view_command!(sh::BriareusShell, name::Symbol, args...; kwa
     elseif name === :triad_step
         c.triad_step[] = args[1]
     elseif name === :show_sight
-        return show_sight!(c, sess, args...)
+        return show_sight!(c.layers, args...)
     elseif name === :clear_sight
-        clear_sight!(c)
+        clear_sight!(c.layers)
     elseif name === :show_comparison
-        show_comparison!(c, args...)
+        show_comparison!(c.layers, args...)
     elseif name === :clear_comparison
-        clear_comparison!(c)
+        clear_comparison!(c.layers)
     elseif name === :diagnostic_image
         show_image!(sh.diag_image, args...; empty = "No image yet")
     elseif name === :redraw

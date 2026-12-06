@@ -106,7 +106,7 @@ function triad_handle_at(c::CadCamera, F::Frame, L, px)
         end
         for j in 1:length(pts)-1
             (dot(pts[j] - c.eye, f) > 0 && dot(pts[j+1] - c.eye, f) > 0) || continue
-            d = _segment_distance(px, project_point(c, pts[j]), project_point(c, pts[j+1]))
+            d = Controllers._segment_distance(px, project_point(c, pts[j]), project_point(c, pts[j+1]))
             d < best && ((best, hit) = (d, h))
         end
     end
@@ -340,7 +340,7 @@ function _draw_placement_triad!(c, sess)
                 vs = comp.mesh.vertices
                 push!(ghost, Point3f(vs[i]...), Point3f(vs[j]...), Point3f(vs[k]...))
             end
-            paths = c.paths[]
+            paths = scene_layer(c.layers, :beams).paths
             for (b, aim) in pv.aims
                 b <= length(paths) || continue
                 p = paths[b]
