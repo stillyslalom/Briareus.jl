@@ -449,3 +449,40 @@ end
                                 reference_history = synth(quads, bubble)).history.shift == sp.history.shift
     end
 end
+
+@testset "Callahan P2 symmetry metric" begin
+    # Callahan et al., Phys. Plasmas 25, 056305 (2018), Table I worked design:
+    # 6.72 mm hohlraum (R = 3.36 mm), r_cap = 1.076 mm, 60 kJ picket over 53 mm² one-side
+    # outer spot area, 7.7 ns pulse, 0.45 mg/cm³ fill -> metric = 1.164 (near 1.2 round).
+    m_tab1 = callahan_p2_metric(; picket_fluence = 60.0 / 53.0, fill = 0.45,
+                                pulse_length = 7.7, capsule_radius = 1.076,
+                                hohlraum_radius = 3.36)
+    @test isapprox(m_tab1, sqrt(60.0 / (53.0 * 0.45)) * 7.7 * 1.076 / 3.36^2; rtol = 1e-12)
+    @test isapprox(m_tab1, 1.164; atol = 2e-3)
+    @test callahan_p2_metric(; picket_fluence = 0.0, fill = 0.3, pulse_length = 8.0,
+                             capsule_radius = 1.1, hohlraum_radius = 3.2) == 0.0
+
+    # PicketFluence overload: fixed 53 mm² area convention and overlap-aware `use_mean = true`.
+    pf = PicketFluence(Float64[1.0], [1], 60.0, 1.5, 2.0, 40.0)
+    @test callahan_p2_metric(pf; fill = 0.45, pulse_length = 7.7, capsule_radius = 1.076,
+                             hohlraum_radius = 3.36) ≈ m_tab1 rtol = 1e-12
+    @test callahan_p2_metric(pf; fill = 0.45, pulse_length = 7.7, capsule_radius = 1.076,
+                             hohlraum_radius = 3.36, use_mean = true) ≈
+          callahan_p2_metric(; picket_fluence = 1.5, fill = 0.45, pulse_length = 7.7,
+                             capsule_radius = 1.076, hohlraum_radius = 3.36) rtol = 1e-12
+
+    # Validation and ForwardDiff compatibility.
+    @test_throws ArgumentError callahan_p2_metric(; picket_fluence = -0.1, fill = 0.3,
+                                                  pulse_length = 8.0, capsule_radius = 1.0,
+                                                  hohlraum_radius = 3.0)
+    @test_throws ArgumentError callahan_p2_metric(; picket_fluence = 1.0, fill = 0.0,
+                                                  pulse_length = 8.0, capsule_radius = 1.0,
+                                                  hohlraum_radius = 3.0)
+    @test_throws ArgumentError callahan_p2_metric(pf; fill = 0.3, pulse_length = 8.0,
+                                                  capsule_radius = 1.0, hohlraum_radius = 3.0,
+                                                  area = 0.0)
+    f_p2(x) = callahan_p2_metric(; picket_fluence = x, fill = 0.45, pulse_length = 7.7,
+                                 capsule_radius = 1.076, hohlraum_radius = 3.36)
+    @test isapprox(ForwardDiff.derivative(f_p2, 60.0 / 53.0),
+                   0.5 * m_tab1 / (60.0 / 53.0); rtol = 1e-12)
+end

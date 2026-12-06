@@ -426,3 +426,45 @@ end
     @test 0 < at(z.dante_n191118, 6.5) - at(z.dante_n210601, 6.5) < 10
     @test at(z.dante_n210601, 8.0) > at(z.dante_n191118, 8.0)
 end
+
+@testset "hohlraum hydrodynamic scaling (Weber et al. 2026)" begin
+    # Under hydrodynamic scaling (all lengths and times * S), Lindl wall loss falls as
+    # t^-0.38 ~ S^-0.38 while LEH and capsule areas scale as S^2. Scaling power as S^2
+    # therefore overdrives Tr, whereas Weber et al. (arXiv:2612.00400, Sec. II-III) P_L ~ S^1.6
+    # keeps peak Tr substantially closer to S = 1 while shifting energy share from wall to LEH/capsule.
+    pulse_t = [0.0, 0.5, 4.0, 5.5, 8.0]
+    pulse_p = [0.0, 25.0, 25.0, 420.0, 420.0]
+    sample_t = [1.0, 4.0, 6.0, 8.0]
+    function run_scale(S, pexp)
+        t = hohlraum(; length = 11.24 * S, radius = 3.20 * S, leh_radius = 1.82 * S,
+                     capsule_radius = 1.135 * S, h = 2.0 * S, capsule_h = 1.0 * S,
+                     wall = Material(:DU; albedo = du_wall_loss(), conversion = 0.9),
+                     capsule = Material(:ablator; albedo = 2 / 7, conversion = 0.3))
+        m = RadiationModel(t; closed = true)
+        quads = [remake(b; aim = Vec3(0.0, 0.0, (b.port[3] >= 0 ? 4.5 : -4.5) * S),
+                        spot = SuperGaussianSpot(b.spot.a * S, b.spot.b * S;
+                                                 order = b.spot.order, angle = b.spot.angle),
+                        defocus = b.defocus * S, power = 1.0) for b in nif_quads(; power = 1.0)]
+        op = DepositionOperator(t, quads)
+        p = PulseShape(pulse_t .* S, (pulse_p ./ length(quads)) .* (S^pexp))
+        hist = drive_history(m, op, τ -> with_pulses(quads, p, τ), sample_t .* S; mband = nothing)
+        bud = energy_budget(hist)
+        Ex = sum(values(bud.source))
+        Ewall = bud.absorbed[:wall] + bud.absorbed[:cap_top] + bud.absorbed[:cap_bottom]
+        Ecap = bud.absorbed[:capsule]
+        return (; peak_Tr = maximum(hist.Tr), wall_share = Ewall / Ex, cap_share = Ecap / Ex)
+    end
+    r1 = run_scale(1.0, 1.6)
+    r18_area = run_scale(1.8, 2.0)
+    r18_weber = run_scale(1.8, 1.6)
+
+    # S^2.0 overdrives Tr while S^1.6 underdrives at constant conversion; the constant-Tr
+    # power exponent sits near the sink-weighted value f_wall * 1.62 + (1 - f_wall) * 2.0 (~1.85).
+    @test r18_area.peak_Tr > r1.peak_Tr + 5.0
+    @test r18_weber.peak_Tr < r1.peak_Tr - 5.0
+    α_eff = 1.6 + 0.4 * (r1.peak_Tr - r18_weber.peak_Tr) / (r18_area.peak_Tr - r18_weber.peak_Tr)
+    @test 1.75 < α_eff < 1.92
+    # Wall loss share falls with scale as wall albedo rises (~t^0.38).
+    @test r18_weber.wall_share < r1.wall_share
+    @test r18_weber.cap_share > r1.cap_share
+end

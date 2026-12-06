@@ -80,4 +80,19 @@ end
     @test_throws ArgumentError material_default(:unobtainium)
     @test_throws ArgumentError SourcedValue(0.5, :published, " ", "none")
     @test_throws ArgumentError SourcedValue(0.5, :guess, "a source", "none")
+
+    # Named ablator presets (Landen et al., Phys. Plasmas 31, 062712 (2024)):
+    # α_c ≈ 2 / Σ(Z + 1) -> 2/7 for HDC (C), 2/9 for CH.
+    a_def = ablator()
+    a_hdc = ablator(:HDC)
+    a_c = ablator(:C)
+    a_ch = ablator(:CH)
+    @test a_def.name === :ablator && albedo(a_def) == 0.3 && conversion_efficiency(a_def.conversion) == 0.3
+    @test a_hdc.name === :HDC && isapprox(albedo(a_hdc), 2 / 7; rtol = 1e-12)
+    @test _same_fields(a_c, a_hdc)
+    @test a_ch.name === :CH && isapprox(albedo(a_ch), 2 / 9; rtol = 1e-12)
+    @test albedo(a_ch) < albedo(a_hdc) < albedo(a_def)
+    @test albedo(ablator(:CH; albedo = 0.25)) == 0.25
+    @test conversion_efficiency(ablator(:CH; conversion = 0.2).conversion) == 0.2
+    @test_throws ArgumentError ablator(:Be)
 end

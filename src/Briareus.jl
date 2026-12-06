@@ -63,7 +63,7 @@ export enclosed_radius, envelope_radius, focal_profile, enclosed_fraction, with_
 export LaserPlasmaModel, apply_lpi, Backscatter, CalibratedTransfer, linear_transfer,
        tabulated_transfer, lpi_summary, BubbleAbsorption, bubble_speed, bubble_depth,
        bubble_transmission, bubble_fractions, iris_fraction, ridge_fraction, lpi_deposit
-export PicketFluence, picket_fluence, picket_ratio
+export PicketFluence, picket_fluence, picket_ratio, callahan_p2_metric
 export picket_irradiance, picket_ceiling, PicketLinkedBubble, linked_bubble, bubble_prediction
 export picket_hot_elements
 export CBET, TwoZoneCBET, pulse_rise, cbet_clamp_schedule, cbet_null, CH_IONS, ion_wave_amplitude, receiver_ratio, calibrate_cbet, cbet_gain, cbet_coupling, cbet_plasma, plasma_dispersion
@@ -123,9 +123,10 @@ export clearance_floor, light_fraction, light_ceiling, light_floor
 export Relaxation, drive_floor
 export HOTSPOT_VELOCITY_PER_PERCENT, mode1_vector, hotspot_velocity, ResponseKernel, flat_kernel,
        yield_factor, alpha_factor, rke_fraction, reactivity_exponent, burn_amplification,
-       shape_amplification, implosion_metrics, mode1_tolerance, swing_metrics,
-       velocity_uncertainty, ntof_covariance, infer_velocity_errors, VelocityPenalty
+       shape_amplification, implosion_metrics, mode1_tolerance, asymmetry_cliff, mode_rke_fraction,
+       swing_metrics, velocity_uncertainty, ntof_covariance, infer_velocity_errors, VelocityPenalty
 export CapsuleDrive, capsule_drive
+export RocketModel, RocketRadius, rocket_implosion
 export PointingSummary, pointing_summary, shift_objective
 export PhasedScenario, Phase, PhasedPointing, PerPhase, in_phase, phase_beams
 export drive_ceiling, shift_modes, power_scales, phase_powers, power_scale_table, PowerScaleTable
@@ -195,6 +196,7 @@ include("phased.jl")
 include("uncertainty.jl")
 include("implosion.jl")
 include("capsule_drive.jl")
+include("rocket.jl")
 include("talis.jl")
 include("omega1_slice.jl")
 include("design_rules.jl")

@@ -59,7 +59,38 @@ The Au-lined depleted-uranium wall of a NIF drive history (HYBRID-E's):
 [`du_wall_loss`](@ref)`()` and the rising [`nif_conversion`](@ref)`()` of its gold liner.
 """
 nif_uranium(; albedo = du_wall_loss(), conversion = nif_conversion()) = Material(:DU; albedo, conversion)
-"Capsule ablator (defaults: albedo 0.3, conversion 0.3)."
+"""
+    ablator(; albedo = 0.3, conversion = 0.3) -> Material
+    ablator(material::Symbol; albedo = ..., conversion = 0.3) -> Material
+
+Capsule ablator material for static solves and hohlraum baselines. The zero-argument form
+uses Young et al.'s static NIF ablator albedo `0.3` (Phys. Plasmas 27, 082702 (2020)) and
+an engineering default laser-to-x-ray conversion `0.3`.
+
+Named ablator presets select the low-albedo simulation scaling
+``\\alpha_c \\approx 2 / \\sum (Z + 1)`` of O. L. Landen et al., Phys. Plasmas 31, 062712
+(2024):
+
+- `:HDC` (or `:C`): high-density carbon, `albedo = 2 / 7` (``\\approx 0.286``);
+- `:CH`: glow-discharge polymer plastic, `albedo = 2 / 9` (``\\approx 0.222``), enabling
+  calibration against pre-HDC CH NIF campaigns.
+
+Keyword arguments override the preset albedo or conversion. Because no published 3ω
+broadband conversion measurement exists for capsule ablators, `ablator` stays outside
+[`material_library`](@ref). For time-dependent implosions, wrap the ablator albedo in
+[`CapsuleAlbedo`](@ref) with a [`RadiusSchedule`](@ref).
+"""
 ablator(; albedo = 0.3, conversion = 0.3) = Material(:ablator; albedo, conversion)
+
+function ablator(material::Symbol; albedo = nothing, conversion = 0.3)
+    if material === :HDC || material === :C
+        α = albedo === nothing ? 2 / 7 : albedo
+        return Material(:HDC; albedo = α, conversion)
+    elseif material === :CH
+        α = albedo === nothing ? 2 / 9 : albedo
+        return Material(:CH; albedo = α, conversion)
+    end
+    throw(ArgumentError("unknown ablator preset $(repr(material)); expected :HDC, :C, or :CH"))
+end
 "Perfect absorber that emits nothing."
 const BLACK = Material(:black; albedo = 0.0, conversion = 0.0)

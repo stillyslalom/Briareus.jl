@@ -1201,3 +1201,21 @@ peak), a Laplace covariance of the prior fit, a third optimizer leg, the standar
   fractions would need a hydro transfer from flux P2 to hot-spot P2.
 - N230729 transfer curves and per-shot plasma states (unchanged); Ruof's asymmetric
   rise-CF response lies outside the reduced CBET.
+
+## Callahan P2 metric and LASNEX Hohlraum Template common model (2026-12-05) *published*
+
+- **Callahan semi-analytic P2 metric (`callahan_p2_metric` in `src/picket_fluence.jl`; D. A. Callahan et al., Phys. Plasmas 25, 056305 (2018), Eq. 4; C. R. Weber et al., arXiv:2612.00400 (2026), Sec. V) — H.**
+  - Implements $\mathcal{S}_{P2} = \sqrt{E_{\mathrm{picket}} / (A_{\mathrm{outer}} \rho_{\mathrm{fill}})} \cdot \tau r_{\mathrm{cap}} / R_{\mathrm{hohl}}^2$
+    for both scalar keywords and `PicketFluence` (defaulting to Callahan's 53 mm² one-side
+    outer spot area, with `use_mean = true` for overlap-aware fluence).
+  - Checked against Callahan Table I ($D_{\mathrm{hohl}} = 6.72$ mm, $r_{\mathrm{cap}} = 1.076$ mm,
+    60 kJ picket / 53 mm², 7.7 ns, 0.45 mg/cm³ $\to \mathcal{S}_{P2} = 1.164$, near the
+    1.2 round threshold at 33% CF). Used by Weber et al. Figs. 10 and 13 strictly as a
+    relative late-time P2 control ranking across designs.
+
+- **LASNEX Hohlraum Template (LHT) common model (D. J. Strozzi et al., Phys. Plasmas 31, 092703 (2024), arXiv:2404.12614, Appendix A) — H.**
+  - Documents LLNL's standard integrated hohlraum modeling assumptions for CBET and NLTE:
+    quad-level unpolarized inline CBET solved on an auxiliary 3D mesh, NLTE cutoff
+    $T_{\mathrm{cr}} = 0.3$ keV in the gold wall and $1$ keV in the capsule, and explicit
+    LEH washer/retainer-ring geometry required for accurate LEH CBET plasma flow. Context
+    for ROADMAP item 11's reduced CBET boundary conditions.

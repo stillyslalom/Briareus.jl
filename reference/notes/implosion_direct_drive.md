@@ -968,3 +968,59 @@ SG5-650 are the measured fits of "Far field" (Theobald).
   offset): σ_rms 4.5397% quadrature, 4.5380% (n = 30), 4.5397% extrapolated; max_l |Δσ_l|
   2.9e-5 (n = 20), 1.3e-5 (n = 30). The quadrature matches the separable solution for the
   nominal beams to 8.7e-8.
+
+## Blowoff-inertia rocket model and extended piston metrics (2026-12-05) *published & derived*
+
+Sources read for `src/rocket.jl` (`RocketModel`, `RocketRadius`, `rocket_implosion`) and
+the additions to `src/implosion.jl` (`asymmetry_cliff`, `mode_rke_fraction`):
+
+- **C. R. Weber et al., arXiv:2612.00400 (2026), Appendix A (Eqs. A1–A8) — H.**
+  - Fixed-dopant hydrodynamic scaling ($0.8 \le S \le 2$) builds a larger blowoff column
+    ($\Sigma_b \propto S^{11/17}$), cooling the ablation front ($T_{\mathrm{af}} \propto
+    (T_{r,\mathrm{src}}/T_{r,\mathrm{ref}})^{21/17} S^{-2/17}$) and lowering ablation rate
+    ($j \propto T_{\mathrm{af}}^3 \propto S^{-6/17}$).
+  - Newly ablated plasma between the ablation front and sonic surface (mass $M_b$) shares
+    the rocket thrust with the remaining shell $M_r$: $(M_r + M_b)\dot{V}_{\mathrm{sh}}
+    \simeq -\dot{M}_r u_{s,\mathrm{mom}}$, with $u_{s,\mathrm{mom}} = c_s (1 + 1/\gamma)$
+    ($\gamma = 5/3$) and blowoff residence time $t_b = \eta r_a / c_s$.
+  - Checking Eq. A5 directly against 1D HYDRA histories over $0.6 \le t/S \le 9$ ns with no
+    fitted coefficients reproduces $\Delta V_{\mathrm{sh}}$ within 4.4%; omitting $M_b$
+    overpredicts $\Delta V_{\mathrm{sh}}$ by 27–33%.
+  - N240210 ($S = 1$, HDC) calibration (peak $V_{\mathrm{sh}} = 377.4$ km/s, $\ln(M_0/M_r)
+    = 2.329$, $M_b$ history on $0.55 \le t/S \le 9$ ns): with $M_b$, $C_j = 3.657 \times
+    10^{-7}$ g cm⁻² µs⁻¹ eV⁻³, $C_u = 12.25$ km s⁻¹ eV⁻¹/², $\eta = 0.0771$ (`RocketModel(:n240210)`);
+    without $M_b$ ($\eta = 0$), $C_j = 3.336 \times 10^{-7}$, $C_u = 9.596$ (`RocketModel(:n240210_no_blowoff)`).
+  - Without refitting, the model reproduces Fig. 17 scaling ($\ln(M_0/M_r) \sim S^{-0.45}$,
+    $V_{\mathrm{sh}} \sim S^{-0.34}$ with $M_b$ vs. $S^{-0.44}$ without $M_b$) and the
+    drive-tuned $S = 1.8$ (+28.9% source flux) recovery ($377$ vs. $376$ km/s simulated;
+    6.4% vs. 7.8% remaining ablator).
+  - Implication for ROADMAP item 18 (`CompactLES` Stage 0): omitting subsonic blowoff
+    inertia is a direct physical explanation for why naive rocket closures mismatch velocity
+    and remaining ablator mass simultaneously.
+  - Design note: `RocketRadius` subtypes `RadiusSchedule` directly and stays decoupled from
+    `drive_history`'s inner loop (coronal-plasma absorption outside the ablation front
+    belongs to rad-hydro).
+
+- **T. M. Johnson et al., Phys. Plasmas 33, 072704 (2026) (OSTI 3391246, LLNL-JRNL-2015598) — H.**
+  - Extends Hurricane's two-piston model to high-margin igniting capsules ($\chi_0 > 1$)
+    whose yield stays flat up to an ignition robustness cliff (defined at 33% yield drop):
+    $\chi = \chi_0 (1 - \mathrm{nRKE}/c)^p \implies \mathrm{nRKE}_{\mathrm{cliff}} =
+    c(1 - \chi_0^{-1/p})$, $f_{\mathrm{cliff}} = \sqrt{1 - \chi_0^{-1/p}}$ (Eqs. 5–10;
+    `asymmetry_cliff`), with $p = 2.7$ for $\chi_{P\tau T^2}$ (Eq. 9) or $p = 3.0$ for
+    $\chi_{EP^2}$.
+  - Across 12 2D HYDRA high-yield designs (Fig. 12), $c \approx 0.8$ matches mode-1 cliffs
+    (Sec. VI checks: 31 MJ design $\chi_0 = 2.02 \to 18.4\%$ model vs. 17.8% simulated;
+    45 MJ design $\chi_0 = 1.39 \to 9.2\%$ vs. 9.8% simulated).
+  - Appendix A (Fig. 15): applying time-static $+P_2$ from $t = 0$ excites higher-order
+    modes and drops the tolerable nRKE cliff far below peak-only $+P_2$.
+
+- **O. A. Hurricane et al., Plasma Phys. Control. Fusion 67, 015019 (2025) (OSTI 2497918, LLNL-JRNL-869044) — H.**
+  - Weighted harmonic mean (WHM) generalization of the piston asymmetry factor to arbitrary
+    3D shell $\rho R$ (Eq. 4): $f^2 = 1 - \langle 1/\rho R \rangle^{-1} / \langle \rho R \rangle$.
+  - Single-mode equatorial Legendre approximation (Eq. 6, `mode_rke_fraction`, with
+    $P_n = P_n^{\mathrm{hs}} - P_n^{\mathrm{outer}}$, $P_2 > 0$ prolate, $u = P_n/(\sqrt{n+1}\,\delta R)$):
+    even $P_n > 0$: $0.37 u^2$; even $P_n < 0$: $2.54 (-u)^{2.9}$; odd: $1.12 |u|^{2.4}$.
+    Oblate cores ($P_2 < 0$) pay a much steeper RKE penalty than prolate cores at equal amplitude.
+  - Appendix A gives an iterative N240210-calibrated Hybrid-E yield-vs-$E_L$ hydro-scaling
+    algorithm ($E_L = 2.2$ MJ, $\mathrm{ITFX} = 48.9$, $1.85 \times 10^{18}$ neutrons) placing
+    the ignition cliff across 1.75–2.25 MJ.

@@ -881,3 +881,70 @@ function _swing(t::Vector{Float64}, p::Vector{Float64}, window)
     tz = kz === nothing ? NaN : t[kz-1] - p[kz-1] * (t[kz] - t[kz-1]) / (p[kz] - p[kz-1])
     return (minimum = p[km], at = t[km], crossing = tz)
 end
+
+# ---------------------------------------------------------------------------------------
+# Callahan semi-analytic P2 symmetry metric
+# ---------------------------------------------------------------------------------------
+
+"""
+    callahan_p2_metric(; picket_fluence, fill, pulse_length, capsule_radius,
+                       hohlraum_radius) -> Real
+    callahan_p2_metric(pf::PicketFluence; fill, pulse_length, capsule_radius,
+                       hohlraum_radius, area = 53.0, use_mean = false) -> Real
+
+Semi-analytic late-time hohlraum ``P_2`` symmetry control metric of D. A. Callahan et al.,
+Phys. Plasmas 25, 056305 (2018), Eq. 4, also used for relative symmetry ranking across
+next-generation designs by C. R. Weber et al., arXiv:2612.00400 (2026), Sec. V:
+
+```math
+\\mathcal{S}_{P2} = \\sqrt{\\frac{E_{\\mathrm{picket}}}{A_{\\mathrm{outer}}\\,\\rho_{\\mathrm{fill}}}}
+\\, \\frac{\\tau\\, r_{\\mathrm{cap}}}{R_{\\mathrm{hohl}}^2}.
+```
+
+Inputs and units:
+
+- `picket_fluence`: outer-cone picket fluence ``E_{\\mathrm{picket}}/A_{\\mathrm{outer}}``
+  in ``\\mathrm{kJ/mm^2}`` (Callahan et al. divide total outer picket energy in kJ by the
+  53 ``\\mathrm{mm^2}`` one-side NIF outer spot area);
+- `fill`: hohlraum gas-fill density ``\\rho_{\\mathrm{fill}}`` in ``\\mathrm{mg/cm^3}``;
+- `pulse_length`: total laser pulse duration ``\\tau`` in ns;
+- `capsule_radius`: initial outer capsule radius ``r_{\\mathrm{cap}}`` in mm;
+- `hohlraum_radius`: initial inner hohlraum wall radius ``R_{\\mathrm{hohl}}`` in mm.
+
+Larger values indicate stronger gold-bubble obstruction of inner cones and more oblate
+drive, requiring tighter cone-fraction or CBET control. Across 39 low-fill NIF shots in
+Callahan et al. (2018), a round hot spot at 33% cone fraction sits near
+``\\mathcal{S}_{P2} \\approx 1.2``, with hot-spot ``P_2`` correlating as
+``85(1.2 - \\mathcal{S}_{P2}) + 270(\\mathrm{CF} - 1/3)\\,\\mu\\mathrm{m}``
+(Izumi et al., Phys. Plasmas 28, 022706 (2021)). Treat the metric as a relative ranking
+across designs rather than an absolute hot-spot ``P_2`` prediction.
+
+The [`PicketFluence`](@ref) method takes `picket_fluence = pf.energy / area` by default
+(matching Callahan's fixed `area = 53.0` ``\\mathrm{mm^2}`` convention), or
+`pf.mean` when `use_mean = true` to include spot-overlap effects. Generic in the number
+type.
+"""
+function callahan_p2_metric(; picket_fluence::Real, fill::Real, pulse_length::Real,
+                            capsule_radius::Real, hohlraum_radius::Real)
+    ForwardDiff.value(picket_fluence) >= 0 ||
+        throw(ArgumentError("picket_fluence must not be negative"))
+    ForwardDiff.value(fill) > 0 || throw(ArgumentError("fill must be positive"))
+    ForwardDiff.value(pulse_length) >= 0 ||
+        throw(ArgumentError("pulse_length must not be negative"))
+    ForwardDiff.value(capsule_radius) > 0 ||
+        throw(ArgumentError("capsule_radius must be positive"))
+    ForwardDiff.value(hohlraum_radius) > 0 ||
+        throw(ArgumentError("hohlraum_radius must be positive"))
+    geom = pulse_length * capsule_radius / hohlraum_radius^2
+    ForwardDiff.value(picket_fluence) == 0 && return zero(float(picket_fluence) * geom / fill)
+    return sqrt(picket_fluence / fill) * geom
+end
+
+function callahan_p2_metric(pf::PicketFluence; fill::Real, pulse_length::Real,
+                            capsule_radius::Real, hohlraum_radius::Real,
+                            area::Real = 53.0, use_mean::Bool = false)
+    ForwardDiff.value(area) > 0 || throw(ArgumentError("area must be positive"))
+    F = use_mean ? pf.mean : pf.energy / area
+    return callahan_p2_metric(; picket_fluence = F, fill, pulse_length, capsule_radius,
+                              hohlraum_radius)
+end

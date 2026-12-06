@@ -35,7 +35,9 @@ bubble, and the P2 swing.
 [`picket_ceiling`](@ref) bounds it in a constrained optimization. The irradiance summary
 is the peak, the energy-weighted mean, the spatially averaged value used by the
 published bubble scalings, or the mean near the inner-beam centerlines.
-[`picket_hot_elements`](@ref) lists the hottest elements.
+[`picket_hot_elements`](@ref) lists the hottest elements, and
+[`callahan_p2_metric`](@ref) evaluates the Callahan–Weber semi-analytic late-time
+``P_2`` symmetry control metric.
 
 ```@autodocs
 Modules = [Briareus]

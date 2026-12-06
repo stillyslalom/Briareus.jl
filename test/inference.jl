@@ -493,6 +493,21 @@ end
         # a dual absorption on Float64 beams promotes the deposition
         ηd = only(_inf_duals([0.9]))
         @test (@inferred deposit(s.deposition, quads; absorption = ηd)).element isa Vector{typeof(ηd)}
+        # blowoff-inertia rocket model on Float64 and ForwardDiff duals
+        rt_ts, rt_Tr = [0.0, 2.0, 5.0, 8.0], [0.0, 120.0, 290.0, 300.0]
+        for f in (1.0, only(_inf_duals([1.0])))
+            Tf = typeof(f)
+            rr = @inferred rocket_implosion(rt_ts, rt_Tr; radius = 1.1, mass = 4.0,
+                                            fuel_mass = 0.22, flux_scale = f, dt = 0.05)
+            @test rr isa RocketRadius{Tf}
+            @test (@inferred radius_fraction(rr, 6.0)) isa Tf
+            @test (@inferred asymmetry_cliff(2.0 * f)).nRKE isa Tf
+            @test (@inferred mode_rke_fraction(2, 0.4 * f)) isa Tf
+            @test (@inferred mode_rke_fraction(2, -0.4 * f)) isa Tf
+            @test (@inferred callahan_p2_metric(; picket_fluence = 1.1 * f, fill = 0.45,
+                                                pulse_length = 7.7, capsule_radius = 1.076,
+                                                hohlraum_radius = 3.36)) isa Tf
+        end
     end
 
     if _INF_JET
@@ -690,6 +705,30 @@ end
             @test _inf_jet_clean(JET.report_call, (s, o, r, c) -> optimize_pointing(s, o; from = r, constraints = c,
                                                                                      inner_reltol = 1e-12, inner_evaluations = 2),
                                  s, objectives[1], r1, (ceilc, gatec))
+            # blowoff-inertia rocket model: no runtime dispatch and no possible errors
+            rt_ts, rt_Tr = [0.0, 2.0, 5.0, 8.0], [0.0, 120.0, 290.0, 300.0]
+            for f in (1.0, only(_inf_duals([1.0])))
+                @test _inf_jet_clean(JET.report_opt,
+                                     (ts, Tr, fs) -> rocket_implosion(ts, Tr; radius = 1.1, mass = 4.0,
+                                                                      fuel_mass = 0.22, flux_scale = fs, dt = 0.05),
+                                     rt_ts, rt_Tr, f)
+                @test _inf_jet_clean(JET.report_call,
+                                     (ts, Tr, fs) -> rocket_implosion(ts, Tr; radius = 1.1, mass = 4.0,
+                                                                      fuel_mass = 0.22, flux_scale = fs, dt = 0.05),
+                                     rt_ts, rt_Tr, f)
+                @test _inf_jet_clean(JET.report_opt, asymmetry_cliff, 2.0 * f)
+                @test _inf_jet_clean(JET.report_call, asymmetry_cliff, 2.0 * f)
+                @test _inf_jet_clean(JET.report_opt, mode_rke_fraction, 2, -0.4 * f)
+                @test _inf_jet_clean(JET.report_call, mode_rke_fraction, 2, -0.4 * f)
+                @test _inf_jet_clean(JET.report_opt,
+                                     x -> callahan_p2_metric(; picket_fluence = x, fill = 0.45,
+                                                             pulse_length = 7.7, capsule_radius = 1.076,
+                                                             hohlraum_radius = 3.36), 1.1 * f)
+                @test _inf_jet_clean(JET.report_call,
+                                     x -> callahan_p2_metric(; picket_fluence = x, fill = 0.45,
+                                                             pulse_length = 7.7, capsule_radius = 1.076,
+                                                             hohlraum_radius = 3.36), 1.1 * f)
+            end
         end
     else
         @warn "JET is not in the environment: test/inference.jl skips its JET checks"

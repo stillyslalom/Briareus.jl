@@ -129,6 +129,45 @@ end
     @test log(alpha_factor(0.1, 2.0; q = 1.2 * 2.3)) ≈ 1.2 * log(alpha_factor(0.1, 2.0)) rtol = 1e-12
     # Eq. 23 inverted: f = √(RKE/(c KE)) gives back RKE/KE; c = 1 for an incompressible piston
     @test isapprox(rke_fraction(sqrt(0.1 / 0.66)), 0.1; rtol = 1e-12) && rke_fraction(0.3; c = 1) ≈ 0.09
+
+    # Johnson et al., Phys. Plasmas 33, 072704 (2026), Eq. 10 and Sec. VI:
+    # 31 MJ design (χ₀ = 2.02) gives nRKE_cliff = 18.4% (vs 17.8% simulated);
+    # 45 MJ design (χ₀ = 1.39) gives nRKE_cliff = 9.2% (vs 9.8% simulated).
+    cl31 = asymmetry_cliff(2.02)
+    @test isapprox(cl31.nRKE, 0.8 * (1 - 2.02^(-1 / 2.7)); rtol = 1e-12)
+    @test isapprox(cl31.nRKE, 0.184; atol = 1e-3)
+    @test isapprox(cl31.f^2, cl31.nRKE / 0.8; rtol = 1e-12)
+    @test isapprox(cl31.velocity, cl31.f * 380.0; rtol = 1e-12)
+    cl45 = asymmetry_cliff(1.39; vimp = 350.0)
+    @test isapprox(cl45.nRKE, 0.092; atol = 1e-3)
+    @test isapprox(cl45.velocity, cl45.f * 350.0; rtol = 1e-12)
+    # χ_EP2 uses exponent = 3.0 and gives a slightly tighter cliff at fixed χ₀.
+    @test asymmetry_cliff(2.0; exponent = 3.0).nRKE < asymmetry_cliff(2.0; exponent = 2.7).nRKE
+    @test_throws ArgumentError asymmetry_cliff(1.0)
+    @test_throws ArgumentError asymmetry_cliff(0.9)
+    @test_throws ArgumentError asymmetry_cliff(2.0; c = 0.0)
+    @test isapprox(ForwardDiff.derivative(x -> asymmetry_cliff(x).nRKE, 2.0),
+                   0.8 * (1 / 2.7) * 2.0^(-1 / 2.7 - 1); rtol = 1e-12)
+
+    # Hurricane et al., PPCF 67, 015019 (2025), Eq. 6: multi-mode f² scaling.
+    @test mode_rke_fraction(2, 0.0) == 0.0
+    @test mode_rke_fraction(1, 0.0) == 0.0
+    @test isapprox(mode_rke_fraction(2, 0.5), 0.37 * (0.5 / sqrt(3))^2; rtol = 1e-12)
+    @test isapprox(mode_rke_fraction(2, -0.5), 2.54 * (0.5 / sqrt(3))^2.9; rtol = 1e-12)
+    # Oblate (P2 < 0) incurs a steeper RKE penalty than prolate (P2 > 0) at equal amplitude.
+    @test mode_rke_fraction(2, -0.5) > 2.0 * mode_rke_fraction(2, 0.5)
+    # Odd modes are symmetric in sign and decay with higher mode number n.
+    @test isapprox(mode_rke_fraction(1, 0.4), mode_rke_fraction(1, -0.4); rtol = 1e-12)
+    @test isapprox(mode_rke_fraction(3, 0.4), 1.12 * (0.4 / 2)^2.4; rtol = 1e-12)
+    @test mode_rke_fraction(4, 0.5) < mode_rke_fraction(2, 0.5)
+    @test_throws ArgumentError mode_rke_fraction(0, 0.2)
+    # ForwardDiff generic on positive, negative, and zero amplitudes.
+    @test isapprox(ForwardDiff.derivative(x -> mode_rke_fraction(2, x), 0.5),
+                   2 * 0.37 * 0.5 / 3; rtol = 1e-12)
+    @test isapprox(ForwardDiff.derivative(x -> mode_rke_fraction(2, x), -0.5),
+                   -2.9 * 2.54 * (0.5 / sqrt(3))^1.9 / sqrt(3); rtol = 1e-12)
+    @test ForwardDiff.derivative(x -> mode_rke_fraction(2, x), 0.0) == 0.0
+    @test ForwardDiff.derivative(x -> mode_rke_fraction(1, x), 0.0) == 0.0
     # nToF errors: σ² along v̂, (|v| σθ)² along θ̂ and (|v| sinθ σφ)² along φ̂
     v = Vec3(30.0, -40.0, 20.0)
     r, θ, φ = norm(v), acos(v[3] / norm(v)), atan(v[2], v[1])

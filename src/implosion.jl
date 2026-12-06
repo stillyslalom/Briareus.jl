@@ -314,7 +314,8 @@ end
 The largest mode-1 asymmetry for which the yield loss `1 − (1 − f²)ᵃ exp(−q χ^1.2 f²)`
 (Hurricane et al. 2020, Eq. 26) equals `loss`. It returns `(; f, velocity)`, the shell
 asymmetry and the hot-spot speed (km/s) at `vimp`. It is the inverse of
-`implosion_metrics`'s `total`.
+`implosion_metrics`'s `total`. For high-margin igniting designs (`χ₀ > 1`) where yield stays
+flat up to an ignition robustness cliff, see [`asymmetry_cliff`](@ref).
 """
 function mode1_tolerance(loss::Real; vimp::Real = 380.0, a::Real = 3.3, chi::Real = 0.0,
                          q::Real = a - 1)
@@ -327,6 +328,63 @@ function mode1_tolerance(loss::Real; vimp::Real = 380.0, a::Real = 3.3, chi::Rea
     end
     f = (lo + hi) / 2
     return (; f, velocity = f * vimp)
+end
+
+"""
+    asymmetry_cliff(chi0; c = 0.8, exponent = 2.7, vimp = 380.0) -> NamedTuple
+
+Two-piston estimate of the normalized residual kinetic energy `nRKE`, shell asymmetry `f`,
+and mode-1 hot-spot speed `velocity` (km/s) at the ignition robustness cliff for an
+unperturbed burn-off generalized Lawson parameter `chi0 > 1` (T. M. Johnson et al., Phys.
+Plasmas 33, 072704 (2026), Eqs. 5–10):
+
+```math
+\\mathrm{nRKE}_{\\mathrm{cliff}} = c\\left(1 - \\chi_0^{-1/p}\\right), \\qquad
+f_{\\mathrm{cliff}} = \\sqrt{1 - \\chi_0^{-1/p}}, \\qquad
+v_{\\mathrm{cliff}} = f_{\\mathrm{cliff}} v_{\\mathrm{imp}}.
+```
+
+The default `exponent = 2.7` corresponds to ``\\chi_{P\\tau T^2}`` (Eq. 9), and
+`c = 0.8` matches 2D HYDRA mode-1 cliffs across 12 high-yield designs in Johnson et al.
+Fig. 12. Pass `exponent = 3.0` for ``\\chi_{EP^2}``. Generic in the number type.
+"""
+function asymmetry_cliff(chi0::Real; c::Real = 0.8, exponent::Real = 2.7, vimp::Real = 380.0)
+    ForwardDiff.value(chi0) > 1 || throw(ArgumentError("chi0 must exceed 1 to have an ignition cliff"))
+    ForwardDiff.value(c) > 0 || throw(ArgumentError("c must be positive"))
+    ForwardDiff.value(exponent) > 0 || throw(ArgumentError("exponent must be positive"))
+    ForwardDiff.value(vimp) > 0 || throw(ArgumentError("vimp must be positive"))
+    f2 = 1 - chi0^(-1 / exponent)
+    f = sqrt(f2)
+    return (; nRKE = c * f2, f, velocity = f * vimp)
+end
+
+"""
+    mode_rke_fraction(n, amplitude_ratio) -> Real
+
+Approximate shell asymmetry squared ``f^2`` (``= \\mathrm{nRKE}/c``) for a single
+axisymmetric Legendre mode `n >= 1` of dimensionless amplitude `amplitude_ratio`
+``= P_n / \\delta R``, where ``P_n = P_n^{\\mathrm{hs}} - P_n^{\\mathrm{outer}}`` (positive
+``P_2`` denotes a prolate hot spot) and ``\\delta R`` is the average stagnated shell
+thickness (O. A. Hurricane et al., Plasma Phys. Control. Fusion 67, 015019 (2025), Eq. 6):
+
+- even `n`, `amplitude_ratio > 0`: ``0.37\\,(P_n / (\\sqrt{n + 1}\\,\\delta R))^2``;
+- even `n`, `amplitude_ratio < 0`: ``2.54\\,(-P_n / (\\sqrt{n + 1}\\,\\delta R))^{2.9}``;
+- odd `n`: ``1.12\\,(|P_n| / (\\sqrt{n + 1}\\,\\delta R))^{2.4}``.
+
+Multiply by the kinetic-energy partition factor `c` (typically 0.66–0.8; see
+[`rke_fraction`](@ref)) to obtain normalized residual kinetic energy. Generic in the
+number type.
+"""
+function mode_rke_fraction(n::Integer, amplitude_ratio::Real)
+    n >= 1 || throw(ArgumentError("mode number n must be at least 1"))
+    x = float(amplitude_ratio)
+    xv = ForwardDiff.value(x)
+    xv == 0 && return zero(x)
+    u = x / sqrt(n + 1)
+    if iseven(n)
+        return xv > 0 ? 0.37 * u^2 : 2.54 * (-u)^2.9
+    end
+    return xv > 0 ? 1.12 * u^2.4 : 1.12 * (-u)^2.4
 end
 
 """

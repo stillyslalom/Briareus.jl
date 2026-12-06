@@ -171,7 +171,8 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     moved +0.5 mm in z, the peak changes by ×1.000 and the mean by ×1.010. Validation
     remains against Young's dynamic albedo (which needs N170827's delivered per-beam
     powers), Ralph 2018's 18.5% cone fraction (which needs the high-foot pointing and wall
-    radius), the N210808 proxy and Callahan 2018's 39-shot curve. *Data:* bubble-tip or
+    radius), the N210808 proxy and Callahan 2018's 39-shot curve (`callahan_p2_metric` now
+    implements Callahan's Eq. 4 FoM for relative design ranking). *Data:* bubble-tip or
     inner-spot histories (thin-wall or G-LEH), a HYBRID-E LEH-radius history, the 2DConA
     in-flight shell P2, the HYDRA multipliers behind Fig. 10, N221204's shell thickness at
     5–7 ns and per-cone backscatter history; a tip position during the trough.
@@ -221,9 +222,17 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       use a mock-up pointing.
     - The drive after the laser falls: 30 / 38 / 47 eV low at 8.5 / 9.0 / 9.35 ns (37–54
       eV at bang on three shots); the missing ~250–450 kJ is in the plasma, with an
-      unpublished return rate. *Data:* HYDRA's energy inventory through the coast, a
+      unpublished return rate (also limits quantitative modeling of long-coast designs such
+      as Weber et al. 2026's 6.9 ns CH coast). *Data:* HYDRA's energy inventory through the coast, a
       post-shot synthetic Dante, Dante spectra between laser-off and bang, gated LEH
       images after laser-off.
+    - Hydrodynamic scaling (`examples/hydro_scaling.jl`, "Hydrodynamic scaling, CH ablator
+      albedo, and NLTE drive deficit"): at fixed static geometry and `du_wall_loss()`,
+      constant peak $T_r$ across $S = 1 \to 1.8$ scales as $P_L \propto S^{1.85}$ (constant
+      $\eta = 0.9$) or $S^{1.75}$ (`nif_conversion()`), vs. Weber et al. 2026's $S^{1.6}$
+      in 2D HYDRA; `WallMotion`, `LipClosure`, `BubbleAbsorption`, and `nif_conversion()`
+      have NIF-scale ($S = 1$) defaults. Chen et al. 2025 and Farmer et al. 2025 trace the
+      hohlraum drive deficit and M-band overprediction to gold NLTE atomic rates.
     - The capsule share is 2.3–4.2 points below HYDRA. It and the LEH share move against
       each other under every input except a lower wall loss, which the DU calibration
       rules out. *Data:* the blow-off opacity or HYDRA's absorbing radius; the shell
@@ -259,7 +268,11 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       observable (Dewald 2020 F_M). The spectral solve is Float64 only, so M-band and Dante
       objectives have no gradients. Block-GMRES and thermalized solves raise an error on
       non-convergence.
-14. **Implosion metrics and UQ.** Time-dependent error budgets and multi-shot trending
+14. **Implosion metrics and UQ.** `RocketModel` / `RocketRadius` / `rocket_implosion`
+    (Weber et al. 2026 App. A blowoff-inertia rocket), `asymmetry_cliff` (Johnson et al.
+    2026 Eq. 10), and `mode_rke_fraction` (Hurricane et al. 2025 Eq. 6) are now implemented
+    ("Blowoff-inertia rocket model and extended piston metrics"). Time-dependent error budgets
+    and multi-shot trending
     are missing, as are focus, spot-size and timing errors beside pointing, power and
     positioning (linear propagation, Monte Carlo as the check). Groups over both
     hemispheres are refused. `burn_amplification` refuses Y_amp 40–80 (a gap in the
@@ -301,7 +314,9 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       gold at 0.8/0.8 (Dewald 2008 at 10¹⁵ W/cm², Lindl's wall loss), the mid-Z backlighter
       foils on a suggested range (conversion 0.1–0.6, albedo 0.3–0.8, which are not
       measurements). Left: a measured 3ω broadband conversion for the mid-Z foils and the
-      ablators (CH, HDC, Be), and albedos specific to CH and Be (none found public); the
+      ablators (CH, HDC, Be), and an albedo specific to Be (`ablator(:HDC)` = 2/7 and
+      `ablator(:CH)` = 2/9 now use Landen et al. 2024's simulation scaling; none found
+      public for Be); the
       capsule conversion 0.3 (user); a Help entry for the foil ranges if the GUI lists foil
       materials. Since 2026-11-19 the default efficiency of `Conversion()` is 0.9, as for
       `gold()` ("Defaults changed (2026-11-19)").
@@ -686,7 +701,9 @@ phases of a pulse (the public example is the pointing-design tutorial,
     main; stage 0 runs in 1-D, r–z and 3-D, with the r–θ P2 history and r–z/3-D on refined
     levels; the N221204 drive gives 340 km/s and stagnation 10.2 ns (bang 9.53); the late
     lag is the rocket closure (CompactLES A22, branch `briareus-drive-2`, two commits
-    unmerged). *Next:* a 1 µm 3-D shell (blocked by the tiled levels and the timestep);
+    unmerged; Weber et al. 2026 App. A shows omitting subsonic blowoff inertia $M_b$
+    overpredicts velocity gain by 27–33% at fixed ablation constants, now modeled in
+    `src/rocket.jl`). *Next:* a 1 µm 3-D shell (blocked by the tiled levels and the timestep);
     stage 1, gray flux-limited diffusion with a Marshak boundary, validated on Shestakov
     1998 and then Kritcher 2024 Table III; stage 2, multigroup with the M-band.
 19. **Polar direct drive** (`reference/litreview/polar_direct_drive.md`). *State:* stage 0
@@ -903,10 +920,16 @@ phases of a pulse (the public example is the pointing-design tutorial,
       constraints and the keep-outs, the optimizer and the constrained solver, the
       workspace and JSON readers of VisRad, `dante.jl` and `dante_response.jl`,
       `frames.jl` and `placement.jl`. Removing those means merging or re-cutting files.
-    - **Export surface** (owner's decision). `Briareus` exports 514 names after the 27
-      of `Briareus.Benchmarks` left. Submodules for the 29 VisRad names and the 33
-      diagnostic names would leave about 450, so the plan's goal of under 250 needs a
-      triage of the whole API, which is not a mechanical change.
+    - **Export surface** (owner's decision). `Briareus` exports 520 names after the 27
+      of `Briareus.Benchmarks` left and the 6 reduced-order model names (`RocketModel`,
+      `RocketRadius`, `rocket_implosion`, `asymmetry_cliff`, `mode_rke_fraction`,
+      `callahan_p2_metric`) were added. New reduced-order model families follow a shared
+      3-part convention (calibration struct with `source` and `remake`, Symbol presets on
+      constructors to avoid extra exported preset functions, and results subtyping existing
+      interfaces such as `RadiusSchedule`). Submodules for the 29 VisRad names, the 33
+      diagnostic names, and standalone implosion scalings (mirroring `Briareus.Benchmarks`)
+      would keep interface types at root while trimming the export list during a full API
+      triage.
     - **Declined, with the reasons** (2026-11-25; the items of the cleanup plan that are
       closed without the change).
       - *A type parameter for `Scenario.lpi`.* The plan wanted `Scenario{P,M,L}` so that

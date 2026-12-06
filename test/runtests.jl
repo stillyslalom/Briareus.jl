@@ -22,7 +22,7 @@ const SHARDS = Dict(f => 2 for f in ("meshops.jl", "stl.jl", "cadfit.jl", "step.
                                      "unconverted_history.jl",
                                      "inference.jl"))
 merge!(SHARDS, Dict(f => 3 for f in ("windows.jl", "halfraum.jl", "profiles.jl", "cavities.jl", "burnthrough.jl",
-                                     "uncertainty.jl", "implosion.jl", "energetics.jl", "spectral.jl", "large_models.jl",
+                                     "uncertainty.jl", "implosion.jl", "rocket.jl", "energetics.jl", "spectral.jl", "large_models.jl",
                                      "direct_drive.jl", "corona.jl", "frames.jl", "aqua.jl")))
 in_shard(file) = SHARD == "" || get(SHARDS, file, 1) == parse(Int, SHARD)
 shard_include(file) = in_shard(file) && include(file)
@@ -87,6 +87,7 @@ shard_include("leh_closure.jl")
 shard_include("bubble.jl")
 shard_include("picket_fluence.jl")
 shard_include("implosion.jl")
+shard_include("rocket.jl")
 shard_include("hybride_mock.jl")
 shard_include("parallel_gradient.jl")
 shard_include("cbet_zones.jl")

@@ -34,6 +34,7 @@ Laser-plasma interaction and CBET.
 - [Joint multi-shot CBET calibration: the null (2026-10-25) *derived*](notes/lpi_cbet.md#joint-multi-shot-cbet-calibration-the-null-2026-10-25-derived)
 - [Inner-cone SBS time histories and the late-time refraction (2026-10-25) *derived*](notes/lpi_cbet.md#inner-cone-sbs-time-histories-and-the-late-time-refraction-2026-10-25-derived)
 - [CBET without new data: the Δλ slope and the Te history (2026-11-18) *derived*](notes/lpi_cbet.md#cbet-without-new-data-the-δλ-slope-and-the-te-history-2026-11-18-derived)
+- [Callahan P2 metric and LASNEX Hohlraum Template common model (2026-12-05) *published*](notes/lpi_cbet.md#callahan-p2-metric-and-lasnex-hohlraum-template-common-model-2026-12-05-published)
 
 ### [notes/facility_visrad.md](notes/facility_visrad.md)
 
@@ -114,6 +115,7 @@ Wall loss, energetics and the N221204 benchmark.
 - [Material defaults and their sources (2026-11-18)](notes/energetics_n221204.md#material-defaults-and-their-sources-2026-11-18)
 - [Absolute energetics without new data: the early peak and the missing sinks (2026-11-18) *derived*](notes/energetics_n221204.md#absolute-energetics-without-new-data-the-early-peak-and-the-missing-sinks-2026-11-18-derived)
 - [Drive histories: sliver steps and the albedo of a phase (2026-11-18) *measured*](notes/energetics_n221204.md#drive-histories-sliver-steps-and-the-albedo-of-a-phase-2026-11-18-measured)
+- [Hydrodynamic scaling, CH ablator albedo, and NLTE drive deficit (2026-12-05) *published & derived*](notes/energetics_n221204.md#hydrodynamic-scaling-ch-ablator-albedo-and-nlte-drive-deficit-2026-12-05-published--derived)
 
 ### [notes/diagnostics_spectral.md](notes/diagnostics_spectral.md)
 
@@ -149,6 +151,7 @@ Implosion metrics, hydrodynamics hand-over, direct drive and the corona.
 - [Corona deposition per radius and drive proxies (2026-11-02) *measured*](notes/implosion_direct_drive.md#corona-deposition-per-radius-and-drive-proxies-2026-11-02-measured)
 - [Drive asymmetry inferred from post-shot capsule simulations: Haines 2026 (2026-11-18) *published; figure values read by eye*](notes/implosion_direct_drive.md#drive-asymmetry-inferred-from-post-shot-capsule-simulations-haines-2026-2026-11-18-published-figure-values-read-by-eye)
 - [Symmetric OMEGA illumination: the direct-drive tutorial (2026-12-02) *derived*](notes/implosion_direct_drive.md#symmetric-omega-illumination-the-direct-drive-tutorial-2026-12-02-derived)
+- [Blowoff-inertia rocket model and extended piston metrics (2026-12-05) *published & derived*](notes/implosion_direct_drive.md#blowoff-inertia-rocket-model-and-extended-piston-metrics-2026-12-05-published--derived)
 
 ### [notes/gui_cad.md](notes/gui_cad.md)
 
@@ -309,3 +312,5 @@ callout in the section states which).
 | `mband_albedo` α_M | 0.55, thermalized | Laser-spot spectrum (recalibration); Spectral radiosity, M-band and a synthetic Dante §2 (first calibration) |
 | `drive_history` `mband` (`MBandSplit`) | `nif_mband()`; edges [0, 1.8 keV, ∞], thermalized, α_M 0.55 (`mband_albedo`) | Per-cone M-band in the drive history ("On by default") |
 | `spectral_solve` `spot` | `:radiation` | Laser-spot spectrum |
+| `RocketModel` (`:n240210` / `:n240210_no_blowoff`) | Cj 3.657e-7, Cu 12.25, η 0.0771, γ 5/3 (no blowoff: 3.336e-7, 9.596, 0) | Blowoff-inertia rocket model and extended piston metrics |
+| `ablator(:HDC)` / `ablator(:CH)` | α_c 2/7 (HDC), 2/9 (CH); conversion 0.3 | Hydrodynamic scaling, CH ablator albedo, and NLTE drive deficit |

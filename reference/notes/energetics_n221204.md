@@ -2369,3 +2369,52 @@ separate treatment: their albedo in the history carries the transition, and
 the comparison is the model against itself (which albedo the same physics gives a
 fixed-time scenario); the accuracy of the wall-loss model is in "N221204 late-time drive
 (2026-10-24)".
+
+## Hydrodynamic scaling, CH ablator albedo, and NLTE drive deficit (2026-12-05) *published & derived*
+
+Sources read for `examples/hydro_scaling.jl`, `ablator(:CH)` / `ablator(:HDC)` in
+`src/materials.jl`, and ROADMAP items 12, 13, and 17:
+
+- **Hohlraum hydrodynamic scaling V&V (`examples/hydro_scaling.jl`; C. R. Weber et al., arXiv:2612.00400 (2026), Sec. II–III, Fig. 1) — H (paper) / derived (Briareus).**
+  - Weber et al. report that hydro-scaling a NIF hohlraum by $S$ (all linear dimensions and
+    pulse times $\times S$) maintains $T_r(t/S)$ with $P_L \propto S^{1.6}$ ($E_L \propto S^{2.6}$)
+    in 2D HYDRA rather than $P_L \propto S^2$ ($E_L \propto S^3$).
+  - Running `examples/hydro_scaling.jl` on a public N221204-class hohlraum (`du_wall_loss()`,
+    `wall_history = true`, $\alpha_c = 2/7$) across $S \in \{1.0, 1.2, 1.5, 1.8\}$:
+    - With constant conversion $\eta = 0.9$, $P_L \propto S^{2.0}$ raises peak $T_r$ by +6.78 eV
+      at $S = 1.8$ (293.05 → 299.83 eV) while wall-loss share drops 48.9% → 42.6% (since
+      $1 - \alpha_w \propto t^{-0.38} \propto S^{-0.38}$).
+    - $P_L \propto S^{1.6}$ underdrives peak $T_r$ by −11.74 eV at $S = 1.8$ (293.05 → 281.31 eV)
+      because static LEH (~32%) and static capsule (~19%) sinks scale as $S^2$.
+    - The exact constant-$T_r$ exponent in `Briareus` is **$P_L \propto S^{1.85}$**
+      ($E_L \propto S^{2.85}$) at constant $\eta = 0.9$, **$P_L \propto S^{1.75}$**
+      ($E_L \propto S^{2.75}$) with `nif_conversion()` ($\eta \propto t^{0.12}$), and
+      **$P_L \propto S^{1.74}$** ($E_L \propto S^{2.74}$; $S = 1$ peak rises 292.4 → 308.5 eV)
+      when scaled `LipClosure` and a 2nd-pass `RocketRadius` shrinking capsule are added.
+      Because scaled LEH closure and capsule shrinkage reduce those areas by nearly the same
+      fraction at $S = 1.8$ as at $S = 1$, they move the exponent by only −0.01; the
+      remaining ~0.14 gap to HYDRA's $S^{1.6}$ reflects scale-dependent conversion,
+      backscatter, and hohlraum plasma opacity absent from a view-factor model.
+  - **Scale-lock audit:** `WallMotion` (`start`, `saturation`, `knee`), `LipClosure` (`depth`,
+    `hold_time`, `hold`), `BubbleAbsorption` (`radius`, `capsule_radius`, `stagnation`,
+    `collision`, `turn_on`, `delay`), and `nif_conversion()` (`reference_time`, `t0`, 0.95 cap)
+    carry NIF-scale ($S = 1$) physical defaults and must be explicitly rescaled for $S \neq 1$.
+  - **Long warm-wall coast caveat (Weber et al. Sec. IV, Fig. 7 — H):** Weber's 3 mm CH 10 MJ
+    design coasts 6.9 ns after laser turn-off while the warm wall cools slowly from ~270 to
+    ~210 eV and accelerates the capsule from 220 to 353 km/s. As noted in ROADMAP item 12,
+    `Briareus`'s `wall_release` underpredicts late-time coast $T_r$ because it lacks a
+    hohlraum plasma energy store, so long-coast designs cannot be modeled quantitatively
+    after laser turn-off without a plasma-return closure.
+
+- **CH and HDC ablator albedos (O. L. Landen et al., Phys. Plasmas 31, 062712 (2024)) — M/H (exact formula verified).**
+  - Simulation-based low-albedo (< 0.3) capsule scaling: $\alpha_c \approx 2 / \sum(Z + 1)$,
+    giving **$\alpha_c = 2/7 \approx 0.286$ for HDC (C)** (consistent with Young 2020's `0.3`)
+    and **$\alpha_c = 2/9 \approx 0.222$ for CH**.
+  - Added as `ablator(:HDC)` (`:C`) and `ablator(:CH)` in `src/materials.jl`, expanding
+    calibration coverage to pre-HDC CH NIF campaigns. `ablator()` remains outside
+    `material_library()` because the 3ω broadband conversion 0.3 is still unsourced.
+
+- **NLTE gold opacity / drive deficit (Chen et al., Phys. Plasmas 32, 042704 (2025); Farmer et al., Phys. Plasmas 32, 072709 (2025)) — M (abstracts/metadata).**
+  - Companion Build-A-Hohlraum studies tracing both the hohlraum drive deficit and the
+    30–50% M-band overprediction (ROADMAP items 12 and 13) to gold NLTE collisional-excitation
+    and dielectronic-recombination rates.

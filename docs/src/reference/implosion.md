@@ -27,3 +27,21 @@ Modules = [Briareus]
 Pages = ["src/capsule_drive.jl"]
 Private = false
 ```
+
+## Rocket implosion model
+
+`rocket_implosion` integrates the spherical blowoff-inertia rocket model of C. R. Weber
+et al. (arXiv:2612.00400 (2026), Appendix A) from a capsule radiation temperature history.
+Including the subsonic blowoff mass between the ablation front and the sonic surface
+accounts for the thrust shared with the accelerating blowoff plasma and avoids the 27–33%
+velocity-gain overprediction of naive rocket models across hydrodynamic scales. The
+returned `RocketRadius` subtypes [`RadiusSchedule`](@ref), so a single trajectory supplies
+both implosion observables (peak shell velocity, mass logarithm, and remaining ablator
+fraction) and the capsule radius schedule for [`CapsuleAlbedo`](@ref) or
+[`moving_hohlraum`](@ref).
+
+```@autodocs
+Modules = [Briareus]
+Pages = ["src/rocket.jl"]
+Private = false
+```
