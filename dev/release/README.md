@@ -16,8 +16,8 @@ dev/release/smoke.sh build/Briareus                                   # the laun
 
 `build.jl` develops the core package of this checkout into the GUI environment and puts
 `BriareusGUI/Project.toml` back afterward, since that step writes a `[sources]` entry
-that CI refuses. `precompile.jl` runs every headless command on a starter design, so a
-first call compiles nothing. `smoke.sh` writes a
+that CI refuses. `precompile.jl` runs every headless command on a starter design, and a
+session server with one client, so a first call compiles nothing. `smoke.sh` writes a
 design with `briareus run fixture.jl`, runs `talis`, `review-1w` and `roe` on it, checks
 their files and prints the time of each command.
 
@@ -40,10 +40,50 @@ days. It publishes nothing.
 
 ## What was measured
 
-The measurements in this section come from the application build that included the Qt
-window, with GLMakie, QML, and QMLMakie as BriareusGUI dependencies. The windowless
-application has not been built or measured (`reference/tauri-gui-roadmap.md`, §6.2,
-step 6).
+### The windowless application
+
+These builds are the packaging spike of `reference/tauri-gui-roadmap.md` (§6.2, step 6).
+They ran on Windows 11 x64 with a Core i9-12900K and 32 GB of memory, on Julia 1.13.3
+with PackageCompiler 2.4.5 and `-g0`. The peak memory is the largest working set of the
+compiling process, sampled every 2 s.
+
+| CPU targets | `JULIA_IMAGE_THREADS` | Build time | Peak memory | Application | System image |
+|---|---|---|---|---|---|
+| `native` | default | 6.5 min | 8.5 GB | 943 MB | 570 MB |
+| default | default | 10.2 min | 13.2 GB | 1,018 MB | 648 MB |
+| default | 1, as in Release.yml | 16.0 min | 13.0 GB | 1,018 MB | 648 MB |
+
+The build with the release settings is the third row. Its folder compresses to a 270 MB
+`.tar.gz` archive. The default CPU targets compile the code for several x86
+generations, and they add 4.7 GB to the peak of the native build. One image thread
+lowers the peak by only 0.2 GB and adds six minutes. The window build below was measured
+for native code only, so the comparable figures are 8.5 GB against 12.6 GB of memory,
+and 943 MB against 2.2 GB of application.
+
+`smoke.sh` passes on each build, with one to two seconds per command. `briareus --help`
+returns in 0.5 s. `serve_check.jl` measures the session server from inside the built
+application:
+
+```bash
+build/Briareus/bin/briareus run dev/release/serve_check.jl build/Briareus/bin/briareus
+```
+
+`briareus serve` prints its ready line 0.75 to 0.85 s after the process starts, and a
+client that connects then receives the state message immediately. For a disk meshed
+into 157,000 triangles, a request for the body layer returns 12.7 MB of positions,
+normals, and component ids in 13 to 22 ms. A request for the coloring layer returns
+2.5 MB in 2 to 3 ms. Both figures include the HTTP client in the same process.
+
+The T0 gate of the roadmap is met: the server is ready in under 2 s and serves a
+150,000-triangle mesh in under 50 ms. Two T4 targets are not met by this build. The
+270 MB archive exceeds the 150 to 200 MB installer target before the frontend is added.
+The 13 GB peak for the default x86 targets exceeds a 7 GB runner. The macOS arm64 build
+compiles for fewer CPU targets, and its peak has not been measured.
+
+### The application with the Qt window
+
+The measurements in this subsection come from the application build that included the Qt
+window, with GLMakie, QML, and QMLMakie as BriareusGUI dependencies.
 
 All runs are on Linux x64 (Julia 1.13.4, PackageCompiler 2.4.5) in a container whose
 processes share a memory limit of about 13.6 GB, with `JULIA_IMAGE_THREADS=1`,
@@ -83,9 +123,8 @@ a Linux machine without a display stop when QML starts (the module initializer o
 creates a Qt application as the system image loads); `QT_QPA_PLATFORM=offscreen` avoids
 it, and `smoke.sh` needs it on a runner without a display.
 
-The 12.6 GB peak fits the 16 GB standard Linux and Windows runners with little headroom,
-for native code without the window; the release builds compile for the default CPU
-targets and trace the window, which adds code, and their peak has not been measured.
-The 7 GB macOS arm64 runner needs a larger runner. The other route is to ship Julia with
-a depot of package images (no custom system image), which builds in far less memory but
-starts more slowly.
+The 12.6 GB peak fits the 16 GB standard Linux and Windows runners with little headroom.
+That figure is for native code, with the window left out of the precompile run. A window
+build for the default CPU targets was not measured. The other packaging route is to ship
+Julia with a depot of package images and no custom system image, which builds in far
+less memory but starts more slowly.
