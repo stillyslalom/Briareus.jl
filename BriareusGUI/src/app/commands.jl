@@ -12,7 +12,9 @@ const USAGE = """
 usage:
   briareus [design.briar] [--tab <name>]      open the window (tabs: $(join(TABS, ", ")))
   briareus run script.jl [args...]            run a Julia script with Briareus and the controllers loaded
-  briareus serve [design.briar] [--port n]    serve the session to local clients; prints the port and the token
+  briareus serve [design.briar] [--port n] [--exit-on-eof]
+                                              serve the session to local clients; prints the port and the token;
+                                              --exit-on-eof stops the server when the standard input ends
   briareus talis <design> --out report.csv [--json]
                                               the TaLIS checks as CSV (and JSON); exit code 2 when a check fails
   briareus review-1w <design> --out dir/ [--threshold 1.0] [--json] [--images]
@@ -29,14 +31,14 @@ usage:
 """
 
 """
-    parse_command(args) -> (; command, files, out, threshold, port, json, images, tab, rest)
+    parse_command(args) -> (; command, files, out, threshold, port, json, images, tab, rest, exit_on_eof)
 
 Parse the arguments of the `briareus` command. `command` is `"run"`, `"serve"`, `"talis"`,
 `"review-1w"`, `"roe"`, `"diff"`, or `"optimize"`, or `""` for the window. `files` holds
 the arguments that are not options. `out`, `threshold`, `port`, and `tab` hold the values
 of `--out`, `--threshold`, `--port`, and `--tab`, or `nothing` for an absent option.
-`json` and `images` report whether `--json` and `--images` were given, and `rest` holds
-every argument after the script of `run`. An option without a value, a `--threshold` that
+`json`, `images`, and `exit_on_eof` report whether `--json`, `--images`, and
+`--exit-on-eof` were given, and `rest` holds every argument after the script of `run`. An option without a value, a `--threshold` that
 is not a number, or a `--port` that is not a port number throws an `ArgumentError`.
 """
 function parse_command(args::AbstractVector{<:AbstractString})
@@ -45,9 +47,10 @@ function parse_command(args::AbstractVector{<:AbstractString})
     as = command == "" ? collect(String, args) : collect(String, args[2:end])
     if command == "run"
         return (; command, files = first(as, 1), out = nothing, threshold = nothing, port = nothing, json = false,
-                images = false, tab = nothing, rest = as[2:end])
+                images = false, tab = nothing, rest = as[2:end], exit_on_eof = false)
     end
     files, out, threshold, port, tab, json, images = String[], nothing, nothing, nothing, nothing, false, false
+    exit_on_eof = false
     i = 1
     while i <= length(as)
         a = as[i]
@@ -70,12 +73,14 @@ function parse_command(args::AbstractVector{<:AbstractString})
             json = true
         elseif a == "--images"
             images = true
+        elseif a == "--exit-on-eof"
+            exit_on_eof = true
         elseif !startswith(a, "--")
             push!(files, a)
         end
         i += 1
     end
-    return (; command, files, out, threshold, port, json, images, tab, rest = String[])
+    return (; command, files, out, threshold, port, json, images, tab, rest = String[], exit_on_eof)
 end
 
 """
@@ -274,7 +279,8 @@ function _run_command(c, io::IO = stdout)
     if c.command == "serve"
         length(c.files) <= 1 || (println(stderr, "briareus serve: give at most one design file\n", USAGE); return 1)
         isempty(c.files) || isfile(c.files[1]) || throw(ArgumentError("no such file: $(c.files[1])"))
-        wait(serve_command(isempty(c.files) ? nothing : c.files[1], io; port = something(c.port, 0)))
+        wait(serve_command(isempty(c.files) ? nothing : c.files[1], io; port = something(c.port, 0),
+                           lifetime = c.exit_on_eof ? stdin : nothing))
         return 0
     end
     if c.command == "diff"

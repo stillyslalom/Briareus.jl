@@ -24,6 +24,7 @@ const A = BriareusGUI
         @test_throws ArgumentError A.parse_command(["review-1w", "a.briar", "--threshold", "wide"])
         c = A.parse_command(["serve", "design.briar", "--port", "8123"])
         @test (c.command, c.files, c.port) == ("serve", ["design.briar"], 8123) && A.parse_command(["serve"]).port === nothing
+        @test A.parse_command(["serve", "--exit-on-eof"]).exit_on_eof && !c.exit_on_eof
         @test_throws ArgumentError A.parse_command(["serve", "--port", "70000"])
         @test_throws ArgumentError A.parse_command(["serve", "--port", "http"])
         @test A._main(["serve", "a.briar", "b.briar"]) == 1 && A._main(["serve", "absent.briar"]) == 1 &&

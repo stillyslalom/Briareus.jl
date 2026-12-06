@@ -9,12 +9,13 @@ import {
 } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
 import { useEffect, useRef, useState } from "react";
+import { useHost } from "../host";
 import { BeamTable } from "../panels/BeamTable";
 import { ModelTree } from "../panels/ModelTree";
 import { Properties } from "../panels/Properties";
 import { useSession } from "../session/session";
 import { Viewport } from "../viewport/Viewport";
-import { FIXED_PANELS, PANES, browserLayoutStore, buildDefaultLayout, placeHeader, restoreLayout, shortcutAction, toggleFocus, togglePane, type LayoutStore, type Pane } from "./layout";
+import { FIXED_PANELS, PANES, buildDefaultLayout, placeHeader, restoreLayout, shortcutAction, toggleFocus, togglePane, type Pane } from "./layout";
 
 const COMPONENTS = {
   viewport: () => <Viewport />,
@@ -71,8 +72,9 @@ function editingText(target: EventTarget | null): boolean {
  * the results in collapsible panes at the left, right, and bottom. The layout is restored
  * from the store and saved to it after each change.
  */
-export function Shell({ store = browserLayoutStore }: { store?: LayoutStore }) {
+export function Shell() {
   const session = useSession();
+  const store = useHost().layout;
   const dock = useRef<DockviewApi | null>(null);
   // The panes that the focus mode collapsed, or `null` outside the focus mode.
   const focus = useRef<readonly Pane[] | null>(null);

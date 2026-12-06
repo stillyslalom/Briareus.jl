@@ -1,0 +1,25 @@
+[package]
+name = "briareus-window"
+version = "0.0.0"
+description = "The Briareus desktop window: a webview on a Briareus session server"
+edition = "2021"
+publish = false
+
+# The library's name differs from the program's, so their debug files do not collide.
+[lib]
+name = "briareus_shell"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-window-state = "2"
+
+[profile.release]
+strip = true
+lto = "thin"

@@ -184,6 +184,8 @@ npm run dev [-- design.briar]   # starts a session server and prints the page ad
 npm run build                   # checks the types and writes dist/
 npm test                        # unit tests, without a server
 npm run test:server             # the client against a session server
+npm run window                  # the desktop window on the development server
+npm run window:build            # writes src-tauri/target/release/briareus-window
 ```
 
 `npm run dev` and `npm run test:server` start the server with Julia from this checkout.
@@ -192,6 +194,21 @@ that executable instead. The page reads the server's `port` and `token` from its
 parameters. `src/session/` holds the protocol client, the state store, and the layer
 decoder. `src/viewport/` holds the camera, which matches `src/canvas/cad_camera.jl`, and
 the Three.js scene, which draws the server's scene layers and holds no scene content.
+
+`src-tauri/` holds the desktop window, a Tauri v2 application that shows the same page in
+the system's webview. The two `window` commands need a Rust toolchain, and on Windows the
+WebView2 runtime. The window's shell process starts `briareus serve --exit-on-eof` in the
+same way as `npm run dev`, reads the line with the port and the token, and passes both to
+the page. A design file on the window's command line opens in that session. The shell
+keeps the server's standard input open, so the server stops when the window closes and
+also when the shell process ends for any other reason.
+
+`src/host.ts` separates the page from the program around it. In a browser, the page keeps
+the pane layout in local storage and offers a picture of the 3D view as a download. In
+the desktop window, the shell stores the layout in the application's configuration
+directory and saves a picture through a native file dialog. The shell also restores the
+window's size. It restores the position only while that position lies on an attached
+monitor, and the operating system places the window otherwise.
 
 `src/shell/` arranges the panes with Dockview. The 3D view occupies the central group,
 and the model tree, the properties, and the results sit in edge groups at the left,

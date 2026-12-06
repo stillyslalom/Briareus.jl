@@ -243,16 +243,23 @@ function _serve_client(s::SessionServer, ws)
 end
 
 """
-    serve_command(design, io = stdout; port = 0) -> SessionServer
+    serve_command(design, io = stdout; port = 0, lifetime = nothing) -> SessionServer
 
 Start the session server of `briareus serve` and return it. `design` is a design file to
 load first, or `nothing` for the starter session. Once the server listens, the command
 prints one line of JSON on `io` with the members `briareus` (`"serve"`), `protocol`,
 `port`, and `token`. A parent process reads that line to connect.
+
+With a stream as `lifetime`, the server closes when that stream reaches its end.
+`briareus serve --exit-on-eof` passes the standard input. A parent process that keeps the
+other end of that pipe open therefore stops the server when the parent ends, including
+after a crash.
 """
-function serve_command(design::Union{Nothing,AbstractString}, io::IO = stdout; port::Integer = 0)
+function serve_command(design::Union{Nothing,AbstractString}, io::IO = stdout; port::Integer = 0,
+                       lifetime::Union{Nothing,IO} = nothing)
     sess = design === nothing ? DesignSession() : load_design(design)
     s = serve_session(sess; port)
+    lifetime === nothing || errormonitor(@async _close_at_end(s, lifetime))
     if design !== nothing && !endswith(lowercase(design), ".vrw")
         lock(s.lock) do
             s.presenter.session_path = abspath(design)
@@ -263,6 +270,18 @@ function serve_command(design::Union{Nothing,AbstractString}, io::IO = stdout; p
                                            "token" => s.token)))
     flush(io)
     return s
+end
+
+# Read `input` to its end and close the server. A read error also ends the stream.
+function _close_at_end(s::SessionServer, input::IO)
+    try
+        while !eof(input)
+            readavailable(input)
+        end
+    catch
+    end
+    close(s)
+    return
 end
 
 function _handle_message(s::SessionServer, client::ServerClient, message::AbstractString)

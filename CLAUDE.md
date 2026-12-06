@@ -20,6 +20,8 @@ julia --project=dev/window -t auto -e 'using BriareusGUI; briareus()'   # the Qt
 julia dev/prose/lint.jl [--fix] [files]                  # prose lint; --fix: spelling, %
 cd BriareusGUI/frontend && npm run build && npm test     # frontend: types, bundle, unit tests
 cd BriareusGUI/frontend && npm run dev                   # session server + page (prints the address)
+cd BriareusGUI/frontend && npm run window                # the Tauri window (needs Rust); window:build for release
+cd BriareusGUI/frontend/src-tauri && cargo test          # the window shell's unit tests
 ```
 
 `BRIAREUS_NO_WORKLOAD=true` skips the precompile workload (end of `src/Briareus.jl`) for
@@ -148,7 +150,9 @@ WebSocket and HTTP: after a change to the presenter's rows, properties, or comma
 `BriareusGUI.write_typescript_protocol()` to regenerate `frontend/src/protocol.ts`
 (`test/test_server.jl` fails on a stale file). The browser frontend (`frontend/`, React,
 TypeScript, and Three.js) is a client of that server: it draws the scene layers and shows
-the presenter's text, so scene content, number formatting, and labels stay in Julia. GUI
+the presenter's text, so scene content, number formatting, and labels stay in Julia. The
+Tauri window (`frontend/src-tauri/`) starts the server and shows the same page; what
+differs between the browser and the window goes through `frontend/src/host.ts`. GUI
 text joins phrases with commas or semicolons, never with a middle dot. The Qt window (`src/canvas/`, `src/qt/`, `src/qml/`) is the package extension
 `ext/BriareusGUIQtExt.jl`, one presenter consumer. The package, `Controllers`, the presenter, and the headless commands must load
 without GLMakie and QML (`test/test_boundary.jl`), and they call the window only through

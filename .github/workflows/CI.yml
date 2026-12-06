@@ -143,6 +143,31 @@ jobs:
         run: npm run build
       - name: Run the unit tests
         run: npm test
+  window:
+    name: Desktop window
+    # Windows runners have WebView2, so the Tauri shell compiles without extra packages
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: BriareusGUI/frontend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: BriareusGUI/frontend/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: BriareusGUI/frontend/src-tauri
+      - run: npm ci
+      - name: Build the page that the window embeds
+        run: npm run build
+      - name: Run the shell's unit tests
+        working-directory: BriareusGUI/frontend/src-tauri
+        run: cargo test --locked
   docs:
     name: Documentation
     runs-on: ubuntu-latest

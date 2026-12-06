@@ -307,6 +307,19 @@ end
             close(server)
         end
     end
+    # a server with a lifetime stream stays open while the stream is open and closes at its end
+    input = Base.BufferStream()
+    server = G.serve_command(nothing, IOBuffer(); lifetime = input)
+    try
+        write(input, "ignored")
+        sleep(0.2)
+        @test isopen(server)
+        close(input)
+        @test timedwait(() -> !isopen(server), 30) === :ok
+        wait(server)
+    finally
+        close(server)
+    end
 end
 
 # The scenario of qt_window.jl, driven by one client. The client sends each command as a

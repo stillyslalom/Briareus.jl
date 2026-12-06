@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useHost } from "../host";
 import { useNodeMenu } from "../panels/useNodeMenu";
 import { useProperty, useSession, type Session } from "../session/session";
 import { benchmark, type BenchmarkResult } from "./benchmark";
@@ -24,6 +25,7 @@ export function depthModeFromQuery(query: string): DepthMode | undefined {
 
 export function Viewport() {
   const session = useSession();
+  const host = useHost();
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLDivElement>(null);
   const cube = useRef<HTMLDivElement>(null);
@@ -49,15 +51,10 @@ export function Viewport() {
     turn.current = (direction) => controller.turnView(direction);
     look.current = (direction) => controller.lookAlong(direction);
     controller.onHover = setHover;
-    // The picture is the 3D view as drawn, offered to the browser as a download.
+    // The picture is the 3D view as drawn. The host saves it as a file.
     picture.current = async () => {
       const blob = await view.picture();
-      if (blob === null) return;
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = "briareus-view.png";
-      link.click();
-      URL.revokeObjectURL(link.href);
+      if (blob !== null) await host.savePicture(blob);
     };
     view.onScale = setScale;
     view.onFrame = (ms) => {
@@ -71,14 +68,14 @@ export function Viewport() {
       delete window.briareus;
       controller.dispose();
     };
-  }, [session]);
+  }, [session, host]);
 
   const call = session.client.call.bind(session.client);
   return (
     <div className="viewport">
       <canvas ref={canvas} />
       <div className="scene-labels" ref={labels} />
-      <Hud onPicture={() => void picture.current()} />
+      <Hud onPicture={() => void picture.current().catch((error: unknown) => console.error(error))} />
       <ViewCube
         ref={cube}
         ortho={ortho}
