@@ -142,7 +142,7 @@ function _hohlraum_components(p::PartSpec, h::Real, frame::Frame)
     fopen = closing ? v[:leh_open_fraction] : 0.84
     t = try
         rb = v[:bottom_leh_radius]
-        rb >= 0 || throw(ArgumentError("the bottom LEH radius must be positive (0: the LEH radius)"))
+        rb >= 0 || throw(ArgumentError("the bottom LEH radius must not be negative (0 uses the LEH radius)"))
         ends = map((:top_end, :bottom_end)) do e
             k = _end_kind(v, e)
             k === :leh ? (e === :bottom_end && rb > 0 && rb != v[:leh_radius] ? rb : nothing) : k
@@ -272,20 +272,21 @@ function _visrad_components(p::PartSpec, h, toward; raw::Bool = false)
 end
 
 """
-    part_size_unit(p::PartSpec) -> String
+    part_size_tip(p::PartSpec) -> String
 
-The unit text of a part's element-size field, with what 0 means for it (the target's
-size, or for a VisRad primitive the VisRad grid).
+Return the tooltip of a part's element-size field. The text states which size the value 0
+selects: the target's element size, or the VisRad grid for a VisRad primitive.
 """
-function part_size_unit(p::PartSpec)
-    p.kind === :visrad || return "mm (0: target's)"
+function part_size_tip(p::PartSpec)
+    target = "The mesh element size of this part. 0 uses the target's element size (Target ▸ Mesh)."
+    p.kind === :visrad || return target
     cad = try
         _visrad_object(p.file, p.object).kind === :mesh
     catch err
         err isa ArgumentError || rethrow()
         true
     end
-    return cad ? "mm (0: target's)" : "mm (0: VisRad's grid)"
+    return cad ? target : "The mesh element size of this part. 0 uses the grid of the VisRad workspace."
 end
 
 "Names of the components a VisRad object makes (without meshing its CAD)."

@@ -120,7 +120,7 @@ const PICK_PIXELS = 7.0
 """
 Names of the scene layers, in the order [`scene_layers`](@ref) first builds them.
 """
-const SCENE_LAYERS = (:frames, :ghost, :body, :coloring, :beams, :unconverted, :selected_beams, :windows,
+const SCENE_LAYERS = (:frames, :ghost, :body, :cut, :coloring, :beams, :unconverted, :selected_beams, :windows,
                       :highlight, :sweep, :focus, :corridor, :comparison, :sight)
 
 mutable struct SceneLayer
@@ -155,6 +155,7 @@ struct SceneLayers
     listeners::Vector{Any}
     sight::Base.RefValue{Union{Nothing,String}}      # the diagnostic whose view is shown
     comparison::Base.RefValue{Any}                   # the reference comparison that is shown
+    clip::Bool                                       # whether the layers hold the clipped pieces
 end
 
 """
@@ -182,7 +183,7 @@ as a tuple, in the order they were rebuilt.
 on_layers(f, s::SceneLayers) = (push!(s.listeners, f); s)
 
 """
-    scene_layers(sess::DesignSession) -> SceneLayers
+    scene_layers(sess::DesignSession; clip = true) -> SceneLayers
 
 Build the 3D scene of `sess` as data and keep it current. Each layer is rebuilt when a
 session observable that it reads changes. A layer is a `NamedTuple` whose geometry fields
@@ -191,9 +192,10 @@ are [`SceneTriangles`](@ref), [`SceneSegments`](@ref), [`ScenePoints`](@ref), or
 
 | Layer | Fields |
 |---|---|
-| `:body` | `opaque`, `translucent` (triangles), `wire` (segments), and for each the target triangle of every piece (`opaque_source`, `translucent_source`, `wire_source`); `sections` (segments where the cut crosses a surface); `target`; `components` (names) and `component` (the component index of each target triangle); `drawn` and `cut` for picking |
-| `:coloring` | `kind` (`:colors` or `:values`); per target triangle, `colors` or `values`; `limits`, `colormap`, and `nan_color` for values; `label`; `colorbar` (whether a renderer shows a scale) |
-| `:highlight` | `triangles` (the selected components) |
+| `:body` | `opaque`, `translucent` (triangles), `wire` (segments), and for each the target triangle of every piece (`opaque_source`, `translucent_source`, `wire_source`); `sections` (segments where the cut crosses a surface, with `clip`); `target`; `components` (names) and `component` (the component index of each target triangle); `drawn` for picking |
+| `:cut` | `region` (the [`CutRegion`](@ref), for picking); without `clip`, what a renderer removes: `kind` (`:none`, `:sector`, or `:plane`), the sector's `axis`, azimuth basis `from` and `toward`, `azimuth` and `width` (degrees), and `range` along the axis, the plane's `normal` and `offset`, `components` (1 for each target component that the cut applies to), and `sections` |
+| `:coloring` | `kind` (`:colors` or `:values`); per target triangle, `colors` or `values`; `limits`, `colormap`, and `nan_color` for values; `label`; `colorbar` (whether a renderer shows a scale); `scale` (the scale's texts at the low end, the middle, and the high end); `log` (a logarithmic scale between the limits), `locked` (the user set the limits), and `adjustable` (the scale accepts both, see [`set_color_scale!`](@ref)) |
+| `:highlight` | `triangles` (the selected components) and `source` (the target triangle of each, or 0 for a part left out of the calculations) |
 | `:ghost` | `triangles` (components left out of the calculations) |
 | `:sweep` | `triangles` (the moved parts at the selected sweep step) |
 | `:comparison` | `triangles` (the differing parts of a reference design), `arrows` (the shifts of its beam aims) |
@@ -211,28 +213,43 @@ triangles, so a change of the displayed field rebuilds only that layer. A render
 the `rays` of the `:beams` layer in the `:rays` style and its `volumes` in the `:volumes`
 style. [`show_sight!`](@ref) and [`show_comparison!`](@ref) set the two overlays that no
 session observable holds.
+
+The cutaway reaches a renderer in one of two forms. With `clip = true`, the body and the
+highlight hold the pieces that the cut keeps, clipped exactly ([`cut_triangle`](@ref)), and
+a change of the cut rebuilds them. With `clip = false`, they hold whole triangles, and the
+`:cut` layer describes the removed region for a renderer that discards it while drawing.
+A change of the cut then rebuilds only the `:cut` layer. A point of a cut component is
+removed as [`is_cut`](@ref) states: in a sector, within `width / 2` of `azimuth` about
+`axis` (measured from `from` toward `toward`) and within `range` along it, and for a plane,
+where `normal · p > offset`.
 """
-function scene_layers(sess::DesignSession)
+function scene_layers(sess::DesignSession; clip::Bool = true)
     s = SceneLayers(sess, Dict(n => SceneLayer(0, 0.0, nothing) for n in SCENE_LAYERS), Any[],
-                    Ref{Union{Nothing,String}}(nothing), Ref{Any}(nothing))
+                    Ref{Union{Nothing,String}}(nothing), Ref{Any}(nothing), clip)
     foreach(n -> _set_layer!(s, n), SCENE_LAYERS)
     dr, v, tl = sess.drive, sess.view, sess.talis
     sight() = s.sight[] === nothing ? () : (:sight,)
+    cuts = (v.cutaway, v.cut_azimuth, v.cut_width, v.cut_components, v.cut_kind, v.cut_axis, v.cut_range,
+            v.cut_point, v.cut_normal, v.cut_shift)
     on(_ -> _rebuild!(s, :focus), tl.focus)
     onany((_...) -> _rebuild!(s, :corridor), sess.corridor.map, tl.tight)
     onany((_...) -> v.color[] in DISPOSITION_MODES && _rebuild!(s, :coloring), tl.disposition, tl.tight,
           tl.hide_curved)
-    on(_ -> _rebuild!(s, :body, :coloring, sight()...), sess.target.target)
-    onany((_...) -> _rebuild!(s, :body, :coloring), v.cutaway, v.display, v.cut_azimuth, v.cut_width,
-          v.cut_components, v.cut_kind, v.cut_axis, v.cut_range, v.cut_point, v.cut_normal, v.cut_shift)
+    on(_ -> _rebuild!(s, :body, :cut, :coloring, sight()...), sess.target.target)
+    if clip
+        onany((_...) -> _rebuild!(s, :body, :cut, :coloring), v.display, cuts...)
+    else
+        on(_ -> _rebuild!(s, :body, :cut, :coloring), v.display)
+        onany((_...) -> _rebuild!(s, :cut), cuts...)
+    end
     onany((_...) -> _rebuild!(s, :coloring, sight()...), dr.result, v.color)
-    onany((_...) -> _rebuild!(s, :coloring), dr.field, sess.time.cursor, sess.time.history)
+    onany((_...) -> _rebuild!(s, :coloring), dr.field, sess.time.cursor, sess.time.history, v.color_limits,
+          v.color_log)
     onany((_...) -> _rebuild!(s, :beams, :unconverted, :selected_beams), sess.target.target, sess.beams.beams,
           sess.beams.enabled, sess.beams.cluster, v.beams, v.beam_color, v.beam_length, sess.roe.report,
           sess.review.report, tl.report, v.hidden_beams, v.show_off, v.shown_1w, v.shown_2w, v.omega1_contour)
     onany((_...) -> _rebuild!(s, :highlight, :selected_beams), v.selection, v.extra, sess.target.target,
-          v.cutaway, v.cut_azimuth, v.cut_width, v.cut_components, v.cut_kind, v.cut_axis, v.cut_range,
-          v.cut_point, v.cut_normal, v.cut_shift, sess.beams.beams, sess.beams.cluster)
+          (clip ? cuts : ())..., sess.beams.beams, sess.beams.cluster)
     on(_ -> _rebuild!(s, :windows), sess.target.target)
     onany((_...) -> _rebuild!(s, :ghost), sess.target.ghost, v.display)
     onany((_...) -> _rebuild!(s, :sweep), sess.sweep.selected, sess.sweep.result, sess.target.target,
@@ -266,10 +283,11 @@ function scene_bounds(s::SceneLayers)
             overlay = (center, maximum(l -> l.reach, values(s.layers))))
 end
 
-# Rebuild the named layers in order and report them. The coloring reads the body pieces,
-# so a body left from another target is rebuilt first.
+# Rebuild the named layers in order and report them. The coloring and the cut read the body
+# pieces, so a body left from another target is rebuilt first.
 function _rebuild!(s::SceneLayers, names::Symbol...)
-    if :coloring in names && !(:body in names) && scene_layer(s, :body).target !== s.sess.target.target[]
+    if (:coloring in names || :cut in names) && !(:body in names) &&
+       scene_layer(s, :body).target !== s.sess.target.target[]
         names = (:body, names...)
     end
     foreach(n -> _set_layer!(s, n), names)
@@ -279,9 +297,10 @@ end
 
 function _build_layer(s::SceneLayers, name::Symbol)
     sess = s.sess
-    name === :body && return _body_layer(sess)
+    name === :body && return _body_layer(sess, s.clip)
+    name === :cut && return _cut_layer(sess, scene_layer(s, :body), s.clip)
     name === :coloring && return _coloring_layer(sess, scene_layer(s, :body))
-    name === :highlight && return _highlight_layer(sess, scene_layer(s, :body))
+    name === :highlight && return _highlight_layer(sess, scene_layer(s, :body), s.clip)
     name === :ghost && return _ghost_layer(sess)
     name === :sweep && return _sweep_layer(sess)
     name === :comparison && return _comparison_layer(s.comparison[])
@@ -347,13 +366,14 @@ function _drawn_triangles(t::Target, v::ViewState)
 end
 
 # The target, with each drawn triangle in the display mode of its component: opaque,
-# semi-transparent, or as edges. Each triangle is clipped exactly to what the cutaway
-# keeps (`cut_triangle`), with the edges of the cut in `sections`.
-function _body_layer(sess::DesignSession)
+# semi-transparent, or as edges. With `clip`, each triangle is clipped exactly to what the
+# cutaway keeps (`cut_triangle`), with the edges of the cut in `sections`. Without it, the
+# triangles are whole, and the `:cut` layer holds the cut.
+function _body_layer(sess::DesignSession, clip::Bool)
     t = sess.target.target[]
     v = sess.view
     drawn = _drawn_triangles(t, v)
-    r = cut_region(v; scale = t.scale)
+    r = cut_region(v; scale = t.scale, on = clip && v.cutaway[])
     # the pieces drawn, each with the triangle it comes from
     opaque, otri = ScenePoint[], Int32[]
     clear, ctri = ScenePoint[], Int32[]
@@ -389,12 +409,49 @@ function _body_layer(sess::DesignSession)
             push!(secs, _point(a), _point(b))
         end
     end
-    return (; target = t, drawn, cut = r, components = Symbol[c.name for c in t.components],
+    return (; target = t, drawn, components = Symbol[c.name for c in t.components],
             component = t.tri_comp, opaque = SceneTriangles(opaque), opaque_source = otri,
             translucent = SceneTriangles(clear), translucent_source = ctri,
             wire = SceneSegments(wire, SceneColor[]), wire_source = wtri,
             sections = SceneSegments(secs, [SECTION_COLOR]))
 end
+
+# The cutaway: the region for picking, and without `clip` what a renderer removes from the
+# whole triangles of the body and the highlight, with the edges of the cut in `sections`.
+# With `clip` the body holds the clipped pieces and those edges, so `kind` is `:none`.
+function _cut_layer(sess::DesignSession, body, clip::Bool)
+    t = sess.target.target[]
+    r = cut_region(sess.view; scale = t.scale)
+    kind = clip ? :none : r.kind
+    flags = zeros(UInt8, length(t.components))
+    secs = ScenePoint[]
+    if kind !== :none
+        for (i, c) in enumerate(t.components)
+            flags[i] = _in_cut(r, c.name)
+        end
+        if body.target === t
+            for k in eachindex(t.tri_area)
+                (body.drawn[k] == 0 || flags[t.tri_comp[k]] == 0) && continue
+                a, e1, e2 = t.tri_v0[k], t.tri_e1[k], t.tri_e2[k]
+                _touches_cut(r, a, a + e1, a + e2) || continue
+                for (p, q) in last(cut_triangle(r, t.components[t.tri_comp[k]].name, a, a + e1, a + e2))
+                    push!(secs, _point(p), _point(q))
+                end
+            end
+        end
+    end
+    return (; region = r, kind, axis = Tuple(r.u), from = Tuple(r.e1), toward = Tuple(r.e2),
+            azimuth = r.azimuth, width = r.width, range = (r.lo, r.hi), normal = Tuple(r.n), offset = r.c,
+            components = flags, sections = SceneSegments(secs, [SECTION_COLOR]))
+end
+
+# Whether the triangle (a, b, c) reaches a plane that bounds the cut: only such a triangle
+# can hold an edge of the cut.
+_touches_cut(r::CutRegion, a, b, c) =
+    any(r.planes) do (n, d)
+        fa, fb, fc = dot(n, a) - d, dot(n, b) - d, dot(n, c) - d
+        min(fa, fb, fc) <= r.tol && max(fa, fb, fc) >= -r.tol
+    end
 
 # What the body is colored by: a drive field when chosen and computed for this target,
 # at the time cursor's step of the drive history when it shows one (`cursor_values`).
@@ -427,9 +484,41 @@ function _body_coloring(sess::DesignSession)
     return full
 end
 
+# `log` draws the values on a logarithmic scale, `locked` states that the user set the
+# limits, and `adjustable` that the scale takes a locked range and a logarithmic scale
+# (`set_color_scale!`).
 _coloring(kind::Symbol; colors = SceneColor[], values = Float64[], limits = (0.0, 1.0),
-          colormap::Symbol = FIELD_COLORMAP, nan_color = NAN_COLOR, label = "", colorbar = kind === :values) =
-    (; kind, colors, values, limits, colormap, nan_color, label, colorbar)
+          colormap::Symbol = FIELD_COLORMAP, nan_color = NAN_COLOR, label = "", colorbar = kind === :values,
+          log::Bool = false, locked::Bool = false, adjustable::Bool = false) =
+    (; kind, colors, values, limits, colormap, nan_color, label, colorbar,
+     scale = colorbar ? scale_texts(limits; log) : String[], log, locked, adjustable)
+
+const _SUPERSCRIPTS = Dict(zip("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"))
+
+"""
+    scale_text(x::Real) -> String
+
+Format a value on a color scale with three significant digits. A value below 0.001 or from
+10,000 in magnitude is written with a power of ten (`2.5×10¹⁴`).
+"""
+function scale_text(x::Real)
+    (x == 0 || !isfinite(x)) && return @sprintf("%.3g", x)
+    # The power is that of the rounded value, so 9999 is written as 1×10⁴.
+    r = round(Float64(x); sigdigits = 3)
+    e = floor(Int, log10(abs(r)))
+    -3 <= e < 4 && return @sprintf("%.3g", r)
+    return @sprintf("%.3g", r / exp10(e)) * "×10" * map(c -> _SUPERSCRIPTS[c], string(e))
+end
+
+"""
+    scale_texts(limits; log = false) -> Vector{String}
+
+The texts of a color scale with the limits `(lo, hi)`: the low end, the middle, and the
+high end ([`scale_text`](@ref)). The middle of a logarithmic scale (`log`, which needs
+positive limits) is the geometric mean.
+"""
+scale_texts((lo, hi); log::Bool = false) =
+    [scale_text(lo), scale_text(log ? sqrt(lo * hi) : (lo + hi) / 2), scale_text(hi)]
 
 # The color of each target triangle that the body draws: the color of its component, the
 # value of a drive field on its element, or its 1ω disposition.
@@ -464,11 +553,20 @@ function _coloring_layer(sess::DesignSession, body)
     # a drive history's step: one scale for the whole history
     rng = parity ? nothing : cursor_range(sess, v.color[])
     rng === nothing || ((lo, hi) = rng)
+    # the range that the user locked, and a logarithmic scale (not for the diverging one)
+    locked = get(v.color_limits[], v.color[], nothing)
+    locked === nothing || ((lo, hi) = locked)
+    log = !parity && v.color[] in v.color_log[]
+    if log
+        # A logarithmic scale needs a positive range: three decades where it reaches zero.
+        hi > 0 || (hi = 1.0)
+        0 < lo < hi || (lo = hi / 1000)
+    end
     at = parity ? "" : time_label(sess)
     label = parity ? "absorbed laser intensity, Briareus − VisRad (W/cm²)" :
             DRIVE_FIELD_LABELS[v.color[]] * (isempty(at) ? "" : " at " * at[5:end])
     return _coloring(:values; values, limits = (lo, hi), colormap = parity ? MARGIN_COLORMAP : FIELD_COLORMAP,
-                     label)
+                     label, log, locked = locked !== nothing, adjustable = true)
 end
 
 # The 1ω disposition of the last TaLIS check: the verdict of each triangle, or its
@@ -501,11 +599,14 @@ function _disposition_coloring(sess::DesignSession, used)
 end
 
 # Every selected component, part, and window, with the components of an assembly's parts.
-# Apertures and invisible parts are not drawn, and they are highlighted anyway.
-function _highlight_layer(sess::DesignSession, body)
+# Apertures and invisible parts are not drawn, and they are highlighted anyway. With `clip`
+# the triangles are clipped to what the cutaway keeps. Without it they are whole, and
+# `source` names the target triangle of each, whose component the `:cut` layer may cut.
+function _highlight_layer(sess::DesignSession, body, clip::Bool)
     t = sess.target.target[]
     names = Set{Symbol}(selected_components(sess))
     pts = ScenePoint[]
+    source = Int32[]
     if !isempty(names) && length(body.drawn) == length(t.tri_area)
         lipped = Set{Symbol}(with_lips(names))        # an entrance hole with its closing lip
         # in the calculations, or left out of them (highlighted on the ghost, drawn whole:
@@ -514,17 +615,18 @@ function _highlight_layer(sess::DesignSession, body)
             tt === nothing && continue
             cis = findall(x -> x.name in lipped || x.part in names, tt.components)
             isempty(cis) && continue
-            r = cut_region(sess.view; scale = t.scale, on = sess.view.cutaway[] && tt === t)
+            r = cut_region(sess.view; scale = t.scale, on = clip && sess.view.cutaway[] && tt === t)
             for k in eachindex(tt.tri_area)
                 tt.tri_comp[k] in cis || continue
                 v0, e1, e2 = tt.tri_v0[k], tt.tri_e1[k], tt.tri_e2[k]
                 for (a, b, c) in first(cut_triangle(r, tt.components[tt.tri_comp[k]].name, v0, v0 + e1, v0 + e2))
                     push!(pts, _point(a), _point(b), _point(c))
+                    push!(source, tt === t ? k : 0)
                 end
             end
         end
     end
-    return (; triangles = SceneTriangles(pts, [HIGHLIGHT]))
+    return (; triangles = SceneTriangles(pts, [HIGHLIGHT]), source)
 end
 
 # Components left out of the calculations, drawn faint and whole. An invisible one is not
@@ -886,8 +988,7 @@ selects through a semi-transparent or wireframe component, as CAD tools do.
 """
 function pick_surface(s::SceneLayers, o, d)
     t = s.sess.target.target[]
-    body = scene_layer(s, :body)
-    drawn, r = body.drawn, body.cut
+    drawn, r = scene_layer(s, :body).drawn, scene_layer(s, :cut).region
     length(drawn) == length(t.tri_area) || return (Inf, 0)
     o, d = Vec3(o...), Vec3(d...)
     traveled = 0.0
@@ -983,6 +1084,41 @@ function pick_scene(s::SceneLayers, o, d; pixel = nothing, project = nothing)
     t = sess.target.target[]
     return (; kind = :surface, id = component_id(sess.target, t.components[t.tri_comp[tri]].name), triangle = tri,
             beam = 0, distance = τ)
+end
+
+"""
+    pick_text(s::SceneLayers, pick) -> String
+
+Describe what [`pick_scene`](@ref) returned in one line, for a readout under the pointer.
+A beam is named with its group and port angles. A surface is named by its component,
+followed by the value that colors the picked triangle (with the unit from the scale's
+label) or, in a 1ω color mode, by the facet's verdict. The text is empty for a pick of
+nothing.
+"""
+function pick_text(s::SceneLayers, pick)
+    sess = s.sess
+    if pick.kind === :beam
+        b = sess.beams.beams[][pick.beam]
+        θ, φ = port_angles(b)
+        group = sess.beams.cluster[][pick.beam]
+        return @sprintf("%s, group %s, port θ %.4g°, φ %.4g°", b.name, group, θ, mod(φ, 360))
+    elseif pick.kind === :ghost
+        return component_label(Symbol(split(pick.id, ':'; limit = 2)[end])) * ", not in the calculations"
+    elseif pick.kind === :surface
+        t = sess.target.target[]
+        c = t.components[t.tri_comp[pick.triangle]]
+        # a hohlraum piece as the model tree names it, after its part when the target has several
+        several = length(unique(q.part for q in t.components if _is_piece(q))) > 1
+        name = !_is_piece(c) ? component_label(c.name) :
+               (several ? String(c.part) * ", " : "") * piece_label(c.name, c.part)
+        verdict = _disposition_text(sess, pick.triangle)
+        isempty(verdict) || return name * ": " * verdict
+        col = scene_layer(s, :coloring)
+        (col.kind === :values && isfinite(col.values[pick.triangle])) || return name
+        unit = match(r"\(([^)]*)\)", col.label)
+        return name * ", " * scale_text(col.values[pick.triangle]) * (unit === nothing ? "" : " " * unit[1])
+    end
+    return ""
 end
 
 """

@@ -582,10 +582,10 @@ end
 function _closure_note(leak, closed::Bool)
     isnan(leak.fraction) && return ""
     pct = @sprintf("%.2g%%", 100leak.fraction)
-    closed && return " · closed by its apertures: view factors balanced ($pct of the rays leak)"
+    closed && return "; closed by its apertures: view factors balanced ($pct of the rays leak)"
     leak.apertures ||
-        return " · open: $pct of the cavity's rays leak: add apertures to its LEHs to balance its view factors"
-    return " · open: $pct of the cavity's rays leak past its apertures (above " *
+        return "; open: $pct of the cavity's rays leak: add apertures to its LEHs to balance its view factors"
+    return "; open: $pct of the cavity's rays leak past its apertures (above " *
            @sprintf("%.2g%%", 100CAVITY_MAX_LEAK) * "): an opening has no aperture, or one faces out of " *
            "the cavity (Properties ▸ Inward); view factors not balanced"
 end
@@ -808,7 +808,7 @@ function unconverted_summary(res::DriveResult)
         x.delivered > 0 && push!(parts, @sprintf("%s %.4g TW absorbed of %.4g TW", name, x.absorbed, x.delivered))
     end
     isempty(u.skipped) || push!(parts, "$(length(u.skipped)) beams without a footprint left out")
-    return _nobreak("unconverted light: " * join(parts, " · "))
+    return _nobreak("unconverted light: " * join(parts, ", "))
 end
 
 """
@@ -932,24 +932,24 @@ function drive_summary(res::DriveResult; short::Bool = false)
     if res.face !== nothing
         f = res.face
         Tr = radiation_temperature(res.mean_flux)
-        short && return _nobreak(@sprintf("Tr %.0f eV · rms %.1f%%", Tr, 100 * f.rms))
-        return _nobreak(@sprintf("observed face %s W/cm² (Tr %.0f eV) · rms %.1f%% · %s to %s W/cm²",
+        short && return _nobreak(@sprintf("Tr %.0f eV, rms %.1f%%", Tr, 100 * f.rms))
+        return _nobreak(@sprintf("observed face %s W/cm² (Tr %.0f eV), rms %.1f%%, %s to %s W/cm²",
                                  _wcm2(res.mean_flux), Tr, 100 * f.rms, _wcm2(f.low / to_Wcm2(1.0)),
                                  _wcm2(f.peak / to_Wcm2(1.0))))
     end
     if short && (!isempty(res.modes) || res.spot !== nothing)
         isempty(res.modes) && return _nobreak(@sprintf("spot rms %.1f%%", 100 * res.spot.rms))
         e2 = only(r.epsilon for r in res.modes if r.l == 2)
-        return _nobreak(@sprintf("Tr %.0f eV · ε₂ %.2f%%", radiation_temperature(res.mean_flux), 100 * e2))
+        return _nobreak(@sprintf("Tr %.0f eV, ε₂ %.2f%%", radiation_temperature(res.mean_flux), 100 * e2))
     end
     if !isempty(res.modes)
         m = Dict(r.l => r.epsilon for r in res.modes)
-        return _nobreak(@sprintf("capsule %s W/cm² (Tr %.0f eV) · ε₂ %.2f%% · ε₄ %.2f%%",
+        return _nobreak(@sprintf("capsule %s W/cm² (Tr %.0f eV), ε₂ %.2f%%, ε₄ %.2f%%",
                                  _wcm2(res.mean_flux), radiation_temperature(res.mean_flux),
                                  100 * get(m, 2, NaN), 100 * get(m, 4, NaN)))
     elseif res.spot !== nothing
         s = res.spot
-        return _nobreak(@sprintf("spot %.3g W/cm² · rms %.1f%% · %.0f%% of the power in r ≤ %.2g mm",
+        return _nobreak(@sprintf("spot %.3g W/cm², rms %.1f%%, %.0f%% of the power in r ≤ %.2g mm",
                                  s.mean, 100 * s.rms, 100 * s.fraction, s.radius))
     end
     d = res.evaluation.deposition

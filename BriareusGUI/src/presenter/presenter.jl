@@ -179,7 +179,7 @@ function _dirty_sources(sess::DesignSession)
     # the viewer's options, which the View menu and the cut settings show
     view = Any[v.beams, v.beam_color, v.show_off, v.omega1_contour, v.cut_components, v.beam_length, v.cutaway,
                v.cut_kind, v.cut_axis, v.cut_range, v.cut_point, v.cut_normal, v.cut_shift,
-               v.cut_line, v.cut_rotation, v.cut_azimuth, v.cut_width, v.camera]
+               v.cut_line, v.cut_rotation, v.cut_azimuth, v.cut_width, v.camera, v.color_limits, v.color_log]
     # the progress of a job: its panel, its row of the model tree and the list of running jobs
     progress(d) = _dirty_mask(d, :tree, :view)
     return Pair{Any,UInt16}[[o => _DIRTY_ALL for o in all];
@@ -190,6 +190,7 @@ function _dirty_sources(sess::DesignSession)
                             tm.chart => _dirty_mask(:time);
                             v.beam_sort => _dirty_mask(:beams);
                             v.expanded => _dirty_mask(:tree);
+                            v.tree_filter => _dirty_mask(:tree);
                             st.evaluations => progress(:optimize);
                             st.iteration => progress(:optimize);
                             rv.progress => progress(:review);
@@ -338,6 +339,7 @@ function _refresh_panels!(sh::Presenter, mask::UInt16)
     refresh(:tree) do sh
         tree = [TreeItem(r...) for r in model_tree(sess)]
         _set!(sh, "selectionCount", length(selected_ids(sess.view)))
+        _set!(sh, "treeFilter", sess.view.tree_filter[])
         _sync_rows!(sh, :treeModel, tree)
     end
     refresh(:drive) do sh
@@ -411,7 +413,7 @@ function _refresh_view!(sh::Presenter)
     tl.running[] && push!(busy, "TaLIS")
     tm = sh.sess.time
     tm.running[] && push!(busy, "drive history $(tm.progress[][1])/$(tm.progress[][2])")
-    _set!(sh, "busy", join(busy, " · "))
+    _set!(sh, "busy", join(busy, "; "))
     return
 end
 
@@ -540,9 +542,9 @@ function _refresh_component_props!(sh::Presenter)
         # a part made in pieces (a hohlraum part): its pieces together
         es = elements(tc, name)
         np = count(c -> c.part === name, tc.components)
-        _set!(sh, "compInfo", @sprintf("%d pieces · %d elements · %.4g mm²%s", np, length(es),
+        _set!(sh, "compInfo", @sprintf("%d pieces, %d elements, %.4g mm²%s", np, length(es),
                                        sum(tc.elem_area[e] for e in es; init = 0.0),
-                                       tc === t ? "" : " · not in the calculations"))
+                                       tc === t ? "" : ", not in the calculations"))
         _set!(sh, "compDisplay", findfirst(==(display_mode(sess.view, name)), DISPLAY_MODES) - 1)
         _set!(sh, "selTitle", String(name))
     elseif ci !== nothing
@@ -557,10 +559,10 @@ function _refresh_component_props!(sh::Presenter)
                c.kind === :aperture ? "aperture (transparent: rays pass, x-rays escape)" :
                c.two_sided ? "two-sided surface" : "one-sided surface"
         mat = c.kind === :aperture ? "" :
-              @sprintf(" · albedo %.3g · conversion %.3g", albedo(c.material), c.material.conversion)
+              @sprintf(", albedo %.3g, conversion %.3g", albedo(c.material), c.material.conversion)
         surf = c.surface === nothing ? "faceted" : "exact " * replace(string(nameof(typeof(c.surface))), "Surface" => "") * " surface"
-        _set!(sh, "compInfo", @sprintf("%s · %d elements · %.4g mm² · %s%s%s", what, length(es), A,
-                                       surf, mat, tc === t ? "" : " · not in the calculations"))
+        _set!(sh, "compInfo", @sprintf("%s, %d elements, %.4g mm², %s%s%s", what, length(es), A,
+                                       surf, mat, tc === t ? "" : ", not in the calculations"))
         _set!(sh, "compDisplay", findfirst(==(display_mode(sess.view, name)), DISPLAY_MODES) - 1)
         _set!(sh, "selTitle", String(name))
     end
@@ -619,7 +621,8 @@ function _refresh_part_props!(sh::Presenter, key)
                for (k, label, unit, _) in PART_SIZE_FIELDS[p.kind]];
               [FieldRow(String(k), label, unit, _num(pos[k]))
                for (k, label, unit) in PART_POSITION_FIELDS[p.coords]];
-              [FieldRow(String(k), label, k === :h ? part_size_unit(p) : unit, _num(p.values[k]))
+              [k === :h ? FieldRow("h", label, unit, _num(p.values[k]), part_size_tip(p)) :
+                          FieldRow(String(k), label, unit, _num(p.values[k]))
                for (k, label, unit, _) in PART_FIELDS
                if !(k in (:x, :y, :z)) && haskey(p.values, k)]]
     # a hohlraum's ends and closing entrance holes
@@ -630,7 +633,7 @@ function _refresh_part_props!(sh::Presenter, key)
     _set!(sh, "partCapsuleMesh", p.kind === :sphere && p.values[:capsule_mesh] != 0)
     hoh && p.values[:bottom_end] == 1 &&
         insert!(fields, length(PART_SIZE_FIELDS[:hohlraum]) + 1,
-                FieldRow("bottom_leh_radius", "Bottom LEH radius", "mm (0: the LEH radius)",
+                FieldRow("bottom_leh_radius", "Bottom LEH radius", "mm",
                          _num(p.values[:bottom_leh_radius])))
     hoh && p.values[:leh_closure] != 0 &&
         append!(fields, [FieldRow(String(k), label, unit, _num(p.values[k])) for (k, label, unit, _) in LEH_CLOSURE_FIELDS])
@@ -644,8 +647,8 @@ function _refresh_part_props!(sh::Presenter, key)
         k = findfirst(f -> f.key == "radius", fields)
         if prof == 1
             fields[k] = FieldRow("radius", "Waist radius", "mm", fields[k].value)
-            insert!(fields, k + 1, FieldRow("end_radius", "End radius", "mm (top)", _num(p.values[:end_radius])))
-            insert!(fields, k + 2, FieldRow("bottom_end_radius", "Bottom end radius", "mm (0: the end radius)",
+            insert!(fields, k + 1, FieldRow("end_radius", "End radius", "mm", _num(p.values[:end_radius])))
+            insert!(fields, k + 2, FieldRow("bottom_end_radius", "Bottom end radius", "mm",
                                             _num(p.values[:bottom_end_radius])))
         else
             deleteat!(fields, k)
@@ -678,7 +681,7 @@ function _refresh_beam_props!(sh::Presenter, kind::Symbol, key)
     bs = bt.beams[]
     nsel = length(selected_ids(sess.view))
     gname = split(key, '@')
-    _set!(sh, "selTitle", nsel > 1 ? "$(nsel) selections · $(n.count) beams" :
+    _set!(sh, "selTitle", nsel > 1 ? "$(nsel) selections, $(n.count) beams" :
                           kind === :group ? "Group " * key :
                           kind === :quad ? "Quad " * gname[1] * (length(gname) > 1 ? " (" * gname[2] * ")" : "") :
                           "Beam " * key)
@@ -710,14 +713,14 @@ function _refresh_beam_props!(sh::Presenter, kind::Symbol, key)
     _set!(sh, "bnMerge", length(Controllers.quads_to_merge(bt, idx)))
     b = bs[idx[1]]
     p = beam_path(t, b)
-    land = n.count > 1 ? "" : p.component === :missed ? " · misses the target" :
-           " · axis lands on " * _in_text(p.component)
+    land = n.count > 1 ? "" : p.component === :missed ? "; misses the target" :
+           "; axis lands on " * _in_text(p.component)
     spot = @sprintf("spot %.3g × %.3g mm (order %.3g), f/%.3g", b.spot.a, b.spot.b,
                     b.spot.order, b.fnumber)
     θ, φ = port_angles(b)
     angles = n.count == 1 ? @sprintf("port θ %.2f°, φ %.2f°", θ, φ) : ""
     _set!(sh, "bnInfo", join(filter(!isempty, [@sprintf("%d beam%s", n.count, n.count == 1 ? "" : "s"),
-                                                angles, spot]), " · ") * land)
+                                                angles, spot]), "; ") * land)
     return
 end
 
@@ -749,7 +752,7 @@ function _refresh_drive!(sh::Presenter)
     _set!(sh, "unconvertedText", res === nothing ? "" : unconverted_summary(res))
     _set!(sh, "driveSummary", res === nothing ? "" : drive_summary(res))
     _set!(sh, "driveMean", res === nothing || isnan(res.mean_flux) ? "" :
-                           @sprintf("%.3g W/cm² · Tr %.1f eV", to_Wcm2(res.mean_flux),
+                           @sprintf("%.3g W/cm², Tr %.1f eV", to_Wcm2(res.mean_flux),
                                     radiation_temperature(res.mean_flux)))
     _set!(sh, "driveFace", res !== nothing && res.face !== nothing)
     _set!(sh, "visradRows", _visrad_rows_json(visrad_parity_rows(sess)))
@@ -760,7 +763,7 @@ function _refresh_drive!(sh::Presenter)
     _set!(sh, "cavityNames", String[String(r.name) for r in cavs])
     _set!(sh, "cavityIndex", k - 1)
     _set!(sh, "cavityTr", isempty(cavs) ? "" :
-                          @sprintf("%.3g W/cm² · Tr %.1f eV", to_Wcm2(cavs[k].flux), cavs[k].Tr))
+                          @sprintf("%.3g W/cm², Tr %.1f eV", to_Wcm2(cavs[k].flux), cavs[k].Tr))
     s = res === nothing ? nothing : res.spot
     _set!(sh, "spotText", s === nothing ? "" :
                           @sprintf("in r ≤ %.3g mm: mean %.2e W/cm², peak %.2e W/cm², rms nonuniformity %.1f%%, %.1f%% of the delivered power",
@@ -796,7 +799,7 @@ end
 function _diag_tip(r)
     origin = r.origin === :builtin ? "built-in" : r.origin === :user ? "from a diagnostic directory" :
              "saved with the session"
-    lines = [r.id * " · " * origin * (r.public ? "" : " · not public")]
+    lines = [r.id * ", " * origin * (r.public ? "" : ", not public")]
     r.usable || push!(lines, "Cannot be built: " * r.problem)
     isempty(r.changed) || push!(lines, "Differs from the directories' definition in: " * join(r.changed, ", "))
     return join(lines, "\n")
@@ -853,7 +856,7 @@ function _refresh_time!(sh::Presenter)
     _set!(sh, "timeEmpty", ch.empty)
     _set!(sh, "timeRunning", tm.running[])
     k, n = tm.progress[]
-    _set!(sh, "timeProgress", tm.running[] ? @sprintf("step %d of %d · %s", k, n,
+    _set!(sh, "timeProgress", tm.running[] ? @sprintf("step %d of %d, %s", k, n,
                                                        Controllers._seconds(time() - tm.started[])) : "")
     _set!(sh, "timeFraction", n > 0 ? k / n : 0.0)
     _set!(sh, "timeStatus", tm.status[])
@@ -942,15 +945,15 @@ function _refresh_optimize!(sh::Presenter)
     _set!(sh, "optClipped", r === nothing ? "" :
                             "clipped laser power " * _pct(r.before.clipped) * " → " * _pct(r.after.clipped) *
                             (isfinite(r.after.capsule_clearance) ?
-                             " · on the capsule " * _pct(r.before.capsule, 3) * " → " * _pct(r.after.capsule, 3) *
-                             @sprintf(" · capsule worst-case clearance %.3f → %.3f mm",
+                             ", on the capsule " * _pct(r.before.capsule, 3) * " → " * _pct(r.after.capsule, 3) *
+                             @sprintf(", capsule worst-case clearance %.3f → %.3f mm",
                                       r.before.capsule_clearance, r.after.capsule_clearance) : ""))
     _set!(sh, "optSpot", r === nothing ? "" :
                          r.after.spot !== nothing ?
                          @sprintf("spot rms nonuniformity %.1f%% → %.1f%%", 100 * r.before.spot.rms,
                                   100 * r.after.spot.rms) :
                          get(r.after, :face, nothing) !== nothing ?
-                         @sprintf("face rms nonuniformity %.2f%% → %.2f%% · mean flux %.3g → %.3g W/cm²",
+                         @sprintf("face rms nonuniformity %.2f%% → %.2f%%, mean flux %.3g → %.3g W/cm²",
                                   100 * r.before.face.rms, 100 * r.after.face.rms,
                                   to_Wcm2(r.before.face.mean), to_Wcm2(r.after.face.mean)) : "")
     modes = r === nothing || isempty(r.after.modes) ? ModeRow[] :
@@ -1027,7 +1030,7 @@ function _refresh_sweep!(sh::Presenter)
     _set!(sh, "swMode", sw.mode[] === :step ? 1 : 0)
     i = part_index(sess.target, sweep_subject(sess))
     psteps = i === nothing ? PlacementStep[] : sess.target.parts[][i].steps
-    _set!(sh, "swStepChoices", ["$k · " * PART_STEP_LABELS[step_kind(st)] for (k, st) in enumerate(psteps)])
+    _set!(sh, "swStepChoices", ["$k. " * PART_STEP_LABELS[step_kind(st)] for (k, st) in enumerate(psteps)])
     k = sw.step_index[]
     _set!(sh, "swStepIndex", 1 <= k <= length(psteps) ? k - 1 : -1)
     nums = 1 <= k <= length(psteps) ? step_numbers(psteps[k]) : Tuple{Symbol,String,String}[]

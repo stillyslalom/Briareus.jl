@@ -100,7 +100,7 @@ function serve_session(sess::DesignSession; port::Integer = 0,
     queue = Channel{Any}(Inf)
     restore = (sess.deliver[], sess.spawn[])
     presenter = Presenter(sess; queue)
-    layers = scene_layers(sess)
+    layers = scene_layers(sess; clip = false)       # a client discards the cut while drawing
     view = ServerView(layers)
     presenter.view = view
     take_changes!(presenter)                       # a client starts from the state message

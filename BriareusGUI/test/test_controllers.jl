@@ -341,7 +341,7 @@ end
     # lips are shown, selected and left out with their holes
     rows = model_tree(sess)
     @test !any(r -> occursin("lip", r.id), rows)
-    @test only(r for r in rows if r.id == "comp:hohlraum_leh_top").detail == "aperture · closing"
+    @test only(r for r in rows if r.id == "comp:hohlraum_leh_top").detail == "closing aperture"
     @test component_id(ts, :hohlraum_leh_top_lip) == "comp:hohlraum_leh_top"
     @test with_lips([:hohlraum_wall, :hohlraum_leh_top]) == [:hohlraum_wall, :hohlraum_leh_top, :hohlraum_leh_top_lip]
     @test closed_design(ts)
@@ -495,6 +495,28 @@ end
     toggle_expanded!(sess.view, "target")
     toggle_expanded!(sess.view, "target")
     @test only(r for r in model_tree(sess) if r.id == "comp:hohlraum_wall").on == 0
+end
+
+@testset "model tree search (no GL)" begin
+    sess = DesignSession(resolution = :coarse)
+    full = model_tree(sess)
+    # a beam under a collapsed cone is listed below its ancestors
+    name = sess.beams.beams[][1].name
+    @test !any(r -> r.label == name, full)
+    set_tree_filter!(sess.view, "  " * lowercase(name) * " ")
+    @test sess.view.tree_filter[] == lowercase(name)
+    rows = model_tree(sess)
+    i = findfirst(r -> r.label == name, rows)
+    @test i !== nothing && rows[1].id == "beams" && rows[1].expanded && length(rows) < length(full)
+    @test [r.depth for r in rows[1:i]] == [0, 1, 2]
+    # every word matches, in the label or the detail
+    set_tree_filter!(sess.view, "top aperture")
+    @test [r.label for r in model_tree(sess)] == ["Target", "hohlraum", "Top LEH"]
+    set_tree_filter!(sess.view, "no such row")
+    @test isempty(model_tree(sess))
+    # an empty text restores the tree with its expanded nodes
+    set_tree_filter!(sess.view, "")
+    @test model_tree(sess) == full
 end
 
 @testset "beam geometry (no GL)" begin

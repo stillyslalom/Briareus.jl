@@ -18,6 +18,8 @@ julia --project=docs -t auto docs/literate/<name>.jl     # one tutorial as a scr
 julia --project=BriareusGUI -t auto -e 'using Pkg; Pkg.test(; julia_args = ["--heap-size-hint=2G"])'  # GUI (~7 min)
 julia --project=dev/window -t auto -e 'using BriareusGUI; briareus()'   # the Qt window from the checkout
 julia dev/prose/lint.jl [--fix] [files]                  # prose lint; --fix: spelling, %
+cd BriareusGUI/frontend && npm run build && npm test     # frontend: types, bundle, unit tests
+cd BriareusGUI/frontend && npm run dev                   # session server + page (prints the address)
 ```
 
 `BRIAREUS_NO_WORKLOAD=true` skips the precompile workload (end of `src/Briareus.jl`) for
@@ -144,7 +146,10 @@ the layers. `src/controllers/plots.jl` holds each 2D plot as data (`plot_data`,
 there. The session server (`src/server/`, `briareus serve`) is a presenter consumer over a
 WebSocket and HTTP: after a change to the presenter's rows, properties, or commands, run
 `BriareusGUI.write_typescript_protocol()` to regenerate `frontend/src/protocol.ts`
-(`test/test_server.jl` fails on a stale file). The Qt window (`src/canvas/`, `src/qt/`, `src/qml/`) is the package extension
+(`test/test_server.jl` fails on a stale file). The browser frontend (`frontend/`, React,
+TypeScript, and Three.js) is a client of that server: it draws the scene layers and shows
+the presenter's text, so scene content, number formatting, and labels stay in Julia. GUI
+text joins phrases with commas or semicolons, never with a middle dot. The Qt window (`src/canvas/`, `src/qt/`, `src/qml/`) is the package extension
 `ext/BriareusGUIQtExt.jl`, one presenter consumer. The package, `Controllers`, the presenter, and the headless commands must load
 without GLMakie and QML (`test/test_boundary.jl`), and they call the window only through
 `window_module`/`window_call`. Pkg writes a `[sources]` entry into

@@ -453,8 +453,8 @@ function optimize_progress(st::OptimizeState)
     st.running[] || return st.status[]
     n = st.evaluations[]
     el = _seconds(time() - st.started[])
-    n == 0 && return "setting up… · $el"
-    return @sprintf("iteration %d of %d · %d of %d evaluations · objective %.4g (best %.4g) · %s",
+    n == 0 && return "setting up… $el"
+    return @sprintf("iteration %d of %d, %d of %d evaluations, objective %.4g (best %.4g), %s",
                     st.iteration[], st.iterations[], n, st.max_evaluations[], st.current[],
                     st.best[], el)
 end

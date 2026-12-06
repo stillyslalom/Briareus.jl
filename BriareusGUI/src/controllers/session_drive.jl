@@ -107,13 +107,13 @@ function build_scenario!(sess::DesignSession)
                       (enc === nothing ? "" : @sprintf(" (the cavity: %d of the target's %d elements)",
                                                        nelements(s.target), nelements(t))) *
                       (cavity !== nothing && enc === nothing ?
-                       @sprintf(" · on the whole target: the cavity point is in the open (%.0f%% of its rays escape)",
+                       @sprintf("; on the whole target: the cavity point is in the open (%.0f%% of its rays escape)",
                                 100escape) : "") *
                       (film === nothing ? "" :
-                       " · $film sealed the point in a pocket (a capsule tent or window modeled as a solid): " *
+                       "; $film sealed the point in a pocket (a capsule tent or window modeled as a solid): " *
                        "left out of the cavity as a thin film (Properties)") *
                       (enc !== nothing && cavity_sealed(dr) ?
-                       " · the cavity is a sealed pocket: mark the film that closes it (Properties ▸ Thin film)" : "") *
+                       "; the cavity is a sealed pocket: mark the film that closes it (Properties ▸ Thin film)" : "") *
                       (enc === nothing || s.model === nothing ? "" : _closure_note(leak, out.value.closed)) *
                       (s.model === nothing ? "" : _cavities_note(out.value.cavities; enclosure = enc !== nothing)) *
                       (s.model === nothing ? _radiation_note(s.target) : _facet_note(s.target))
@@ -221,12 +221,12 @@ end
 function _cavities_note(cs; enclosure::Bool = false)
     isempty(cs) && return ""
     length(cs) == 1 && cs[1].balanced &&
-        return enclosure ? " · view factors balanced on the cavity of $(cs[1].name)" : ""
+        return enclosure ? "; view factors balanced on the cavity of $(cs[1].name)" : ""
     bal = [String(c.name) for c in cs if c.balanced]
-    out = isempty(bal) ? "" : " · view factors balanced per cavity: " * join(bal, ", ")
+    out = isempty(bal) ? "" : "; view factors balanced per cavity: " * join(bal, ", ")
     for c in cs
         c.balanced && continue
-        out *= " · $(c.name) not balanced: " *
+        out *= "; $(c.name) not balanced: " *
                (c.holed ? "a piece of its boundary is left out of the calculations" :
                 @sprintf("%.2g%% of its rays leave it (an opening without an aperture, or an open end)", 100c.leak))
     end
@@ -289,7 +289,7 @@ function _radiation_note(t::Target)
     counts = [length(elements(t, p)) for p in ps]
     big = sort(eachindex(counts); by = i -> -counts[i])[1:min(3, length(counts))]
     who = join(("$(ps[i]) ($(counts[i]))" for i in big if counts[i] > 0), ", ")
-    return " · laser only: x-ray view factors for $(r.elements) elements would need " *
+    return "; laser only: x-ray view factors for $(r.elements) elements would need " *
            "$(_gb(r.bytes)) (limit $(r.limit) elements); most are in $who. " *
            "Leave the mounting hardware out of the calculations (right-click ▸ Include in calculations) " *
            "or give the CAD parts a larger element size"
@@ -318,7 +318,7 @@ function _facet_note(t::Target)
     slow = [(c.part, nt[i] / ne[i]) for (i, c) in enumerate(t.components)
             if c.surface === nothing && c.kind === :surface && ne[i] > 0 && nt[i] / ne[i] > SLOW_FACETS_PER_ELEMENT]
     isempty(slow) && return ""
-    return " · slow view factors: " * join((@sprintf("%s (%.0f facets per element)", n, f) for (n, f) in slow), ", ") *
+    return "; slow view factors: " * join((@sprintf("%s (%.0f facets per element)", n, f) for (n, f) in slow), ", ") *
            ": a curved face tessellated in slivers on the flat path (the drive fits cylinders, cones and " *
            "spheres to CAD parts; this face is none of them, or the fit is off)"
 end

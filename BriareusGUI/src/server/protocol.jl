@@ -93,7 +93,9 @@ end
 
 The 3D view that a session server gives to its presenter. `view_command!` sets the sight
 and comparison overlays in `layers`, because no session observable holds them. Every other
-view command becomes a `view` message for the clients, which own the cameras.
+view command becomes a `view` message for the clients, which own the cameras. The
+`look_along_beam` and `look_from_sight` messages carry the view as options: the view
+`direction`, the `center` to look at, and the `radius` (mm) of the sphere to fit.
 `view_camera` returns the pose that a client last sent with the `camera` method.
 """
 struct ServerView
@@ -112,8 +114,27 @@ function view_command!(v::ServerView, name::Symbol, args...; kwargs...)
     # `plot` method, so neither message carries data.
     name === :redraw && return nothing
     name === :diagnostic_image && (args = ())
+    options = Dict{String,Any}(String(k) => _wire(x) for (k, x) in pairs(kwargs))
+    if name === :look_along_beam
+        # A client owns the camera but not the beams, so the message carries the first
+        # selected beam's direction and aim, and the target's size for the fit.
+        sess = v.layers.sess
+        idx = selected_beams(sess)
+        isempty(idx) && return nothing
+        b = sess.beams.beams[][idx[1]]
+        options["direction"] = _wire(Tuple(direction(b)))
+        options["center"] = _wire(Tuple(b.aim))
+        options["radius"] = Float64(sess.target.target[].scale)
+    elseif name === :look_from_sight
+        # The view from the instrument toward the center of its field, fitted to `radius`.
+        line = args[1]
+        args = ()
+        options["direction"] = _wire(Tuple(-line.axis))
+        options["center"] = _wire(Tuple(line.center))
+        options["radius"] = max(Float64(get(kwargs, :radius, 2 * line.radius)), 1.0)
+    end
     push!(v.outbox, Dict{String,Any}("type" => "view", "command" => String(name), "args" => _wire(args),
-                                     "options" => Dict{String,Any}(String(k) => _wire(x) for (k, x) in kwargs)))
+                                     "options" => options))
     return nothing
 end
 
@@ -149,8 +170,11 @@ function _pick_request(sh::Presenter, layers::SceneLayers, origin, direction, op
         select_pick!(sh.sess, pick; add = Bool(get(options, "add", false)))
         _mark!(sh.dirty, _DIRTY_OBSERVED)
     end
-    return Dict{String,Any}("kind" => String(pick.kind), "id" => pick.id, "triangle" => pick.triangle,
-                            "beam" => pick.beam, "distance" => json_ready(pick.distance))
+    reply = Dict{String,Any}("kind" => String(pick.kind), "id" => pick.id, "triangle" => pick.triangle,
+                             "beam" => pick.beam, "distance" => json_ready(pick.distance))
+    # the readout under the pointer, formatted here so that a client shows the text as is
+    get(options, "describe", false) && (reply["text"] = pick_text(layers, pick))
+    return reply
 end
 
 _wire_sphere(b) = b === nothing ? nothing : Dict{String,Any}("center" => collect(Float64, b[1]), "radius" => Float64(b[2]))

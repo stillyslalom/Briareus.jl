@@ -7,7 +7,7 @@ export const LAYER_MAGIC = "BRL1";
 export const DIRTY_DOMAINS = ["tree", "selection", "beams", "drive", "time", "optimize", "review", "talis", "sweep", "view"] as const;
 export type Domain = (typeof DIRTY_DOMAINS)[number] | "shell";
 
-export const SCENE_LAYERS = ["frames", "ghost", "body", "coloring", "beams", "unconverted", "selected_beams", "windows", "highlight", "sweep", "focus", "corridor", "comparison", "sight"] as const;
+export const SCENE_LAYERS = ["frames", "ghost", "body", "cut", "coloring", "beams", "unconverted", "selected_beams", "windows", "highlight", "sweep", "focus", "corridor", "comparison", "sight"] as const;
 export type SceneLayerName = (typeof SCENE_LAYERS)[number];
 
 export const PLOT_FORMATS = { flux_map: "csv", time_chart: "csv", sweep_chart: "csv", diagnostic_image: "csv", slice: "svg", corridor: "svg", roe_ports: "svg" } as const;
@@ -576,6 +576,7 @@ export interface Properties {
   tlStatus: string;
   tlTight: string;
   tlTolerance: string;
+  treeFilter: string;
   triadSubject: string;
   turntable: boolean;
   ucLive: boolean[];
@@ -595,6 +596,7 @@ export interface Commands {
   br_select: [id: CommandArg];
   br_select_add: [id: CommandArg];
   br_toggle_expand: [id: CommandArg];
+  br_tree_filter: [text: CommandArg];
   br_tree_on: [id: CommandArg, on: CommandArg];
   br_select_range: [id: CommandArg];
   br_node_menu: [id: CommandArg];
@@ -776,6 +778,8 @@ export interface Commands {
   br_tl_focus: [i: CommandArg];
   br_tl_view: [kind: CommandArg];
   br_tl_pinch: [on: CommandArg];
+  br_color_limits: [lo: CommandArg, hi: CommandArg];
+  br_color_log: [on: CommandArg];
   br_set_color: [mode: CommandArg];
   br_beam_style: [s: CommandArg];
   br_beam_color: [s: CommandArg];

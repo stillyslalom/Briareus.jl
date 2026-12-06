@@ -507,7 +507,7 @@ function task_status(sess::DesignSession, task::Symbol)
         rv.report[] === nothing && return (:todo, isempty(rv.status[]) ? "not run" : rv.status[])
         rows = rv.report[].rows
         txt = _counts_brief(rows) *
-              (isempty(rows) ? "" : @sprintf(" · worst %.3f mm", minimum(x -> x.clearance, rows)))
+              (isempty(rows) ? "" : @sprintf("; worst %.3f mm", minimum(x -> x.clearance, rows)))
         rv.report[].canceled && (txt = "partial: " * txt)
         review_stale(rv, sess.target.target[], active_beams(sess.beams)) &&
             return (:attention, "out of date: " * txt)

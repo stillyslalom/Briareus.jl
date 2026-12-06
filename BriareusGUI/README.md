@@ -174,6 +174,81 @@ shapes. Regenerate the file after changing the presenter's rows, properties, or 
 `test/test_server.jl` fails while the file differs from the generated source, and it
 drives the scenario of the Qt window test through a WebSocket client.
 
+The browser frontend in `frontend/` (React, TypeScript, and Three.js, built with Vite) is
+a client of the session server. It needs Node.js 22 or later:
+
+```bash
+cd BriareusGUI/frontend
+npm install
+npm run dev [-- design.briar]   # starts a session server and prints the page address
+npm run build                   # checks the types and writes dist/
+npm test                        # unit tests, without a server
+npm run test:server             # the client against a session server
+```
+
+`npm run dev` and `npm run test:server` start the server with Julia from this checkout.
+Set the environment variable `BRIAREUS_SERVE` to a built `briareus` executable to start
+that executable instead. The page reads the server's `port` and `token` from its query
+parameters. `src/session/` holds the protocol client, the state store, and the layer
+decoder. `src/viewport/` holds the camera, which matches `src/canvas/cad_camera.jl`, and
+the Three.js scene, which draws the server's scene layers and holds no scene content.
+
+`src/shell/` arranges the panes with Dockview. The 3D view occupies the central group,
+and the model tree, the properties, and the results sit in edge groups at the left,
+right, and bottom. Ctrl+B, Ctrl+I, and Ctrl+J collapse or open those panes, and
+Shift+Space collapses every open pane and opens the same panes again. The layout is view
+state: the browser's local storage keeps it, and a session file never contains it. A
+stored layout that lacks one of the fixed panels is discarded in favor of the default.
+
+`src/panels/` holds the panes. The model tree draws the presenter's rows with a display
+box, a color swatch, and the 1ω, 2ω, and 3ω dots of each beam row. The search box passes
+its text to `br_tree_filter`, and the presenter then lists the rows that contain every
+word, with their ancestors, including rows under a collapsed node. Dragging a part onto
+the target row or onto an assembly row moves the selected parts there with
+`br_move_into_assembly`. A right click on a tree row or on a part in the 3D view opens
+the same menu, which `nodeMenu.ts` builds from the node's `br_node_menu` flags. A right
+click on the empty view opens the view's menu.
+
+The view bar at the top of the 3D view fits the view, toggles the cutaway, selects the
+target coloring, and saves the view as a PNG image. Its *Look from* menu lists the
+selected beam, a port at typed angles, and each diagnostic that has a line of sight. Its
+*Beams* menu sets the beam style, the drawn length, the beam coloring, and the 1ω
+contour. For a view along a beam or a line of sight, the server's `view` message carries
+the view direction, the center, and the fit radius, because the client holds no beam
+data.
+
+The view cube turns with the camera. A click on the middle of a face selects that
+standard view, a click near an edge or a corner of a face selects the view toward that
+edge or corner, and the arrows turn the view by a quarter turn. A view change from a
+command runs as a short animated turn.
+
+When the coloring layer carries a scale, the view shows the colormap with the scale
+texts that the server formats. The scale's menu locks the range, sets it from typed
+limits, and switches to a logarithmic scale (`br_color_limits` and `br_color_log`), and
+the layer's `log` field selects the mapping from values to colors. While the pointer
+rests on the view, the client sends a `pick` request with the `describe` option, and the
+readout at the bottom left shows the returned text: the component and its value, the
+1ω verdict, or the beam and its port.
+
+The session server builds the scene layers with `clip = false`, so the body and the
+highlight arrive as whole triangles, and the `cut` layer describes the removed sector or
+half-space. The materials of those objects discard the fragments in that region
+(`src/viewport/cut.ts`). A change of the cut therefore updates the shader uniforms and
+the cut's edge segments without new body geometry. The Qt window builds its layers with
+`clip = true`, where the body holds the exactly clipped pieces.
+
+The cutaway menu sets the sector's width, facing, axis, and range, and the section
+plane's offset and normal. A plane cut also shows an arrow along the plane's normal, and
+a drag along that arrow moves the plane. During the drag the shader follows the pointer,
+and `br_cut_offset` then updates the cut's edge segments.
+
+The 3D view needs depth precision from sub-millimeter target features to beams drawn to
+the 5 m chamber radius. `preferredDepthMode` selects a reversed floating-point depth
+buffer where the browser has the `EXT_clip_control` extension, and a logarithmic depth
+buffer elsewhere. The `depth` query parameter (`reversed`, `logarithmic`, or `linear`)
+overrides that selection, and `await window.briareus.benchmark()` in the browser console
+measures the frame time of the current scene.
+
 The files in `src/qt/` are the presenter's Qt consumer. The window shell copies each
 change into one QML property map and the item models for the QML pages (`src/qml/`), and
 it registers the commands as QML functions. Background jobs run on worker threads and

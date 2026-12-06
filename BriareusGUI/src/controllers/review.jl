@@ -270,7 +270,7 @@ function review_brief(rv::ReviewState)
     nr = count(x -> x.status === :review, r.rows)
     worst = minimum(x -> x.clearance, r.rows)
     nb = length(unique(x.beam for x in r.rows))
-    return @sprintf("%d beams%s: %d fail, %d review · worst clearance %.3f mm", nb,
+    return @sprintf("%d beams%s: %d fail, %d review; worst clearance %.3f mm", nb,
                     r.canceled ? " (canceled, partial)" : "", nf, nr, worst)
 end
 

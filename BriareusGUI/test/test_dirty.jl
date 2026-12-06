@@ -86,9 +86,16 @@ end
         # the coloring by component; a coloring by a field sets the field of the drive too
         @test narrow(() -> B.br_set_color("component")) == ((:drive, :time, :view), true)
         @test all(m -> same(() -> B.br_set_color(String(m))), COLOR_MODES)
+        # the range and the logarithmic scale of a coloring
+        @test narrow(() -> B.br_color_limits("1", "2")) == ((:view,), true)
+        @test narrow(() -> B.br_color_log(true)) == ((:view,), true)
+        @test narrow(() -> (B.br_color_limits("", ""); B.br_color_log(false))) == ((:view,), true)
+        @test isempty(s.view.color_limits[]) && isempty(s.view.color_log[])
         # the beam table's sort and the tree's expanded nodes
         @test narrow(() -> B.br_sort_beams(String(BEAM_SORT_COLUMNS[end]))) == ((:beams,), true)
         @test narrow(() -> B.br_toggle_expand("target")) == ((:tree,), true)
+        @test narrow(() -> B.br_tree_filter("wall")) == ((:tree,), true)
+        @test narrow(() -> B.br_tree_filter("")) == ((:tree,), true)
         # a job's progress: its panel, the tree and the running jobs
         @test narrow(() -> (s.review.progress[] = (3, 7))) == ((:tree, :review, :view), true)
         @test narrow(() -> (s.sweep.progress[] = (1, 5))) == ((:tree, :sweep, :view), true)

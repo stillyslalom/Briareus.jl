@@ -1,0 +1,520 @@
+// The Three.js scene of the 3D view. `SceneView` draws the scene layers that the server
+// sends (`Controllers.scene_layers`): it holds no scene content of its own, and it
+// rebuilds the objects of a layer when that layer arrives at a new revision.
+
+import * as THREE from "three";
+import type { SceneLayerName } from "../protocol";
+import { field, value, type Layer, type Points, type Segments, type Triangles } from "../session/layers";
+import { CadCamera, dot, sub, type Vec3 } from "./camera";
+import { colormapColor, scaleFraction } from "./colormaps";
+import { cutComponents, cutFlags, cutRegionOf, CutShader, isRemoved, NO_CUT, planeHandle, type CutRegion } from "./cut";
+import { raycast } from "./raycast";
+
+/**
+ * How the depth buffer keeps its precision from the target's sub-millimeter features to
+ * beams drawn to the chamber radius. `linear` is the plain depth buffer, which needs
+ * tight clip planes.
+ */
+export type DepthMode = "logarithmic" | "reversed" | "linear";
+
+/**
+ * The depth mode for this browser. A reversed floating-point depth buffer keeps early
+ * depth rejection, so it draws overlapping beam volumes faster than a logarithmic depth
+ * buffer, but it needs the `EXT_clip_control` extension. Without that extension the
+ * logarithmic buffer gives the same range.
+ */
+export function preferredDepthMode(): DepthMode {
+  const gl = document.createElement("canvas").getContext("webgl2");
+  const reversed = gl !== null && gl.getExtension("EXT_clip_control") !== null;
+  gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  return reversed ? "reversed" : "logarithmic";
+}
+
+/** The opacity of the semi-transparent components (`TRANSLUCENT_ALPHA` in `scene_layers.jl`). */
+const TRANSLUCENT_ALPHA = 0.3;
+const DEFAULT_COLOR = [0.55, 0.55, 0.55, 1] as const;
+const BACKGROUND = 0xf4f5f7;
+// The handle of the section plane: its color, and its length as a fraction of the target radius.
+const HANDLE_COLOR = 0x1f6feb;
+const HANDLE_LENGTH = 0.45;
+// The handle is drawn over the scene, so no part and no beam volume hides it.
+const handleMaterial = () => new THREE.MeshBasicMaterial({ color: HANDLE_COLOR, depthTest: false, depthWrite: false, transparent: true });
+
+// Colors pass through the renderer as display values, without a conversion to linear light.
+THREE.ColorManagement.enabled = false;
+
+interface Coloring {
+  /** Write the color of target triangle `k` (from 1) into `out` at `offset` as four numbers. */
+  write(k: number, out: Float32Array, offset: number): void;
+}
+
+/** The scale of a coloring by values: the colormap, the label, and the texts along it. */
+export interface ColorScale {
+  colormap: string;
+  label: string;
+  /** The texts at the low end, the middle, and the high end, as the server formats them. */
+  texts: string[];
+  /** The values at the low end and the high end. */
+  limits: [number, number];
+  /** Whether the scale is logarithmic, and whether the user locked its limits. */
+  log: boolean;
+  locked: boolean;
+  /** Whether the scale accepts a locked range and a logarithmic scale. */
+  adjustable: boolean;
+}
+
+/** The scale that a coloring layer asks a renderer to show, or `null` for none. */
+export function colorScaleOf(layer: Layer | undefined): ColorScale | null {
+  if (value<boolean>(layer, "colorbar") !== true) return null;
+  return {
+    colormap: value<string>(layer, "colormap") ?? "inferno",
+    label: value<string>(layer, "label") ?? "",
+    texts: value<string[]>(layer, "scale") ?? [],
+    limits: value<[number, number]>(layer, "limits") ?? [0, 1],
+    log: value<boolean>(layer, "log") === true,
+    locked: value<boolean>(layer, "locked") === true,
+    adjustable: value<boolean>(layer, "adjustable") === true,
+  };
+}
+
+function coloringOf(layer: Layer | undefined): Coloring {
+  const colors = field(layer, "colors", "array")?.data;
+  const values = field(layer, "values", "array")?.data;
+  if (value<string>(layer, "kind") === "values" && values !== undefined) {
+    const [lo, hi] = value<[number, number]>(layer, "limits") ?? [0, 1];
+    const colormap = value<string>(layer, "colormap") ?? "inferno";
+    const nan = value<number[]>(layer, "nan_color") ?? [...DEFAULT_COLOR];
+    const log = value<boolean>(layer, "log") === true;
+    return {
+      write(k, out, offset) {
+        const x = values[k - 1];
+        if (Number.isFinite(x)) {
+          colormapColor(colormap, scaleFraction(x, lo, hi, log), out, offset);
+          out[offset + 3] = 1;
+        } else {
+          out.set(nan, offset);
+        }
+      },
+    };
+  }
+  return {
+    write(k, out, offset) {
+      if (colors !== undefined && 4 * k <= colors.length) out.set(colors.subarray(4 * k - 4, 4 * k), offset);
+      else out.set(DEFAULT_COLOR, offset);
+    },
+  };
+}
+
+// One color per position from one color per item, where an item has `corners` positions
+// and `source[i]` names the target triangle of item `i`.
+function sourceColors(coloring: Coloring, source: ArrayLike<number>, corners: number, alpha?: number): Float32Array {
+  const out = new Float32Array(4 * corners * source.length);
+  for (let i = 0; i < source.length; i++) {
+    const first = 4 * corners * i;
+    coloring.write(source[i], out, first);
+    if (alpha !== undefined) out[first + 3] = alpha;
+    for (let c = 1; c < corners; c++) out.copyWithin(first + 4 * c, first, first + 4);
+  }
+  return out;
+}
+
+function hasAlpha(colors: Float32Array): boolean {
+  for (let i = 3; i < colors.length; i += 4) if (colors[i] < 1) return true;
+  return false;
+}
+
+// The geometry colors and the material settings for a primitive's colors: one color per
+// position, one color for every item, or no color.
+function colorSetup(geometry: THREE.BufferGeometry, colors: Float32Array, positionCount: number) {
+  const perPosition = colors.length === 4 * positionCount && positionCount > 1;
+  if (perPosition) geometry.setAttribute("color", new THREE.BufferAttribute(colors, 4));
+  const single = !perPosition && colors.length >= 4 ? colors : DEFAULT_COLOR;
+  const transparent = perPosition ? hasAlpha(colors) : single[3] < 1;
+  return {
+    vertexColors: perPosition,
+    color: perPosition ? new THREE.Color(1, 1, 1) : new THREE.Color().setRGB(single[0], single[1], single[2], THREE.SRGBColorSpace),
+    opacity: perPosition ? 1 : single[3],
+    transparent,
+    depthWrite: !transparent,
+  };
+}
+
+function meshOf(t: Triangles, colors: Float32Array = t.colors): THREE.Mesh | null {
+  if (t.positions.length === 0) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(t.positions, 3));
+  geometry.setAttribute("normal", new THREE.BufferAttribute(t.normals, 3));
+  if (t.faces.length > 0) geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(t.faces), 1));
+  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...colorSetup(geometry, colors, t.positions.length / 3) });
+  return new THREE.Mesh(geometry, material);
+}
+
+function linesOf(s: Segments, colors: Float32Array = s.colors): THREE.LineSegments | null {
+  if (s.positions.length === 0) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(s.positions, 3));
+  return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial(colorSetup(geometry, colors, s.positions.length / 3)));
+}
+
+function pointsOf(p: Points): THREE.Points | null {
+  if (p.positions.length === 0) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(p.positions, 3));
+  const material = new THREE.PointsMaterial({ size: 6, sizeAttenuation: false, ...colorSetup(geometry, p.colors, p.positions.length / 3) });
+  return new THREE.Points(geometry, material);
+}
+
+function disposeGroup(group: THREE.Group): void {
+  for (const child of [...group.children]) {
+    const object = child as THREE.Mesh;
+    object.geometry?.dispose();
+    (object.material as THREE.Material | undefined)?.dispose();
+    group.remove(child);
+  }
+}
+
+export class SceneView {
+  readonly camera = new CadCamera();
+  readonly depth: DepthMode;
+  readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly perspective = new THREE.PerspectiveCamera();
+  private readonly orthographic = new THREE.OrthographicCamera();
+  private readonly headlight = new THREE.DirectionalLight(0xffffff, 0.42 * Math.PI);
+  private readonly groups = new Map<SceneLayerName, THREE.Group>();
+  private readonly layers = new Map<SceneLayerName, Layer>();
+  private readonly cut = new CutShader();
+  private region: CutRegion = NO_CUT;
+  // The offset of the section plane while its handle is dragged, ahead of the server's.
+  private draggedOffset: number | null = null;
+  // The handle's shaft and head are unit shapes along +y, scaled to the handle's length.
+  private readonly handle = new THREE.Group();
+  private readonly handleShaft = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 12), handleMaterial());
+  private readonly handleHead = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20), handleMaterial());
+  private frame = 0;
+  /** Runs when the coloring changes, with the scale to show or `null` for none. */
+  onScale: (scale: ColorScale | null) => void = () => {};
+  /** The element that holds the layers' text labels, over the canvas. */
+  labelHost: HTMLElement | null = null;
+  /** Runs after each drawn frame, with the time that the draw calls took (ms). */
+  onFrame: (ms: number) => void = () => undefined;
+
+  constructor(canvas: HTMLCanvasElement, depth: DepthMode = preferredDepthMode()) {
+    this.depth = depth;
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      logarithmicDepthBuffer: depth === "logarithmic",
+      reversedDepthBuffer: depth === "reversed",
+    });
+    // The layer colors are display colors, so the renderer passes them through unconverted.
+    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+    this.renderer.setClearColor(BACKGROUND);
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.62 * Math.PI), this.headlight, this.headlight.target);
+    this.handleShaft.renderOrder = this.handleHead.renderOrder = 1000;
+    this.handle.add(this.handleShaft, this.handleHead);
+    this.handle.visible = false;
+    this.scene.add(this.handle);
+    this.camera.pick = (origin, direction) => this.raycast(origin, direction);
+    this.camera.onChange = () => this.invalidate();
+  }
+
+  /** Draw a layer at a new revision. The body takes its colors from the coloring layer. */
+  setLayer(layer: Layer): void {
+    this.layers.set(layer.name, layer);
+    if (layer.name === "coloring") {
+      this.recolorBody();
+      this.onScale(colorScaleOf(layer));
+    } else {
+      this.build(layer);
+    }
+    this.invalidate();
+  }
+
+  layer(name: SceneLayerName): Layer | undefined {
+    return this.layers.get(name);
+  }
+
+  private group(name: SceneLayerName): THREE.Group {
+    let group = this.groups.get(name);
+    if (group === undefined) {
+      group = new THREE.Group();
+      group.name = name;
+      this.groups.set(name, group);
+      this.scene.add(group);
+    }
+    disposeGroup(group);
+    return group;
+  }
+
+  private build(layer: Layer): void {
+    const group = this.group(layer.name);
+    const put = (key: string, object: THREE.Object3D | null) => {
+      if (object === null) return;
+      object.name = key;
+      group.add(object);
+    };
+    if (layer.name === "body") {
+      this.buildBody(layer, put);
+      this.flagCut();
+      return;
+    }
+    for (const [key, f] of Object.entries(layer.fields)) {
+      if (f.kind === "triangles") put(key, this.valueMesh(layer, key, f) ?? meshOf(f));
+      else if (f.kind === "segments") put(key, linesOf(f));
+      else if (f.kind === "points") put(key, pointsOf(f));
+    }
+    if (layer.name === "highlight") {
+      const triangles = group.getObjectByName("triangles") as THREE.Mesh | undefined;
+      if (triangles !== undefined) this.cut.applyTo(triangles.material as THREE.Material);
+      this.flagCut();
+    }
+    if (layer.name === "cut") {
+      // The layer's segments (the edges of the cut) are drawn above, and the region goes to the shaders.
+      this.region = cutRegionOf(layer);
+      this.cut.set(this.cutRegion());
+      this.flagCut();
+    }
+    if (layer.name === "beams") {
+      const rays = group.getObjectByName("rays");
+      if (rays !== undefined) rays.visible = value<string>(layer, "style") === "rays";
+    }
+  }
+
+  // The image that a diagnostic sees: one value per triangle on the layer's colormap.
+  private valueMesh(layer: Layer, key: string, t: Triangles): THREE.Mesh | null {
+    const values = field(layer, "values", "array")?.data;
+    if (layer.name !== "sight" || key !== "pixels" || values === undefined || 9 * values.length !== t.positions.length) return null;
+    const source = Int32Array.from(values, (_, i) => i + 1);
+    const opacity = value<number>(layer, "opacity") ?? 1;
+    return meshOf(t, sourceColors(coloringOf(layer), source, 3, opacity));
+  }
+
+  private buildBody(body: Layer, put: (key: string, object: THREE.Object3D | null) => void): void {
+    const coloring = coloringOf(this.layers.get("coloring"));
+    const source = (key: string) => (field(body, key, "array")?.data ?? new Int32Array()) as Int32Array;
+    const opaque = field(body, "opaque", "triangles");
+    const translucent = field(body, "translucent", "triangles");
+    const wire = field(body, "wire", "segments");
+    const sections = field(body, "sections", "segments");
+    const cut = (object: THREE.Mesh | THREE.LineSegments | null) => {
+      if (object !== null) this.cut.applyTo(object.material as THREE.Material);
+      return object;
+    };
+    if (opaque !== undefined) put("opaque", cut(meshOf(opaque, sourceColors(coloring, source("opaque_source"), 3))));
+    if (translucent !== undefined) {
+      put("translucent", cut(meshOf(translucent, sourceColors(coloring, source("translucent_source"), 3, TRANSLUCENT_ALPHA))));
+    }
+    if (wire !== undefined) put("wire", cut(linesOf(wire, sourceColors(coloring, source("wire_source"), 2))));
+    if (sections !== undefined) put("sections", linesOf(sections));
+  }
+
+  // New colors on the body's objects, which keep their positions.
+  private recolorBody(): void {
+    const body = this.layers.get("body");
+    const group = this.groups.get("body");
+    if (body === undefined || group === undefined) return;
+    const coloring = coloringOf(this.layers.get("coloring"));
+    const recolor = (key: string, sourceKey: string, corners: number, alpha?: number) => {
+      const object = group.getObjectByName(key) as THREE.Mesh | undefined;
+      const source = field(body, sourceKey, "array")?.data;
+      if (object === undefined || source === undefined) return;
+      object.geometry.setAttribute("color", new THREE.BufferAttribute(sourceColors(coloring, source, corners, alpha), 4));
+    };
+    recolor("opaque", "opaque_source", 3);
+    recolor("translucent", "translucent_source", 3, TRANSLUCENT_ALPHA);
+    recolor("wire", "wire_source", 2);
+  }
+
+  // Mark the positions that the cut applies to, on the body's objects and the highlight.
+  // The marks come from three layers (the body's components, the cut's components, and the
+  // highlight's triangles), so each of them sets the marks again when it arrives.
+  private flagCut(): void {
+    const body = this.layers.get("body");
+    const component = field(body, "component", "array")?.data;
+    const cut = cutComponents(this.layers.get("cut"));
+    const flag = (name: SceneLayerName, key: string, sourceKey: string, corners: number) => {
+      const object = this.groups.get(name)?.getObjectByName(key) as THREE.Mesh | undefined;
+      if (object === undefined) return;
+      const count = object.geometry.getAttribute("position").count;
+      const source = field(this.layers.get(name), sourceKey, "array")?.data;
+      const fits = source !== undefined && corners * source.length === count;
+      const flags = fits ? cutFlags(source, corners, component, cut) : new Float32Array(count);
+      object.geometry.setAttribute("cutFlag", new THREE.BufferAttribute(flags, 1));
+    };
+    flag("body", "opaque", "opaque_source", 3);
+    flag("body", "translucent", "translucent_source", 3);
+    flag("body", "wire", "wire_source", 2);
+    flag("highlight", "triangles", "source", 3);
+  }
+
+  /** The cut region as drawn: the server's, with the offset of a handle drag in progress. */
+  cutRegion(): CutRegion {
+    return this.draggedOffset === null ? this.region : { ...this.region, offset: this.draggedOffset };
+  }
+
+  /**
+   * Draw the section plane at `offset` while its handle is dragged, before the server's
+   * cut layer follows. `null` returns to the server's offset.
+   */
+  dragCutOffset(offset: number | null): void {
+    this.draggedOffset = offset;
+    this.cut.set(this.cutRegion());
+    this.invalidate();
+  }
+
+  /**
+   * The handle of the section plane (`planeHandle`), drawn from the plane's point nearest
+   * to the target center over a fraction of the target radius. `null` without a plane cut.
+   */
+  cutHandle(): { base: Vec3; tip: Vec3; length: number } | null {
+    const { center, radius } = this.camera.home;
+    const length = HANDLE_LENGTH * radius;
+    const ends = planeHandle(this.cutRegion(), center, length);
+    return ends === null ? null : { ...ends, length };
+  }
+
+  // The handle's arrow follows the plane and the target's size on every frame.
+  private placeHandle(): void {
+    const handle = this.cutHandle();
+    this.handle.visible = handle !== null;
+    if (handle === null) return;
+    const length = handle.length;
+    this.handle.position.set(...handle.base);
+    this.handle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...this.region.normal));
+    this.handleShaft.scale.set(0.022 * length, 0.74 * length, 0.022 * length);
+    this.handleShaft.position.set(0, 0.37 * length, 0);
+    this.handleHead.scale.set(0.075 * length, 0.26 * length, 0.075 * length);
+    this.handleHead.position.set(0, 0.87 * length, 0);
+  }
+
+  /** The distance along a ray to the drawn target, or `Infinity`. The ray passes through what the cut removes. */
+  raycast(origin: Vec3, direction: Vec3): number {
+    const body = this.layers.get("body");
+    const group = this.groups.get("body");
+    const region = this.cutRegion();
+    let best = Infinity;
+    for (const key of ["opaque", "translucent"]) {
+      const t = field(body, key, "triangles");
+      if (t === undefined) continue;
+      const flags = (group?.getObjectByName(key) as THREE.Mesh | undefined)?.geometry.getAttribute("cutFlag")?.array;
+      const kept =
+        region.kind === "none" || flags === undefined
+          ? undefined
+          : (position: number, distance: number) =>
+              flags[position] !== 1 ||
+              !isRemoved(region, [origin[0] + distance * direction[0], origin[1] + distance * direction[1], origin[2] + distance * direction[2]]);
+      best = Math.min(best, raycast(origin, direction, t.positions, t.faces, kept));
+    }
+    return best;
+  }
+
+  resize(width: number, height: number, pixelRatio: number): void {
+    this.camera.width = Math.max(width, 1);
+    this.camera.height = Math.max(height, 1);
+    this.renderer.setPixelRatio(pixelRatio);
+    this.renderer.setSize(width, height, false);
+    this.invalidate();
+  }
+
+  /** The Three.js camera at the pose of `camera`. */
+  syncCamera(): THREE.Camera {
+    const c = this.camera;
+    const { near, far } = c.clipPlanes(this.depth === "linear");
+    const { forward, right, up } = c.frame();
+    const camera = c.ortho ? this.orthographic : this.perspective;
+    camera.position.set(...c.eye);
+    camera.up.set(...up);
+    camera.lookAt(...c.lookat);
+    camera.near = near;
+    camera.far = far;
+    if (c.ortho) {
+      const hh = c.halfHeight();
+      this.orthographic.top = hh;
+      this.orthographic.bottom = -hh;
+      this.orthographic.right = hh * c.aspect;
+      this.orthographic.left = -hh * c.aspect;
+    } else {
+      this.perspective.fov = c.fov;
+      this.perspective.aspect = c.aspect;
+    }
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    // The light comes from behind the viewer's shoulder.
+    this.headlight.position.set(
+      -forward[0] + 0.35 * up[0] + 0.25 * right[0],
+      -forward[1] + 0.35 * up[1] + 0.25 * right[1],
+      -forward[2] + 0.35 * up[2] + 0.25 * right[2],
+    );
+    return camera;
+  }
+
+  /** The view-projection matrix as 16 numbers by column, for the server's `pick` method. */
+  viewProjection(): number[] {
+    const camera = this.syncCamera() as THREE.PerspectiveCamera | THREE.OrthographicCamera;
+    return new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).toArray();
+  }
+
+  /** Draw the scene on the next animation frame. */
+  invalidate(): void {
+    if (this.frame !== 0) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0;
+      this.render();
+    });
+  }
+
+  render(): void {
+    const start = performance.now();
+    this.placeHandle();
+    this.renderer.render(this.scene, this.syncCamera());
+    this.placeLabels();
+    this.onFrame(performance.now() - start);
+  }
+
+  /**
+   * The current view as a PNG image, without the page's overlays (the bar, the cube, the
+   * scale, and the text labels). The scene is drawn first, because the browser clears the
+   * drawing buffer after each frame.
+   */
+  picture(): Promise<Blob | null> {
+    this.render();
+    return new Promise((resolve) => this.renderer.domElement.toBlob(resolve, "image/png"));
+  }
+
+  // The text labels of the layers, as elements of the label host at the projected points.
+  private placeLabels(): void {
+    const host = this.labelHost;
+    if (host === null) return;
+    const { forward } = this.camera.frame();
+    let used = 0;
+    for (const layer of this.layers.values()) {
+      for (const f of Object.values(layer.fields)) {
+        if (f.kind !== "labels") continue;
+        for (let i = 0; i < f.texts.length; i++) {
+          const p: Vec3 = [f.positions[3 * i], f.positions[3 * i + 1], f.positions[3 * i + 2]];
+          const ahead = this.camera.ortho || dot(sub(p, this.camera.eye), forward) > 0;
+          const node = (host.children[used] as HTMLElement | undefined) ?? host.appendChild(document.createElement("span"));
+          const [x, y] = this.camera.project(p);
+          node.textContent = f.texts[i];
+          node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+          node.style.display = ahead ? "" : "none";
+          used++;
+        }
+      }
+    }
+    while (host.children.length > used) host.lastElementChild?.remove();
+  }
+
+  /** The counts of the last drawn frame. */
+  stats(): { calls: number; triangles: number } {
+    const { calls, triangles } = this.renderer.info.render;
+    return { calls, triangles };
+  }
+
+  dispose(): void {
+    if (this.frame !== 0) cancelAnimationFrame(this.frame);
+    for (const group of this.groups.values()) disposeGroup(group);
+    this.renderer.dispose();
+  }
+}

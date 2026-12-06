@@ -221,13 +221,21 @@ end
 # role, its role (an index into `PIECE_ROLES`, from 0) and whether each role is allowed.
 function br_node_menu(id)
     sh = current_presenter()
-    sh === nothing && return fill(0, 6 + length(PIECE_ROLES))
+    sh === nothing && return [fill(0, 6 + length(PIECE_ROLES)); -1; 0]
     f, q = br_node_flags(id), br_node_quads(id)
     kind, key = selection_kind(String(id))
     pr = kind in (:comp, :window) ? piece_roles(sh.sess.target, Symbol(key)) : nothing
+    # The last two entries serve a menu opened from the 3D view, which has no tree row to
+    # read them from. The first is the display mode that the node's components share (an
+    # index into `displayLabels`): -1 for a node without components, and the number of
+    # modes when the components differ. The second is whether the node is selected.
+    modes = Symbol[display_mode(sh.sess.view, c) for c in node_components(sh.sess, String(id))]
+    display = isempty(modes) ? -1 : allequal(modes) ? findfirst(==(modes[1]), DISPLAY_MODES) - 1 :
+              length(DISPLAY_MODES)
     return Int[f[1], f[2], q[1], q[2], pr !== nothing && length(pr.roles) > 1,
                pr === nothing ? 0 : findfirst(==(pr.role), PIECE_ROLES) - 1,
-               (pr !== nothing && r in pr.roles for r in PIECE_ROLES)...]
+               (pr !== nothing && r in pr.roles for r in PIECE_ROLES)..., display,
+               String(id) in selected_ids(sh.sess.view)]
 end
 # Whether a node is shown in the 3D view and takes part in the calculations, for the
 # tree's right-click menu: [shown, included].
@@ -321,6 +329,7 @@ function br_node_include(id, on)
     end
 end
 br_toggle_expand(id) = _with_shell(sh -> toggle_expanded!(sh.sess.view, String(id)), _DIRTY_OBSERVED)
+br_tree_filter(text) = _with_shell(sh -> set_tree_filter!(sh.sess.view, String(text)), _DIRTY_OBSERVED)
 function br_tree_on(id, on)
     _with_shell() do sh
         sess = sh.sess
@@ -348,7 +357,7 @@ function br_new_target(starter)
         new_target!(sh.sess, s === :empty ? :none : s) || return
         select!(sh.sess.view, "target")
         sh.sess.status[] = s === :empty ? "new target: empty (Insert adds parts)" :
-                           "new target: " * STARTER_LABELS[s] * " · " * Controllers.beams_label(sh.sess.beams)
+                           "new target: " * STARTER_LABELS[s] * ", " * Controllers.beams_label(sh.sess.beams)
     end
 end
 # The frame of the selection, where Insert places a starter: a part's, a piece's (its
@@ -531,9 +540,9 @@ function _frame_info(sess, p)
     nb = count(==(p.name), sess.beams.aim_frame[])
     nu = length(frame_users(sess.target, p.name))
     use = join(filter(!isempty, [nb == 0 ? "" : nb == 1 ? "1 beam aims in it" : "$nb beams aim in it",
-                                 nu == 0 ? "" : nu == 1 ? "1 part or frame placed in it" : "$nu parts or frames placed in it"]), " · ")
-    return @sprintf("origin (%.4g, %.4g, %.4g) mm · z at θ %.4g°, φ %.4g°", F.origin..., θ, φ) *
-           (isempty(use) ? "" : " · " * use)
+                                 nu == 0 ? "" : nu == 1 ? "1 part or frame placed in it" : "$nu parts or frames placed in it"]), "; ")
+    return @sprintf("origin (%.4g, %.4g, %.4g) mm; z at θ %.4g°, φ %.4g°", F.origin..., θ, φ) *
+           (isempty(use) ? "" : "; " * use)
 end
 # An assembly's line under its name: its members, where its frame is, the beams aimed in it.
 function _assembly_info(sess, p)
@@ -543,8 +552,8 @@ function _assembly_info(sess, p)
     nb = count(==(p.name), sess.beams.aim_frame[])
     what = join(filter(!isempty, [nk == 1 ? "1 part" : "$nk parts",
                                   na == 0 ? "" : na == 1 ? "1 assembly" : "$na assemblies",
-                                  nb == 0 ? "" : nb == 1 ? "1 beam aims in it" : "$nb beams aim in it"]), " · ")
-    return what * @sprintf(" · origin (%.4g, %.4g, %.4g) mm", F.origin...)
+                                  nb == 0 ? "" : nb == 1 ? "1 beam aims in it" : "$nb beams aim in it"]), ", ")
+    return what * @sprintf(", origin (%.4g, %.4g, %.4g) mm", F.origin...)
 end
 # The model tree's assembly commands. New assembly: of the selected parts and assemblies
 # (an empty one with none), selected and open.
@@ -661,7 +670,7 @@ function _step_rows(sess, i)
     end
     for (k, st) in enumerate(p.steps)
         kind = step_kind(st)
-        push!(rows, StepRow(k, "head", "", "$k · " * PART_STEP_LABELS[kind], "",
+        push!(rows, StepRow(k, "head", "", "$k. " * PART_STEP_LABELS[kind], "",
                             r === nothing ? "" : _step_note(r, k, st), "", 0))
         if hasfield(typeof(st), :ref)
             opts, labels = _step_ref_options(sess, p, st)
@@ -875,7 +884,7 @@ function _refresh_frames!(sh)
     bs = sh.sess.beams.beams[]
     if get(sh.shown, "_portBeams", nothing) !== bs
         sh.shown["_portBeams"] = bs
-        _set!(sh, "portChoices", [@sprintf("%s · θ %.4g° φ %.4g°", q.name, q.theta, q.phi)
+        _set!(sh, "portChoices", [@sprintf("%s, θ %.4g° φ %.4g°", q.name, q.theta, q.phi)
                                   for q in port_choices(sh.sess.beams)])
     end
     _set!(sh, "frameCount", length(user_frames(sh.sess.target)))
@@ -1005,8 +1014,8 @@ function br_remove_selected()
         n = length(r.removed)
         what = n <= 4 ? join(r.removed, ", ") : "$n items"
         kept = isempty(r.replaced) ? "" :
-               " · " * join(String.(r.replaced), ", ") * (length(r.replaced) == 1 ? " keeps its place" : " keep their places")
-        sess.status[] = "removed " * what * kept * (r.ok ? "" : " · " * sess.target.error[])
+               "; " * join(String.(r.replaced), ", ") * (length(r.replaced) == 1 ? " keeps its place" : " keep their places")
+        sess.status[] = "removed " * what * kept * (r.ok ? "" : "; " * sess.target.error[])
     end
 end
 # Beams
@@ -1080,7 +1089,7 @@ function br_set_facility(f)
         f = _sym(f)
         f === s.beams.facility[] && return
         set_facility!(s.beams, f; target = s.target)
-        s.status[] = "facility: " * FACILITY_LABELS[f] * " · " *
+        s.status[] = "facility: " * FACILITY_LABELS[f] * "; " *
                      (isempty(s.beams.beams[]) ? "no built-in beams: import a beam table (File)" : beams_summary(s.beams))
     end
 end
@@ -1122,7 +1131,7 @@ function br_split_quads(id)
         n == 0 && (sess.status[] = bt.error[]; return)
         _reselect_quads!(sh, ids, quads, true)
         sess.status[] = (n == 1 ? "split $(quads[1]) into its four beams" : "split $n quads into their beams") *
-                        ": the quad stays the unit of pointing and power · compute the drive again"
+                        ": the quad stays the unit of pointing and power; compute the drive again"
     end
 end
 function br_merge_quads(id)
@@ -1136,7 +1145,7 @@ function br_merge_quads(id)
         n == 0 && (sess.status[] = bt.error[]; return)
         _reselect_quads!(sh, ids, quads, false)
         sess.status[] = (n == 1 ? "merged $(quads[1]) into one beam" : "merged $n quads into one beam each") *
-                        " · compute the drive again"
+                        "; compute the drive again"
     end
 end
 # Session files and undo
@@ -1556,6 +1565,16 @@ br_cancel_all() = _with_shell(sh -> (cancel_optimize!(sh.sess); cancel_clearance
                                      cancel_talis!(sh.sess); cancel_sweep!(sh.sess)))
 # Viewer
 br_set_color(mode) = _with_shell(sh -> set_color!(sh.sess, _sym(mode)), _DIRTY_OBSERVED)
+# The range of the current coloring's scale, as text: locked to (lo, hi), or the range of
+# the drawn values when both are empty.
+function br_color_limits(lo, hi)
+    _with_shell(_DIRTY_OBSERVED) do sh
+        auto = isempty(strip(string(lo))) && isempty(strip(string(hi)))
+        set_color_scale!(sh.sess.view; limits = auto ? nothing :
+                         (_parse(lo, "the low end of the color scale"), _parse(hi, "the high end of the color scale")))
+    end
+end
+br_color_log(on) = _with_shell(sh -> set_color_scale!(sh.sess.view; log = Bool(on)), _DIRTY_OBSERVED)
 br_beam_style(s) = _with_shell(sh -> (s = _sym(s); s in BEAM_STYLES && Controllers._assign!(sh.sess.view.beams, s)), _DIRTY_OBSERVED)
 br_omega1_contour(s) = _with_shell(sh -> set_omega1_contour!(sh.sess.view, _sym(s)), _DIRTY_OBSERVED)
 br_beam_color(s) = _with_shell(sh -> (s = _sym(s); s in BEAM_COLORINGS &&
@@ -1736,7 +1755,7 @@ function br_cad_prep(step)
             pv = curvature_preview(sess)
             isempty(pv) && return "No part has a role yet: give the suggested roles."
             role(n) = (i = part_index(sess.target, n); i === nothing ? "" : String(part_role(sess.target.parts[][i])))
-            return join((@sprintf("%-20s %-9s cylinders %d · cones %d · spheres %d · tori %d · %.0f%% flat", r.part,
+            return join((@sprintf("%-20s %-9s cylinders %d, cones %d, spheres %d, tori %d, %.0f%% flat", r.part,
                                   role(r.part), r.cylinders, r.cones, r.spheres, r.tori, 100 * r.flat) for r in pv), "\n")
         end
     catch err
@@ -1792,7 +1811,7 @@ br_projection(ortho) = _with_shell(sh -> (view_command!(sh.view, :projection, Bo
 br_turntable(on) = _with_shell(sh -> (view_command!(sh.view, :turntable, Bool(on)); _set!(sh, "turntable", Bool(on))))
 
 begin
-    @commands br_grab_started br_select br_select_add br_toggle_expand br_tree_on
+    @commands br_grab_started br_select br_select_add br_toggle_expand br_tree_filter br_tree_on
     @commands br_select_range br_node_menu br_node_show br_node_include
     @commands br_undo br_redo br_open_session br_save_session br_reload_cad_sources br_keep_cad_copies
     @commands br_relink_part br_part_from_source
@@ -1827,6 +1846,7 @@ begin
     @commands br_rv_role br_rv_edit br_rv_wings br_rv_quality br_rv_start br_rv_cancel br_cm_show br_cm_radius br_roe_pick br_roe_clear br_cm_surface br_cm_shadows br_cm_edit br_cm_export
     @commands br_rv_export br_export_plot br_tl_role br_tl_edit br_tl_pivot br_tl_omega1 br_tl_start
     @commands br_tl_cancel br_tl_export br_tl_review br_canvas_grab_started br_cancel_all br_tl_tight br_tl_hide_curved br_tl_focus br_tl_view br_tl_pinch
+    @commands br_color_limits br_color_log
     @commands br_set_color br_beam_style br_beam_color br_roe_start br_beam_length br_set_cutaway br_show_off br_omega1_contour
     @commands br_cut_width br_cut_azimuth br_cut_toward_view br_cut_component
     @commands br_cut_kind br_cut_axis br_cut_range br_cut_plane br_cut_offset

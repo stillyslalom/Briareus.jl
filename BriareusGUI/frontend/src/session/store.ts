@@ -1,0 +1,69 @@
+// The client's copy of the presenter's state: the properties, the rows of every model,
+// and the revision of every scene layer. The server's messages are the only source of
+// this state, so no panel edits it directly.
+
+import { createStore, type StoreApi } from "zustand/vanilla";
+import type {
+  ChangesMessage,
+  DomainChanges,
+  ModelName,
+  Properties,
+  RowModels,
+  SceneLayerName,
+  StateMessage,
+} from "../protocol";
+
+export type ConnectionStatus = "connecting" | "open" | "closed";
+
+export type Rows = { [M in ModelName]: RowModels[M][] };
+
+export interface SessionState {
+  connection: ConnectionStatus;
+  /** Why the connection closed, or "". */
+  closedReason: string;
+  properties: Partial<Properties>;
+  rows: Partial<Rows>;
+  layers: Partial<Record<SceneLayerName, number>>;
+  /** Counts the server's requests to show a row again after a rejected edit. */
+  reshow: number;
+}
+
+export const initialState: SessionState = {
+  connection: "connecting",
+  closedReason: "",
+  properties: {},
+  rows: {},
+  layers: {},
+  reshow: 0,
+};
+
+/** The state after the message that a client receives on connection. */
+export function applyState(state: SessionState, message: StateMessage): SessionState {
+  return {
+    ...state,
+    connection: "open",
+    closedReason: "",
+    properties: message.properties,
+    rows: message.rows,
+    layers: message.layers,
+  };
+}
+
+/** The state after the changes of one tick. Unchanged members keep their identity. */
+export function applyChanges(state: SessionState, message: ChangesMessage): SessionState {
+  let properties = state.properties;
+  let rows = state.rows;
+  for (const changes of Object.values(message.domains) as DomainChanges[]) {
+    if (Object.keys(changes.properties).length > 0) properties = { ...properties, ...changes.properties };
+    if (Object.keys(changes.rows).length > 0) rows = { ...rows, ...changes.rows };
+  }
+  const layers = Object.keys(message.layers).length > 0 ? { ...state.layers, ...message.layers } : state.layers;
+  const reshow = message.reshow.length > 0 ? state.reshow + 1 : state.reshow;
+  return { ...state, properties, rows, layers, reshow };
+}
+
+export type SessionStore = StoreApi<SessionState>;
+
+export function createSessionStore(): SessionStore {
+  return createStore<SessionState>(() => initialState);
+}

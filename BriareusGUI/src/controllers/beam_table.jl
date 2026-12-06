@@ -913,7 +913,7 @@ function beams_summary(bt::BeamTable)
     n == 0 && return "no beams"
     act = active_beams(bt)
     P = sum(b.power for b in act; init = 0.0)
-    return @sprintf("%d of %d beams on · %.4g TW · %s", length(act), n, P, beams_label(bt))
+    return @sprintf("%d of %d beams on, %.4g TW, %s", length(act), n, P, beams_label(bt))
 end
 
 "Ports of a beam list (what a deposition operator is tied to)."

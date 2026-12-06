@@ -498,7 +498,7 @@ end
     @test dr.scenario[] === sc && dr.lookup[].foil === :foil_b && isequal(dr.result[].spot, spot(:foil_b))
     "target" in s.view.expanded[] || toggle_expanded!(s.view, "target")
     detail(n) = only(x for x in model_tree(s) if x.label == n).detail
-    @test detail("foil_b") == "foil · active" && detail("foil_a") == "foil" && detail("sphere_1") == ""
+    @test detail("foil_b") == "active foil" && detail("foil_a") == "foil" && detail("sphere_1") == ""
     # the optimizer's foil objective and the sweep take the active foil
     st = s.optimize
     set_objective!(st, :irradiance)

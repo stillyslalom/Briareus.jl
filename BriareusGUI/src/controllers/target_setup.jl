@@ -114,7 +114,7 @@ function target_waiting(ts::TargetSetup)
     isempty(ts.fitting[]) ||
         push!(out, "fitting the capsule to " * join(sort!(String.(collect(ts.fitting[]))), ", "))
     ts.building[] && isempty(ts.pending[]) && push!(out, "building the target")
-    return join(out, " · ")
+    return join(out, "; ")
 end
 
 # Run `f()` once the target of the committed design is in `target` (at once if it is).
@@ -423,7 +423,7 @@ function target_summary(ts::TargetSetup)
     nw > 0 && (kind *= nw == 1 ? " with 1 window" : " with $nw windows")
     no > 0 && (kind *= nh == 0 ? (no == 1 ? " of 1 part" : " of $no parts") : no == 1 ? " + 1 part" : " + $no parts")
     w = target_waiting(ts)
-    return "$kind · $(nelements(t)) elements" * (isempty(w) ? "" : " · " * w)
+    return "$kind, $(nelements(t)) elements" * (isempty(w) ? "" : "; " * w)
 end
 
 """

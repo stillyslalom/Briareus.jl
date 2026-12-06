@@ -180,6 +180,12 @@ layer_array(data, d, T) = collect(reinterpret(T, data[d["offset"]+1:d["offset"]+
     options = Dict("pixel" => pixel, "matrix" => matrix, "viewport" => [400, 400])
     beam = G.handle_request(sh, view, Dict("call" => "pick", "args" => [[0, -40, 30], [0, 1, 0], options]))
     @test beam["kind"] == "beam" && beam["beam"] > 0 && startswith(beam["id"], "beam:")
+    # the readout under the pointer: the text of a pick, on request
+    said(origin, more = Dict{String,Any}()) =
+        G.handle_request(sh, view, Dict("call" => "pick", "args" => [origin, [0, 1, 0], merge(more, Dict("describe" => true))]))
+    b0 = sess.beams.beams[][beam["beam"]]
+    @test !haskey(beam, "text") && said([0, -40, 0.3])["text"] == "Wall" && said([0, -40, 30])["text"] == "" &&
+          startswith(said([0, -40, 30], options)["text"], string(b0.name, ", group ", sess.beams.cluster[][beam["beam"]], ", port θ "))
 
     # view commands: the overlays in the layers, the others as messages
     G.with_presenter(() -> (G.br_fit_all(); G.br_look_from_port("80", "225")), sh)
@@ -187,6 +193,25 @@ layer_array(data, d, T) = collect(reinterpret(T, data[d["offset"]+1:d["offset"]+
     r0 = layer_revision(layers, :comparison)
     @test G.view_command!(view, :clear_comparison) === nothing && layer_revision(layers, :comparison) == r0 + 1 &&
           G.view_command!(view, :redraw) === nothing && length(view.outbox) == 2
+    # a look along a beam carries the beam's direction and aim; without a beam selected
+    # there is nothing to send
+    G.with_presenter(() -> (G.br_select("target"); G.br_look_along_beam()), sh)
+    @test length(view.outbox) == 2
+    G.with_presenter(() -> (G.br_select(beam["id"]); G.br_look_along_beam()), sh)
+    b1 = sess.beams.beams[][beam["beam"]]
+    look = view.outbox[end]
+    @test look["command"] == "look_along_beam" && look["args"] == [] &&
+          look["options"]["direction"] == collect(Briareus.direction(b1)) &&
+          look["options"]["center"] == collect(b1.aim) && look["options"]["radius"] == sess.target.target[].scale
+    # a look from a line of sight: toward the center of its field, fitted to at least 1 mm
+    line = Briareus.SightLine("los", 90.0, 0.0; field_of_view = 0.2, center = Briareus.Vec3(0.0, 0.0, 1.0))
+    G.view_command!(view, :look_from_sight, line)
+    look = view.outbox[end]
+    @test look["command"] == "look_from_sight" && look["args"] == [] && look["options"]["radius"] == 1.0 &&
+          look["options"]["center"] == [0.0, 0.0, 1.0] && look["options"]["direction"] == collect(-line.axis)
+    G.view_command!(view, :look_from_sight, line; radius = 3.5)
+    @test view.outbox[end]["options"]["radius"] == 3.5
+    resize!(view.outbox, 2)
 
     # The file in the repository is the generated source, and it declares every command,
     # row type, and property.
@@ -409,6 +434,21 @@ end
             f["kind"]["value"] == "values" && f["values"]["length"] == truth(() -> length(s.target.target[].tri_comp)) &&
                 any(>(0), layer_array(data, f["values"], Float32))
         end)
+        # a locked range on a logarithmic scale arrives with the layer, and the automatic
+        # linear scale returns
+        cmd("br_color_limits", "1e13", "4e14")
+        cmd("br_color_log", true)
+        see(:scale, shown() do
+            f = layer(:coloring)[1]["fields"]
+            f["limits"]["value"] == [1e13, 4e14] && f["locked"]["value"] === true && f["log"]["value"] === true &&
+                f["adjustable"]["value"] === true && f["scale"]["value"] == ["1×10¹³", "6.32×10¹³", "4×10¹⁴"]
+        end)
+        cmd("br_color_limits", "", "")
+        cmd("br_color_log", false)
+        see(:autoscale, shown() do
+            f = layer(:coloring)[1]["fields"]
+            f["locked"]["value"] === false && f["log"]["value"] === false && f["limits"]["value"][1] == 0
+        end)
         cmd("br_select", "task:drive")
         cmd("br_set_view", "map")
         see(:map, c.properties["mainCanvas"] == "map" && cmd("plot", "flux_map") isa AbstractDict)
@@ -574,7 +614,7 @@ end
     end
     @info "server scenario" seconds = round(time() - t0; digits = 1)
     expected = [:target, :windows, :part, :mesh, :steps, :remove, :tree_beams, :visrad, :volumes, :pick, :drive, :field,
-                :map, :optimize, :capsule, :applied, :clearance, :talis, :slice, :plots, :talis_csv, :along_beam, :group,
+                :scale, :autoscale, :map, :optimize, :capsule, :applied, :clearance, :talis, :slice, :plots, :talis_csv, :along_beam, :group,
                 :split, :undo, :redo, :session, :xray, :side, :port, :retune_started, :retune, :history_started,
                 :history, :time_chart, :time_now, :custom, :stl]
     seen == expected || @info "server scenario stages" missing = setdiff(expected, seen) extra = setdiff(seen, expected)

@@ -384,7 +384,7 @@ function start_history!(sess::DesignSession)
             tm.history[] = h
             _assign!(tm.chart, :drive)
             k = argmax(h.Tr)
-            tm.status[] = @sprintf("%d steps in %s · peak Tr %.1f eV at %.2f ns", length(h.time),
+            tm.status[] = @sprintf("%d steps in %s, peak Tr %.1f eV at %.2f ns", length(h.time),
                                    _seconds(h.seconds), h.Tr[k], h.time[k])
         end
     end)

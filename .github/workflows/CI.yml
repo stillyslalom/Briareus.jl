@@ -111,6 +111,38 @@ jobs:
         run: >
           xvfb-run -s '-screen 0 1024x768x24'
           julia --color=yes --project=BriareusGUI -e 'using Pkg; Pkg.test()'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: BriareusGUI/frontend/package-lock.json
+      - name: Run the frontend client against a session server
+        # the TypeScript client drives `briareus serve` from this checkout
+        working-directory: BriareusGUI/frontend
+        env:
+          JULIA_NUM_THREADS: '4'
+        run: |
+          npm ci
+          npm run test:server
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: BriareusGUI/frontend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: BriareusGUI/frontend/package-lock.json
+      - run: npm ci
+      - name: Check the types and build
+        run: npm run build
+      - name: Run the unit tests
+        run: npm test
   docs:
     name: Documentation
     runs-on: ubuntu-latest

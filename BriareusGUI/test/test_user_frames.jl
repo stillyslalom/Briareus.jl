@@ -91,7 +91,7 @@ end
     edit_beam_set!(bt, [b], :aim_y, "0")
     edit_beam_set!(bt, [b], :aim_z, "2")
     @test bt.beams[][b].aim ≈ 2 * port_vector(150.0, 236.25) atol = 1e-14
-    @test occursin("port Q31B · roll 30°", only(r for r in (toggle_expanded!(s.view, "frames"); model_tree(s))
+    @test occursin("port Q31B, roll 30°", only(r for r in (toggle_expanded!(s.view, "frames"); model_tree(s))
                                                if r.id == "frame:port_Q31B").detail)
     # beams without quads (OMEGA): each beam's port, by the beam's name, at its angles
     o = DesignSession(starter = :foil, resolution = :coarse)

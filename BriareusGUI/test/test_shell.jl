@@ -31,9 +31,15 @@ end
         refresh()
         @test sh.shown["triadSubject"] == "" && sh.scene.triad_target[] === nothing && sh.scene.triad_at[] === nothing
         # the row menu's numbers: shown, included, quads to split and merge, piece roles
-        @test B.br_node_menu("group:inner23") == [1, 1, 8, 0, 0, 0, 0, 0, 0]
+        # and the display mode that the node's components share (none for a beam node)
+        # and whether the node is selected
+        @test B.br_node_menu("group:inner23") == [1, 1, 8, 0, 0, 0, 0, 0, 0, -1, 1]
         m = B.br_node_menu("comp:hohlraum_cap_top")
         @test m[1:4] == [1, 1, 0, 0] && m[5] == 1 && m[6] == findfirst(==(:wall), PIECE_ROLES) - 1 && m[7:9] == [1, 1, 1]
+        @test m[10:11] == [0, 0] && B.br_node_menu("part:hohlraum")[10] == 0
+        B.br_set_display("comp:hohlraum_cap_top", "wireframe")
+        @test B.br_node_menu("comp:hohlraum_cap_top")[10] == 2 && B.br_node_menu("part:hohlraum")[10] == 4
+        B.br_set_display("comp:hohlraum_cap_top", "opaque")
         # A split from the Beams row turns the selected quad beams into the nodes of their
         # quads.
         q = s.beams.beams[][1].quad

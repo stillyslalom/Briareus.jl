@@ -115,7 +115,7 @@ export PartSpec, PartGeometry, PART_KINDS, PART_KIND_LABELS, PART_FIELDS, PART_S
        PIECE_ROLES, PIECE_ROLE_LABELS, piece_role, piece_roles, set_piece_role!,
        foil_names, active_foil, set_active_foil!, foil_components, observed_name, observed_flat, wall_names, rename_map,
        observed_components, wall_components, cavity_walls, observed_cavity,
-       export_target_stl, add_stl_parts!, fit_sphere, part_size_unit
+       export_target_stl, add_stl_parts!, fit_sphere, part_size_tip
 export HOHLRAUM_VALUES, HOHLRAUM_ENDS, HOHLRAUM_PROFILES, hohlraum_profile, edit_hohlraum_break!,
        add_hohlraum_break!, remove_hohlraum_break!,
        SPHERE_VALUES, hohlraum_pieces, piece_name, piece_frame_defs, piece_frame,
@@ -186,15 +186,15 @@ export ViewState, COLOR_MODES, COLOR_LABELS, BEAM_COLORINGS, PALETTE, component_
        cut_region, cut_pieces, cut_triangle, cut_angles, set_cut_line!, flip_cut!, CUT_FLATNESS,
        component_plane, cut_through_component!, DISPLAY_MODES, DISPLAY_LABELS, display_mode, set_display!,
        beam_drawn, set_beams_drawn!, beam_matrix,
-       cluster_colors, TreeRow, select!, select_add!, select_range!, selected_ids, toggle_expanded!,
-       picked_beam_id,
+       cluster_colors, TreeRow, select!, select_add!, select_range!, selected_ids, toggle_expanded!, set_tree_filter!,
+       set_color_scale!, picked_beam_id,
        selected_components, node_components,
        selection_kind, component_id, beam_id, model_tree, node_beams, selected_beams,
        selected_component, component_label, piece_label, window_of, part_node_id, frame_detail,
        set_triad!, drawn_triads
 export SceneLayers, SCENE_LAYERS, scene_layers, scene_layer, layer_revision, on_layers, ScenePoint, SceneColor,
        SceneTriangles, SceneSegments, ScenePoints, SceneLabels, scene_color, show_sight!, clear_sight!,
-       show_comparison!, clear_comparison!, PICK_PIXELS, pick_surface, pick_ghost, pick_beam, pick_scene,
+       show_comparison!, clear_comparison!, PICK_PIXELS, pick_surface, pick_ghost, pick_beam, pick_scene, pick_text,
        select_pick!, selection_bounds, selection_center, scene_bounds, beam_status
 export DesignSession, TASKS, TASK_LABELS, task_status, run_task!, follow_renames!, set_color!, drive_stale,
        build_scenario!, accept_optimum!, radiation_size, include_components!,
@@ -312,7 +312,7 @@ using PrecompileTools: @setup_workload, @compile_workload
         with_presenter(() -> br_select("target"), sh)
         tick!(sh)
         # The session server builds its messages and layer buffers, without a socket.
-        layers = scene_layers(sess)
+        layers = scene_layers(sess; clip = false)
         view = ServerView(layers)
         sh.view = view
         JSON.json(state_message(sh, layers))

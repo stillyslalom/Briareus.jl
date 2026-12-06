@@ -110,6 +110,11 @@ one of [`BEAM_SORT_COLUMNS`](@ref) (`:row`: the table's order; see
 [`sort_beam_rows!`](@ref)). It is a display choice, so it is neither saved nor an undo
 step.
 
+`color_limits` holds the locked range of a coloring's scale (color mode => `(lo, hi)`; a
+mode not listed takes the range of the drawn values), and `color_log` names the color
+modes drawn on a logarithmic scale ([`set_color_scale!`](@ref)). Both are display choices
+and are not saved.
+
 `camera` is the 3D view's camera pose, `(; eye, lookat, up, ortho, turntable)` (points
 and the up direction in mm as 3-tuples; orthographic projection, turntable rotation),
 or `nothing` for the default view (isometric, fitted to the target): the canvas keeps
@@ -154,6 +159,9 @@ struct ViewState
     beam_sort::Observable{Tuple{Symbol,Bool}}
     camera::Observable{Any}
     omega1_contour::Observable{Symbol}
+    tree_filter::Observable{String}
+    color_limits::Observable{Dict{Symbol,NTuple{2,Float64}}}
+    color_log::Observable{Set{Symbol}}
 end
 
 ViewState(; cut_components = ()) =
@@ -167,7 +175,9 @@ ViewState(; cut_components = ()) =
                         Observable((-Inf, Inf)), Observable((0.0, 0.0, 0.0)),
                         Observable((0.0, -1.0, 0.0)), Observable(0.0),
                         Observable((0.0, 0.0, 0.0)), Observable(0.0), Observable(Set{Symbol}()),
-                        Observable((:row, false)), Observable{Any}(nothing), Observable(:nominal))
+                        Observable((:row, false)), Observable{Any}(nothing), Observable(:nominal),
+                        Observable(""), Observable(Dict{Symbol,NTuple{2,Float64}}()),
+                        Observable(Set{Symbol}()))
 
 """
 The contours that the drawn 1ω footprints can follow ([`set_omega1_contour!`](@ref)): the
@@ -453,6 +463,53 @@ function toggle_expanded!(v::ViewState, id::AbstractString)
     return v
 end
 
+"""
+    set_tree_filter!(v::ViewState, text)
+
+Set the model tree's search text. While the text is not empty, [`model_tree`](@ref) lists
+the matching rows wherever they are, including rows under collapsed nodes, each below its
+ancestors. An empty text restores the tree with its expanded nodes.
+"""
+function set_tree_filter!(v::ViewState, text::AbstractString)
+    _assign!(v.tree_filter, String(strip(text)))
+    return v
+end
+
+"""
+    set_color_scale!(v::ViewState, mode = v.color[]; limits = missing, log = missing)
+
+Set the color scale of the coloring `mode` (one of [`COLOR_MODES`](@ref)). `limits = (lo,
+hi)` locks the scale to that range, which needs `lo < hi`, and `limits = nothing` returns
+to the range of the drawn values. `log = true` selects a logarithmic scale and `log =
+false` a linear one. An argument left `missing` keeps its setting.
+
+A logarithmic scale needs a positive low end. Where the range reaches zero or below, the
+scale starts three decades below its high end. The scale of a drive field holds for
+every step of a drive history, so a locked range also holds while the time cursor moves.
+"""
+function set_color_scale!(v::ViewState, mode::Symbol = v.color[]; limits = missing, log = missing)
+    mode in COLOR_MODES || throw(ArgumentError("color mode must be one of $COLOR_MODES"))
+    if limits === nothing
+        haskey(v.color_limits[], mode) && (v.color_limits[] = delete!(copy(v.color_limits[]), mode))
+    elseif limits !== missing
+        lo, hi = Float64(limits[1]), Float64(limits[2])
+        isfinite(lo) && isfinite(hi) && lo < hi ||
+            throw(ArgumentError("the range of a color scale needs a low end below its high end"))
+        get(v.color_limits[], mode, nothing) == (lo, hi) ||
+            (v.color_limits[] = merge(v.color_limits[], Dict(mode => (lo, hi))))
+    end
+    if log !== missing && (mode in v.color_log[]) != log
+        s = copy(v.color_log[])
+        log ? push!(s, mode) : delete!(s, mode)
+        v.color_log[] = s
+    end
+    return v
+end
+
+# The set of expanded nodes while the tree is searched: every node.
+struct _AllExpanded end
+Base.in(::Any, ::_AllExpanded) = true
+
 
 """
     selection_kind(id) -> (kind::Symbol, key::String)
@@ -496,10 +553,10 @@ A user frame's line in the model tree: its port (and roll) for a port frame, els
 frame it is placed in; "axes" when its triad is toggled on.
 """
 function frame_detail(p, v)
-    s = is_port_frame(p) ? "port " * p.object * (p.values[:rotation] == 0 ? "" : @sprintf(" · roll %.4g°", p.values[:rotation])) :
+    s = is_port_frame(p) ? "port " * p.object * (p.values[:rotation] == 0 ? "" : @sprintf(", roll %.4g°", p.values[:rotation])) :
         "in " * (p.frame === :tcc ? "TCC" : String(p.frame))
-    isempty(p.steps) || (s *= " · " * (length(p.steps) == 1 ? "1 step" : "$(length(p.steps)) steps"))
-    p.name in v.triads[] && (s *= " · axes")
+    isempty(p.steps) || (s *= ", " * (length(p.steps) == 1 ? "1 step" : "$(length(p.steps)) steps"))
+    p.name in v.triads[] && (s *= ", axes")
     return s
 end
 
@@ -654,11 +711,31 @@ _nbeams(n::Integer) = n == 1 ? "1 beam" : "$n beams"
 """
     model_tree(sess) -> Vector{TreeRow}
 
-The visible rows of the model tree, depth first.
+The visible rows of the model tree, depth first. A search text
+([`set_tree_filter!`](@ref)) limits the tree to the rows whose label and detail contain
+every word of the text, in any letter case, together with the ancestors of those rows.
 """
 function model_tree(sess)
+    words = split(lowercase(sess.view.tree_filter[]))
+    isempty(words) && return _tree_rows(sess, sess.view.expanded[])
+    rows = _tree_rows(sess, _AllExpanded())
+    keep = falses(length(rows))
+    for (i, r) in enumerate(rows)
+        text = lowercase(r.label * " " * r.detail)
+        all(w -> occursin(w, text), words) || continue
+        keep[i] = true
+        depth = r.depth
+        for j in i-1:-1:1
+            depth == 0 && break
+            rows[j].depth < depth && (keep[j] = true; depth = rows[j].depth)
+        end
+    end
+    return rows[keep]
+end
+
+function _tree_rows(sess, ex)
     v = sess.view
-    ex, sel = v.expanded[], Set(selected_ids(v))
+    sel = Set(selected_ids(v))
     rows = TreeRow[]
     ts = sess.target
     t = ts.target[]
@@ -672,7 +749,7 @@ function model_tree(sess)
         act = active_foil(ts)
         several = length(foil_names(ts)) > 1
         foiltxt(c) = !(c.name in foils) ? "" :
-                     several && (c.name === act || c.part === act) ? "foil · active" : "foil"
+                     several && (c.name === act || c.part === act) ? "active foil" : "foil"
         # a hohlraum part's piece holding a role other than its default (`piece_role`)
         function roletxt(c)
             _is_piece(c) || return ""
@@ -704,9 +781,9 @@ function model_tree(sess)
         end
         function comp_row!(c, incalc, depth)
             if incalc
-                kindtxt = c.kind === :aperture ? (c.name in lips ? "aperture · closing" : "aperture") :
+                kindtxt = c.kind === :aperture ? (c.name in lips ? "closing aperture" : "aperture") :
                           c.two_sided ? "two-sided" : ""
-                kindtxt = join(filter(!isempty, [foiltxt(c), roletxt(c), kindtxt]), " · ")
+                kindtxt = join(filter(!isempty, [foiltxt(c), roletxt(c), kindtxt]), ", ")
                 push!(rows, crow(component_id(ts, c.name), label(c), kindtxt, c.name;
                                  color = get(cols, c.name, ""), depth))
             else
@@ -722,7 +799,7 @@ function model_tree(sess)
             m = n == 0 ? "" : nvis == 0 ? "invisible" : nvis < n ? "mixed" :
                 all(==(modes[1]), modes) ? String(modes[1]) : "opaque"
             calc = nin == n ? "" : nin == 0 ? "not in calculations" : "partly in calculations"
-            return _row(id, depth, lab, join(filter(!isempty, [detail, calc]), " · "), expandable,
+            return _row(id, depth, lab, join(filter(!isempty, [detail, calc]), ", "), expandable,
                         id in ex, n == 0 ? -1 : _tri(nvis, n), "", sel; display = m)
         end
         ps = ts.parts[]
@@ -789,7 +866,7 @@ function model_tree(sess)
             gi = findall(==(g), cl)
             gid = "group:" * String(g)
             P = sum(bs[i].power for i in gi if en[i]; init = 0.0)
-            push!(rows, brow(gid, 1, String(g), _nbeams(length(gi)) * @sprintf(" · %.4g TW", P), true, gi;
+            push!(rows, brow(gid, 1, String(g), _nbeams(length(gi)) * @sprintf(", %.4g TW", P), true, gi;
                              color = ccol[g]))
             gid in ex || continue
             if hasquads
@@ -800,7 +877,7 @@ function model_tree(sess)
                     θ, φ = port_angles(bs[qi[1]])
                     push!(rows, brow(qid, 2, single ? bs[qi[1]].name : q,
                                      single ? @sprintf("θ %.1f° φ %.1f°", θ, φ) :
-                                              _nbeams(length(qi)) * @sprintf(" · θ %.1f° φ %.1f°", θ, φ),
+                                              _nbeams(length(qi)) * @sprintf(", θ %.1f° φ %.1f°", θ, φ),
                                      !single, qi))
                     (!single && qid in ex) || continue
                     for i in qi

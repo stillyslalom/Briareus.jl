@@ -261,16 +261,17 @@ piece_name(name::Symbol, piece::Symbol) = Symbol(name, :_, piece)
 Placement and material fields of every part: `(key, label, unit, default)`. The part
 is rotated by `rotation` about its axis, then tilted to polar angle `theta` and
 azimuth `phi` (VisRad's Polar/Azimuthal/Rotation order: the axis then points along
-`(θ, φ)`), then moved to `(x, y, z)`. `h` (mm) overrides the mesh element size (0:
-the target's; for a VisRad primitive, the VisRad grid, see [`part_size_unit`](@ref)).
+`(θ, φ)`), then moved to `(x, y, z)`. `h` (mm) overrides the mesh element size. With
+`h = 0` the part takes the target's element size, or the VisRad grid for a VisRad
+primitive ([`part_size_tip`](@ref)).
 A user frame and an assembly have the placement fields only: `albedo`, `conversion` and
 `h` belong to a surface.
 """
 const PART_FIELDS = ((:x, "x", "mm", 0.0), (:y, "y", "mm", 0.0), (:z, "z", "mm", 0.0),
                      (:theta, "Axis polar θ", "°", 0.0), (:phi, "Axis azimuth φ", "°", 0.0),
                      (:rotation, "Rotation about axis", "°", 0.0),
-                     (:albedo, "Albedo", "fraction re-emitted", 0.0), (:conversion, "Conversion", "laser → x-ray", 0.0),
-                     (:h, "Element size", "mm (0: target's)", 0.0))
+                     (:albedo, "Albedo", "", 0.0), (:conversion, "Conversion", "", 0.0),
+                     (:h, "Element size", "mm", 0.0))
 
 """
 Labels of the named frames that are not a part's: `:tcc`, the target chamber (VisRad's

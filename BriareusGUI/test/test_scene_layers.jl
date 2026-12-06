@@ -24,7 +24,7 @@
     seen = Any[]
     on_layers(n -> push!(seen, n), s)
     sess.view.cutaway[] = false
-    @test seen == [(:body, :coloring), (:highlight, :selected_beams)]
+    @test seen == [(:body, :cut, :coloring), (:highlight, :selected_beams)]
     @test layer_revision(s, :body) == 2 && layer_revision(s, :coloring) == 2 && layer_revision(s, :beams) == 1
     @test length(scene_layer(s, :body).opaque_source) == nopaque && isempty(scene_layer(s, :body).sections)
     # a drive field rebuilds the coloring only: one value per triangle on one scale
@@ -36,8 +36,43 @@
     @test col.kind === :values && col.colorbar && col.label == Controllers.DRIVE_FIELD_LABELS[:laser]
     @test col.colormap === :inferno && col.limits == (0.0, maximum(filter(isfinite, col.values[used])))
     @test col.limits[2] > 1e13 && length(col.values) == length(t.tri_area)
+    # the scale's texts: the low end, the middle, and the high end
+    @test col.scale == Controllers.scale_texts(col.limits) && col.scale[1] == "0" && occursin("×10¹", col.scale[3])
+    @test Controllers.scale_text.((0.0, 2.5e14, -1.25e-5, 9999.0, 12345.0, 0.001, 9.996e14, 1.0, -0.25)) ==
+          ("0", "2.5×10¹⁴", "-1.25×10⁻⁵", "1×10⁴", "1.23×10⁴", "0.001", "1×10¹⁵", "1", "-0.25")
+    # a locked range and a logarithmic scale rebuild the coloring only, and hold per color mode
+    auto = col.limits
+    @test col.adjustable && !col.locked && !col.log
+    empty!(seen)
+    set_color_scale!(sess.view; limits = (1e13, 4e14))
+    col = scene_layer(s, :coloring)
+    @test seen == [(:coloring,)] && col.limits == (1e13, 4e14) && col.locked && !col.log &&
+          col.scale == ["1×10¹³", "2.05×10¹⁴", "4×10¹⁴"]
+    set_color_scale!(sess.view; limits = (1e13, 4e14))            # the same range: no rebuild
+    @test length(seen) == 1
+    set_color_scale!(sess.view; log = true)
+    col = scene_layer(s, :coloring)
+    @test col.log && col.locked && col.limits == (1e13, 4e14) && col.scale == ["1×10¹³", "6.32×10¹³", "4×10¹⁴"]
+    # without a lock, a logarithmic scale that reaches zero spans three decades
+    set_color_scale!(sess.view; limits = nothing)
+    col = scene_layer(s, :coloring)
+    @test col.log && !col.locked && col.limits == (auto[2] / 1000, auto[2])
+    @test_throws ArgumentError set_color_scale!(sess.view; limits = (2.0, 1.0))
+    @test_throws ArgumentError set_color_scale!(sess.view, :nothing_like_a_mode; log = true)
+    set_color_scale!(sess.view, :radiosity; limits = (0.0, 1.0))  # another mode's scale: this one stays
+    @test scene_layer(s, :coloring).limits == (auto[2] / 1000, auto[2])
+    set_color_scale!(sess.view; log = false)
+    @test scene_layer(s, :coloring).limits == auto && !scene_layer(s, :coloring).log
+    # the readout of a surface pick: the component, and the value with the unit of the scale
+    col = scene_layer(s, :coloring)
+    k = used[argmax(col.values[used])]
+    at(k) = (; kind = :surface, id = "", triangle = Int(k), beam = 0, distance = 1.0)
+    @test t.components[t.tri_comp[k]].name === :hohlraum_wall &&
+          pick_text(s, at(k)) == "Wall, " * col.scale[3] * " W/cm²"         # the largest value: the scale's high end
     set_color!(sess, :component)
-    @test scene_layer(s, :coloring).kind === :colors
+    @test pick_text(s, at(k)) == "Wall"
+    @test !scene_layer(s, :coloring).adjustable
+    @test scene_layer(s, :coloring).kind === :colors && isempty(scene_layer(s, :coloring).scale)
 
     # the beams: rays, aim points, and landing points, or volumes
     b = scene_layer(s, :beams)
@@ -108,6 +143,54 @@
     @test f.axes.colors[1:2:5] == collect(Controllers.TRIAD_COLORS)
 end
 
+@testset "scene layers: the cut as data for a renderer (no window)" begin
+    sess = DesignSession(resolution = :coarse)
+    t = sess.target.target[]
+    v = sess.view
+    clipped = scene_layers(sess)                    # the reference: pieces clipped exactly
+    s = scene_layers(sess; clip = false)
+    body, cut = scene_layer(s, :body), scene_layer(s, :cut)
+    # the body holds every drawn triangle whole, and the cut layer holds the region
+    @test length(body.opaque_source) == count(t.tri_opaque) && isempty(body.sections)
+    @test cut.kind === :sector && cut.region.kind === :sector && cut.width == v.cut_width[]
+    @test cut.axis == (0.0, 0.0, 1.0) && cut.from == (1.0, 0.0, 0.0) && cut.toward == (0.0, 1.0, 0.0)
+    @test cut.azimuth == v.cut_azimuth[] && cut.range == v.cut_range[]
+    @test cut.components == [UInt8(Controllers._in_cut(cut.region, c.name)) for c in t.components]
+    @test 0 < count(==(1), cut.components) < length(t.components)
+    # the edges of the cut are those of the clipped pieces, and a clipped scene leaves a
+    # renderer nothing to remove
+    @test !isempty(cut.sections) && cut.sections.positions == scene_layer(clipped, :body).sections.positions
+    @test scene_layer(clipped, :cut).kind === :none && isempty(scene_layer(clipped, :cut).sections)
+    @test scene_layer(clipped, :cut).region.kind === :sector
+    # a pick passes through the removed quadrant in both forms
+    o, d = (-20.0, -20.0, 0.0), (1.0, 1.0, 0.0) ./ sqrt(2)
+    hit = pick_surface(s, o, d)
+    @test hit == pick_surface(clipped, o, d) && t.components[t.tri_comp[hit[2]]].name === :capsule
+    # a change of the cut rebuilds the cut layer only
+    seen = Any[]
+    on_layers(n -> push!(seen, n), s)
+    set_cut!(v; width = 180)
+    @test seen == [(:cut,)] && layer_revision(s, :body) == 1 && layer_revision(s, :highlight) == 1
+    @test scene_layer(s, :cut).width == 180 &&
+          scene_layer(s, :cut).sections.positions == scene_layer(clipped, :body).sections.positions
+    # a plane cut: the normal, the offset, and the edges
+    empty!(seen)
+    set_cut_plane!(v; normal = (1.0, 0.0, 0.0), point = (0.0, 0.0, 0.0), offset = 0.5)
+    cut = scene_layer(s, :cut)
+    @test all(==((:cut,)), seen) && cut.kind === :plane && cut.normal == (1.0, 0.0, 0.0) && cut.offset == 0.5
+    @test !isempty(cut.sections) && cut.sections.positions == scene_layer(clipped, :body).sections.positions
+    @test all(p -> abs(p[1] - 0.5) < 1e-5, cut.sections.positions)
+    # the highlight holds whole triangles, each with its target triangle
+    select!(v, "part:capsule")
+    hl = scene_layer(s, :highlight)
+    @test length(hl.source) == length(hl.triangles.positions) ÷ 3 > 0
+    @test all(k -> t.components[t.tri_comp[k]].name === :capsule, hl.source)
+    # with the cutaway off there is nothing to remove
+    v.cutaway[] = false
+    @test scene_layer(s, :cut).kind === :none && isempty(scene_layer(s, :cut).sections) &&
+          layer_revision(s, :body) == 1
+end
+
 @testset "scene layers: picking and the overlays of a consumer (no window)" begin
     sess = DesignSession(resolution = :coarse)
     sess.view.cutaway[] = false
@@ -123,6 +206,7 @@ end
     p = pick_scene(s, o, d)
     @test p.kind === :surface && p.id == "comp:hohlraum_wall" && p.triangle == tri && p.distance == τ
     @test pick_scene(s, far, d).kind === :none && pick_surface(s, far, d) == (Inf, 0) && pick_ghost(sess, o, d) == (Inf, :none)
+    @test pick_text(s, p) == "Wall" && pick_text(s, pick_scene(s, far, d)) == ""
     # An invisible wall is passed through. An opaque surface behind a see-through wall is
     # picked, and without one the see-through wall is.
     set_display!(sess.view, :hohlraum_wall, :invisible)
@@ -149,6 +233,11 @@ end
     @test pick_beam(s, px, project) == i && pick_beam(s, (1e5, 1e5), project) === nothing
     pb = pick_scene(s, o, d; pixel = px, project)
     @test pb.kind === :beam && pb.beam == i && pb.id == picked_beam_id(sess, i)
+    bi = sess.beams.beams[][i]
+    said = match(r"^(.*), group (.*), port θ ([\d.]+)°, φ ([\d.]+)°$", pick_text(s, pb))
+    θ, φ = Briareus.port_angles(bi)
+    @test said !== nothing && said[1] == String(bi.name) && said[2] == String(sess.beams.cluster[][i]) &&
+          isapprox(parse(Float64, said[3]), θ; atol = 0.01) && isapprox(parse(Float64, said[4]), mod(φ, 360); atol = 0.01)
     select_pick!(sess, pb)
     @test selected_beams(sess) == [i] || sess.view.selection[] == pb.id
     sess.view.beams[] = :off

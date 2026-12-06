@@ -1,0 +1,146 @@
+// The window's pane layout: the 3D view in the central group, and the model tree, the
+// properties, and the results in collapsible groups at the left, right, and bottom edges.
+// The layout is view state, so it stays on the user's machine and never enters a session
+// file.
+
+import type { DockviewApi } from "dockview-react";
+
+/** The collapsible panes at the window's edges. */
+export type Pane = "left" | "right" | "bottom";
+export const PANES: readonly Pane[] = ["left", "right", "bottom"];
+
+/** What a keyboard shortcut does to the shell: toggle one pane, or toggle the focus mode. */
+export type ShellAction = Pane | "focus";
+
+/** The panels that every layout holds. A saved layout without one of them is discarded. */
+export const FIXED_PANELS = ["view3d", "tree", "properties", "beams"] as const;
+
+export interface KeyStroke {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+}
+
+/**
+ * The shell action of a key stroke: Ctrl+B, Ctrl+I, and Ctrl+J toggle the left, right, and
+ * bottom panes, and Shift+Space toggles the focus mode. `editing` says that a text box has
+ * the keyboard, where Shift+Space types a space.
+ */
+export function shortcutAction(stroke: KeyStroke, editing: boolean): ShellAction | null {
+  if (stroke.altKey) return null;
+  const command = stroke.ctrlKey || stroke.metaKey;
+  if (command && !stroke.shiftKey) {
+    const key = stroke.key.toLowerCase();
+    if (key === "b") return "left";
+    if (key === "i") return "right";
+    if (key === "j") return "bottom";
+    return null;
+  }
+  if (!command && stroke.shiftKey && stroke.key === " " && !editing) return "focus";
+  return null;
+}
+
+/** Where the layout is kept between visits. */
+export interface LayoutStore {
+  load(): string | null;
+  save(text: string): void;
+}
+
+const LAYOUT_KEY = "briareus.layout.1";
+
+/** The browser's local storage. A browser that refuses storage keeps no layout. */
+export const browserLayoutStore: LayoutStore = {
+  load() {
+    try {
+      return window.localStorage.getItem(LAYOUT_KEY);
+    } catch {
+      return null;
+    }
+  },
+  save(text) {
+    try {
+      window.localStorage.setItem(LAYOUT_KEY, text);
+    } catch {
+      // The layout is a convenience, so a full or disabled store is not an error.
+    }
+  },
+};
+
+/** Build the default layout in an empty dock. */
+export function buildDefaultLayout(api: DockviewApi): void {
+  api.addPanel({ id: "view3d", component: "viewport", title: "3D View", renderer: "always" });
+  const left = api.addEdgeGroup("left", { id: "left", initialSize: 270, minimumSize: 180 });
+  api.addPanel({ id: "tree", component: "tree", title: "Model Tree", position: { referenceGroup: left.id } });
+  // The properties keep 320 px, the width at which no number box is clipped.
+  const right = api.addEdgeGroup("right", { id: "right", initialSize: 340, minimumSize: 320 });
+  api.addPanel({ id: "properties", component: "properties", title: "Properties", position: { referenceGroup: right.id } });
+  const bottom = api.addEdgeGroup("bottom", { id: "bottom", initialSize: 240, minimumSize: 120, collapsed: true });
+  api.addPanel({ id: "beams", component: "beams", title: "Beams", position: { referenceGroup: bottom.id } });
+  for (const pane of PANES) placeHeader(api, pane);
+  api.getPanel("view3d")?.api.setActive();
+}
+
+/**
+ * Put a pane's header where its state needs it. An open pane has its tabs along the top.
+ * A collapsed side pane is a strip too narrow for tabs along the top, so its tabs run down
+ * the strip.
+ */
+export function placeHeader(api: DockviewApi, pane: Pane): void {
+  const group = api.getEdgeGroup(pane);
+  if (group === undefined) return;
+  const position = pane !== "bottom" && group.isCollapsed() ? pane : "top";
+  if (group.getHeaderPosition() !== position) group.setHeaderPosition(position);
+}
+
+/**
+ * Restore a saved layout. Returns `false`, with the dock left empty, when the text is not
+ * a layout of this application: a layout from an older version may name panels that are
+ * gone, or lack one that every layout holds.
+ */
+export function restoreLayout(api: DockviewApi, text: string | null): boolean {
+  if (text === null) return false;
+  try {
+    api.fromJSON(JSON.parse(text));
+    const complete = FIXED_PANELS.every((id) => api.getPanel(id) !== undefined) && PANES.every((pane) => api.getEdgeGroup(pane) !== undefined);
+    if (complete) return true;
+  } catch {
+    // An unreadable layout is discarded like an incomplete one.
+  }
+  api.clear();
+  for (const pane of PANES) if (api.getEdgeGroup(pane) !== undefined) api.removeEdgeGroup(pane);
+  return false;
+}
+
+/** Whether a pane is collapsed to its strip. A layout without the pane counts as collapsed. */
+export function isCollapsed(api: DockviewApi, pane: Pane): boolean {
+  return api.getEdgeGroup(pane)?.isCollapsed() ?? true;
+}
+
+export function setCollapsed(api: DockviewApi, pane: Pane, collapsed: boolean): void {
+  const group = api.getEdgeGroup(pane);
+  if (group === undefined) return;
+  if (collapsed) group.collapse();
+  else group.expand();
+}
+
+export function togglePane(api: DockviewApi, pane: Pane): void {
+  setCollapsed(api, pane, !isCollapsed(api, pane));
+}
+
+/**
+ * Toggle the focus mode, in which the 3D view has the whole window. `hidden` is `null`
+ * outside the focus mode, and inside it the panes that the mode collapsed. Returns the new
+ * value: entering the mode collapses every open pane, and leaving it opens those panes
+ * again.
+ */
+export function toggleFocus(api: DockviewApi, hidden: readonly Pane[] | null): readonly Pane[] | null {
+  if (hidden === null) {
+    const open = PANES.filter((pane) => !isCollapsed(api, pane));
+    for (const pane of open) setCollapsed(api, pane, true);
+    return open;
+  }
+  for (const pane of hidden) setCollapsed(api, pane, false);
+  return null;
+}

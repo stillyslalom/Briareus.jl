@@ -718,7 +718,7 @@ function sweep_brief(sw::SweepState)
     nb = count(w -> w.los_clear === false, rows)
     any(w -> w.los_clear !== missing, rows) && push!(parts, nb == 0 ? "line of sight clear" :
                                                             "line of sight blocked at $nb")
-    return join(parts, " · ")
+    return join(parts, ", ")
 end
 
 """
