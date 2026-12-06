@@ -206,7 +206,9 @@ also when the shell process ends for any other reason.
 `src/host.ts` separates the page from the program around it. In a browser, the page keeps
 the pane layout in local storage and offers a picture of the 3D view as a download. In
 the desktop window, the shell stores the layout in the application's configuration
-directory and saves a picture through a native file dialog. The shell also restores the
+directory and saves a picture through a native file dialog. A command that reads a file
+opens a native dialog in the desktop window. In a browser, the page asks for the path as
+text, because a browser gives a page no file paths. The shell also restores the
 window's size. It restores the position only while that position lies on an attached
 monitor, and the operating system places the window otherwise.
 
@@ -225,6 +227,42 @@ the target row or onto an assembly row moves the selected parts there with
 `br_move_into_assembly`. A right click on a tree row or on a part in the 3D view opens
 the same menu, which `nodeMenu.ts` builds from the node's `br_node_menu` flags. A right
 click on the empty view opens the view's menu.
+
+`src/inspector/` holds the Properties pane. `Inspector.tsx` selects one page for the
+selected node: the target, a part, a piece, a window, an assembly, a frame, a beam row,
+or an analysis. Each page groups its fields into collapsible sections, and the browser's
+local storage keeps which sections are closed. A field row places the label beside the
+control and moves the control below the label when the pane is too narrow for both, so
+the pane shows every field whole at its 320 px minimum width. The ⓘ button beside a
+section title or a label opens that topic in the Help panel.
+
+`src/help/` draws the Help panel from the Qt window's entries in
+`src/qml/common/help.js`, which Vite loads as a module. `entries.ts` replaces the entries
+for controls that differ in this frontend, such as the triad and the time bar.
+
+`src/timebar/` holds the time bar, which appears under the panes once a drive history
+exists. The bar switches the 3D view between the static drive and the history, steps and
+plays through the history, and shows the total laser power as a curve under the slider.
+The slider places each step at its time, because the steps are not evenly spaced.
+
+The bracket keys step back and forward, and the time field accepts a time in ns through
+`br_time_at`. Each change calls `br_time_step`, and the server's one `changes` message
+then updates the 3D coloring, the time charts' cursor, and the diagnostics together.
+While a reply is pending, the bar keeps only the newest requested step and sends it when
+the reply arrives, so a slow step builds no queue.
+
+The placement triad is a mode of the 3D view. The G key, the node menu's *Move with
+triad* line, or the button in a part's Placement section starts the mode for one part,
+and Esc or *Done* ends it. `viewport/triad.ts` holds the handle geometry and the drag
+arithmetic as pure functions, and `triadGizmo.ts` draws the handles in a second scene
+after a depth clear, so neither the target nor a beam volume hides them.
+
+A drag is smooth by default. Shift snaps a move to the *Move along* step and a turn to
+15°, and Ctrl+Shift snaps to a tenth of that step and to 1°. During a drag, `br_triad_preview` returns the
+rigid motion of each moved component and the status text without editing the design, and
+the view draws the moved components as a translucent copy. Releasing the handle commits
+one edit with `br_triad_move`. A click on a handle without a drag opens a box for an
+exact amount, which the server parses.
 
 The view bar at the top of the 3D view fits the view, toggles the cutaway, selects the
 target coloring, and saves the view as a PNG image. Its *Look from* menu lists the

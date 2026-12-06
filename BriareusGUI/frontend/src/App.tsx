@@ -4,6 +4,7 @@ import { browserHost, desktopHost, HostContext, inDesktopWindow, suppressPageMen
 import { Session, SessionContext, useProperty, useSession } from "./session/session";
 import { OverlayProvider } from "./shell/overlays";
 import { Shell } from "./shell/Shell";
+import { TimeBar } from "./timebar/TimeBar";
 
 function StatusBar() {
   const session = useSession();
@@ -39,6 +40,7 @@ function Workspace() {
       <main className="dock">
         <Shell />
       </main>
+      <TimeBar />
       <StatusBar />
     </div>
   );

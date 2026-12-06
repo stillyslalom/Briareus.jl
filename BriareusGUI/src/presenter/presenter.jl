@@ -480,6 +480,10 @@ function _refresh_beams!(sh::Presenter)
     _set!(sh, "hasQuads", !isempty(bt.beams[]) && all(b -> !isempty(b.quad), bt.beams[]))
     _set!(sh, "beamNames", [b.name for b in bt.beams[]])
     _set!(sh, "facility", String(bt.facility[]))
+    # the facility's beam sets, which the Beams page lists
+    presets = FACILITY_PRESETS[bt.facility[]]
+    _set!(sh, "presetKeys", String[String(p) for p in presets])
+    _set!(sh, "presetLabels", String[PRESET_LABELS[p] for p in presets])
     # (shown in the display order; each row keeps its number, which edits refer to)
     br = beam_rows(bt)
     # the power column's unit: per quad when every row is whole quads (a quad is the unit
@@ -873,6 +877,11 @@ function _refresh_time!(sh::Presenter)
     step = time_step(tm)
     _set!(sh, "timeStep", step === nothing ? 0 : step)
     _set!(sh, "timeLabel", time_label(sess))
+    # The time bar: the time (ns) and the total laser power (TW) of each step, for its
+    # slider and the curve under it, and the cursor's time as the text of its entry field.
+    _set!(sh, "timeTimes", h === nothing ? Float64[] : collect(Float64, h.time))
+    _set!(sh, "timePower", time_power(sess))
+    _set!(sh, "timeValue", step === nothing ? "" : @sprintf("%.2f", h.time[step]))
     # The 3D view shows the drive at the beam powers or a step of the history.
     _set!(sh, "timeMode", time_label(sess) == "" ? "beams" : "history")
     step === nothing || (sh.shown["_lastStep"] = step)

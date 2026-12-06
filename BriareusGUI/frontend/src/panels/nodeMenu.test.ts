@@ -49,6 +49,22 @@ describe("node menu", () => {
     expect(texts(one).slice(-3)).toEqual(["Ungroup", "Rename…", "Remove with its contents"]);
   });
 
+  it("offers the triad for one movable part, and marks the part that the triad is on", () => {
+    const flags = [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+    const part = menu({ id: "part:capsule", flags, triadSubject: "capsule" });
+    expect(texts(part).slice(-6)).toEqual(["Move with triad", "-", "New assembly of the selection", "Move into assembly…", "Rename…", "Remove"]);
+    expect(line(part, "Move with triad")).toMatchObject({ checked: false, action: { triad: "capsule" } });
+    expect(line(menu({ id: "part:capsule", flags, triadSubject: "capsule", triadPart: "capsule" }), "Move with triad").checked).toBe(true);
+    // a piece moves its part
+    expect(line(menu({ id: "comp:hohlraum_wall", flags, triadSubject: "hohlraum" }), "Move with triad").action).toEqual({ triad: "hohlraum" });
+    // no line for a selection that the triad cannot move, for several nodes, or for a beam row
+    const has = (input: Partial<Omit<NodeMenuInput, "flags">> & { id: string; flags?: number[] }) => texts(menu({ flags, ...input })).includes("Move with triad");
+    expect(has({ id: "part:capsule" })).toBe(false);
+    expect(has({ id: "part:capsule", triadSubject: "capsule", selectionCount: 2 })).toBe(false);
+    expect(has({ id: "group:inner23", flags: [1, 0, 8, 0, 0, 0, 0, 0, 0, -1, 1], triadSubject: "capsule" })).toBe(false);
+    expect(has({ id: "frame:stalk", flags: [0, 1, 0, 0, 0, 0, 0, 0, 0, -1, 1], triadSubject: "capsule" })).toBe(false);
+  });
+
   it("lists a frame's commands", () => {
     const lines = menu({ id: "frame:stalk", flags: [0, 1, 0, 0, 0, 0, 0, 0, 0, -1, 1] });
     expect(texts(lines)).toEqual(["Draw axes in the 3D view", "Insert frame in it", "Coordinate transform…", "-", "Rename…", "Remove"]);

@@ -231,6 +231,12 @@ export class CadCamera {
     this.onChange();
   }
 
+  /** The length (mm) that one pixel covers at a point. */
+  pixelSize(p: Vec3): number {
+    const depth = this.ortho ? norm(sub(this.lookat, this.eye)) : Math.max(dot(sub(p, this.eye), this.frame().forward), 1e-9);
+    return (2 * this.tanHalf * depth) / Math.max(this.height, 1);
+  }
+
   /** Translate the view so that a point at `depth` moves by `(dx, dy)` pixels with the pointer. */
   pan(dx: number, dy: number, depth: number = norm(sub(this.lookat, this.eye))): void {
     const { right, up } = this.frame();

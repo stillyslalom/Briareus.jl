@@ -16,6 +16,10 @@ export type PlotName = keyof typeof PLOT_FORMATS;
 export const SERVER_METHODS = ["plot", "pick", "camera", "bounds", "shutdown"] as const;
 export type ServerMethod = (typeof SERVER_METHODS)[number];
 
+// The placement triad's snap increments: a ring's step and fine step in degrees, and the
+// divisor that gives an arrow's fine step from the Move-along step.
+export const TRIAD_SNAP = { turn: 15.0, fineTurn: 1.0, fineDivisor: 10 } as const;
+
 export interface TreeItem {
   id: string;
   depth: number;
@@ -38,6 +42,7 @@ export interface FieldRow {
   unit: string;
   value: string;
   tip: string;
+  section: string;
 }
 
 export interface StepRow {
@@ -449,7 +454,9 @@ export interface Properties {
   ppStart: string;
   ppStop: string;
   preset: string;
+  presetKeys: string[];
   presetLabel: string;
+  presetLabels: string[];
   pulseShapeKeys: string[];
   pulseShapeLabels: string[];
   pulseUnit: string;
@@ -549,13 +556,16 @@ export interface Properties {
   timeHasPulses: boolean;
   timeLabel: string;
   timeMode: string;
+  timePower: number[];
   timeProgress: string;
   timeRunning: boolean;
   timeStale: boolean;
   timeStatus: string;
   timeStep: number;
   timeSteps: number;
+  timeTimes: number[];
   timeTitle: string;
+  timeValue: string;
   title: string;
   tlBrief: string;
   tlElapsed: string;
@@ -647,6 +657,7 @@ export interface Commands {
   br_sweep_part: [];
   br_triad_frame: [part: CommandArg];
   br_triad_move: [part: CommandArg, kind: CommandArg, axis: CommandArg, amount: CommandArg, second?: CommandArg];
+  br_triad_preview: [part: CommandArg, kind: CommandArg, axis: CommandArg, amount: CommandArg, second?: CommandArg];
   br_step_add: [index: CommandArg];
   br_step_remove: [k: CommandArg];
   br_step_move: [k: CommandArg, by: CommandArg];
@@ -727,6 +738,7 @@ export interface Commands {
   br_prepulse: [h: CommandArg, text: CommandArg];
   br_irr_threshold: [text: CommandArg];
   br_time_now: [];
+  br_time_at: [text: CommandArg];
   br_time_diagnostic: [id: CommandArg, on: CommandArg];
   br_diag_use_path: [id: CommandArg];
   br_diag_reload: [];

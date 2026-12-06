@@ -18,7 +18,7 @@ surface the clearance and TaLIS checks land the beams on; any number of parts, s
 """
 const PART_ROLES = (:none, :observed, :foil, :wall)
 
-const PART_ROLE_LABELS = Dict(:none => "None", :observed => "Observed (x-ray drive: a capsule or a face)",
+const PART_ROLE_LABELS = Dict(:none => "None", :observed => "Observed (x-ray drive: capsule or face)",
                               :foil => "Backlighter foil (spot uniformity)",
                               :wall => "Wall (re-emitting cavity surface)")
 

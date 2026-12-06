@@ -771,6 +771,17 @@ function time_step(tm::TimeState)
 end
 
 """
+    time_power(sess::DesignSession) -> Vector{Float64}
+
+Return the total laser power (TW) at each step of the drive history, or an empty vector
+without a history. A time bar draws this curve under its slider.
+"""
+function time_power(sess::DesignSession)
+    h = sess.time.history[]
+    return h === nothing ? Float64[] : collect(Float64, h.history.setup)
+end
+
+"""
     cursor_values(sess::DesignSession, field::Symbol) -> Union{Nothing,Vector{Float64}}
 
 Per-element values (W/cm², on the drive's elements) of `field` at the cursor's history

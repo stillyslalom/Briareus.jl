@@ -129,7 +129,8 @@ export FACILITIES, FACILITY_LABELS, FACILITY_PRESETS, facility_of, set_facility!
 export set_aim_frame!, follow_frames!, frame_point, beam_frames, preset_pointing,
        HOHLRAUM_PRESETS, facing_lehs, aim_in_lehs!
 export TRIAD_HANDLES, TRIAD_TURN_STEP, TRIAD_FINE, triad_subject, triad_target, triad_frame, triad_parts,
-       commit_triad!, move_with_triad!, triad_snap, triad_preview
+       commit_triad!, move_with_triad!, triad_snap, triad_preview, triad_moves, triad_text,
+       TRIAD_FINE_TURN_STEP
 export SweepState, SWEEP_QUALITY, SWEEP_AXES, SWEEP_MAX_STEPS, SWEEP_MODES, set_sweep!, set_sweep_step!,
        edit_sweep!, sweep_values, step_numbers, step_number,
        sweep_subjects, sweep_subject, sweep_frame, sweep_los, sweep_los_object, start_sweep!, cancel_sweep!,
@@ -152,7 +153,7 @@ export TimeState, DriveHistory, TIME_CHARTS, TIME_CHART_LABELS, set_chart!, load
        use_pulse_shape!, PULSE_SHAPES, PULSE_SHAPE_LABELS, PULSE_UNITS, set_pulse_unit!, start_history!,
        cancel_history!, history_stale,
        export_history, set_time_cursor!,
-       set_time_step!, time_step, cursor_values, cursor_range, time_label, time_chart,
+       set_time_step!, time_step, time_power, cursor_values, cursor_range, time_label, time_chart,
        DEFAULT_DIAGNOSTICS, refresh_diagnostics!, diagnostic_catalog, set_diagnostic!, use_path_diagnostic!,
        diagnostic_folders, add_diagnostic_folder!, remove_diagnostic_folder!, diagnostic_images,
        diagnostic_instruments, set_instrument!, set_configuration!, diagnostic_here, diagnostic_image,
@@ -286,6 +287,11 @@ using PrecompileTools: @setup_workload, @compile_workload
             time_chart(sess, c)
         end
         set_time_cursor!(sess, 6.0)
+        time_power(sess)
+        # a placement-triad drag's preview (compiled during the first drag otherwise)
+        triad_moves(sess, triad_parts(sess.target.parts[], 1, (:move, 3), 0.1))
+        triad_moves(sess, triad_parts(sess.target.parts[], 1, (:turn, 3), 15.0))
+        triad_text((:plane, 1), (0.1, 0.2), :tcc)
         # as in a window (jobs on workers, their results queued for the GUI thread):
         # leaving a part out of the calculations and putting it back (0.3 s of compilation
         # on the GUI thread at the first), and a workspace import's call (its body: one

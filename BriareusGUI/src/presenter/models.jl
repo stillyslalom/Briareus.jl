@@ -21,16 +21,27 @@ mutable struct TreeItem
     matrix::String                                 # a beam row's 2 × 3 dots, "" for none
 end
 
-# An editable field of the inspector: key, label, unit, value as text, and its tooltip
-# (`_FIELD_TIPS`, "" for none).
+# An editable field of the inspector: key, label, unit, value as text, its tooltip
+# (`_FIELD_TIPS`, "" for none), and the section of the page that shows it
+# (`_FIELD_SECTIONS`: "size", "placement", "material", "mesh", or "closure").
 mutable struct FieldRow
     key::String
     label::String
     unit::String
     value::String
     tip::String
+    section::String
 end
-FieldRow(key, label, unit, value) = FieldRow(key, label, unit, value, get(_FIELD_TIPS, String(key), ""))
+FieldRow(key, label, unit, value, tip = get(_FIELD_TIPS, String(key), "")) =
+    FieldRow(key, label, unit, value, tip, get(_FIELD_SECTIONS, String(key), "size"))
+
+# The section of each part, assembly, and frame field that is not a size.
+const _FIELD_SECTIONS = Dict(
+    "x" => "placement", "y" => "placement", "z" => "placement",
+    "pos_r" => "placement", "pos_phi" => "placement", "pos_theta" => "placement",
+    "theta" => "placement", "phi" => "placement", "rotation" => "placement",
+    "albedo" => "material", "conversion" => "material", "h" => "mesh",
+    "leh_closure_time" => "closure", "leh_closure_width" => "closure", "leh_open_fraction" => "closure")
 
 # The tooltips of the part, assembly and frame fields, by key.
 const _FIELD_TIPS = Dict(

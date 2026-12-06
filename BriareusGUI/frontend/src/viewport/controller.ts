@@ -9,6 +9,7 @@ import type { Session } from "../session/session";
 import { tweenPose, type Button, type Pixel, type Pose, type Vec3 } from "./camera";
 import { handleShift, segmentDistance } from "./cut";
 import type { SceneView } from "./scene";
+import { TriadMode } from "./triadMode";
 import { quarterTurn, type Turn } from "./ViewCube";
 
 const BUTTONS: Button[] = ["left", "middle", "right"];
@@ -60,6 +61,8 @@ export class ViewportController {
   private hoverPixel: Pixel | null = null;
   private hoverTimer: ReturnType<typeof setTimeout> | null = null;
   private describing = false;
+  /** The placement triad, which takes a press on one of its handles before the camera does. */
+  readonly triad: TriadMode;
 
   constructor(
     private readonly view: SceneView,
@@ -67,6 +70,8 @@ export class ViewportController {
     private readonly canvas: HTMLCanvasElement,
   ) {
     const camera = view.camera;
+    this.triad = new TriadMode(view, session);
+    this.cleanup.push(() => this.triad.dispose());
     camera.pivot = () => this.bounds?.selection?.center ?? null;
     camera.onChange = () => {
       view.invalidate();
@@ -85,11 +90,21 @@ export class ViewportController {
       if (event.button > 2) return;
       this.turn++;
       canvas.setPointerCapture(event.pointerId);
-      // A left press on the section plane's handle drags the plane; any other press is the camera's.
+      // A left press on a handle of the placement triad or on the section plane's handle
+      // drags that handle; any other press is the camera's.
+      if (event.button === 0 && this.triad.press(this.pixel(event))) {
+        this.clearHover();
+        canvas.style.cursor = "grabbing";
+        return;
+      }
       if (event.button === 0 && this.grabHandle(this.pixel(event))) return;
       camera.press(this.pixel(event), BUTTONS[event.button], { shift: event.shiftKey, ctrl: event.ctrlKey || event.metaKey });
     });
     listen("pointermove", (event) => {
+      if (this.triad.dragging) {
+        this.triad.move(this.pixel(event), event);
+        return;
+      }
       if (this.planeDrag !== null) {
         this.dragHandle(this.pixel(event));
         return;
@@ -97,8 +112,10 @@ export class ViewportController {
       camera.move(this.pixel(event));
       // A pointer that moves with no button held asks for the readout under it.
       if (event.buttons === 0) {
-        this.hover(this.pixel(event));
-        canvas.style.cursor = this.overHandle(this.pixel(event)) ? "grab" : "";
+        const onTriad = this.triad.hover(this.pixel(event));
+        if (onTriad) this.clearHover();
+        else this.hover(this.pixel(event));
+        canvas.style.cursor = onTriad || this.overHandle(this.pixel(event)) ? "grab" : "";
       } else {
         this.clearHover();
       }
@@ -106,6 +123,11 @@ export class ViewportController {
     listen("pointerleave", () => this.clearHover());
     listen("pointerup", (event) => {
       if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      if (this.triad.dragging) {
+        canvas.style.cursor = "";
+        void this.triad.release(this.pixel(event), event);
+        return;
+      }
       if (this.planeDrag !== null) {
         void this.releaseHandle();
         return;
@@ -116,6 +138,7 @@ export class ViewportController {
       else if (release.kind === "menu") void this.openMenu(release.pixel, event.clientX, event.clientY);
     });
     listen("pointercancel", () => {
+      this.triad.cancel();
       if (this.planeDrag !== null) void this.releaseHandle();
       camera.cancel();
     });

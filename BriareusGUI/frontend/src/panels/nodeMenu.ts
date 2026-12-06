@@ -9,7 +9,7 @@ import type { CommandName, Commands } from "../protocol";
 export type Invocation = { [K in CommandName]: [K, ...Commands[K]] }[CommandName];
 
 /** What a menu line does: run a command, or open a dialog that runs one. */
-export type NodeAction = { call: Invocation } | { ask: "rename"; name: string } | { ask: "group" } | { ask: "assembly" };
+export type NodeAction = { call: Invocation } | { ask: "rename"; name: string } | { ask: "group" } | { ask: "assembly" } | { triad: string };
 
 export type NodeMenuLine = null | { text: string; action: NodeAction; checked?: boolean; enabled?: boolean };
 
@@ -25,13 +25,17 @@ export interface NodeMenuInput {
   selectionCount: number;
   displayLabels: readonly string[];
   pieceRoleLabels: readonly string[];
+  /** The part that the selection can move with the placement triad (`triadSubject`), or `""`. */
+  triadSubject?: string;
+  /** The part that the triad is on, or `null` outside the triad mode. */
+  triadPart?: string | null;
 }
 
 export const DISPLAY_MODES = ["opaque", "transparent", "wireframe", "invisible"] as const;
 
 const call = (...invocation: Invocation): NodeAction => ({ call: invocation });
 
-export function nodeMenu({ id, flags, selectionCount, displayLabels, pieceRoleLabels }: NodeMenuInput): NodeMenuLine[] {
+export function nodeMenu({ id, flags, selectionCount, displayLabels, pieceRoleLabels, triadSubject = "", triadPart = null }: NodeMenuInput): NodeMenuLine[] {
   const colon = id.indexOf(":");
   const kind = colon < 0 ? id : id.slice(0, colon);
   const name = id.slice(colon + 1);
@@ -77,6 +81,12 @@ export function nodeMenu({ id, flags, selectionCount, displayLabels, pieceRoleLa
     lines.push({ text: "New assembly", action: call("br_new_assembly") });
   } else if (kind === "task") {
     lines.push({ text: "Run", action: call("br_run_task", name) });
+  }
+  // The triad moves the part that the selection names, so the line is for a single part,
+  // an assembly, or a piece of a part.
+  if (triadSubject !== "" && !several && (treeNode || kind === "comp" || kind === "window")) {
+    lines.push(null);
+    lines.push({ text: "Move with triad", checked: triadPart === triadSubject, action: { triad: triadSubject } });
   }
   if (treeNode) {
     lines.push(null);

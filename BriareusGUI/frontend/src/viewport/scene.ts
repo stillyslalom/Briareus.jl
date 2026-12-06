@@ -9,6 +9,8 @@ import { CadCamera, dot, sub, type Vec3 } from "./camera";
 import { colormapColor, scaleFraction } from "./colormaps";
 import { cutComponents, cutFlags, cutRegionOf, CutShader, isRemoved, NO_CUT, planeHandle, type CutRegion } from "./cut";
 import { raycast } from "./raycast";
+import { triadLength, type Handle, type TriadFrame } from "./triad";
+import { TriadGizmo, type TriadMove } from "./triadGizmo";
 
 /**
  * How the depth buffer keeps its precision from the target's sub-millimeter features to
@@ -192,6 +194,9 @@ export class SceneView {
   private readonly handleShaft = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 12), handleMaterial());
   private readonly handleHead = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20), handleMaterial());
   private frame = 0;
+  // The placement triad, drawn in a pass of its own over the scene.
+  private readonly gizmo = new TriadGizmo();
+  private triad: TriadFrame | null = null;
   /** Runs when the coloring changes, with the scale to show or `null` for none. */
   onScale: (scale: ColorScale | null) => void = () => {};
   /** The element that holds the layers' text labels, over the canvas. */
@@ -214,7 +219,7 @@ export class SceneView {
     this.handleShaft.renderOrder = this.handleHead.renderOrder = 1000;
     this.handle.add(this.handleShaft, this.handleHead);
     this.handle.visible = false;
-    this.scene.add(this.handle);
+    this.scene.add(this.handle, this.gizmo.preview);
     this.camera.pick = (origin, direction) => this.raycast(origin, direction);
     this.camera.onChange = () => this.invalidate();
   }
@@ -388,6 +393,27 @@ export class SceneView {
     this.handleHead.position.set(0, 0.87 * length, 0);
   }
 
+  /** Show the placement triad at a frame with one handle highlighted, or hide it for `null`. */
+  setTriad(frame: TriadFrame | null, hot: Handle | null = null): void {
+    this.triad = frame;
+    this.gizmo.highlight(hot);
+    this.invalidate();
+  }
+
+  /** The arrow length (mm) of the triad as drawn, which keeps one size on the screen. */
+  triadLength(): number {
+    return this.triad === null ? 0 : triadLength(this.camera, this.triad.origin);
+  }
+
+  /**
+   * Preview a triad drag: the components of each move at their new place, and the moved
+   * aim points. `null` removes the preview.
+   */
+  previewTriad(moves: readonly TriadMove[] | null, aims: readonly Vec3[] = []): void {
+    this.gizmo.setPreview(this.layers.get("body"), moves, aims);
+    this.invalidate();
+  }
+
   /** The distance along a ray to the drawn target, or `Infinity`. The ray passes through what the cut removes. */
   raycast(origin: Vec3, direction: Vec3): number {
     const body = this.layers.get("body");
@@ -464,10 +490,20 @@ export class SceneView {
     });
   }
 
-  render(): void {
+  /** Draw the scene, and the placement triad over it unless `triad` is `false`. */
+  render(triad = true): void {
     const start = performance.now();
     this.placeHandle();
-    this.renderer.render(this.scene, this.syncCamera());
+    const camera = this.syncCamera();
+    this.renderer.render(this.scene, camera);
+    this.gizmo.place(triad ? this.triad : null, this.triadLength());
+    if (this.gizmo.visible) {
+      // The triad's pass starts from an empty depth buffer, so the scene hides no handle.
+      this.renderer.autoClear = false;
+      this.renderer.clearDepth();
+      this.renderer.render(this.gizmo.scene, camera);
+      this.renderer.autoClear = true;
+    }
     this.placeLabels();
     this.onFrame(performance.now() - start);
   }
@@ -478,7 +514,7 @@ export class SceneView {
    * drawing buffer after each frame.
    */
   picture(): Promise<Blob | null> {
-    this.render();
+    this.render(false);
     return new Promise((resolve) => this.renderer.domElement.toBlob(resolve, "image/png"));
   }
 
@@ -515,6 +551,7 @@ export class SceneView {
   dispose(): void {
     if (this.frame !== 0) cancelAnimationFrame(this.frame);
     for (const group of this.groups.values()) disposeGroup(group);
+    this.gizmo.dispose();
     this.renderer.dispose();
   }
 }

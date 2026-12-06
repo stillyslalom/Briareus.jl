@@ -8,6 +8,8 @@ import { Colorbar } from "./Colorbar";
 import { ViewportController } from "./controller";
 import { Hud } from "./Hud";
 import { SceneView, type ColorScale, type DepthMode } from "./scene";
+import type { TriadEntry, TriadMode, TriadReadout } from "./triadMode";
+import { TriadOverlay } from "./TriadOverlay";
 import { cubeTransform, ViewCube, type Turn } from "./ViewCube";
 
 declare global {
@@ -35,6 +37,9 @@ export function Viewport() {
   const [frame, setFrame] = useState("");
   const [scale, setScale] = useState<ColorScale | null>(null);
   const [hover, setHover] = useState("");
+  const triad = useRef<TriadMode | null>(null);
+  const [readout, setReadout] = useState<TriadReadout | null>(null);
+  const [entry, setEntry] = useState<TriadEntry | null>(null);
   const ortho = useProperty("ortho") ?? false;
   const turntable = useProperty("turntable") ?? true;
   // The 3D view outlives a render, so it reaches the current menu function through a ref.
@@ -51,6 +56,9 @@ export function Viewport() {
     turn.current = (direction) => controller.turnView(direction);
     look.current = (direction) => controller.lookAlong(direction);
     controller.onHover = setHover;
+    controller.triad.onReadout = setReadout;
+    controller.triad.onEntry = setEntry;
+    triad.current = controller.triad;
     // The picture is the 3D view as drawn. The host saves it as a file.
     picture.current = async () => {
       const blob = await view.picture();
@@ -88,6 +96,13 @@ export function Viewport() {
       />
       {scale !== null && <Colorbar scale={scale} />}
       {hover !== "" && <div className="hover-readout">{hover}</div>}
+      <TriadOverlay
+        readout={readout}
+        entry={entry}
+        onPreview={(texts) => triad.current?.previewEntry(texts)}
+        onCommit={(texts) => void triad.current?.commitEntry(texts)}
+        onClose={() => triad.current?.closeEntry()}
+      />
       <div className="frame-readout">{frame}</div>
     </div>
   );

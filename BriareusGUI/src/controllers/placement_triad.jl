@@ -35,6 +35,13 @@ const TRIAD_TURN_STEP = 15.0
 const TRIAD_FINE = 10
 
 """
+Fine snap increment (degrees) of a placement-triad ring in a view that snaps on request:
+an arrow's fine increment is the Move-along row's step divided by [`TRIAD_FINE`](@ref).
+An engineering default.
+"""
+const TRIAD_FINE_TURN_STEP = 1.0
+
+"""
     triad_subject(sess) -> Union{Nothing,Int}
 
 Return the part that the selection can move with a placement triad, as an index into
@@ -108,15 +115,10 @@ function move_with_triad!(sess, part::Symbol, handle::Tuple{Symbol,Int}, amount)
         return false
     end
     all(iszero, amount) && return true
-    ok = commit_triad!(ts, i, handle, amount)
-    kind, k = handle
     frame = ts.parts[][i].frame
-    ax(j) = ("x", "y", "z")[mod1(j, 3)]
+    ok = commit_triad!(ts, i, handle, amount)
     sess.status[] = !ok ? "not moved: " * ts.error[] :
-                    kind === :move ? @sprintf("moved %s by %+g mm along %s of %s", part, amount, ax(k), frame) :
-                    kind === :plane ? @sprintf("moved %s by %+g mm along %s and %+g mm along %s of %s", part,
-                                               amount[1], ax(k + 1), amount[2], ax(k + 2), frame) :
-                    @sprintf("turned %s by %+g° about %s of %s", part, amount, ax(k), frame)
+                    (handle[1] === :turn ? "turned " : "moved ") * "$part by " * triad_text(handle, amount, frame)
     return ok
 end
 
@@ -214,8 +216,7 @@ aimed in a moved frame (the aims a rebuilt design gives them, within round-off).
 """
 function triad_preview(sess, parts::AbstractVector{PartSpec})
     ts, bt = sess.target, sess.beams
-    old, new = part_frames(ts), part_frames(parts)
-    maps = Dict{Symbol,Frame}(n => compose(F, inv(old[n])) for (n, F) in new if haskey(old, n) && F != old[n])
+    maps = _moved_frames(ts, parts)
     comps = Component[]
     for t in (ts.target[], ts.ghost[])
         t === nothing && continue
@@ -228,4 +229,59 @@ function triad_preview(sess, parts::AbstractVector{PartSpec})
     aims = Pair{Int,Vec3}[i => Vec3(to_chamber(maps[f], b.aim))
                           for (i, (b, f)) in enumerate(zip(bt.beams[], bt.aim_frame[])) if haskey(maps, f)]
     return (; components = comps, aims)
+end
+
+# The rigid map of each frame that `parts` places differently from the design, by frame name.
+function _moved_frames(ts::TargetSetup, parts::AbstractVector{PartSpec})
+    old, new = part_frames(ts), part_frames(parts)
+    return Dict{Symbol,Frame}(n => compose(F, inv(old[n])) for (n, F) in new if haskey(old, n) && F != old[n])
+end
+
+"""
+    triad_moves(sess, parts) -> (; moves, aims)
+
+Return the design as `parts` ([`triad_parts`](@ref)) would place it, as rigid moves
+instead of moved meshes. Each entry of `moves` is `(; components, map)`: the names of the
+drawn and excluded components that share one rigid `map`, a `Frame` that takes each
+chamber point `x` to `map.R * x + map.origin`. `aims` lists the new aim point of each beam
+that aims in a moved frame. A renderer that holds the scene's triangles applies each map
+to its components, so a drag needs no mesh from the session.
+"""
+function triad_moves(sess, parts::AbstractVector{PartSpec})
+    ts, bt = sess.target, sess.beams
+    maps = _moved_frames(ts, parts)
+    moved = Dict{Symbol,Vector{Symbol}}()
+    for t in (ts.target[], ts.ghost[])
+        t === nothing && continue
+        owner = _component_owners(t, ts.parts[])
+        for c in t.components
+            n = get(owner, c.name, :none)
+            haskey(maps, n) && push!(get!(() -> Symbol[], moved, n), c.name)
+        end
+    end
+    # Parts that move together share a map, so their components form one entry.
+    moves = NamedTuple{(:components, :map),Tuple{Vector{Symbol},Frame}}[]
+    for n in sort!(collect(keys(moved)))
+        k = findfirst(m -> m.map == maps[n], moves)
+        k === nothing ? push!(moves, (; components = copy(moved[n]), map = maps[n])) :
+                        append!(moves[k].components, moved[n])
+    end
+    aims = Vec3[Vec3(to_chamber(maps[f], b.aim)) for (b, f) in zip(bt.beams[], bt.aim_frame[]) if haskey(maps, f)]
+    return (; moves, aims)
+end
+
+"""
+    triad_text(handle, amount, frame) -> String
+
+Describe a placement-triad drag of `amount` on `handle` ([`TRIAD_HANDLES`](@ref)) in the
+frame named `frame`, such as `"+2.5 mm along x of hohlraum"`. The status line and a
+renderer's readout during a drag both show this text.
+"""
+function triad_text(handle::Tuple{Symbol,Int}, amount, frame)
+    kind, k = handle
+    ax(j) = ("x", "y", "z")[mod1(j, 3)]
+    kind === :move && return @sprintf("%+g mm along %s of %s", amount, ax(k), frame)
+    kind === :plane && return @sprintf("%+g mm along %s and %+g mm along %s of %s", amount[1], ax(k + 1),
+                                       amount[2], ax(k + 2), frame)
+    return @sprintf("%+g° about %s of %s", amount, ax(k), frame)
 end

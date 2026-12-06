@@ -9,23 +9,34 @@ import {
 } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
 import { useEffect, useRef, useState } from "react";
+import { helpStore, openHelp, requestedTopic } from "../help/help";
+import { HelpPanel } from "../help/HelpPanel";
 import { useHost } from "../host";
+import { Inspector } from "../inspector/Inspector";
 import { BeamTable } from "../panels/BeamTable";
 import { ModelTree } from "../panels/ModelTree";
-import { Properties } from "../panels/Properties";
-import { useSession } from "../session/session";
+import { useRequest, useSession } from "../session/session";
+import { stepHistory } from "../timebar/TimeBar";
+import { escapeTriad, stopTriad, toggleTriad } from "../viewport/triadStore";
 import { Viewport } from "../viewport/Viewport";
-import { FIXED_PANELS, PANES, buildDefaultLayout, placeHeader, restoreLayout, shortcutAction, toggleFocus, togglePane, type Pane } from "./layout";
+import { TransformPanel } from "../inspector/TransformPanel";
+import { FIXED_PANELS, HELP_PANEL, PANES, TRANSFORM_PANEL, buildDefaultLayout, placeHeader, restoreLayout, shortcutAction, showFloatingPanel, toggleFocus, togglePane, type Pane } from "./layout";
 
 const COMPONENTS = {
   viewport: () => <Viewport />,
   tree: () => <ModelTree />,
   properties: () => (
     <div className="pane-scroll">
-      <Properties />
+      <Inspector />
     </div>
   ),
   beams: () => <BeamTable />,
+  help: () => <HelpPanel />,
+  transform: () => (
+    <div className="pane-scroll">
+      <TransformPanel />
+    </div>
+  ),
 };
 
 // The panels that every layout holds have no close button.
@@ -102,13 +113,41 @@ export function Shell() {
     }
   };
 
+  // An ⓘ and the presenter's Help command both raise the store's request number, which
+  // shows the Help panel.
+  useRequest("helpRequest", (value) => openHelp(requestedTopic(value)));
+  useEffect(
+    () =>
+      helpStore.subscribe((state, before) => {
+        if (state.request !== before.request && dock.current !== null) showFloatingPanel(dock.current, HELP_PANEL);
+      }),
+    [],
+  );
+  // The presenter asks for a dialog by its name.
+  useRequest("popupRequest", (name) => {
+    if (name === "transform" && dock.current !== null) showFloatingPanel(dock.current, TRANSFORM_PANEL);
+  });
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const api = dock.current;
       if (api === null) return;
       const editing = editingText(event.target);
       if (event.key === "Escape" && !editing && !event.defaultPrevented) {
-        void session.client.call("br_select", "");
+        // Escape in the triad mode cancels a drag or ends the mode, and the selection stays.
+        if (!escapeTriad()) void session.client.call("br_select", "");
+        return;
+      }
+      // G shows the placement triad on the selected part, or ends the mode on that part.
+      if (event.key.toLowerCase() === "g" && !editing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const subject = session.store.getState().properties.triadSubject ?? "";
+        if (subject !== "") toggleTriad(subject);
+        else stopTriad();
+        return;
+      }
+      // The bracket keys step the drive history back and forward.
+      if ((event.key === "[" || event.key === "]") && !editing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (stepHistory(session, event.key === "]" ? 1 : -1)) event.preventDefault();
         return;
       }
       const action = shortcutAction(event, editing);

@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { useSession } from "../session/session";
 import { useOverlays, type MenuItem } from "../shell/overlays";
+import { toggleTriad, triadStore } from "../viewport/triadStore";
 import { nodeMenu, viewMenu, type NodeAction, type NodeMenuLine } from "./nodeMenu";
 
 /**
@@ -17,6 +18,8 @@ export function useNodeMenu(): (id: string, x: number, y: number) => Promise<voi
       const run = (action: NodeAction) => {
         if ("call" in action) {
           void (client.call as (...invocation: unknown[]) => Promise<unknown>)(...action.call);
+        } else if ("triad" in action) {
+          toggleTriad(action.triad);
         } else if (action.ask === "rename") {
           overlays.askText({
             title: "Rename",
@@ -53,7 +56,21 @@ export function useNodeMenu(): (id: string, x: number, y: number) => Promise<voi
         flags = (await client.call("br_node_menu", id)) as number[];
       }
       const p = store.getState().properties;
-      overlays.openMenu(x, y, items(nodeMenu({ id, flags, selectionCount: p.selectionCount ?? 0, displayLabels: p.displayLabels ?? [], pieceRoleLabels: p.pieceRoleLabels ?? [] })));
+      overlays.openMenu(
+        x,
+        y,
+        items(
+          nodeMenu({
+            id,
+            flags,
+            selectionCount: p.selectionCount ?? 0,
+            displayLabels: p.displayLabels ?? [],
+            pieceRoleLabels: p.pieceRoleLabels ?? [],
+            triadSubject: p.triadSubject ?? "",
+            triadPart: triadStore.getState().part,
+          }),
+        ),
+      );
     },
     [session, overlays],
   );

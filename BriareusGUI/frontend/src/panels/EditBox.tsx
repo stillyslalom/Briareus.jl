@@ -8,7 +8,7 @@ import { useSession } from "../session/session";
  * Escape restores the value. The presenter rejects an edit by showing the value again,
  * which resets the text here.
  */
-export function EditBox({ value, onCommit, className }: { value: string; onCommit: (text: string) => void; className?: string }) {
+export function EditBox({ value, onCommit, className, disabled, placeholder, list }: { value: string; onCommit: (text: string) => void; className?: string; disabled?: boolean; placeholder?: string; list?: string }) {
   const session = useSession();
   const reshow = useStore(session.store, (s) => s.reshow);
   const [draft, setDraft] = useState(value);
@@ -20,6 +20,9 @@ export function EditBox({ value, onCommit, className }: { value: string; onCommi
     <input
       className={className}
       value={draft}
+      disabled={disabled}
+      placeholder={placeholder}
+      list={list}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={commit}
       onKeyDown={(event) => {

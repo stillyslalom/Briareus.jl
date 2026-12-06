@@ -126,6 +126,13 @@ end
     @test E[:laser][end] ≈ sum((h.time[k+1] - h.time[k]) * (h.history.setup[k] + h.history.setup[k+1]) / 2
                                for k in 1:length(h.time)-1)
     @test all(v -> issorted(v), values(E))
+    # The time bar's curve is the total laser power at each step, which is the total of
+    # the pulses chart at the times that the two share.
+    tot = time_chart(sess, :pulses).left.series[end]
+    Pt = time_power(sess)
+    shared = [(findfirst(==(x), h.time), y) for (x, y) in zip(tot.x, tot.y) if x in h.time]
+    @test length(Pt) == length(h.time) && maximum(Pt) > 0 && !isempty(shared) &&
+          all(isapprox(Pt[k], y; rtol = 1e-9, atol = 1e-12) for (k, y) in shared)
     @test 0.9 < (E[:wall][end] + E[:capsule][end] + E[:holes][end]) / E[:laser][end] < 1.001   # (view-factor closure)
     for c in (:drive, :energy)
         ch = time_chart(sess, c)

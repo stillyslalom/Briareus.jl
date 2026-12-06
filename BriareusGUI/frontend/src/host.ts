@@ -17,6 +17,18 @@ export interface Host {
   setTitle(title: string): void;
   /** Save a PNG picture under a name that the user chooses or the browser assigns. */
   savePicture(picture: Blob): Promise<void>;
+  /**
+   * Ask for a file that the session server reads. Resolves to the file's path, or to
+   * `null` when the user cancels. A browser gives a page no file paths, so the browser
+   * host has no such dialog, and the page asks for the path as text instead.
+   */
+  openFile?(request: FileRequest): Promise<string | null>;
+}
+
+/** A file dialog's title and its list of file types. */
+export interface FileRequest {
+  title: string;
+  filters: readonly { name: string; extensions: readonly string[] }[];
 }
 
 /** The name that a saved picture starts with. */
@@ -74,6 +86,9 @@ export async function desktopHost(api: DesktopApi): Promise<Host> {
     },
     async savePicture(picture) {
       await api.invoke("save_picture", new Uint8Array(await picture.arrayBuffer()));
+    },
+    async openFile(request) {
+      return ((await api.invoke("pick_file", { title: request.title, filters: request.filters })) as string | null) ?? null;
     },
   };
 }

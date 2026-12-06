@@ -129,6 +129,26 @@ end
         @test P.br_triad_frame("hohlraum")[1:3] ≈ F[1:3] + [0.1, -0.2, 0.3]
         P.br_triad_move("hohlraum", "spin", 3, 1.0)                   # logs the error
         @test occursin("no triad handle spin 3", s.status[])
+        # A preview makes no edit. It returns the rigid move of the part's components,
+        # with the text of the status line, and the reason when the design rejects the drag.
+        P._refresh!(sh)
+        parts0, status0, origin0 = s.target.parts[], s.status[], P.br_triad_frame("hohlraum")[1:3]
+        pv = P.br_triad_preview("hohlraum", "move", 3, 0.25)
+        @test pv["ok"] && pv["moved"] && pv["text"] == "+0.25 mm along z of tcc" &&
+              all(m -> isapprox(m["matrix"], [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.25]; atol = 1e-12), pv["moves"]) &&
+              issubset(["hohlraum_wall", "capsule"], reduce(vcat, [m["components"] for m in pv["moves"]]))
+        @test s.target.parts[] === parts0 && s.status[] == status0 && P.br_triad_frame("hohlraum")[1:3] == origin0
+        # the entry box of a handle sends text, which the session parses
+        turn = P.br_triad_preview("hohlraum", "turn", 3, "90")
+        @test turn["text"] == "+90° about z of tcc" &&
+              isapprox(turn["moves"][1]["matrix"][1:9], [0, 1, 0, -1, 0, 0, 0, 0, 1]; atol = 1e-12)
+        still = P.br_triad_preview("hohlraum", "plane", 1, "0", 0)
+        @test still["ok"] && !still["moved"] && isempty(still["moves"])
+        bad = P.br_triad_preview("hohlraum", "move", 1, "half")
+        @test !bad["ok"] && occursin("the move must be a number", bad["text"]) &&
+              !P.br_triad_preview("nowhere", "move", 1, 0.1)["ok"]
+        P.br_triad_move("hohlraum", "move", 3, "0.25")
+        @test P.br_triad_frame("hohlraum")[1:3] ≈ origin0 + [0, 0, 0.25] && occursin("by +0.25 mm along z of tcc", s.status[])
 
         # a plot exported by name: the status reports the file, or the reason for none
         use_pulse_shape!(s; step = 3.0)

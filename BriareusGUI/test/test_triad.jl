@@ -50,6 +50,18 @@ end
     moved = Dict(x.name => x for x in pv.components)
     @test all(isapprox(u, v; atol = 1e-12) for n in (:plate, :shield)
               for (u, v) in zip(moved[n].mesh.vertices, byname(b.target.target[], n).mesh.vertices))
+    # The same preview as rigid moves: each map takes a component of the design to its
+    # place after the edit, and the aims are those of the moved beams in beam order.
+    mv = triad_moves(c, parts)
+    @test sort(reduce(vcat, [m.components for m in mv.moves])) == [:plate, :shield]
+    placed(m, n) = [m.map.R * v + m.map.origin for v in byname(c.target.target[], n).mesh.vertices]
+    @test all(isapprox(u, v; atol = 1e-12) for m in mv.moves for n in m.components
+              for (u, v) in zip(placed(m, n), byname(b.target.target[], n).mesh.vertices))
+    @test all(isapprox(aim, b.beams.beams[][k].aim; atol = 1e-12) for (k, aim) in zip(1:4, mv.aims)) && length(mv.aims) == 4
+    @test triad_text((:move, 2), 0.3, :tcc) == "+0.3 mm along y of tcc" &&
+          triad_text((:turn, 1), -15.0, :shield) == "-15° about x of shield" &&
+          triad_text((:plane, 3), (0.1, -0.2), :tcc) == "+0.1 mm along x and -0.2 mm along y of tcc"
+    @test TRIAD_FINE_TURN_STEP == 1.0 && TRIAD_FINE_TURN_STEP < TRIAD_TURN_STEP
     # A zero drag does not make an edit.
     @test commit_triad!(c.target, i, (:turn, 1), 0.0) && _same_parts(c.target.parts[], _triad_design().target.parts[])
 

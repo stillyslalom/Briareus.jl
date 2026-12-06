@@ -602,6 +602,24 @@ end
         end)
         see(:time_chart, !isempty(cmd("plot", "time_chart")["left"]["series"]) &&
                          !isempty(cmd("plot", "time_chart", Dict("chart" => "energy"))["left"]["series"]))
+        # One scrub of the time bar reaches every view of the history: a single group of
+        # changes carries the 3D view's coloring and the bar's properties, and the time
+        # chart and the diagnostics chart then have their cursors at the same time.
+        k = truth(() -> (n = argmax(s.time.history[].Tr); n > 1 ? n - 1 : n + 1))
+        t = truth(() -> s.time.history[].time[k])
+        coloring, received = c.layers["coloring"], length(c.order)
+        cmd("br_time_step", k)
+        see(:scrub, count(==("changes"), c.order[received+1:end]) == 1 && c.layers["coloring"] > coloring &&
+                    c.properties["timeStep"] == k && c.properties["timeTimes"][k] == t &&
+                    c.properties["timeLabel"] == truth(() -> time_label(s)) && c.properties["timeMode"] == "history" &&
+                    length(c.properties["timePower"]) == c.properties["timeSteps"] &&
+                    maximum(c.properties["timePower"]) > 0 &&
+                    cmd("plot", "time_chart")["cursor"] == t &&
+                    cmd("plot", "time_chart", Dict("chart" => "diagnostics"))["cursor"] == t)
+        # the bar's entry field sets the time from text, and the session shows the nearest step
+        cmd("br_time_at", string(truth(() -> s.time.history[].time[end]) + 1))
+        see(:time_at, c.properties["timeStep"] == c.properties["timeSteps"] &&
+                      c.properties["timeValue"] == truth(() -> time_label(s))[5:end-3])
         cmd("br_time_chart", "energy")
         cmd("br_time_now")
         see(:time_now, truth(() -> time_label(s) == "") && c.properties["timeChart"] == "energy")
@@ -629,7 +647,7 @@ end
     expected = [:target, :windows, :part, :mesh, :steps, :remove, :tree_beams, :visrad, :volumes, :pick, :drive, :field,
                 :scale, :autoscale, :map, :optimize, :capsule, :applied, :clearance, :talis, :slice, :plots, :talis_csv, :along_beam, :group,
                 :split, :undo, :redo, :session, :xray, :side, :port, :retune_started, :retune, :history_started,
-                :history, :time_chart, :time_now, :custom, :stl]
+                :history, :time_chart, :scrub, :time_at, :time_now, :custom, :stl]
     seen == expected || @info "server scenario stages" missing = setdiff(expected, seen) extra = setdiff(seen, expected)
     @test seen == expected
     @test !s.spawn[]                                 # restored when the server closed

@@ -261,13 +261,32 @@ async fn save_picture(app: AppHandle, request: tauri::ipc::Request<'_>) -> Resul
     Ok(true)
 }
 
+/// One line of a file dialog's type list: a name and the file extensions that it shows.
+#[derive(serde::Deserialize)]
+struct FileFilter {
+    name: String,
+    extensions: Vec<String>,
+}
+
+/// Ask for a file to read. Returns the file's path, or nothing when the user cancels.
+#[tauri::command]
+async fn pick_file(app: AppHandle, title: String, filters: Vec<FileFilter>) -> Option<String> {
+    let mut dialog = app.dialog().file().set_title(title);
+    for filter in &filters {
+        let extensions: Vec<&str> = filter.extensions.iter().map(String::as_str).collect();
+        dialog = dialog.add_filter(&filter.name, &extensions);
+    }
+    let path = dialog.blocking_pick_file()?.into_path().ok()?;
+    Some(path.to_string_lossy().into_owned())
+}
+
 pub fn run() {
     let server = Arc::new(Server::new());
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(server.clone())
-        .invoke_handler(tauri::generate_handler![session_endpoint, load_layout, save_layout, save_picture])
+        .invoke_handler(tauri::generate_handler![session_endpoint, load_layout, save_layout, save_picture, pick_file])
         .setup(move |_app| {
             start_server(server.clone(), design_argument(std::env::args()));
             Ok(())

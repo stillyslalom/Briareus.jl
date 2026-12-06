@@ -1,7 +1,7 @@
 // A session: the client of one session server together with the store that mirrors the
 // presenter's state. The panels read the store and send commands through the client.
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 import { useStore } from "zustand";
 import type { ModelName, Properties, PropertyKey, RowModels, ViewMessage } from "../protocol";
 import { SessionClient, type Endpoint } from "./client";
@@ -45,6 +45,23 @@ export function useSession(): Session {
 /** A property of the presenter, or `undefined` before the state message arrives. */
 export function useProperty<K extends PropertyKey>(key: K): Properties[K] | undefined {
   return useStore(useSession().store, (s) => s.properties[key]);
+}
+
+/**
+ * Run `handler` with the value of a request property each time the presenter sets it. A
+ * value that the state message carried at connection is an old request, so it does not
+ * run the handler.
+ */
+export function useRequest<K extends PropertyKey>(key: K, handler: (value: Properties[K]) => void): void {
+  const session = useSession();
+  const count = useStore(session.store, (s) => s.requests[key] ?? 0);
+  const latest = useRef(handler);
+  latest.current = handler;
+  useEffect(() => {
+    if (count === 0) return;
+    const value = session.store.getState().properties[key];
+    if (value !== undefined) latest.current(value);
+  }, [count, key, session]);
 }
 
 const NO_ROWS: readonly never[] = [];

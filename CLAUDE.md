@@ -150,7 +150,9 @@ WebSocket and HTTP: after a change to the presenter's rows, properties, or comma
 `BriareusGUI.write_typescript_protocol()` to regenerate `frontend/src/protocol.ts`
 (`test/test_server.jl` fails on a stale file). The browser frontend (`frontend/`, React,
 TypeScript, and Three.js) is a client of that server: it draws the scene layers and shows
-the presenter's text, so scene content, number formatting, and labels stay in Julia. The
+the presenter's text, so scene content, number formatting, and labels stay in Julia. Its
+Help panel reads `src/qml/common/help.js`, and `frontend/src/help/entries.ts` replaces the
+entries for controls that differ from the Qt window. The
 Tauri window (`frontend/src-tauri/`) starts the server and shows the same page; what
 differs between the browser and the window goes through `frontend/src/host.ts`. GUI
 text joins phrases with commas or semicolons, never with a middle dot. The Qt window (`src/canvas/`, `src/qt/`, `src/qml/`) is the package extension

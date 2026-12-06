@@ -113,6 +113,38 @@ export function restoreLayout(api: DockviewApi, text: string | null): boolean {
   return false;
 }
 
+/** A panel that opens on request and floats over the panes: its id, title, and first size. */
+export interface FloatingPanel {
+  id: string;
+  title: string;
+  width: number;
+  height: number;
+}
+
+export const HELP_PANEL: FloatingPanel = { id: "help", title: "Help", width: 620, height: 640 };
+export const TRANSFORM_PANEL: FloatingPanel = { id: "transform", title: "Coordinate transform", width: 400, height: 330 };
+
+/**
+ * Show a floating panel. The first request opens it near the window's top right corner,
+ * and the user can move, resize, dock, or close it. A later request brings the open panel
+ * to the front where the user left it. The panel's component has the panel's id.
+ */
+export function showFloatingPanel(api: DockviewApi, panel: FloatingPanel): void {
+  const open = api.getPanel(panel.id);
+  if (open !== undefined) {
+    open.api.setActive();
+    return;
+  }
+  const width = Math.min(panel.width, Math.max(320, api.width - 80));
+  const height = Math.min(panel.height, Math.max(240, api.height - 80));
+  api.addPanel({
+    id: panel.id,
+    component: panel.id,
+    title: panel.title,
+    floating: { width, height, x: Math.max(20, api.width - width - 40), y: 40 },
+  });
+}
+
 /** Whether a pane is collapsed to its strip. A layout without the pane counts as collapsed. */
 export function isCollapsed(api: DockviewApi, pane: Pane): boolean {
   return api.getEdgeGroup(pane)?.isCollapsed() ?? true;

@@ -142,6 +142,11 @@ function typescript_protocol()
     println(io)
     println(io, "export const SERVER_METHODS = ", _ts_list(SERVER_METHODS), ";")
     println(io, "export type ServerMethod = (typeof SERVER_METHODS)[number];")
+    println(io)
+    println(io, "// The placement triad's snap increments: a ring's step and fine step in degrees, and the")
+    println(io, "// divisor that gives an arrow's fine step from the Move-along step.")
+    println(io, "export const TRIAD_SNAP = { turn: ", Float64(TRIAD_TURN_STEP), ", fineTurn: ",
+            Float64(TRIAD_FINE_TURN_STEP), ", fineDivisor: ", Int(TRIAD_FINE), " } as const;")
     rows = unique(values(_MODEL_ROWS))
     for R in rows
         println(io)

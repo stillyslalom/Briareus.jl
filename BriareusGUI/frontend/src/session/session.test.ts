@@ -105,6 +105,18 @@ describe("the session store", () => {
     expect(after.properties).toBe(before.properties);
     expect(after.layers).toBe(before.layers);
   });
+
+  it("counts each request, also one that repeats the value of the last", () => {
+    const request: ChangesMessage = { type: "changes", domains: { shell: { properties: { helpRequest: "topic:part.triad", status: "" }, rows: {} } }, reshow: [], layers: {} };
+    const once = applyChanges(initialState, request);
+    expect(once.requests).toEqual({ helpRequest: 1 });
+    const twice = applyChanges(once, request);
+    expect(twice.requests).toEqual({ helpRequest: 2 });
+    expect(twice.properties.helpRequest).toBe("topic:part.triad");
+    // A message without a request keeps the counts' identity.
+    const other = applyChanges(twice, { type: "changes", domains: { shell: { properties: { status: "ready" }, rows: {} } }, reshow: [], layers: {} });
+    expect(other.requests).toBe(twice.requests);
+  });
 });
 
 describe("the endpoint", () => {

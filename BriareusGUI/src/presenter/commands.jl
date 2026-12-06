@@ -787,12 +787,48 @@ end
 # Commit a triad drag on the part named `part`: one edit. `kind` is "move", "turn", or
 # "plane", and `axis` is 1, 2, or 3 (`TRIAD_HANDLES`). `amount` is in mm for an arrow and in
 # degrees for a ring. A square takes `amount` and `second`, in mm along its two axes.
+# A drag sends numbers, and the entry box of a handle sends its text for the session to parse.
 function br_triad_move(part, kind, axis, amount, second = 0)
     _with_shell() do sh
-        handle = (Symbol(String(kind)), Int(axis))
-        handle in TRIAD_HANDLES || throw(ArgumentError("no triad handle $(handle[1]) $(handle[2])"))
-        a = handle[1] === :plane ? (Float64(amount), Float64(second)) : Float64(amount)
+        handle, a = _triad_drag(kind, axis, amount, second)
         move_with_triad!(sh.sess, Symbol(String(part)), handle, a)
+    end
+end
+# The handle and the amount of a triad command.
+function _triad_drag(kind, axis, amount, second)
+    handle = (Symbol(String(kind)), Int(axis))
+    handle in TRIAD_HANDLES || throw(ArgumentError("no triad handle $(handle[1]) $(handle[2])"))
+    num(x, what) = x isa AbstractString ? _parse(x, what) : Float64(x)
+    a = handle[1] === :plane ? (num(amount, "the move"), num(second, "the move")) :
+        num(amount, handle[1] === :turn ? "the angle" : "the move")
+    return handle, a
+end
+# What a triad drag would do, without an edit, for a consumer that previews the drag:
+# `ok`, a `text` that describes the drag or states why the design rejects it, whether the
+# amount is nonzero (`moved`), the rigid `moves` of the components (`triad_moves`: the
+# component names and a `matrix` of 12 numbers, the rotation's columns and then the
+# translation), and the new `aims` of the beams that aim in a moved frame. The arguments
+# are those of `br_triad_move`.
+function br_triad_preview(part, kind, axis, amount, second = 0)
+    sh = current_presenter()
+    sh === nothing && return nothing
+    reply(ok, text; moved = false, moves = Any[], aims = Any[]) =
+        Dict{String,Any}("ok" => ok, "text" => text, "moved" => moved, "moves" => moves, "aims" => aims)
+    ts = sh.sess.target
+    name = Symbol(String(part))
+    i = part_index(ts, name)
+    i === nothing && return reply(false, "no part named $name")
+    try
+        handle, a = _triad_drag(kind, axis, amount, second)
+        text = triad_text(handle, a, ts.parts[][i].frame)
+        all(iszero, a) && return reply(true, text)
+        m = triad_moves(sh.sess, triad_parts(ts.parts[], i, handle, a))
+        moves = Any[Dict{String,Any}("components" => String[String(c) for c in mv.components],
+                                     "matrix" => Float64[mv.map.R..., mv.map.origin...]) for mv in m.moves]
+        return reply(true, text; moved = true, moves, aims = Any[collect(Float64, p) for p in m.aims])
+    catch err
+        err isa ArgumentError || rethrow()
+        return reply(false, err.msg)
     end
 end
 # Set up a sweep of the selected part along the move row's axis, and show it.
@@ -1340,6 +1376,8 @@ br_time_checks() = _with_shell(sh -> start_irradiance!(sh.sess))
 br_time_cancel() = _with_shell(sh -> cancel_history!(sh.sess))
 br_time_step(k) = _with_shell(sh -> set_time_step!(sh.sess, round(Int, k)), _DIRTY_OBSERVED)
 br_time_now() = _with_shell(sh -> set_time_cursor!(sh.sess, NaN), _DIRTY_OBSERVED)
+# Show the history step nearest the time `text` (ns), as the time bar's entry field sets it.
+br_time_at(text) = _with_shell(sh -> set_time_cursor!(sh.sess, _parse(text, "the time")), _DIRTY_OBSERVED)
 br_time_diagnostic(id, on) = _with_shell(sh -> set_diagnostic!(sh.sess, String(id), Bool(on)))
 # Record an instrument of the Diagnostics tab's list (its default configuration), or stop.
 br_diag_record(instrument, on) = _with_shell(sh -> Controllers.set_instrument!(sh.sess, String(instrument), Bool(on)))
@@ -1822,7 +1860,7 @@ begin
     @commands br_add_window br_edit_window br_window_open
     @commands br_section_edit br_section_add br_section_remove
     @commands br_add_part br_add_stl br_edit_part br_part_flag br_part_frame br_part_coords
-    @commands br_move_frame br_move_axis br_move_step br_nudge_part br_sweep_part br_triad_frame br_triad_move
+    @commands br_move_frame br_move_axis br_move_step br_nudge_part br_sweep_part br_triad_frame br_triad_move br_triad_preview
     @commands br_step_add br_step_remove br_step_move br_step_edit br_step_choice
     @commands br_sw_subject br_sw_frame br_sw_axis br_sw_edit br_sw_check br_sw_object
     @commands br_sw_quality br_sw_start br_sw_cancel br_sw_select br_sw_apply
@@ -1839,7 +1877,7 @@ begin
     @commands br_time_chart br_time_pulses br_time_shape br_time_run br_time_cancel br_time_step br_time_mode
     @commands br_time_unit
     @commands br_time_checks br_prepulse br_irr_threshold
-    @commands br_time_now br_time_diagnostic br_diag_use_path br_diag_reload br_diag_add_folder
+    @commands br_time_now br_time_at br_time_diagnostic br_diag_use_path br_diag_reload br_diag_add_folder
     @commands br_diag_remove_folder br_diag_image br_diag_record br_diag_config br_diag_category br_diag_pick_image
     @commands br_opt_set_by br_opt_free br_opt_edit br_opt_objective br_opt_hold
     @commands br_opt_keepout br_opt_capsule br_opt_start br_opt_cancel br_opt_accept

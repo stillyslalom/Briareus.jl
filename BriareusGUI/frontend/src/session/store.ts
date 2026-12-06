@@ -8,6 +8,7 @@ import type {
   DomainChanges,
   ModelName,
   Properties,
+  PropertyKey,
   RowModels,
   SceneLayerName,
   StateMessage,
@@ -26,6 +27,12 @@ export interface SessionState {
   layers: Partial<Record<SceneLayerName, number>>;
   /** Counts the server's requests to show a row again after a rejected edit. */
   reshow: number;
+  /**
+   * Counts the changes of each request property, such as `helpRequest`. The presenter
+   * sets such a property to ask the window for an action, and a second request can carry
+   * the value of the first, so the count tells them apart.
+   */
+  requests: Partial<Record<PropertyKey, number>>;
 }
 
 export const initialState: SessionState = {
@@ -35,7 +42,13 @@ export const initialState: SessionState = {
   rows: {},
   layers: {},
   reshow: 0,
+  requests: {},
 };
+
+/** Whether the presenter sets the property `key` to ask the window for an action. */
+export function isRequestKey(key: string): boolean {
+  return key.endsWith("Request");
+}
 
 /** The state after the message that a client receives on connection. */
 export function applyState(state: SessionState, message: StateMessage): SessionState {
@@ -53,13 +66,18 @@ export function applyState(state: SessionState, message: StateMessage): SessionS
 export function applyChanges(state: SessionState, message: ChangesMessage): SessionState {
   let properties = state.properties;
   let rows = state.rows;
+  let requests = state.requests;
   for (const changes of Object.values(message.domains) as DomainChanges[]) {
-    if (Object.keys(changes.properties).length > 0) properties = { ...properties, ...changes.properties };
+    const keys = Object.keys(changes.properties) as PropertyKey[];
+    if (keys.length > 0) properties = { ...properties, ...changes.properties };
     if (Object.keys(changes.rows).length > 0) rows = { ...rows, ...changes.rows };
+    for (const key of keys) {
+      if (isRequestKey(key)) requests = { ...requests, [key]: (requests[key] ?? 0) + 1 };
+    }
   }
   const layers = Object.keys(message.layers).length > 0 ? { ...state.layers, ...message.layers } : state.layers;
   const reshow = message.reshow.length > 0 ? state.reshow + 1 : state.reshow;
-  return { ...state, properties, rows, layers, reshow };
+  return { ...state, properties, rows, layers, reshow, requests };
 }
 
 export type SessionStore = StoreApi<SessionState>;
