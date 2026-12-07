@@ -248,9 +248,15 @@ using Briareus: RadiationSolution, _planck_tail, _channel_matrix, _color_tempera
                 s = spectral_solve(solve(m, deposit(op, eff); time = τ); edges = E2, thermalize = true,
                                    albedo = αM, mband = mb, mband_power = P)
                 (; a = legendre_moments(band_flux(s, 1800.0), t, cap; lmax = 6),
+                   Y = ylm_weights(t, cap; lmax = 6) * band_flux(s, 1800.0)[cap],
                    PM = sum(s.mband .* t.elem_area))
             end
             @test h.mband_moments ≈ reduce(hcat, [r.a for r in ref]) rtol = 1e-10
+            # The spherical-harmonic M-band moments come only with `ylm`, and leave the rest unchanged.
+            @test h.mband_ylm === nothing && h0.mband_ylm === nothing
+            hy = drive_history(m, op, beams_at, times; lpi = cbet, ylm = true)
+            @test hy.mband_ylm ≈ reduce(hcat, [r.Y for r in ref]) rtol = 1e-10
+            @test hy.mband_moments == h.mband_moments && hy.moments == h.moments
             @test sum(h.mband[k] for k in keys(h.mband)) ≈ [r.PM for r in ref] rtol = 1e-12
             # the transfer to the low-conversion inner cones lowers the M-band per laser power
             PL(k) = sum(h.laser[c][k] for c in keys(h.laser))

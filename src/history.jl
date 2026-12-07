@@ -82,6 +82,10 @@ with time- and temperature-dependent albedos, and the following records are kept
   `nothing` with `mband = nothing`, when the target has no surface of the materials of
   the model, or, for a per-group model, when no beam of `beams_at(times[1])` is in its
   groups.
+- `mband_ylm` — with `ylm = true` and an M-band, the `(lmax+1)² × nt` real
+  spherical-harmonic coefficients of the same above-edge flux, in the layout of `ylm`;
+  otherwise `nothing`. They resolve the azimuthal (m ≠ 0) M-band asymmetry, which the
+  Legendre moments average out.
 - `unconverted` — with `unconverted`, `(; delivered, skipped)`: per color, the
   unconverted power delivered at each step (TW, before absorption), and the beams whose
   unconverted light cannot be placed (see [`unconverted_deposition`](@ref)); otherwise
@@ -433,6 +437,7 @@ Base.@nospecializeinfer function _init_history_state(
                     if c.kind !== :aperture || _transmits(c.material.albedo))
     lip_radius = Dict{Symbol,Vector{Float64}}(L.name => Float64[] for L in lips)
     mband_moments = Vector{Float64}[]
+    mband_clm = Vector{Float64}[]
     mband_laser = Dict{Symbol,Vector{Float64}}(n => Float64[] for n in names)
     uc_delivered = Dict{Symbol,Vector{Float64}}(c.name => Float64[] for c in (ulight === nothing ? UnconvertedColor[] : ulight.colors))
     options = _HistoryOptions(transition === nothing ? nothing : Float64(transition),
@@ -444,7 +449,7 @@ Base.@nospecializeinfer function _init_history_state(
     st = _MarchState(I, tb, rate, Iw, ratew, Tmax, Dw, deficits, dtimes, cooled, ldepth, lT, lI)
     rec = (; time, delivered, flux, Tr, wall_Tr, wall_albedo, cavity_Tr, moments, clm, Hobs,
      escaped, transmitted, front, window_loss, albedo_steps, transmission_steps, recorded, setup,
-     lost, laser, source, released, absorbed, lip_radius, mband_moments, mband_laser, uc_delivered)
+     lost, laser, source, released, absorbed, lip_radius, mband_moments, mband_clm, mband_laser, uc_delivered)
     return cx, st, rec, spectral
 end
 
@@ -650,7 +655,7 @@ Base.@nospecializeinfer function _record_history_step!(cx, st::_MarchState, rec,
     wl(e) = (m = model(e); m isa BurnthroughAlbedo ? m.before : m)
     (; time, delivered, flux, Tr, wall_Tr, wall_albedo, cavity_Tr, moments, clm, Hobs, escaped,
      transmitted, front, window_loss, albedo_steps, transmission_steps, recorded, setup, lost,
-     laser, source, released, absorbed, lip_radius, mband_moments, mband_laser, uc_delivered) = rec
+     laser, source, released, absorbed, lip_radius, mband_moments, mband_clm, mband_laser, uc_delivered) = rec
     st.I, st.tb, st.rate = Ik, tk, rk
     st.Iw, st.ratew = Iwk, rwk
     (; I, tb, rate, Iw, ratew, Tmax, Dw, deficits, dtimes, cooled, ldepth, lT, lI) = st
@@ -722,7 +727,9 @@ Base.@nospecializeinfer function _record_history_step!(cx, st::_MarchState, rec,
         PM = msplit === nothing ? mband_power(emission, tm, dep.element) :
              _mband_from_split(emission, tm, msplit)
         sm = spectral_solve(sol; spectral..., mband = emission, mband_power = PM)
-        push!(mband_moments, legendre_moments(band_flux(sm, emission.band[1]), tm, obs; lmax))
+        Hm = band_flux(sm, emission.band[1])
+        push!(mband_moments, legendre_moments(Hm, tm, obs; lmax))
+        ylm && push!(mband_clm, weights(tm) * Hm[obs])
         for (ci, c) in enumerate(tm.components)
             push!(mband_laser[c.name], sum(sm.mband[e] * tm.elem_area[e] for e in tm.comp_elems[ci]; init = 0.0))
         end
@@ -779,7 +786,7 @@ function _assemble_history_output(cx, st::_MarchState, rec)
     wl(e) = (m = model(e); m isa BurnthroughAlbedo ? m.before : m)
     (; time, delivered, flux, Tr, wall_Tr, wall_albedo, cavity_Tr, moments, clm, Hobs, escaped,
      transmitted, front, window_loss, albedo_steps, transmission_steps, recorded, setup, lost,
-     laser, source, released, absorbed, lip_radius, mband_moments, mband_laser, uc_delivered) = rec
+     laser, source, released, absorbed, lip_radius, mband_moments, mband_clm, mband_laser, uc_delivered) = rec
     (; tb) = st
     record = cx.options.has_record ? recorded : nothing
     burnthrough = Dict(t.components[ci].name => [_nan_inf(tb[e]) for e in t.comp_elems[ci]] for ci in foils)
@@ -797,6 +804,7 @@ function _assemble_history_output(cx, st::_MarchState, rec)
             transmission = keep_albedo ? transmission_steps : nothing, setup, laser, source, absorbed, lost,
             released, lip_radius, record = record === nothing ? nothing : [r for r in recorded],
             mband_moments = emission === nothing ? nothing : _columns(mband_moments, lmax + 1),
+            mband_ylm = emission === nothing || !ylm ? nothing : _columns(mband_clm, (lmax + 1)^2),
             mband = emission === nothing ? nothing : mband_laser,
             unconverted = ulight === nothing ? nothing :
                           (; delivered = uc_delivered, skipped = copy(ulight.skipped)))

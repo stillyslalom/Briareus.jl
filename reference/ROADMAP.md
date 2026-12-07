@@ -9,13 +9,36 @@ those under "Correctness" were read in the code, the rest are leads to confirm f
 Items are grouped by theme, and an item keeps its number for as long as it is open: code
 comments, data headers and the literature reviews cite items by number. A closed item
 leaves a gap (1, 3 and 5 are closed), and a new item takes the next free number wherever
-its theme puts it (34–36 under "Re-pointing studies", 37 under "Correctness").
+its theme puts it (34–36 under "Re-pointing studies", 37 under "Correctness", 38 under "Next").
 
 **Priorities** (user review, 2026-11-18). First, the hohlraum physics against shot data:
 the gold bubble (item 10), CBET (item 11), then the energetics and the wall and spectral
 closures (items 12, 4, 13, 17). Second, re-pointing studies: the public API they need
 (item 34), capture and clearance rules inside the optimization (item 35) and the
 constrained runs that stall at their bounds and force staged tolerances (item 36).
+
+## Next
+
+38. **Make both outer cones the default bubble footprint** (user, 2026-12-06). *State:*
+    `BubbleAbsorption`'s `footprint` defaults to `(:outer50,)`. It sets both the bubble
+    plane (where those beams' axes reach the wall) and the beams that receive the absorbed
+    inner power. Nothing on record justifies leaving out the 44.5° beams: the commit
+    (3f6cad26) gives no reason, and the one source that tells the cones apart (Schneider
+    2015, `litreview/bubble_drivers.md`) is qualitative. With the 50° cone alone, a missing
+    44.5° quad changes neither the plane nor the receivers. `PicketLinkedBubble`
+    already counts both cones.
+    *Measured* (`examples/n221204.jl`, h 0.45 / capsule 0.25 mm, joint, `+bubble`), 50° only
+    against both cones. The plane moves from 3.16 to 2.83 mm on the mock pointing (the 44.5° plane
+    alone is 2.50 mm), and the inner power absorbed rises from 0.10 to 0.16 at 5.0 ns and from
+    0.37 to 0.45 at 6.0 ns. The swing minimum goes from −0.194 to −0.168 at 5.25 ns
+    (Fig. 10: −0.170), the upward crossing from 6.24 to 6.19 ns (Fig. 10: 6.67), and the
+    rms against Fig. 10 from 0.042 to 0.045. Dante 1 peaks at 293.8 eV (was 290.9; measured
+    310–313), and the capsule takes 14.0% of the coupled energy in both. The opacity fit fixed the plane
+    at 3.0 mm, between the two, so it favors neither.
+    *Remains:* change the default, update the benchmark numbers in the docs, notes and item
+    10, and run the bubble and benchmark tests. A per-cone model, which clips each inner
+    beam at both cones' planes with each bubble weighted by its cone's picket fluence, is
+    the even-handed alternative. It needs a recheck against Izumi's absorbed fractions.
 
 ## Release
 
