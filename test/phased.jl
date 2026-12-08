@@ -280,24 +280,36 @@
             @test kept.sets == [[:outer44, :outer50]] && near(only(kept.element), only(getfield(alone[2], :_split).element))
             @test getfield(ev[:picket], :_split) === nothing
         end
-        # A model that deposits light itself, or the points of another operator, puts a
-        # phase in a separate pass. A model that changes only powers (backscatter) joins
-        # the shared pass.
+        # The points of another operator put a phase in a separate pass. A model that
+        # changes only powers (backscatter) joins the shared pass. The bubble, whose ridge
+        # stop deposits light off the operator (here after the collision), joins it with
+        # the beams that its operator deposits, and the ridge band is added after.
         sO = remake(sP; deposition_kw = (; dk..., resolution = 0.5))
+        bub = BubbleAbsorption(radius = 2.875)
+        @test Briareus.ridge_fraction(bub, 8.0) > 0
         mixed = [Phase(:a, sP; power = picket_power),
                  Phase(:b, remake(sP; lpi = Backscatter(:inner23 => 0.1)); power = 2.0, scaled = false),
-                 Phase(:c, remake(sP; lpi = BubbleAbsorption(radius = 2.875)); power = 1.5, scaled = false),
+                 Phase(:c, remake(sP; lpi = (Backscatter(:inner30 => 0.2), bub), time = 8.0); power = 1.5, scaled = false),
                  Phase(:d, sO; power = 1.0, scaled = false)]
         pm = PhasedScenario(gq, mixed; by = :quad)
         @test pm._mesh == [1, 1, 1, 4]
         ym = y[1:nparams(pm.param)]   # the aims and the first phase's scales
         bm = apply(pm.param, ym)
         eff = [apply_lpi(pm.scenarios[k].lpi, bm[k], pm.scenarios[k].time) for k in 1:4]
-        @test Briareus._deposit_groups(pm, eff) == [[1, 2], [3], [4]]
+        ob = [Briareus._operator_beams(pm.scenarios[k].lpi, eff[k], pm.scenarios[k].time) for k in 1:4]
+        @test Briareus._deposit_groups(pm, ob) == [[1, 2, 3], [4]]
+        @test sum(b.power for b in ob[3]) < sum(b.power for b in eff[3])
+        @test Briareus._deposit_groups(pm, [ob[1:2]; nothing; ob[4:4]]) == [[1, 2], [3], [4]]   # a model of other light
         em = evaluate(pm, ym)
         alone = [evaluate(pm.scenarios[k], bm[k]) for k in 1:4]
-        @test all(k -> near(em[k].deposition.element, alone[k].deposition.element), 1:2)
-        @test all(k -> em[k].deposition.element == alone[k].deposition.element &&
-                       em[k].deposition.per_beam == alone[k].deposition.per_beam, 3:4)   # identical
+        @test all(k -> near(em[k].deposition.element, alone[k].deposition.element) &&
+                       near(em[k].deposition.per_beam, alone[k].deposition.per_beam), 1:3)
+        @test em[:c].deposition.delivered ≈ alone[3].deposition.delivered rtol = 1e-14
+        @test getfield(em[:c], :_split) === nothing
+        ymd = ForwardDiff.Dual{:phased}.(ym, (1:length(ym)) ./ length(ym), cos.(1:length(ym)))
+        bmd = apply(pm.param, ymd)
+        @test near(evaluate(pm, ymd)[:c].deposition.element, evaluate(pm.scenarios[3], bmd[3]).deposition.element)
+        @test em[4].deposition.element == alone[4].deposition.element &&
+              em[4].deposition.per_beam == alone[4].deposition.per_beam   # identical
     end
 end

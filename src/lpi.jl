@@ -44,6 +44,26 @@ function _lpi_deposit(ms::Union{Tuple,AbstractVector}, op, beams, time, split)
 end
 _deposits(m) = false
 
+# Returns the beams that the deposition operator deposits under the model `m`, when the
+# deposition of the model is `deposit` of these beams plus the light it adds off the
+# operator (`_add_off_operator`), or `nothing` when it is not. A model that deposits no
+# light itself returns the beams. Phases whose operator beams differ only in power share
+# one pass over their operator (`_deposit_groups`).
+_operator_beams(m, beams, time) = _deposits(m) ? nothing : beams
+function _operator_beams(ms::Union{Tuple,AbstractVector}, beams, time)
+    ds = [m for m in ms if _deposits(m)]
+    length(ds) > 1 && throw(ArgumentError("more than one laser–plasma model deposits light"))
+    return isempty(ds) ? beams : _operator_beams(only(ds), beams, time)
+end
+
+# Returns `dep`, the deposition of the operator beams of `m` (`_operator_beams`), with the
+# light that `m` deposits off the operator added, as `_lpi_deposit` without a split.
+_add_off_operator(m, op, beams, time, dep) = dep
+function _add_off_operator(ms::Union{Tuple,AbstractVector}, op, beams, time, dep)
+    ds = [m for m in ms if _deposits(m)]
+    return isempty(ds) ? dep : _add_off_operator(only(ds), op, beams, time, dep)
+end
+
 # Returns the model with its state that depends on the setup `beams` resolved, so that the
 # `apply_lpi` and `lpi_deposit` of one evaluation share it. A model without such state is
 # returned itself. In a tuple or vector every model is resolved on the setup beams, which

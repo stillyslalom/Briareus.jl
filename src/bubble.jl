@@ -622,15 +622,32 @@ function _lpi_deposit(m::BubbleAbsorption, op::DepositionOperator,
                       beams::AbstractVector{Beam{S}}, time, split) where {S<:Real}
     g = ridge_fraction(m, time)
     g == 0 && return _deposit(op, beams, split)
-    isinner = [b.group in m.inner for b in beams]
-    dep = _deposit(op, [remake(b; power = b.power * (isinner[i] ? 1 - g : one(g)))
-                        for (i, b) in enumerate(beams)], split)
+    return _ridge_add(m, op, beams, g, _deposit(op, _operator_beams(m, beams, time), split), split)
+end
+_lpi_deposit(m::BubbleAbsorption, op::DepositionOperator, beams::AbstractVector{<:Beam}, time, split) =
+    _lpi_deposit(m, op, _common_type(beams), time, split)
+
+# The operator deposits the inner beams less their ridge fraction g(t) (`_lpi_deposit`).
+function _operator_beams(m::BubbleAbsorption, beams::AbstractVector{<:Beam}, time)
+    g = ridge_fraction(m, time)
+    g == 0 && return beams
+    return [remake(b; power = b.power * (b.group in m.inner ? 1 - g : one(g))) for b in beams]
+end
+
+function _add_off_operator(m::BubbleAbsorption, op::DepositionOperator, beams::AbstractVector{<:Beam}, time, dep)
+    g = ridge_fraction(m, time)
+    return g == 0 ? dep : _ridge_add(m, op, beams, g, dep, nothing)
+end
+
+# Returns `dep`, the deposition of the operator beams, with the ridge band of each inner
+# beam of `beams` added (ridge fraction g), also to the per-beam split `split`.
+function _ridge_add(m::BubbleAbsorption, op::DepositionOperator, beams::AbstractVector{<:Beam}, g, dep, split)
     es = _ridge_elements(m, op.target)
-    T = promote_type(eltype(dep.element), typeof(g), S)
+    T = promote_type(eltype(dep.element), typeof(g), typeof(first(beams).power))
     E, L, PB = Vector{T}(dep.element), Vector{T}(dep.backside), Vector{T}(dep.per_beam)
     added = zero(T)
     for (i, b) in enumerate(beams)
-        isinner[i] || continue
+        b.group in m.inner || continue
         P = b.power * g
         δ = P .* _ridge_weights(m, op.target, es, b)
         E[es] .+= δ
@@ -640,8 +657,6 @@ function _lpi_deposit(m::BubbleAbsorption, op::DepositionOperator,
     end
     return Deposition(E, L, PB, convert(T, dep.delivered + added))
 end
-_lpi_deposit(m::BubbleAbsorption, op::DepositionOperator, beams::AbstractVector{<:Beam}, time, split) =
-    _lpi_deposit(m, op, _common_type(beams), time, split)
 
 function _ridge_elements(m::BubbleAbsorption, t)
     es = reduce(vcat, (t.comp_elems[ci] for (ci, c) in enumerate(t.components)

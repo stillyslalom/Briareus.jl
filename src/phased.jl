@@ -958,10 +958,13 @@ Some phases are deposited in one pass: those whose deposition operators have the
 points (one operator, or operators built alike on targets that differ only in their
 materials) and whose effective beams differ only in power. The beam profile is then
 evaluated once per point and scaled by the beam powers of each phase, and the deposition
-of each phase equals a separate `deposit` of that phase within rounding. A phase is
+of each phase equals a separate `deposit` of that phase within rounding. A phase whose
+laser–plasma model deposits light off the operator, as the ridge stop of
+[`BubbleAbsorption`](@ref) does, joins the pass with the beams that its operator
+deposits, and the light off the operator is added to that phase after it. A phase is
 deposited separately when its effective beams differ from those of the other phases in
 aim, spot or focus, when the points of its operator differ, or when its laser–plasma
-model deposits light itself.
+model deposits light in another way.
 """
 evaluate(ps::PhasedScenario, x::AbstractVector{<:Real}) = evaluate(ps, apply(ps.param, x))
 
@@ -972,40 +975,42 @@ function evaluate(ps::PhasedScenario, beams::PerPhase)
 end
 
 # Returns the evaluations of the phases. Phases are deposited in one pass
-# (`_deposit_sets`) when they share operator points (`ps._mesh`), their effective beams
-# differ only in power, and their laser–plasma models do not deposit light themselves.
-# The profile is then evaluated once for them, and the deposition of each phase equals a
-# separate `deposit` of that phase within rounding. Other phases are deposited
-# separately, including phases whose aims, spots or focus differ because a model changes
-# them with power.
+# (`_deposit_sets`) when they share operator points (`ps._mesh`) and the beams that their
+# operators deposit (`_operator_beams`: the effective beams, less the light that a model
+# such as the ridge stop deposits off the operator) differ only in power. The profile is
+# then evaluated once for them, the light off the operator is added to each phase after,
+# and the deposition of each phase equals a separate `lpi_deposit` of that phase within
+# rounding. Other phases are deposited separately, including phases whose aims, spots or
+# focus differ because a model changes them with power.
 function _phase_evaluations(ps::PhasedScenario, beams::AbstractVector)
     scen = ps.scenarios
     lpi = [_resolve_lpi(scen[k].lpi, beams[k]) for k in eachindex(scen, beams)]
     eff = [apply_lpi(lpi[k], beams[k], scen[k].time) for k in eachindex(scen, beams)]
+    ob = [_operator_beams(lpi[k], eff[k], scen[k].time) for k in eachindex(scen, beams)]
     evs = Vector{Any}(undef, length(scen))
-    for g in _deposit_groups(ps, eff)
+    for g in _deposit_groups(ps, ob)
         if length(g) == 1
             k = only(g)
             evs[k] = _evaluate(scen[k], beams[k], eff[k], lpi[k])
         else
-            _shared_evaluations!(evs, scen, beams, eff, g)
+            _shared_evaluations!(evs, scen, beams, eff, ob, lpi, g)
         end
     end
     return [ev for ev in evs]
 end
 
-# Returns the groups of phases that are deposited together. A phase is added to the
-# group of the first earlier phase on the same operator points whose effective beams
-# differ from those of the phase only in power (an exact test, `_same_but_power`),
-# provided that neither laser–plasma model deposits light.
-function _deposit_groups(ps::PhasedScenario, eff::AbstractVector)
-    n = length(eff)
+# Returns the groups of phases that are deposited together, from the beams `ob` that the
+# operator of each phase deposits (`_operator_beams`; `nothing` for a phase deposited
+# separately). A phase is added to the group of the first earlier phase on the same
+# operator points whose operator beams differ from those of the phase only in power (an
+# exact test, `_same_but_power`).
+function _deposit_groups(ps::PhasedScenario, ob::AbstractVector)
+    n = length(ob)
     lead = collect(1:n)
     for k in 2:n
-        _plain_deposit(ps.scenarios[k].lpi) || continue
+        ob[k] === nothing && continue
         for j in 1:k-1
-            lead[j] == j && ps._mesh[j] == ps._mesh[k] && _plain_deposit(ps.scenarios[j].lpi) &&
-                _same_shape(eff[j], eff[k]) || continue
+            lead[j] == j && ps._mesh[j] == ps._mesh[k] && _same_shape(ob[j], ob[k]) || continue
             lead[k] = j
             break
         end
@@ -1018,17 +1023,26 @@ _same_shape(a::Vector{Beam{T}}, b::Vector{Beam{T}}) where {T} =
 _same_shape(a, b) = false
 
 # Returns the evaluations of the phases `g`, one group of `_deposit_groups`, from one pass
-# over the operator of the first phase. The group sets of each phase (the split of its
-# `Scenario`) are kept. This is a function barrier, inside which the number type of the
-# beams is known.
-function _shared_evaluations!(evs, scen, beams, eff, g)
-    T = typeof(first(eff[g[1]]).power)
-    sets = Vector{Beam{T}}[eff[k] for k in g]
-    splits = [_GroupSplit(getfield(scen[k], :_split), eff[k], nelements(scen[k].target), T) for k in g]
+# over the operator of the first phase with the operator beams `ob` of each phase. The
+# light that the model of a phase deposits off the operator is then added to it. The group
+# sets of each phase (the split of its `Scenario`) are kept, except for a phase with light
+# off the operator, which keeps none, as `_evaluate` for it. This is a function barrier,
+# inside which the number type of the beams is known.
+function _shared_evaluations!(evs, scen, beams, eff, ob, lpi, g)
+    T = typeof(first(ob[g[1]]).power)
+    sets = Vector{Beam{T}}[ob[k] for k in g]
+    plain = [_plain_deposit(lpi[k]) for k in g]
+    splits = [_GroupSplit(plain[i] ? getfield(scen[k], :_split) : Vector{Symbol}[], eff[k], nelements(scen[k].target), T)
+              for (i, k) in enumerate(g)]
     deps = _deposit_sets(scen[g[1]].deposition, sets, splits)
     for (i, k) in enumerate(g)
-        sp = isempty(splits[i].sets) ? nothing : splits[i]
-        evs[k] = _evaluation(scen[k], beams[k], eff[k], deps[i], sp)
+        if plain[i]
+            sp = isempty(splits[i].sets) ? nothing : splits[i]
+            evs[k] = _evaluation(scen[k], beams[k], eff[k], deps[i], sp)
+        else
+            dep = _add_off_operator(lpi[k], scen[k].deposition, eff[k], scen[k].time, deps[i])
+            evs[k] = _evaluation(scen[k], beams[k], eff[k], dep, nothing)
+        end
     end
     return evs
 end
