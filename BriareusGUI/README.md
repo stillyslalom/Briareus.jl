@@ -190,10 +190,12 @@ npm run window:build            # writes src-tauri/target/release/briareus-windo
 
 `npm run dev` and `npm run test:server` start the server with Julia from this checkout.
 Set the environment variable `BRIAREUS_SERVE` to a built `briareus` executable to start
-that executable instead. The page reads the server's `port` and `token` from its query
-parameters. `src/session/` holds the protocol client, the state store, and the layer
-decoder. `src/viewport/` holds the camera, which matches `src/canvas/cad_camera.jl`, and
-the Three.js scene, which draws the server's scene layers and holds no scene content.
+that executable instead. Both scripts start the server with `--exit-on-eof` and hold the
+other end of its standard input, so the server stops when the script ends for any reason.
+The page reads the server's `port` and `token` from its query parameters. `src/session/`
+holds the protocol client, the state store, and the layer decoder. `src/viewport/` holds
+the camera, which matches `src/canvas/cad_camera.jl`, and the Three.js scene, which draws
+the server's scene layers and holds no scene content.
 
 `src-tauri/` holds the desktop window, a Tauri v2 application that shows the same page in
 the system's webview. The two `window` commands need a Rust toolchain, and on Windows the
