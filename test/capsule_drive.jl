@@ -60,6 +60,55 @@
     @test occursin("CapsuleDrive(101 times", sprint(show, d))
 end
 
+@testset "capsule drive: M-band and a shrinking capsule" begin
+    w = WallMotion(speed = 0.05)
+    kw = (; radius = 2.875, nz = 10, nphi = 16, nr_cap = 3, nr_leh = 2, capsule_mesh = :latlong,
+          capsule_ntheta = 8, capsule_nphi = 12, wall = Material(:Au; albedo = WallLossAlbedo(), conversion = 0.8))
+    q = [remake(b; aim = (0.0, 0.0, sign(b.port[3]) * 3.0)) for b in nif_quads()]
+    pulse = PulseShape([0.0, 1.0, 5.0, 6.0], [0.0, 2.0, 8.0, 0.0])
+    times = [0.5, 2.0, 4.0, 5.5]
+    frac(τ) = 1 - 0.4τ / 6
+    shrink = moving_hohlraum(w; kw..., capsule_shrink = ([0.0, 6.0], [1.0, 0.6]))
+    k = Keyframes(shrink, [0.5, 3.0, 5.5], q)
+    h = drive_history(k, τ -> with_pulses(q, pulse, τ), times; lmax = 4, ylm = true, wall_history = false)
+    d = capsule_drive(h, k)
+    # The observed sphere shrinks with the mesh; `radius` is that of the reference target.
+    @test d.radius ≈ 0.9 * frac(0.5) rtol = 1e-12
+    @test d.sphere_radius ≈ 0.9 .* frac.(d.time) rtol = 1e-12
+    @test d(3.0).sphere_radius ≈ 0.9 * frac(3.0) rtol = 1e-12
+    @test d.provenance[:sphere] == "moving (sphere_radius per time)"
+    @test occursin("→", sprint(show, d))
+    # a fixed mesh keeps one radius, and a radius given as a function of time sets it
+    kf = Keyframes(moving_hohlraum(w; kw...), [0.5, 5.5], q)
+    hf = drive_history(kf, τ -> with_pulses(q, pulse, τ), times; lmax = 4, wall_history = false)
+    @test capsule_drive(hf, kf).sphere_radius == fill(0.9, 101)
+    @test capsule_drive(hf, kf; radius = τ -> 1 - 0.01τ).sphere_radius ≈ 1 .- 0.01 .* d.time
+    # The M-band is carried in the form of the gray drive: on the history times it is the
+    # history, it is a part of the flux, and its m = 0 rows are its Legendre ratios.
+    @test h.mband_moments !== nothing && d.mband_flux !== nothing
+    dh = capsule_drive(h, k; times = h.time)
+    @test dh.mband_flux == h.mband_moments[1, :]
+    @test dh.mband_modes ≈ h.mband_moments ./ h.mband_moments[1:1, :]
+    @test all(0 .< d.mband_flux .< d.flux)
+    @test all(l -> d.mband_ylm[mode_index(l, 0), :] == d.mband_modes[l+1, :], 0:4)
+    @test d(3.0).mband_flux ≈ (dh.mband_flux[2] + dh.mband_flux[3]) / 2
+    @test d(3.0).mband_ylm[1] ≈ 1 && d(3.0).mband_modes[1] ≈ 1
+    @test capsule_drive(h, k; mband = false).mband_flux === nothing
+    @test capsule_drive(h, k; ylm = false).mband_ylm === nothing
+    @test occursin("M-band", sprint(show, d))
+    hn = (; time = h.time, moments = h.moments, absorbed = h.absorbed)
+    @test_throws ArgumentError capsule_drive(hn, k; mband = true)
+    # the constructor checks the M-band and the radii
+    a = (d.time, d.Tr, d.flux, d.modes, d.absorbed, d.radius, d.area, d.provenance)
+    @test CapsuleDrive(a...).sphere_radius == fill(d.radius, 101)
+    @test_throws ArgumentError CapsuleDrive(a...; mband_modes = d.mband_modes)
+    @test_throws ArgumentError CapsuleDrive(a...; mband_flux = d.mband_flux)
+    @test_throws ArgumentError CapsuleDrive(a...; mband_flux = d.mband_flux[1:5], mband_modes = d.mband_modes)
+    @test_throws ArgumentError CapsuleDrive(a...; sphere_radius = zeros(101))
+    @test_throws ArgumentError CapsuleDrive(a...; mband_flux = d.mband_flux, mband_modes = d.mband_modes,
+                                            mband_ylm = d.ylm)
+end
+
 @testset "capsule drive: Y_lm (all m)" begin
     t = hohlraum(nz = 10, nphi = 16, nr_cap = 3, nr_leh = 2, capsule_mesh = :latlong,
                  capsule_ntheta = 12, capsule_nphi = 16,

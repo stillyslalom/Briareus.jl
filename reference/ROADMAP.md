@@ -312,7 +312,7 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     - The radiosity needs a measured soft spectrum of spots in a cavity; the angle
       dependence of the M-band (Dewald 2020) and its emission from the outer bubble; the
       emission of the closing LEH plasma; a time-resolved M-band P2 against Dewald's
-      Fig. 10; and the M-band split in the `CapsuleDrive` handover. `_ALPHA_M` rests on one
+      Fig. 10; and a consumer of the M-band of the `CapsuleDrive` handover (item 18). `_ALPHA_M` rests on one
       observable (Dewald 2020 F_M). The spectral solve is Float64 only, so M-band and Dante
       objectives have no gradients. Block-GMRES and thermalized solves raise an error on
       non-convergence.
@@ -754,6 +754,11 @@ phases of a pulse (the public example is the pointing-design tutorial,
     `src/rocket.jl`). *Next:* a 1 µm 3-D shell (blocked by the tiled levels and the timestep);
     stage 1, gray flux-limited diffusion with a Marshak boundary, validated on Shestakov
     1998 and then Kritcher 2024 Table III; stage 2, multigroup with the M-band.
+    `CapsuleDrive` carries a two-band drive (2026-12-07): `mband_flux`, `mband_modes`
+    and `mband_ylm`, the flux above the M-band edge in the form of the gray drive (the
+    thermal band is the difference), and `sphere_radius`, the radius of the observed
+    sphere at each time, which follows the mesh of a `moving_hohlraum(...; capsule_shrink)`
+    history. The CompactLES extension reads only the gray drive and `radius` so far.
 19. **Polar direct drive** (`reference/litreview/polar_direct_drive.md`). *State:* stage 0
     (hard-sphere illumination, `mode_rms`, spherical pointing, the LMJ fixture), the corona
     operator (stage 1) with its absorbed power per steradian and radius (`shells`) and the
