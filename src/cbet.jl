@@ -75,8 +75,9 @@ therefore integrated with RK4 steps of at most 1/`nsteps` and shorter where the 
 rates are large.
 
 The cost is that of a reduced exchange per cell and per solution of step 2 below: about
-1–3 s per call (both zones) for 192 NIF beams on 8 threads at `cell = 0.1`, and half that
-at `cell = 0.15`, which changes beam powers by less than 10⁻³.
+1–3 s per call (both zones) for the 192 NIF beams on 8 threads at `cell = 0.1`, and half
+that at `cell = 0.15`, which changes beam powers by up to 4 × 10⁻³ (`nif_beams()` with the
+cone pointing of the tests, at 4 TW per beam).
 
 The pair coefficients (gain, interaction length, ion-wave amplitude) are those of the
 reduced model, scaled so that two identical, coincident beams of uniform intensity
