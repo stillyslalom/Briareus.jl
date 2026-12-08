@@ -303,8 +303,8 @@ using BriareusGUI.Briareus
             B.br_time_chart("energy")
             B.request_grab(png("time_energy")); next!()
         elseif k == 26 && grabbed(png("time_energy"))
-            B.br_time_now()
-            time_label(s) == "" && push!(seen, :time_now)
+            B.br_time_mode("beams")
+            time_label(s) == "" && push!(seen, :time_beams)
             B.br_new_target("empty")                               # no parts; then a sphere inserted
             isempty(s.target.parts[]) && B.br_add_part("sphere")
             next!()
@@ -329,7 +329,7 @@ using BriareusGUI.Briareus
     expected = [:target, :windows, :part, :mesh, :steps, :remove, :tree_beams, :visrad, :volumes, :zoom,
                    :pick, :drive, :map, :optimize, :capsule, :applied, :clearance, :talis, :slice,
                    :talis_csv, :group, :split, :undo, :redo, :session, :xray, :side, :port,
-                   :retune_started, :retune, :time_retune, :history_started, :history, :time_now, :custom, :stl]
+                   :retune_started, :retune, :time_retune, :history_started, :history, :time_beams, :custom, :stl]
     seen == expected || @info "window stages" missing = setdiff(expected, seen) extra = setdiff(seen, expected)
     @test seen == expected
     @test !sess.spawn[]                              # restored when the window closed

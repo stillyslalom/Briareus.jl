@@ -249,21 +249,17 @@ export interface Properties {
   beamStyle: string;
   beamsBy: string;
   beamsError: string;
-  beamsPath: string;
   beamsSummary: string;
   beamsWarnings: string;
   bnAimFrame: number;
   bnAimFrameLabel: string;
-  bnBy: string;
   bnCluster: string;
-  bnCount: number;
   bnInfo: string;
   bnMatrix: string;
   bnMerge: number;
   bnMirrored: boolean;
   bnOn: number;
   bnPowerUnit: string;
-  bnQuad: string;
   bnSplit: number;
   bn_aim_x: string;
   bn_aim_y: string;
@@ -336,13 +332,11 @@ export interface Properties {
   diagTitle: string;
   displayLabels: string[];
   driveBuilding: boolean;
-  driveBuilt: boolean;
   driveCavity: boolean;
   driveCurrent: boolean;
   driveElapsed: string;
   driveEvaluating: boolean;
   driveFace: boolean;
-  driveField: string;
   driveHasResult: boolean;
   driveMean: string;
   driveStale: boolean;
@@ -412,7 +406,6 @@ export interface Properties {
   optSpill: string;
   optSpot: string;
   optStale: boolean;
-  optStatus: string;
   optUniformity: string;
   optValues: string;
   optW1: string;
@@ -433,7 +426,6 @@ export interface Properties {
   partKind: string;
   partLehClosure: boolean;
   partName: string;
-  partNumber: number;
   partProfile: number;
   partRole: number;
   partSectionR: string[];
@@ -455,7 +447,6 @@ export interface Properties {
   ppStop: string;
   preset: string;
   presetKeys: string[];
-  presetLabel: string;
   presetLabels: string[];
   pulseShapeKeys: string[];
   pulseShapeLabels: string[];
@@ -595,7 +586,6 @@ export interface Properties {
   unconvertedText: string;
   visradRows: string;
   visradSource: string;
-  windowCount: number;
   windowNumber: number;
 }
 export type PropertyKey = keyof Properties;
@@ -737,7 +727,6 @@ export interface Commands {
   br_time_checks: [];
   br_prepulse: [h: CommandArg, text: CommandArg];
   br_irr_threshold: [text: CommandArg];
-  br_time_now: [];
   br_time_at: [text: CommandArg];
   br_time_diagnostic: [id: CommandArg, on: CommandArg];
   br_diag_use_path: [id: CommandArg];

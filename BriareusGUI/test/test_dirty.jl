@@ -67,7 +67,7 @@ end
         @test narrow(() -> B.br_time_step(3)) == ((:time,), true)
         @test narrow(() -> set_time_cursor!(s, s.time.history[].time[1])) == ((:time,), true)
         @test narrow(() -> B.br_time_chart(s.time.chart[] === :energy ? "pulses" : "energy")) == ((:time,), true)
-        d, ok = narrow(() -> B.br_time_now())
+        d, ok = narrow(() -> B.br_time_mode("beams"))
         @test ok && !(:tree in d) && !(:selection in d)
         # the viewer's options
         @test narrow(() -> B.br_set_cutaway(!s.view.cutaway[])) == ((:view,), true)

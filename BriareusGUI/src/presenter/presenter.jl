@@ -68,16 +68,14 @@ function Presenter(sess::DesignSession; queue::Channel{Any} = Channel{Any}(Inf))
     _set!(sh, "canRedo", false)
     _set!(sh, "visradSource", "")
     _set!(sh, "cadPrompt", "")
-    for k in ("compInfo", "selTitle", "partKind", "partName", "partFile", "bnBy", "bn_z", "bn_r", "bn_phi",
-              "bn_defocus", "bn_power", "bn_aim_x", "bn_aim_y", "bn_aim_z", "bnInfo",
-              "bnCluster", "bnQuad")
+    for k in ("compInfo", "selTitle", "partKind", "partName", "partFile", "bn_z", "bn_r", "bn_phi",
+              "bn_defocus", "bn_power", "bn_aim_x", "bn_aim_y", "bn_aim_z", "bnInfo", "bnCluster")
         _set!(sh, k, "")
     end
     _set!(sh, "bnMirrored", false)
     _set!(sh, "bnSplit", 0)
     _set!(sh, "bnMerge", 0)
     _set!(sh, "bnPowerUnit", "beam")
-    _set!(sh, "bnCount", 0)
     _set!(sh, "clusterNames", String[])
     _set!(sh, "aimChoices", ["Target chamber (TCC)"])
     _set!(sh, "bnAimFrame", 0)
@@ -93,7 +91,6 @@ function Presenter(sess::DesignSession; queue::Channel{Any} = Channel{Any}(Inf))
     _set!(sh, "bnMatrix", "")
     _set!(sh, "compDisplay", 0)
     _set!(sh, "displayLabels", [DISPLAY_LABELS[m] for m in DISPLAY_MODES])
-    _set!(sh, "partNumber", 0)
     _set!(sh, "partTopEnd", 1)
     _set!(sh, "partBottomEnd", 1)
     _set!(sh, "partProfile", 0)
@@ -431,7 +428,6 @@ function _refresh_target!(sh::Presenter)
                       _num(w.height), w.open, _num(w.albedo), _num(w.conversion), w.round)
             for (k, w) in enumerate(ws)]
     _sync_rows!(sh, :windowModel, rows)
-    _set!(sh, "windowCount", length(ws))
     _set!(sh, "hasHohlraum", any(p -> p.kind === :hohlraum, ts.parts[]))
     _set!(sh, "partCount", length(ts.parts[]))
     # where Move into assembly can put the selection: the top level, or an assembly
@@ -470,12 +466,10 @@ end
 function _refresh_beams!(sh::Presenter)
     bt = sh.sess.beams
     _set!(sh, "preset", String(bt.preset[]))
-    _set!(sh, "presetLabel", Controllers.beams_label(bt))
     _set!(sh, "beamCount", length(bt.beams[]))
     _set!(sh, "beamsBy", String(bt.by[]))
     _set!(sh, "beamsSummary", beams_summary(bt))
     _set!(sh, "beamsError", bt.error[])
-    _set!(sh, "beamsPath", bt.path[])
     _set!(sh, "beamsWarnings", join(bt.warnings[], "\n"))
     _set!(sh, "hasQuads", !isempty(bt.beams[]) && all(b -> !isempty(b.quad), bt.beams[]))
     _set!(sh, "beamNames", [b.name for b in bt.beams[]])
@@ -504,8 +498,6 @@ function _refresh_beams!(sh::Presenter)
     _sync_rows!(sh, :beamModel, rows)
     return
 end
-
-const _BY_OF_KIND = Dict(:group => :group, :quad => :quad, :beam => :beam)
 
 # The inspector shows what is selected and its editable values.
 function _refresh_selection!(sh::Presenter)
@@ -585,7 +577,6 @@ function _refresh_part_props!(sh::Presenter, key)
     i = part_index(sess.target, Symbol(key))
     i === nothing && return
     p = sess.target.parts[][i]
-    _set!(sh, "partNumber", i)
     _set!(sh, "partKind", is_port_frame(p) ? "Port frame" : PART_KIND_LABELS[p.kind])
     if p.kind === :frame
         _set!(sh, "selTitle", String(p.name))
@@ -689,7 +680,6 @@ function _refresh_beam_props!(sh::Presenter, kind::Symbol, key)
                           kind === :group ? "Group " * key :
                           kind === :quad ? "Quad " * gname[1] * (length(gname) > 1 ? " (" * gname[2] * ")" : "") :
                           "Beam " * key)
-    _set!(sh, "bnBy", nsel > 1 ? "set" : String(_BY_OF_KIND[kind]))
     for (f, v) in ((:z, n.z), (:r, n.r), (:phi, n.phi), (:defocus, n.defocus),
                    (:aim_x, n.aim_local[1]), (:aim_y, n.aim_local[2]), (:aim_z, n.aim_local[3]))
         _set!(sh, "bn_" * String(f), _fix(v))
@@ -699,7 +689,6 @@ function _refresh_beam_props!(sh::Presenter, kind::Symbol, key)
     _set!(sh, "bnMirrored", n.mirrored)
     _set!(sh, "bnOn", n.enabled === missing ? 2 : n.enabled ? 1 : 0)
     _set!(sh, "bnMatrix", beam_matrix(sess, idx))
-    _set!(sh, "bnCount", n.count)
     cls = unique(bt.cluster[][idx])
     _set!(sh, "bnCluster", length(cls) == 1 ? String(cls[1]) : "")
     _set!(sh, "clusterNames", String.(clusters(bt)))
@@ -711,8 +700,6 @@ function _refresh_beam_props!(sh::Presenter, kind::Symbol, key)
     _set!(sh, "bnAimFrameLabel", f === nothing ? "the chamber (the beams aim in different frames)" :
                                  f === :tcc ? "the chamber" : _frame_label(f))
     # NIF quads held as one beam can be split, and those held as four merged.
-    qs = unique(bs[i].quad for i in idx)
-    _set!(sh, "bnQuad", length(qs) == 1 ? qs[1] : "")
     _set!(sh, "bnSplit", length(Controllers.quads_to_split(bt, idx)))
     _set!(sh, "bnMerge", length(Controllers.quads_to_merge(bt, idx)))
     b = bs[idx[1]]
@@ -735,12 +722,10 @@ function _refresh_drive!(sh::Presenter)
     _set!(sh, "driveBuilding", dr.building[])
     _set!(sh, "driveElapsed", dr.building[] ? Controllers._seconds(time() - dr.started[]) : "")
     _set!(sh, "driveEvaluating", dr.evaluating[])
-    _set!(sh, "driveBuilt", dr.scenario[] !== nothing)
     _set!(sh, "driveStale", drive_stale(sess))
     _set!(sh, "driveCurrent", Controllers._drive_current(sess))
     _set!(sh, "driveStatus", dr.status[])
     _set!(sh, "driveHasResult", res !== nothing)
-    _set!(sh, "driveField", String(dr.field[]))
     _set!(sh, "driveView", String(dr.view[]))
     _set!(sh, "spotRadius", _num(dr.spot_radius[]))
     r1, r2 = dr.unconverted_ratio[]
@@ -944,7 +929,6 @@ function _refresh_optimize!(sh::Presenter)
     _set!(sh, "optMaxEvaluations", st.max_evaluations[])
     _set!(sh, "optRunning", st.running[])
     _set!(sh, "optProgress", optimize_progress(st))
-    _set!(sh, "optStatus", st.status[])
     _set!(sh, "optError", st.error[])
     r = st.result[]
     _set!(sh, "optHasResult", r !== nothing)

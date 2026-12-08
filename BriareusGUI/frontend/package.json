@@ -9,6 +9,7 @@
     "check": "tsc --noEmit",
     "test": "vitest run src",
     "test:server": "vitest run tests",
+    "unused": "node scripts/unused.mjs",
     "window": "tauri dev",
     "window:build": "tauri build --no-bundle"
   },

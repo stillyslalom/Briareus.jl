@@ -1360,7 +1360,7 @@ br_time_shape(key = "n221204") = _with_shell(sh -> use_pulse_shape!(sh.sess, _sy
 # What the 3D view shows: "history" (the drive history at the step shown last, or its
 # last) or "beams" (the drive at the powers set on the beams).
 function br_time_mode(mode)
-    _with_shell() do sh
+    _with_shell(_DIRTY_OBSERVED) do sh
         sess = sh.sess
         if String(mode) == "history"
             h = sess.time.history[]
@@ -1375,7 +1375,6 @@ br_time_run() = _with_shell(sh -> start_history!(sh.sess))
 br_time_checks() = _with_shell(sh -> start_irradiance!(sh.sess))
 br_time_cancel() = _with_shell(sh -> cancel_history!(sh.sess))
 br_time_step(k) = _with_shell(sh -> set_time_step!(sh.sess, round(Int, k)), _DIRTY_OBSERVED)
-br_time_now() = _with_shell(sh -> set_time_cursor!(sh.sess, NaN), _DIRTY_OBSERVED)
 # Show the history step nearest the time `text` (ns), as the time bar's entry field sets it.
 br_time_at(text) = _with_shell(sh -> set_time_cursor!(sh.sess, _parse(text, "the time")), _DIRTY_OBSERVED)
 br_time_diagnostic(id, on) = _with_shell(sh -> set_diagnostic!(sh.sess, String(id), Bool(on)))
@@ -1877,7 +1876,7 @@ begin
     @commands br_time_chart br_time_pulses br_time_shape br_time_run br_time_cancel br_time_step br_time_mode
     @commands br_time_unit
     @commands br_time_checks br_prepulse br_irr_threshold
-    @commands br_time_now br_time_at br_time_diagnostic br_diag_use_path br_diag_reload br_diag_add_folder
+    @commands br_time_at br_time_diagnostic br_diag_use_path br_diag_reload br_diag_add_folder
     @commands br_diag_remove_folder br_diag_image br_diag_record br_diag_config br_diag_category br_diag_pick_image
     @commands br_opt_set_by br_opt_free br_opt_edit br_opt_objective br_opt_hold
     @commands br_opt_keepout br_opt_capsule br_opt_start br_opt_cancel br_opt_accept

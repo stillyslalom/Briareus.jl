@@ -621,8 +621,8 @@ end
         see(:time_at, c.properties["timeStep"] == c.properties["timeSteps"] &&
                       c.properties["timeValue"] == truth(() -> time_label(s))[5:end-3])
         cmd("br_time_chart", "energy")
-        cmd("br_time_now")
-        see(:time_now, truth(() -> time_label(s) == "") && c.properties["timeChart"] == "energy")
+        cmd("br_time_mode", "beams")
+        see(:time_beams,truth(() -> time_label(s) == "") && c.properties["timeChart"] == "energy")
         # no parts, then a sphere; File ▸ Export target as STL; beams that are off hidden
         cmd("br_new_target", "empty")
         truth(() -> isempty(s.target.parts[])) && cmd("br_add_part", "sphere")
@@ -647,7 +647,7 @@ end
     expected = [:target, :windows, :part, :mesh, :steps, :remove, :tree_beams, :visrad, :volumes, :pick, :drive, :field,
                 :scale, :autoscale, :map, :optimize, :capsule, :applied, :clearance, :talis, :slice, :plots, :talis_csv, :along_beam, :group,
                 :split, :undo, :redo, :session, :xray, :side, :port, :retune_started, :retune, :history_started,
-                :history, :time_chart, :scrub, :time_at, :time_now, :custom, :stl]
+                :history, :time_chart, :scrub, :time_at, :time_beams, :custom, :stl]
     seen == expected || @info "server scenario stages" missing = setdiff(expected, seen) extra = setdiff(seen, expected)
     @test seen == expected
     @test !s.spawn[]                                 # restored when the server closed

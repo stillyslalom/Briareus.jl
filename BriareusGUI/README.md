@@ -186,6 +186,7 @@ npm test                        # unit tests, without a server
 npm run test:server             # the client against a session server
 npm run window                  # the desktop window on the development server
 npm run window:build            # writes src-tauri/target/release/briareus-window
+npm run unused                  # lists presenter commands and properties that no page uses
 ```
 
 `npm run dev` and `npm run test:server` start the server with Julia from this checkout.

@@ -81,7 +81,7 @@ end
         # a facility without beams, and back
         B.br_set_facility("omega_ep")
         refresh()
-        @test sh.shown["beamCount"] == 0 && sh.shown["presetLabel"] == "OMEGA EP" && occursin("import a beam table", s.status[])
+        @test sh.shown["beamCount"] == 0 && beams_label(s.beams) == "OMEGA EP" && occursin("import a beam table", s.status[])
         B.br_new_target("hohlraum")
         B.br_set_facility("nif")
         refresh()
