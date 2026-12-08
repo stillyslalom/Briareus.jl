@@ -80,6 +80,13 @@ describe("the desktop host", () => {
     expect(browserHost("?port=1&token=t").openFolder).toBeUndefined();
   });
 
+  it("asks the shell to open the documentation outside the window", async () => {
+    const shell = fakeShell({ session_endpoint: { port: 1, token: "t" }, load_layout: null, open_url: null });
+    const host = await desktopHost(shell.api);
+    host.openUrl("https://example.org/docs/gui/");
+    expect(shell.calls.at(-1)).toEqual(["open_url", { url: "https://example.org/docs/gui/" }]);
+  });
+
   it("sends a picture to the shell as bytes", async () => {
     const shell = fakeShell({ session_endpoint: { port: 1, token: "t" }, load_layout: null, save_picture: true });
     const host = await desktopHost(shell.api);

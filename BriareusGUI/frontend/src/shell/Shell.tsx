@@ -26,8 +26,12 @@ import { onDockRequest } from "../plots/channel";
 import { PlotPane, hasPlotPane } from "../plots/PlotPane";
 import { ClearanceResults, DriveResults, OptimizeResults, SweepResults, TalisResults } from "../results/ResultPanes";
 import { DiagnosticsResults, TimeResults } from "../results/TimePanes";
+import { CadPrepPanel, RetunePanel } from "../inspector/ToolPanels";
 import {
+  CAD_PREP_PANEL,
+  editingText,
   HELP_PANEL,
+  RETUNE_PANEL,
   PANES,
   PLOT_COMPONENT,
   TRANSFORM_PANEL,
@@ -66,6 +70,16 @@ const COMPONENTS = {
   transform: () => (
     <div className="pane-scroll">
       <TransformPanel />
+    </div>
+  ),
+  retune: () => (
+    <div className="pane-scroll">
+      <RetunePanel />
+    </div>
+  ),
+  cadprep: () => (
+    <div className="pane-scroll">
+      <CadPrepPanel />
     </div>
   ),
   [PLOT_COMPONENT]: DockedPlot,
@@ -139,17 +153,12 @@ function PaneActions({ api, containerApi, panels, location }: IDockviewHeaderAct
   );
 }
 
-function editingText(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT";
-}
-
 /**
  * The window's panes: the 3D view in the center, and the model tree, the properties, and
  * the results in collapsible panes at the left, right, and bottom. The layout is restored
  * from the store and saved to it after each change.
  */
-export function Shell() {
+export function Shell({ onDock }: { onDock?: (api: DockviewApi) => void }) {
   const session = useSession();
   const store = useHost().layout;
   const dock = useRef<DockviewApi | null>(null);
@@ -183,6 +192,7 @@ export function Shell() {
         save();
       });
     }
+    onDock?.(api);
   };
 
   // An ⓘ and the presenter's Help command both raise the store's request number, which
@@ -222,7 +232,10 @@ export function Shell() {
   });
   // The presenter asks for a dialog by its name.
   useRequest("popupRequest", (name) => {
-    if (name === "transform" && dock.current !== null) showFloatingPanel(dock.current, TRANSFORM_PANEL);
+    if (dock.current === null) return;
+    if (name === "transform") showFloatingPanel(dock.current, TRANSFORM_PANEL);
+    else if (name === "retune") showFloatingPanel(dock.current, RETUNE_PANEL);
+    else if (name.startsWith("cadprep")) showFloatingPanel(dock.current, CAD_PREP_PANEL);
   });
 
   useEffect(() => {

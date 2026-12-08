@@ -11,6 +11,7 @@ import { SceneView, type ColorScale, type DepthMode } from "./scene";
 import type { TriadEntry, TriadMode, TriadReadout } from "./triadMode";
 import { TriadOverlay } from "./TriadOverlay";
 import { cubeTransform, ViewCube, type Turn } from "./ViewCube";
+import { viewPicture } from "./picture";
 
 declare global {
   interface Window {
@@ -64,6 +65,7 @@ export function Viewport() {
       const blob = await view.picture();
       if (blob !== null) await host.savePicture(blob);
     };
+    viewPicture.save = () => picture.current();
     view.onScale = setScale;
     view.onFrame = (ms) => {
       const { calls, triangles } = view.stats();
@@ -73,6 +75,7 @@ export function Viewport() {
     };
     window.briareus = { view, controller, session, benchmark: (frames) => benchmark(view, frames) };
     return () => {
+      viewPicture.save = null;
       delete window.briareus;
       controller.dispose();
     };

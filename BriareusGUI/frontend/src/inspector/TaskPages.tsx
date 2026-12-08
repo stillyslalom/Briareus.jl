@@ -104,6 +104,8 @@ export function DrivePage() {
   const call = useCall();
   const current = useProperty("driveCurrent") ?? false;
   const building = useProperty("driveBuilding") ?? false;
+  // The drive at new beam settings is computed again in the background, without new view factors.
+  const evaluating = useProperty("driveEvaluating") ?? false;
   const stale = useProperty("driveStale") ?? false;
   const status = useProperty("driveStatus") ?? "";
   const elapsed = useProperty("driveElapsed") ?? "";
@@ -131,7 +133,7 @@ export function DrivePage() {
       <Buttons>
         <Button text={current ? "Compute again" : "Compute drive"} primary={!current} disabled={building} tip="Build the view factors and compute the drive (Ctrl+R)" onClick={() => call("br_build")} />
       </Buttons>
-      <Status running={building} progress={`${status} ${elapsed}`} stale={stale} staleText="Out of date: compute again" staleTip="The target, the ports, or the settings changed" text={status} />
+      <Status running={building || evaluating} progress={`${status} ${elapsed}`} stale={stale} staleText="Out of date: compute again" staleTip="The target, the ports, or the settings changed" text={status} />
       {hasResult && summary !== "" && <p className="task-summary">{summary}</p>}
       <Section id="drive.model" title="Beam model" help="drive.model">
         <ChoiceRow label="Deposition" tip="How each beam deposits its light" options={BEAM_MODELS} value={beamModel} onPick={(value) => call("br_beam_model", value)} />

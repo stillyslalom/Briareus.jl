@@ -1,6 +1,6 @@
 // The Time and Diagnostics panes in the bottom group. The Time pane loads the pulses that
 // the beams fire, runs the drive history, and runs the irradiance checks. The Diagnostics
-// pane chooses the instruments that a drive history records and the folders that their
+// pane chooses the instruments that a drive history records and the directories that their
 // definitions come from. The time bar sets the time cursor, and the Time Charts and
 // Diagnostics plot tabs draw the results.
 
@@ -117,12 +117,12 @@ export function TimeResults({ dock }: { dock: DockviewApi }) {
   );
 }
 
-/** The label on an instrument chip: the name, the configuration, and a mark for a definition that differs from the folders' one. */
+/** The label on an instrument chip: the name, the configuration, and a mark for a definition that differs from the one in the directories. */
 function chipLabel(row: DiagRow): string {
   return `${row.name}${row.config === "" ? "" : `, ${row.config}`}${row.changed ? " *" : ""}`;
 }
 
-/** The Diagnostics pane: the recorded instruments by category, their images, and the definition folders. */
+/** The Diagnostics pane: the recorded instruments by category, their images, and the diagnostic directories. */
 export function DiagnosticsResults({ dock }: { dock: DockviewApi }) {
   const call = useCall();
   const menuAt = useMenuAt();
@@ -158,7 +158,7 @@ export function DiagnosticsResults({ dock }: { dock: DockviewApi }) {
     menuAt(event, [
       ...configs,
       ...(configs.length > 0 ? [null] : []),
-      { text: "Use the folders' definition", enabled: row.changed, run: () => call("br_diag_use_path", row.id) },
+      { text: "Use the directories' definition", enabled: row.changed, run: () => call("br_diag_use_path", row.id) },
       { text: "Stop recording", run: () => call("br_time_diagnostic", row.id, false) },
       null,
       { text: "About configurations", run: () => openHelp("diagnostics.config") },
@@ -237,7 +237,7 @@ export function DiagnosticsResults({ dock }: { dock: DockviewApi }) {
         </div>
         <div className="results-side">
           <h3>
-            Definition folders
+            Diagnostic directories
             <Info topic="diagnostics.folders" />
           </h3>
           <p className="muted">{count} definitions found</p>
@@ -249,7 +249,7 @@ export function DiagnosticsResults({ dock }: { dock: DockviewApi }) {
                 <li key={folder.path} title={folder.path}>
                   <span className="results-path">{folder.path}</span>{" "}
                   {folder.saved ? (
-                    <button type="button" className="link" title="Stop reading this folder" onClick={() => call("br_diag_remove_folder", folder.path)}>
+                    <button type="button" className="link" title="Stop reading this directory" onClick={() => call("br_diag_remove_folder", folder.path)}>
                       Remove
                     </button>
                   ) : (
@@ -260,7 +260,7 @@ export function DiagnosticsResults({ dock }: { dock: DockviewApi }) {
             </ul>
           )}
           <div className="buttons">
-            <Button text="Add folder…" tip="Read definitions from another folder, kept for later sessions" onClick={() => openFolder("Add a folder of diagnostic definitions (.toml)", (path) => call("br_diag_add_folder", path))} />
+            <Button text="Add directory…" tip="Read definitions from another directory, kept for later sessions" onClick={() => openFolder("Directory of diagnostic definitions (.toml)", (path) => call("br_diag_add_folder", path))} />
             <Button text="Refresh" tip="Read every definition again" onClick={() => call("br_diag_reload")} />
           </div>
           {issues > 0 && (

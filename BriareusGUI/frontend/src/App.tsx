@@ -5,6 +5,8 @@ import { plotSpec, plotWindowRequest, type PlotId, type PlotView } from "./plots
 import { requestDock } from "./plots/channel";
 import { PlotPane, hasPlotPane } from "./plots/PlotPane";
 import { Session, SessionContext, useProperty, useSession } from "./session/session";
+import type { DockviewApi } from "dockview-react";
+import { MenuBar } from "./shell/MenuBar";
 import { OverlayProvider } from "./shell/overlays";
 import { Shell } from "./shell/Shell";
 import { TimeBar } from "./timebar/TimeBar";
@@ -12,6 +14,7 @@ import { TimeBar } from "./timebar/TimeBar";
 function StatusBar() {
   const session = useSession();
   const status = useProperty("status") ?? "";
+  const busy = useProperty("busy") ?? "";
   const canUndo = useProperty("canUndo") ?? false;
   const canRedo = useProperty("canRedo") ?? false;
   return (
@@ -22,7 +25,16 @@ function StatusBar() {
       <button disabled={!canRedo} onClick={() => void session.client.call("br_redo")}>
         Redo
       </button>
-      <span>{status}</span>
+      {/* The analyses that run in the background. */}
+      {busy !== "" && (
+        <span className="status-busy" title="Compute ▸ Cancel running analyses stops them">
+          <span className="spinner" aria-hidden="true" />
+          {busy}
+        </span>
+      )}
+      <span className="status-text" title={status}>
+        {status}
+      </span>
     </footer>
   );
 }
@@ -33,6 +45,7 @@ function Workspace() {
   const reason = useStore(session.store, (s) => s.closedReason);
   const title = useProperty("title");
   const host = useHost();
+  const [dock, setDock] = useState<DockviewApi | null>(null);
   useEffect(() => {
     if (title !== undefined) host.setTitle(title);
   }, [title, host]);
@@ -40,8 +53,9 @@ function Workspace() {
   return (
     <div className="workspace">
       {connection === "closed" && <div className="banner">The session ended{reason === "" ? "." : `: ${reason}.`}</div>}
+      <MenuBar dock={dock} />
       <main className="dock">
-        <Shell />
+        <Shell onDock={setDock} />
       </main>
       <TimeBar />
       <StatusBar />

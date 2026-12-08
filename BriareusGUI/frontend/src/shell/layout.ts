@@ -86,6 +86,12 @@ export function shortcutAction(stroke: KeyStroke, editing: boolean): ShellAction
   return null;
 }
 
+/** Whether a key event's target is a text box or a list box, which uses the keys itself. */
+export function editingText(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT";
+}
+
 /** Where the layout is kept between visits. */
 export interface LayoutStore {
   load(): string | null;
@@ -172,6 +178,8 @@ export interface FloatingPanel {
 
 export const HELP_PANEL: FloatingPanel = { id: "help", title: "Help", width: 620, height: 640 };
 export const TRANSFORM_PANEL: FloatingPanel = { id: "transform", title: "Coordinate transform", width: 400, height: 330 };
+export const RETUNE_PANEL: FloatingPanel = { id: "retune", title: "Retune to a reference drive", width: 520, height: 520 };
+export const CAD_PREP_PANEL: FloatingPanel = { id: "cadprep", title: "Prepare CAD target", width: 640, height: 460 };
 
 /**
  * Show a floating panel. The first request opens it near the window's top right corner,

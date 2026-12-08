@@ -209,9 +209,11 @@ also when the shell process ends for any other reason.
 `src/host.ts` separates the page from the program around it. In a browser, the page keeps
 the pane layout in local storage and offers a picture of the 3D view as a download. In
 the desktop window, the shell stores the layout in the application's configuration
-directory and saves a picture through a native file dialog. A command that reads a file
-opens a native dialog in the desktop window. In a browser, the page asks for the path as
-text, because a browser gives a page no file paths. The shell also restores the
+directory and saves a picture through a native file dialog. A command that reads or
+writes a file or a directory opens a native dialog in the desktop window. In a browser,
+the page asks for the path as text, because a browser gives a page no file paths. Help ▸
+Documentation opens the documentation in the default browser; the desktop shell opens
+only web and file addresses. The shell also restores the
 window's size. It restores the position only while that position lies on an attached
 monitor, and the operating system places the window otherwise.
 
@@ -221,6 +223,15 @@ right, and bottom. Ctrl+B, Ctrl+I, and Ctrl+J collapse or open those panes, and
 Shift+Space collapses every open pane and opens the same panes again. The layout is view
 state: the browser's local storage keeps it, and a session file never contains it. A
 stored layout that lacks one of the fixed panels is discarded in favor of the default.
+
+The menu bar above the panes holds the commands that act on the whole session: File
+(sessions, new targets, imports, and exports), Edit, Insert, Target, Beams, View,
+Compute, Tools, and Help. `appMenu.ts` defines the menus as data from the session's
+properties, so a menu always shows the current state when it opens. The menu bar also
+handles Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Z, Ctrl+Y, Delete, Ctrl+R, and F1. Ctrl+Z,
+Ctrl+Y, and Delete edit the text in a text box instead. The retune and the CAD
+preparation open as floating panels, and a session whose CAD files changed on disk asks
+whether to read the new files or keep the saved copies.
 
 `src/panels/` holds the panes. The model tree draws the presenter's rows with a display
 box, a color swatch, and the 1ω, 2ω, and 3ω dots of each beam row. The search box passes
@@ -237,7 +248,7 @@ shows the tables from its analysis's latest result, and its buttons open the mat
 plot tab or export a CSV file. The Time pane loads a pulse table or a published pulse
 shape and runs the drive history and the irradiance checks. The Diagnostics pane selects
 the instruments that the next history records, with a configuration for each, and lists
-the folders that hold diagnostic definitions with the problems found in them. A click on
+the directories that hold diagnostic definitions with the problems found in them. A click on
 a recorded image opens it in the Diagnostics plot tab. A command that starts an analysis sets the presenter's `resultsRequest`, and the
 shell then opens the bottom group and activates that analysis's pane. A click on a sweep
 step selects it, and a double click applies it. A click on a TaLIS check selects that

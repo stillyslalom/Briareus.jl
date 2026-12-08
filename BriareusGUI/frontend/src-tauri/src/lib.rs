@@ -295,6 +295,41 @@ async fn pick_file(app: AppHandle, title: String, filters: Vec<FileFilter>) -> O
     Some(path.to_string_lossy().into_owned())
 }
 
+/// Whether the shell opens `url` in another program: only web pages and local files, so a
+/// page cannot start a program through another scheme.
+pub fn openable_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    ["https://", "http://", "file:///"].iter().any(|scheme| lower.starts_with(scheme)) && !url.chars().any(char::is_control)
+}
+
+/// Open a web page or a local file, such as the documentation, in the default program.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !openable_url(&url) {
+        return Err(format!("not a web or file address: {url}"));
+    }
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        // `explorer` opens the address with its default program, without a shell between.
+        let mut command = std::process::Command::new("explorer");
+        command.arg(&url);
+        command
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut command = std::process::Command::new("open");
+        command.arg(&url);
+        command
+    };
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut command = {
+        let mut command = std::process::Command::new("xdg-open");
+        command.arg(&url);
+        command
+    };
+    command.spawn().map(|_| ()).map_err(|error| error.to_string())
+}
+
 /// Ask for a folder to read. Returns the folder's path, or nothing when the user cancels.
 #[tauri::command]
 async fn pick_folder(app: AppHandle, title: String) -> Option<String> {
@@ -503,6 +538,7 @@ pub fn run() {
             pick_file,
             pick_folder,
             pick_save_file,
+            open_url,
             open_plot_window
         ])
         .on_window_event(on_window_event)
@@ -603,6 +639,17 @@ mod tests {
         assert!(title_bar_on_screen(rect(0, 0, 80, 300), &screens));
         assert!(!title_bar_on_screen(rect(1900, 0, 80, 300), &screens[..1]));
         assert!(!title_bar_on_screen(rect(100, 100, 760, 560), &[]));
+    }
+
+    #[test]
+    fn opens_only_web_and_file_addresses() {
+        assert!(openable_url("https://example.org/docs/gui/"));
+        assert!(openable_url("HTTP://localhost:8000/gui.html"));
+        assert!(openable_url("file:///C:/Briareus/docs/build/gui.html"));
+        assert!(!openable_url("C:/Windows/System32/cmd.exe"));
+        assert!(!openable_url("ms-settings:privacy"));
+        assert!(!openable_url("file://server/share/run.bat"));
+        assert!(!openable_url("https://example.org/\n/bad"));
     }
 
     #[test]

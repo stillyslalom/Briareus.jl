@@ -44,6 +44,8 @@ export interface Host {
   openFile?(request: FileRequest): Promise<string | null>;
   /** Ask for a folder that the session server reads. Like `openFile`, the browser host has no such dialog. */
   openFolder?(title: string): Promise<string | null>;
+  /** Open a web page or a local file, such as the documentation, outside the application. */
+  openUrl(url: string): void;
 }
 
 /** A file dialog's title and its list of file types. */
@@ -86,6 +88,9 @@ export function browserHost(query: string): Host {
     },
     closeWindow() {
       window.close();
+    },
+    openUrl(url) {
+      window.open(url, "_blank", "noopener");
     },
   };
 }
@@ -149,6 +154,9 @@ export async function desktopHost(api: DesktopApi): Promise<Host> {
     },
     closeWindow() {
       void api.close().catch(() => undefined);
+    },
+    openUrl(url) {
+      void api.invoke("open_url", { url }).catch(() => undefined);
     },
   };
 }

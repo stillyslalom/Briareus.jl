@@ -7,11 +7,27 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 /** One line of a menu. `null` is a separator. */
 export type MenuItem = null | {
   text: string;
-  run: () => void;
+  /** The command. A line with `items` opens its submenu instead. */
+  run?: () => void;
   /** A check mark, for a line that switches a state. Leave it out for a plain command. */
   checked?: boolean;
   enabled?: boolean;
+  /** The keyboard shortcut, shown at the right of the line. */
+  shortcut?: string;
+  /** The lines of a submenu, which opens beside this line. */
+  items?: readonly MenuItem[];
 };
+
+/** A dialog that offers two answers, such as whether to read changed files. */
+export interface ConfirmPrompt {
+  title: string;
+  text: string;
+  acceptText: string;
+  rejectText: string;
+  accept: () => void;
+  /** Runs for the second button, and also when the dialog closes with Escape. */
+  reject: () => void;
+}
 
 /** A dialog that asks for one line of text. */
 export interface TextPrompt {
@@ -32,9 +48,11 @@ export interface ChoicePrompt {
 }
 
 export interface Overlays {
-  openMenu(x: number, y: number, items: readonly MenuItem[]): void;
+  /** Open a menu at a point. `onClose` runs when the menu closes for any reason. */
+  openMenu(x: number, y: number, items: readonly MenuItem[], onClose?: () => void): void;
   askText(prompt: TextPrompt): void;
   askChoice(prompt: ChoicePrompt): void;
+  confirm(prompt: ConfirmPrompt): void;
 }
 
 const OverlayContext = createContext<Overlays | null>(null);
@@ -63,20 +81,72 @@ interface OpenMenu {
   x: number;
   y: number;
   items: (MenuItem | null)[];
+  onClose?: () => void;
+}
+
+/**
+ * The lines of one menu level, at a point. A submenu opens at the right of its line, or
+ * at the left when the window has no room on the right. `close` closes every level.
+ */
+function MenuLevel({ x, y, items, close, from }: { x: number; y: number; items: readonly MenuItem[]; close: () => void; from?: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState({ left: x, top: y });
+  const [sub, setSub] = useState<{ index: number; x: number; y: number; left: number } | null>(null);
+  // Keep the menu inside the window: a menu opened near the right or bottom edge moves in.
+  // A submenu without room at the right of its line opens at the left of the parent menu.
+  useLayoutEffect(() => {
+    const size = box.current?.getBoundingClientRect();
+    if (size === undefined) return;
+    const right = x + size.width > window.innerWidth - 4 && from !== undefined ? from - size.width : x;
+    setPosition({
+      left: Math.max(0, Math.min(right, window.innerWidth - size.width - 4)),
+      top: Math.max(0, Math.min(y, window.innerHeight - size.height - 4)),
+    });
+  }, [x, y, from]);
+  const openSub = (index: number, line: HTMLElement) => {
+    const rect = line.getBoundingClientRect();
+    const menu = box.current?.getBoundingClientRect();
+    setSub({ index, x: (menu?.right ?? rect.right) - 2, y: rect.top - 4, left: (menu?.left ?? rect.left) + 2 });
+  };
+  const open = sub === null ? null : items[sub.index];
+  return (
+    <div className="menu" role="menu" ref={box} style={position} onContextMenu={(event) => event.preventDefault()}>
+      {items.map((item, index) =>
+        item === null ? (
+          <div key={index} className="menu-separator" role="separator" />
+        ) : (
+          <button
+            key={index}
+            role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+            aria-checked={item.checked}
+            aria-haspopup={item.items === undefined ? undefined : "menu"}
+            aria-expanded={item.items === undefined ? undefined : sub?.index === index}
+            className={sub?.index === index ? "open" : undefined}
+            disabled={item.enabled === false}
+            onPointerEnter={(event) => (item.items !== undefined && item.enabled !== false ? openSub(index, event.currentTarget) : setSub(null))}
+            onClick={(event) => {
+              if (item.items !== undefined) {
+                openSub(index, event.currentTarget);
+                return;
+              }
+              close();
+              item.run?.();
+            }}
+          >
+            <span className="menu-check">{item.checked === true ? "✓" : ""}</span>
+            <span className="menu-text">{item.text}</span>
+            {item.shortcut !== undefined && <span className="menu-shortcut">{item.shortcut}</span>}
+            {item.items !== undefined && <span className="menu-arrow">▸</span>}
+          </button>
+        ),
+      )}
+      {sub !== null && open !== null && open?.items !== undefined && <MenuLevel x={sub.x} y={sub.y} from={sub.left} items={trimSeparators(open.items)} close={close} />}
+    </div>
+  );
 }
 
 function Menu({ menu, close }: { menu: OpenMenu; close: () => void }) {
   const box = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState({ left: menu.x, top: menu.y });
-  // Keep the menu inside the window: a menu opened near the right or bottom edge moves in.
-  useLayoutEffect(() => {
-    const size = box.current?.getBoundingClientRect();
-    if (size === undefined) return;
-    setPosition({
-      left: Math.max(0, Math.min(menu.x, window.innerWidth - size.width - 4)),
-      top: Math.max(0, Math.min(menu.y, window.innerHeight - size.height - 4)),
-    });
-  }, [menu]);
   useEffect(() => {
     const onDown = (event: PointerEvent) => {
       if (box.current !== null && !box.current.contains(event.target as Node)) close();
@@ -99,32 +169,29 @@ function Menu({ menu, close }: { menu: OpenMenu; close: () => void }) {
       window.removeEventListener("resize", close);
     };
   }, [close]);
+  // The levels sit in one box, so a click in a submenu counts as a click inside the menu.
   return (
-    <div className="menu" role="menu" ref={box} style={position} onContextMenu={(event) => event.preventDefault()}>
-      {menu.items.map((item, index) =>
-        item === null ? (
-          <div key={index} className="menu-separator" role="separator" />
-        ) : (
-          <button
-            key={index}
-            role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
-            aria-checked={item.checked}
-            disabled={item.enabled === false}
-            onClick={() => {
-              close();
-              item.run();
-            }}
-          >
-            <span className="menu-check">{item.checked === true ? "✓" : ""}</span>
-            {item.text}
-          </button>
-        ),
-      )}
+    <div ref={box} className="menu-root">
+      <MenuLevel x={menu.x} y={menu.y} items={menu.items} close={close} />
     </div>
   );
 }
 
-function Dialog({ title, children, accept, close }: { title: string; children: ReactNode; accept: () => void; close: () => void }) {
+function Dialog({
+  title,
+  children,
+  accept,
+  close,
+  acceptText = "OK",
+  cancelText = "Cancel",
+}: {
+  title: string;
+  children: ReactNode;
+  accept: () => void;
+  close: () => void;
+  acceptText?: string;
+  cancelText?: string;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     dialog.current?.showModal();
@@ -143,10 +210,10 @@ function Dialog({ title, children, accept, close }: { title: string; children: R
         {children}
         <div className="dialog-buttons">
           <button type="button" onClick={close}>
-            Cancel
+            {cancelText}
           </button>
           <button type="submit" className="primary">
-            OK
+            {acceptText}
           </button>
         </div>
       </form>
@@ -193,19 +260,57 @@ function ChoiceDialog({ prompt, close }: { prompt: ChoicePrompt; close: () => vo
   );
 }
 
+// The dialog answers with the first button or the second. Closing it in any other way,
+// such as with Escape, counts as the second answer.
+function ConfirmDialog({ prompt, close }: { prompt: ConfirmPrompt; close: () => void }) {
+  const answered = useRef(false);
+  const finish = () => {
+    if (!answered.current) prompt.reject();
+    close();
+  };
+  return (
+    <Dialog
+      title={prompt.title}
+      acceptText={prompt.acceptText}
+      cancelText={prompt.rejectText}
+      accept={() => {
+        answered.current = true;
+        prompt.accept();
+      }}
+      close={finish}
+    >
+      <p className="dialog-text">{prompt.text}</p>
+    </Dialog>
+  );
+}
+
 export function OverlayProvider({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [text, setText] = useState<TextPrompt | null>(null);
   const [choice, setChoice] = useState<ChoicePrompt | null>(null);
-  const closeMenu = useCallback(() => setMenu(null), []);
+  const [confirm, setConfirm] = useState<ConfirmPrompt | null>(null);
+  // The open menu's close callback runs once, whether the menu closes or a new one replaces it.
+  const closing = useRef<(() => void) | undefined>(undefined);
+  const finishMenu = () => {
+    const onClose = closing.current;
+    closing.current = undefined;
+    onClose?.();
+  };
+  const closeMenu = useCallback(() => {
+    finishMenu();
+    setMenu(null);
+  }, []);
   const overlays = useMemo<Overlays>(
     () => ({
-      openMenu(x, y, items) {
+      openMenu(x, y, items, onClose) {
+        finishMenu();
         const trimmed = trimSeparators(items);
-        setMenu(trimmed.length === 0 ? null : { x, y, items: trimmed });
+        closing.current = trimmed.length === 0 ? undefined : onClose;
+        setMenu(trimmed.length === 0 ? null : { x, y, items: trimmed, onClose });
       },
       askText: setText,
       askChoice: setChoice,
+      confirm: setConfirm,
     }),
     [],
   );
@@ -215,6 +320,7 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
       {menu !== null && <Menu menu={menu} close={closeMenu} />}
       {text !== null && <TextDialog prompt={text} close={() => setText(null)} />}
       {choice !== null && <ChoiceDialog prompt={choice} close={() => setChoice(null)} />}
+      {confirm !== null && <ConfirmDialog prompt={confirm} close={() => setConfirm(null)} />}
     </OverlayContext.Provider>
   );
 }
