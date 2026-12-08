@@ -77,7 +77,7 @@ hemisphere, and a ridge band around the whole wall. With a finite `azimuthal_wid
 ``σ_φ`` (degrees), each footprint beam has a Gaussian kernel of rms ``σ_φ`` in the azimuth
 φ about the hohlraum axis, centered where its axis reaches the wall, and the three steps
 follow φ:
-- The depth: the local picket ratio is E e(φ), with e(φ) the power-weighted sum of the
+- The depth: the local picket ratio is E e(φ), with e(φ) the picket-weighted sum of the
   kernels of the footprint beams of the hemisphere over its mean in φ. The tip is at
   ``v_b e(φ)^{0.2} \\max(0, t - t_L)`` before the stagnation, and ``T_b`` follows the local
   depth. A sector without footprint beams, such as the gap of a set of missing outer quads,
@@ -88,15 +88,18 @@ follow φ:
   proportion to their kernels at φ.
 - The ridge band is also Gaussian in φ, of rms ``σ_φ``, about the azimuth where the beam
   axis crosses the ridge radius.
-The powers of the footprint beams at the time of the call stand in for their picket
-powers in e(φ). That is exact for quads missing at all times and approximate for quads
-whose pulses differ. The localization adds no fitted parameter: no 3D bubble data
+The weight of a footprint beam in e(φ) is its picket power, from `picket` (a `Dict` of
+beam name to power, TW) or 1 for every footprint beam present (`picket = nothing`), so
+that a gap of missing quads counts and per-beam picket powers do not. The powers of the
+beams at the time of the call do not enter: the bubble grows from the picket, while the
+beams of a later call carry the pulse of that time, after any CBET before the bubble in
+`lpi`, which exchanges power between the quads of a cone at the peak.
+The localization adds no fitted parameter: no 3D bubble data
 constrain ``σ_φ``, so it is meant as a bracket (quad-local at 15°, laterally spread at
 45°) and not as a fit. As ``σ_φ`` grows the model tends to the axisymmetric one. On a
 symmetric NIF pointing with both outer cones in the footprint, ``σ_φ`` = 15° changes the
-mean absorbed
-fraction of the inner beams by less than 10⁻³, so the calibration of `opacity` carries
-over. The depth, the clipping radius and ``T_b`` are tabulated on 1° bins of φ and
+mean absorbed fraction of the inner beams by less than 10⁻³, so the calibration of
+`opacity` carries over. The depth, the clipping radius and ``T_b`` are tabulated on 1° bins of φ and
 interpolated linearly.
 
 The edge of the bubble is smoothed over `edge` (mm, a logistic step), which keeps `f`
@@ -128,7 +131,8 @@ first, and the bubble then takes its share of the power in the inner beams.
 - Ridge sub-model: `collision` ``t_c`` (derived from the other keywords, below;
   `collision = Inf` turns the ridge stop off), `ridge` (0.73), `ridge_width` (0.5 mm),
   `ridge_rise` (0.2 ns), `ridge_components` (`(:wall,)`).
-- Localization: `azimuthal_width` ``σ_φ`` (Inf, degrees; above).
+- Localization: `azimuthal_width` ``σ_φ`` (Inf, degrees; above), and `picket`
+  (`nothing`), the picket power of each footprint beam by name for the depth.
 - Numerics: `edge` (0.05 mm); spot points, `nr` (12) equal-power radii by `nangle` (24)
   angles per f-cone direction, over `ncone` (13) directions.
 
@@ -197,6 +201,7 @@ struct BubbleAbsorption{S<:Real} <: LaserPlasmaModel
     nangle::Int
     ncone::Int
     azimuthal_width::Float64
+    picket::Union{Nothing,Dict{String,Float64}}
 end
 
 # Returns the ablator–wall collision time (Izumi 2018), 5.5 ns after the outer turn-on for
@@ -219,7 +224,7 @@ function BubbleAbsorption(; radius::Real, turn_on::Real = 0.0, delay::Real = _BU
                           ridge_components = (:wall,),
                           wall::Union{Nothing,WallMotion} = nothing, footprint_z = nothing,
                           edge::Real = 0.05, nr::Integer = 12, nangle::Integer = 24,
-                          ncone::Integer = 13, azimuthal_width::Real = Inf)
+                          ncone::Integer = 13, azimuthal_width::Real = Inf, picket = nothing)
     radius > 0 || throw(ArgumentError("radius must be positive"))
     fill > 0 && picket_ratio > 0 || throw(ArgumentError("fill and picket_ratio must be positive"))
     edge > 0 || throw(ArgumentError("edge must be positive"))
@@ -237,18 +242,28 @@ function BubbleAbsorption(; radius::Real, turn_on::Real = 0.0, delay::Real = _BU
                             Float64(ridge_width), Float64(ridge_rise), Symbol[inner...],
                             Symbol[footprint...], Symbol[ridge_components...], wall,
                             footprint_z === nothing ? nothing : Float64(abs(footprint_z)),
-                            Float64(edge), Int(nr), Int(nangle), Int(ncone), Float64(azimuthal_width))
+                            Float64(edge), Int(nr), Int(nangle), Int(ncone), Float64(azimuthal_width),
+                            _picket_dict(picket))
+end
+
+# Returns the picket powers by beam name, or nothing.
+function _picket_dict(p)
+    p === nothing && return nothing
+    d = Dict{String,Float64}(String(k) => Float64(v) for (k, v) in pairs(p))
+    all(>=(0), values(d)) || throw(ArgumentError("picket powers must be nonnegative"))
+    return d
 end
 
 """
     remake(m::BubbleAbsorption; speed = m.speed, opacity = m.opacity,
            stagnation = m.stagnation, collision, picket_ratio = m.picket_ratio,
-           azimuthal_width = m.azimuthal_width)
+           azimuthal_width = m.azimuthal_width, picket = m.picket)
 
 The model with new calibration parameters (e.g. ForwardDiff duals in a fit), a new
 picket fluence ratio E (`picket_ratio`, e.g. from [`picket_ratio`](@ref) for a
-re-pointed design), or a new azimuthal localization (`azimuthal_width`, degrees). With a new E, the picket dependence of the model enters the ridge
-stop as in the constructor, with ``t_c`` − `turn_on` ∝ E^-0.16. `collision` defaults
+re-pointed design), or a new azimuthal localization (`azimuthal_width`, degrees, and the
+picket powers `picket` by beam name). With a new E, the picket dependence of the model
+enters the ridge stop as in the constructor, with ``t_c`` − `turn_on` ∝ E^-0.16. `collision` defaults
 to `turn_on + (m.collision − turn_on)·(E/m.picket_ratio)^-0.16`. That is the stored
 value when E is unchanged, whether the constructor derived it or it was given, and
 `Inf` stays `Inf`. An explicit `collision` sets the value. Every argument may be a
@@ -257,7 +272,7 @@ ForwardDiff dual.
 function remake(m::BubbleAbsorption; speed = m.speed, opacity = m.opacity,
                 stagnation = m.stagnation, picket_ratio = m.picket_ratio,
                 collision = _rescaled_collision(m, picket_ratio),
-                azimuthal_width::Real = m.azimuthal_width)
+                azimuthal_width::Real = m.azimuthal_width, picket = m.picket)
     azimuthal_width > 0 ||
         throw(ArgumentError("azimuthal_width must be positive (Inf for the axisymmetric bubble)"))
     s, τ, xs, tc, E = promote(speed, opacity, stagnation, collision, picket_ratio)
@@ -265,7 +280,7 @@ function remake(m::BubbleAbsorption; speed = m.speed, opacity = m.opacity,
                             m.depth_exponent, m.x_ref, xs, m.stagnation_width, tc, m.ridge,
                             m.ridge_width, m.ridge_rise, m.inner, m.footprint, m.ridge_components,
                             m.wall, m.footprint_z, m.edge, m.nr, m.nangle, m.ncone,
-                            Float64(azimuthal_width))
+                            Float64(azimuthal_width), picket === m.picket ? picket : _picket_dict(picket))
 end
 
 # Returns the collision time at picket ratio E, scaled from the stored time
@@ -358,18 +373,26 @@ const _AZIMUTH_BINS = 360
 # 1 − T_b(x(φ)) of the clipped light, and the share W[k, j] of the light absorbed in bin k
 # that goes to the footprint beam rec[j]. The kernel of a footprint beam is a Gaussian of
 # rms `azimuthal_width` in the azimuth from where its axis reaches the wall. The local
-# picket ratio is E e(φ), with e(φ) the power-weighted kernel sum over its azimuthal mean.
+# picket ratio is E e(φ), with e(φ) the picket-weighted kernel sum over its azimuthal mean.
 function _azimuthal_bubble(m::BubbleAbsorption, beams, rec, t)
     σ = deg2rad(m.azimuthal_width)
     n = _AZIMUTH_BINS
     φr = [(p = _axis_wall_point(beams[j], m.radius); atan(p[2], p[1])) for j in rec]
     K = [exp(-_wrap_angle(2π * (k - 1) / n - φ)^2 / (2σ^2)) for k in 1:n, φ in φr]
-    F = K * [beams[j].power for j in rec]
+    F = K * [_picket_weight(m.picket, beams[j]) for j in rec]
     Fm = sum(F) / n
     v = bubble_speed(m) * max(zero(t), t - m.launch)
     x = [_stagnate(v * (Fm > 0 ? f / Fm : one(f))^0.2, m.stagnation, m.stagnation_width) for f in F]
     return (; depth = x, rho = m.radius .- x, absorb = [1 - _transmission(m, xk) for xk in x],
             W = K ./ sum(K; dims = 2))
+end
+
+# Returns the picket weight of a footprint beam: its picket power, or 1 without one.
+_picket_weight(::Nothing, b::Beam) = 1.0
+function _picket_weight(p::Dict{String,Float64}, b::Beam)
+    w = get(p, b.name, nothing)
+    w === nothing && throw(ArgumentError("no picket power for the footprint beam $(b.name)"))
+    return w
 end
 
 # Returns the clipped fraction of beam b in the plane z of the azimuthal bubble `az`, as

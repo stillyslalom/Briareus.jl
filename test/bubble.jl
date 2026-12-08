@@ -250,6 +250,17 @@
     a15, a45, aa = av(m15), av(m45), av(ma)
     k = argmin(a15 .- aa)
     @test a15[k] < a45[k] < aa[k] - 0.02
+    # The depth follows the picket, not the powers of the call (a CBET before the bubble
+    # moves power between the quads of a cone at the peak): one footprint beam at twice the
+    # power leaves it, and a zero picket power makes the gap of a missing beam.
+    hot = [x.name == up44[2].name ? remake(x; power = 2x.power) : x for x in quads]
+    @test bubble_fractions(m15, hot, 6.0).azimuthal == bubble_fractions(m15, quads, 6.0).azimuthal
+    pk = Dict(x.name => (x.name == gap.name ? 0.0 : 1.0) for x in quads if x.group in fp)
+    mp = remake(m15; picket = pk)
+    @test bubble_fractions(mp, quads, 6.0).azimuthal[1] ≈ dv rtol = 1e-12
+    @test remake(mp; speed = 0.3).picket === mp.picket
+    @test_throws ArgumentError bubble_fractions(remake(m15; picket = Dict("Q00T" => 1.0)), quads, 6.0)
+    @test_throws ArgumentError remake(m15; picket = Dict(gap.name => -1.0))
 
     # The ridge band follows the azimuth of the crossing.
     b1 = eff[ri[1]]

@@ -202,10 +202,13 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
 
     Azimuthal localization (2026-12-07). `BubbleAbsorption(; azimuthal_width)` (also
     through `remake`) gives each footprint beam a Gaussian kernel in azimuth. The depth then
-    follows the local outer power (E e(φ), so a gap of missing outer quads grows a
-    shallower bubble), each inner spot point is clipped and absorbed at the azimuth where it crosses,
-    the absorbed power goes to the outer beams nearby, and the ridge band is localized
-    about the crossing. It adds no fitted parameter and is meant as a bracket (15° and
+    follows the local picket (E e(φ), from the picket power of each footprint beam, or 1
+    for each beam present; so a gap of missing outer quads grows a shallower bubble). Each
+    inner spot point is clipped and absorbed at the azimuth where it crosses, the absorbed
+    power goes to the outer beams nearby, and the ridge band is localized about the
+    crossing. The first version (3576ad0d) took the depth from the powers at the call;
+    after a ray-bypass CBET those carry its peak exchange between quads, and the depth
+    followed it. It adds no fitted parameter and is meant as a bracket (15° and
     45°), since no 3D bubble data constrain the width. On the symmetric NIF pointing with
     both outer cones in the footprint, 15° moves the mean absorbed fraction by < 10⁻³; a
     missing 44.5° quad lowers the absorption of the inner quad facing it from 0.81 to 0.67
