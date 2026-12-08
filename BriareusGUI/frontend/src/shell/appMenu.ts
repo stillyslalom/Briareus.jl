@@ -59,6 +59,8 @@ export interface MenuActions {
   saveView(): void;
   /** Close the window. Undefined in a browser, where a page cannot close its tab. */
   quit?: () => void;
+  /** Open the command palette. */
+  palette(): void;
 }
 
 /** The menu bar's titles, in the order of `appMenus`. */
@@ -70,8 +72,11 @@ export interface AppMenu {
   items: MenuItem[];
 }
 
+/** The menu line that opens the command palette, which the palette leaves out of its own list. */
+export const PALETTE_LINE = "Command palette…";
+
 /** The menu commands that have a keyboard shortcut. */
-export type ShortcutCommand = "open" | "save" | "saveAs" | "undo" | "redo" | "remove" | "drive" | "help";
+export type ShortcutCommand = "open" | "save" | "saveAs" | "undo" | "redo" | "remove" | "drive" | "help" | "palette";
 
 /** The menu lines' shortcut labels. */
 export const SHORTCUT_LABELS: Record<ShortcutCommand, string> = {
@@ -83,6 +88,7 @@ export const SHORTCUT_LABELS: Record<ShortcutCommand, string> = {
   remove: "Delete",
   drive: "Ctrl+R",
   help: "F1",
+  palette: "Ctrl+K",
 };
 
 /**
@@ -101,6 +107,7 @@ export function menuShortcut(stroke: KeyStroke, editing: boolean): ShortcutComma
   if (key === "o" && !stroke.shiftKey) return "open";
   if (key === "s") return stroke.shiftKey ? "saveAs" : "save";
   if (key === "r" && !stroke.shiftKey) return "drive";
+  if (key === "k" && !stroke.shiftKey) return "palette";
   if (editing) return null;
   if (key === "z") return stroke.shiftKey ? "redo" : "undo";
   if (key === "y" && !stroke.shiftKey) return "redo";
@@ -140,6 +147,9 @@ export function runShortcut(command: ShortcutCommand, properties: Partial<Proper
       return true;
     case "help":
       a.help("start.layout");
+      return true;
+    case "palette":
+      a.palette();
       return true;
   }
 }
@@ -288,6 +298,8 @@ export function appMenus(properties: Partial<Properties>, a: MenuActions): AppMe
     {
       title: "View",
       items: [
+        { text: PALETTE_LINE, shortcut: SHORTCUT_LABELS.palette, run: () => a.palette() },
+        null,
         { text: "Fit all", run: () => a.call("br_fit_all") },
         { text: "Fit selection", run: () => a.call("br_fit_selection") },
         {

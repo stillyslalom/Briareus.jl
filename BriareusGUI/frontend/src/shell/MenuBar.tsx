@@ -8,15 +8,24 @@ import { openHelp } from "../help/help";
 import { inDesktopWindow, useHost } from "../host";
 import { useProperty, useSession } from "../session/session";
 import { viewPicture } from "../viewport/picture";
-import { MENU_TITLES, OPEN_FILES, SAVE_FILES, SAVE_FOLDERS, appMenus, menuShortcut, runShortcut, type MenuActions, type MenuPanel } from "./appMenu";
+import { MENU_TITLES, OPEN_FILES, PALETTE_LINE, SAVE_FILES, SAVE_FOLDERS, appMenus, menuShortcut, runShortcut, type MenuActions, type MenuPanel } from "./appMenu";
 import { useOpenFile, useOpenFolder, useSaveFile } from "./files";
 import { CAD_PREP_PANEL, CUT_PANEL, RETUNE_PANEL, TRANSFORM_PANEL, editingText, showFloatingPanel, showResults, type FloatingPanel } from "./layout";
 import { useOverlays } from "./overlays";
+import { CommandPalette } from "./CommandPalette";
+import { menuEntries, sightEntries, treeEntries, type PaletteEntry } from "./palette";
 
 const PANELS: Record<MenuPanel, FloatingPanel> = { transform: TRANSFORM_PANEL, retune: RETUNE_PANEL, cadprep: CAD_PREP_PANEL, cut: CUT_PANEL };
 
-/** The commands of the application menu, for the main window's dock. */
-function useMenuActions(dock: DockviewApi | null): MenuActions {
+/** The tree rows that the palette fits the view to after it selects them. */
+const FIT_KINDS = ["target", "comp", "window", "part", "piece", "assembly", "frame", "group", "quad", "beam"];
+
+/**
+ * The commands of the application menu, for the main window's dock. The palette command
+ * passes the palette's entries to `showPalette`: the menu lines first, and then, once the
+ * session answers, the model tree's rows, the beam ports, and the diagnostics' views.
+ */
+function useMenuActions(dock: DockviewApi | null, showPalette: (update: (current: PaletteEntry[] | null) => PaletteEntry[] | null) => void): MenuActions {
   const session = useSession();
   const host = useHost();
   const openFile = useOpenFile();
@@ -61,9 +70,33 @@ function useMenuActions(dock: DockviewApi | null): MenuActions {
         void viewPicture.save?.().catch((error: unknown) => console.error(error));
       },
       quit: inDesktopWindow() ? () => host.closeWindow() : undefined,
+      palette() {
+        const client = session.client;
+        const commands = menuEntries(appMenus(session.store.getState().properties, actions)).filter((entry) => entry.text !== PALETTE_LINE);
+        showPalette(() => commands);
+        const tree = {
+          select(id: string, kind: string) {
+            void client
+              .call("br_select", id)
+              .then(() => (FIT_KINDS.includes(kind) ? client.call("br_fit_selection") : undefined))
+              .catch(() => undefined);
+          },
+          lookAlong(id: string) {
+            void client
+              .call("br_select", id)
+              .then(() => client.call("br_look_along_beam"))
+              .catch(() => undefined);
+          },
+        };
+        const look = (id: string) => call("br_look_from_diagnostic", id);
+        const lines = (value: unknown) => (Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : []);
+        void Promise.all([client.call("br_palette_rows"), client.call("br_diagnostic_sights")])
+          .then(([rows, sights]) => showPalette((current) => (current === null ? null : [...commands, ...treeEntries(lines(rows), tree), ...sightEntries(lines(sights), look)])))
+          .catch(() => undefined);
+      },
     };
     return actions;
-  }, [dock, host, openFile, openFolder, saveFile, session]);
+  }, [dock, host, openFile, openFolder, saveFile, session, showPalette]);
 }
 
 /**
@@ -91,7 +124,8 @@ function useCadPrompt(): void {
 export function MenuBar({ dock }: { dock: DockviewApi | null }) {
   const session = useSession();
   const overlays = useOverlays();
-  const actions = useMenuActions(dock);
+  const [palette, setPalette] = useState<PaletteEntry[] | null>(null);
+  const actions = useMenuActions(dock, setPalette);
   const [active, setActive] = useState<number | null>(null);
   // Whether a title's menu was open when the pointer went down on the title. A click on the
   // title of the open menu then closes the menu instead of opening it again.
@@ -145,6 +179,7 @@ export function MenuBar({ dock }: { dock: DockviewApi | null }) {
           {title}
         </button>
       ))}
+      <CommandPalette entries={palette} onClose={() => setPalette(null)} />
     </nav>
   );
 }

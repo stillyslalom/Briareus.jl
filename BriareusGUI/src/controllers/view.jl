@@ -709,13 +709,16 @@ end
 _nbeams(n::Integer) = n == 1 ? "1 beam" : "$n beams"
 
 """
-    model_tree(sess) -> Vector{TreeRow}
+    model_tree(sess; all_rows = false) -> Vector{TreeRow}
 
 The visible rows of the model tree, depth first. A search text
 ([`set_tree_filter!`](@ref)) limits the tree to the rows whose label and detail contain
 every word of the text, in any letter case, together with the ancestors of those rows.
+With `all_rows = true`, the function returns every row, as if each node were expanded,
+and ignores the search text.
 """
-function model_tree(sess)
+function model_tree(sess; all_rows::Bool = false)
+    all_rows && return _tree_rows(sess, _AllExpanded())
     words = split(lowercase(sess.view.tree_filter[]))
     isempty(words) && return _tree_rows(sess, sess.view.expanded[])
     rows = _tree_rows(sess, _AllExpanded())

@@ -555,6 +555,75 @@ input {
   background: rgba(20, 24, 30, 0.25);
 }
 
+/* the command palette: a search box over a list, near the top of the window */
+.palette {
+  width: min(620px, calc(100vw - 40px));
+  margin: 12vh auto auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+  color: var(--text);
+  overflow: hidden;
+}
+
+.palette::backdrop {
+  background: rgba(20, 24, 30, 0.15);
+}
+
+.palette-query {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  outline: none;
+}
+
+.palette-list {
+  max-height: min(420px, 60vh);
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.palette-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.palette-list li.active {
+  background: #e3ebf7;
+}
+
+.palette-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-where {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-list li.palette-none {
+  color: var(--muted);
+  cursor: default;
+}
+
 .dialog h2 {
   margin: 0 0 10px;
   font-size: 14px;

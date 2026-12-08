@@ -457,6 +457,9 @@ end
     ids = [r.id for r in rows]
     @test ids[1] == "target" && "comp:hohlraum_wall" in ids && "part:capsule" in ids && "beams" in ids
     @test "group:inner23" in ids && !("quad:Q15T" in ids)          # cones collapsed
+    # every row, collapsed or not, for the command palette's search
+    everything = model_tree(sess; all_rows = true)
+    @test issubset(ids, [r.id for r in everything]) && count(r -> r.kind == "beam", everything) == 48
     @test count(r -> r.kind == "task", rows) == length(TASKS)
     @test all(r -> r.status == "todo", filter(r -> r.kind == "task", rows))
     toggle_expanded!(sess.view, "group:inner23")

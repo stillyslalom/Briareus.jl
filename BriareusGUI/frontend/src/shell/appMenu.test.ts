@@ -24,6 +24,7 @@ function recorder(quit = false) {
     docs: () => void done.push(["docs"]),
     saveView: () => void done.push(["saveView"]),
     quit: quit ? () => void done.push(["quit"]) : undefined,
+    palette: () => void done.push(["palette"]),
   };
   return { done, actions };
 }
@@ -114,6 +115,8 @@ describe("menu shortcuts", () => {
     expect(menuShortcut(stroke("Delete"), false)).toBe("remove");
     expect(menuShortcut(stroke("F1"), false)).toBe("help");
     expect(menuShortcut(stroke("r", { ctrlKey: true }), false)).toBe("drive");
+    // the palette opens from a text box too
+    expect(menuShortcut(stroke("k", { ctrlKey: true }), true)).toBe("palette");
   });
 
   it("leaves text editing keys to a text box", () => {

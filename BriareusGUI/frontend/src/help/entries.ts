@@ -16,6 +16,35 @@ const lines = (text: string): string =>
 
 const REPLACED: readonly HelpItem[] = [
   {
+    key: "start.keys",
+    title: "Mouse and keys",
+    tip: "Navigation and keyboard shortcuts",
+    text: lines(`
+      **3D view**
+
+      - Wheel: zoom toward the pointer.
+      - Left or middle drag: orbit about the selection, or about the point under the pointer.
+      - Right drag, Shift + drag, or Ctrl + middle drag: pan.
+      - Click: select. Ctrl + click: add or remove. Esc: clear the selection.
+      - Double click: fit the view to what was clicked. Right click: the commands for what was clicked.
+      - G: move the selected part with the triad.
+
+      **Charts and images**
+
+      - Wheel: zoom. Drag: zoom to a box. Double click: restore the view.
+
+      **Keyboard**
+
+      - Ctrl + K: search the commands, parts, beams, ports, and diagnostics.
+      - Ctrl + Z, Ctrl + Y: undo, redo.
+      - Delete: remove the selected parts, assemblies, frames, and windows.
+      - Ctrl + S, Ctrl + Shift + S, Ctrl + O: save, save as, open a session.
+      - Ctrl + R: compute the drive.
+      - [ and ]: step the drive history back and forward.
+      - Ctrl + B, Ctrl + I, Ctrl + J: collapse or open the left, right, and bottom panes. Shift + Space: all of them.
+      - F1: Help.`),
+  },
+  {
     key: "part.triad",
     title: "Moving with the triad",
     tip: "Press G, then drag an arrow to move or a ring to turn",

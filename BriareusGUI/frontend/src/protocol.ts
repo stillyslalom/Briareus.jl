@@ -611,6 +611,7 @@ export interface Commands {
   br_relink_part: [url: CommandArg];
   br_part_from_source: [];
   br_diagnostic_sights: [];
+  br_palette_rows: [];
   br_look_from_diagnostic: [id: CommandArg];
   br_clear_sight: [];
   br_cad_prep: [step: CommandArg];

@@ -228,10 +228,17 @@ The menu bar above the panes holds the commands that act on the whole session: F
 (sessions, new targets, imports, and exports), Edit, Insert, Target, Beams, View,
 Compute, Tools, and Help. `appMenu.ts` defines the menus as data from the session's
 properties, so a menu always shows the current state when it opens. The menu bar also
-handles Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Z, Ctrl+Y, Delete, Ctrl+R, and F1. Ctrl+Z,
+handles Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Z, Ctrl+Y, Delete, Ctrl+R, Ctrl+K, and F1. Ctrl+Z,
 Ctrl+Y, and Delete edit the text in a text box instead. The retune and the CAD
 preparation open as floating panels, and a session whose CAD files changed on disk asks
 whether to read the new files or keep the saved copies.
+
+Ctrl+K opens the command palette (`CommandPalette.tsx`), a search box over every enabled
+menu line, every model tree row (including the rows of collapsed nodes, from
+`br_palette_rows`), the view from each beam's port, and the view from each diagnostic. A
+query matches when the letters of each word occur in order, and `palette.ts` ranks the
+matches at word starts and in runs of letters first. Enter runs the highlighted line: a
+menu line runs its command, and a tree row is selected and fitted in the 3D view.
 
 `src/panels/` holds the panes. The model tree draws the presenter's rows with a display
 box, a color swatch, and the 1ω, 2ω, and 3ω dots of each beam row. The search box passes

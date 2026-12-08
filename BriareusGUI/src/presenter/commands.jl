@@ -1754,6 +1754,13 @@ function br_diagnostic_sights()
     sh === nothing && return String[]
     return String[r.id * "\t" * r.name for r in diagnostic_sights(sh.sess)]
 end
+# Every model tree row, expanded or not, as "id<TAB>kind<TAB>label<TAB>detail", for the
+# command palette's search.
+function br_palette_rows()
+    sh = current_presenter()
+    sh === nothing && return String[]
+    return String[join((r.id, r.kind, r.label, r.detail), '\t') for r in model_tree(sh.sess; all_rows = true)]
+end
 # The view from a diagnostic: along its line of sight, the hardware that enters its view
 # selected, and named in the status line with the observed parts.
 function br_look_from_diagnostic(id)
@@ -1855,7 +1862,7 @@ begin
     @commands br_select_range br_node_menu br_node_show br_node_include
     @commands br_undo br_redo br_open_session br_save_session br_reload_cad_sources br_keep_cad_copies
     @commands br_relink_part br_part_from_source
-    @commands br_diagnostic_sights br_look_from_diagnostic br_clear_sight br_cad_prep br_cad_prep_act br_compare_design br_clear_comparison
+    @commands br_diagnostic_sights br_palette_rows br_look_from_diagnostic br_clear_sight br_cad_prep br_cad_prep_act br_compare_design br_clear_comparison
     @commands br_set_cluster br_rename_cluster br_split_quads br_merge_quads br_window_round
     @commands br_set_facility br_aim_frame br_aim_at_frame
     @commands br_new_target br_set_resolution br_edit_mesh
