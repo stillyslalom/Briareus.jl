@@ -5,22 +5,30 @@
 # This balances the load dynamically; with heterogeneous cores, a static split would wait
 # on the slowest core.
 # Each `f(i)` must write only outputs owned by `i` for results to be deterministic.
-function _tforeach(f, n::Integer)
-    nt = min(Threads.nthreads(), n)
+_tforeach(f, n::Integer) = _tforeach_slot((i, _) -> f(i), n)
+
+# Runs `f(i, s)` as `_tforeach` runs `f(i)`. `s` in `1:_nslots(n)` is the slot of the task
+# that runs it, and two calls that run at the same time never share a slot. `f` may
+# therefore reuse scratch space per slot, provided that the scratch space does not change
+# the results.
+function _tforeach_slot(f, n::Integer)
+    nt = _nslots(n)
     if nt <= 1
         for i in 1:n
-            f(i)
+            f(i, 1)
         end
         return nothing
     end
     next = Threads.Atomic{Int}(1)
-    @sync for _ in 1:nt
+    @sync for s in 1:nt
         Threads.@spawn while (i = Threads.atomic_add!(next, 1)) <= n
-            f(i)
+            f(i, s)
         end
     end
     return nothing
 end
+
+_nslots(n::Integer) = max(min(Threads.nthreads(), n), 1)
 
 # The points of each beam are sorted by destination, with elements ascending and then
 # back sides by component. `deposit` splits the work into units that own their outputs:
@@ -214,32 +222,28 @@ function DepositionOperator(t::Target, beams::AbstractVector{<:Beam}; level::Int
     # Work units are pairs of a beam and a triangle range. Beams differ in cost, and the
     # triangles near the footprint of a beam are refined, so units are small and handed
     # out dynamically. The points of each unit are stored apart and joined in order, so
-    # the result does not depend on scheduling.
+    # the result does not depend on scheduling. Each task keeps its scratch space across
+    # the units that it runs.
     tris = findall(t.tri_opaque)
     nchunk = clamp(cld(length(tris), 256), 1, 16)
     ranges = [tris[(i-1)*length(tris)÷nchunk+1:i*length(tris)÷nchunk] for i in 1:nchunk]
     parts = Matrix{_OperatorPoints}(undef, nchunk, nb)
-    _tforeach(nchunk * nb) do u
+    scratch = [_OperatorScratch() for _ in 1:_nslots(nchunk * nb)]
+    _tforeach_slot(nchunk * nb) do u, s
         ic, bi = mod1(u, nchunk), cld(u, nchunk)
         parts[ic, bi] = _operator_points(t, geo[bi], ranges[ic], rules, ε, level, maxlv,
-                                         resolution, reach, shadow, back)
+                                         resolution, reach, shadow, back, scratch[s])
     end
-    ne = nelements(t)
-    key(d) = d > 0 ? Int(d) : ne - Int(d)
+    ne, nc = nelements(t), length(t.components)
     pts = Vector{Vector{Vec3}}(undef, nb)
     w = Vector{Vector{Float64}}(undef, nb)
     normal = Vector{Vector{Vec3}}(undef, nb)
     mask = Vector{Vector{UInt16}}(undef, nb)
     dest = Vector{Vector{Int32}}(undef, nb)
     _tforeach(nb) do bi
-        col = @view parts[:, bi]
-        D = reduce(vcat, [p.D for p in col])
-        perm = sortperm(key.(D))                      # stable: keeps point order per element
-        pts[bi] = reduce(vcat, [p.P for p in col])[perm]
-        w[bi] = reduce(vcat, [p.W for p in col])[perm]
-        normal[bi] = reduce(vcat, [p.N for p in col])[perm]
-        mask[bi] = reduce(vcat, [p.M for p in col])[perm]
-        dest[bi] = D[perm]
+        pts[bi], w[bi], normal[bi], mask[bi], dest[bi] = _join_points(view(parts, :, bi), ne, nc)
+        # The points of the units are copied: release them.
+        fill!(view(parts, :, bi), _no_points())
     end
     envelope = profile === nothing ? Float64[] : [_vr_envelope(profile, b) for b in beams]
     return DepositionOperator(t, [b.port for b in beams], [g.ds for g in geo], pts, w, normal,
@@ -248,6 +252,56 @@ end
 
 const _OperatorPoints = @NamedTuple{P::Vector{Vec3}, W::Vector{Float64}, N::Vector{Vec3},
                                     M::Vector{UInt16}, D::Vector{Int32}}
+
+_no_points() = _OperatorPoints((Vec3[], Float64[], Vec3[], UInt16[], Int32[]))
+
+# Scratch space of one task of the operator build. It holds the points and visibility of
+# one triangle (`_visible_directions`), the rule and panel ends of a back side
+# (`_backside_points!`), and the lit points of the work unit that the task runs.
+struct _OperatorScratch
+    xs::Vector{Vec3}
+    os::Vector{Vec3}
+    ms::Vector{UInt16}
+    bary::Vector{Tuple{Float64,Float64}}
+    wq::Vector{Float64}
+    ucuts::Vector{Float64}
+    vcuts::Vector{Float64}
+    P::Vector{Vec3}
+    W::Vector{Float64}
+    N::Vector{Vec3}
+    M::Vector{UInt16}
+    D::Vector{Int32}
+end
+
+_OperatorScratch() = _OperatorScratch(Vec3[], Vec3[], UInt16[], Tuple{Float64,Float64}[], Float64[],
+                                      Float64[], Float64[], Vec3[], Float64[], Vec3[], UInt16[], Int32[])
+
+# Joins the points of one beam from its work units `col` and sorts them by destination:
+# elements ascending, then back sides by component. The sort is stable, so the points of
+# one destination keep the order of the units and of the points in each unit. It is a
+# counting sort, which writes every point once into its place.
+function _join_points(col, ne::Integer, nc::Integer)
+    key(d) = d > 0 ? Int(d) : ne - Int(d)
+    # start[k] is the number of points with a key below k, and then the place of the last
+    # point with key k so far.
+    start = zeros(Int, ne + nc + 1)
+    for p in col, d in p.D
+        start[key(d)+1] += 1
+    end
+    for k in 2:length(start)
+        start[k] += start[k-1]
+    end
+    n = start[end]
+    P, W, N = Vector{Vec3}(undef, n), Vector{Float64}(undef, n), Vector{Vec3}(undef, n)
+    M, D = Vector{UInt16}(undef, n), Vector{Int32}(undef, n)
+    for p in col
+        for i in eachindex(p.D)
+            j = (start[key(p.D[i])] += 1)
+            P[j], W[j], N[j], M[j], D[j] = p.P[i], p.W[i], p.N[i], p.M[i], p.D[i]
+        end
+    end
+    return P, W, N, M, D
+end
 
 # Returns the beam quantities, as Float64 values, that the sampling of the operator
 # depends on.
@@ -276,13 +330,14 @@ function _operator_beam(b::Beam, ncone, profile)
     return (; k, ds, amin, extent, focus, cone)
 end
 
-# Returns the lit quadrature points of one beam on the triangles `tris`.
+# Returns the lit quadrature points of one beam on the triangles `tris`. They are
+# collected in the scratch space `sc` and returned as copies.
 function _operator_points(t::Target, g, tris, rules, ε, level, maxlevel, resolution, reach, shadow,
-                          back)
+                          back, sc::_OperatorScratch)
     (; k, ds, amin, extent, focus, cone) = g
-    P, W, N, M, D = Vec3[], Float64[], Vec3[], UInt16[], Int32[]
+    empty!(sc.P); empty!(sc.W); empty!(sc.N); empty!(sc.M); empty!(sc.D)
     # Cache the rays toward the lens and the last leaf that blocked each one.
-    cache = (; dirs = -ds, invs = [_safe_inv(-d) for d in ds], leaf = zeros(Int32, length(ds)))
+    cache = (; dirs = -ds, invs = [_safe_inv(-d) for d in ds], leaf = zeros(Int32, length(ds)), sc)
     for tri in tris
         n = t.tri_normal[tri]
         c = dot(k, n)
@@ -303,8 +358,7 @@ function _operator_points(t::Target, g, tris, rules, ε, level, maxlevel, resolu
             # On an unmodeled back side only the total matters (see `_backside_points!`).
             lv = 0
             if near
-                _backside_points!(P, W, N, M, D, t, tri, back, amin, side_n, target_id, ds, ε, cache) &&
-                    continue
+                _backside_points!(t, tri, back, amin, side_n, target_id, ds, ε, cache) && continue
                 # The shoulder of a clipped spot is deposited within a spot semi-axis of an
                 # open edge, so those triangles get the finer resolution.
                 res = back.rimdist[tri] <= extent / 2.5 ? back.resolution : back.coarse
@@ -319,29 +373,36 @@ function _operator_points(t::Target, g, tris, rules, ε, level, maxlevel, resolu
             lv = min(lv + shadow, maxlevel)
             xs, ms = _visible_directions(t, rules[lv+1][1], v0, e1, e2, side_n, ds, ε, cache)
         end
-        for (x, m, wq) in zip(xs, ms, rules[lv+1][2])
-            m == 0 && continue
-            push!(P, x); push!(W, A * wq); push!(N, side_n); push!(M, m); push!(D, target_id)
-        end
+        _push_points!(sc, xs, ms, rules[lv+1][2], A, side_n, target_id)
     end
-    return (; P, W, N, M, D)
+    return _OperatorPoints((copy(sc.P), copy(sc.W), copy(sc.N), copy(sc.M), copy(sc.D)))
+end
+
+# Adds the points `xs` of a triangle with area `A` and quadrature weights `wq` to the
+# points of the work unit in `sc`, except those that no cone direction reaches.
+function _push_points!(sc::_OperatorScratch, xs, ms, wq, A, side_n, target_id)
+    for (x, m, w) in zip(xs, ms, wq)
+        m == 0 && continue
+        push!(sc.P, x); push!(sc.W, A * w); push!(sc.N, side_n); push!(sc.M, m); push!(sc.D, target_id)
+    end
+    return nothing
 end
 
 # Returns the quadrature points of a triangle and, for each point, the bitmask of cone
 # directions that reach it unobstructed. These are the directions that face the lit side
 # and whose ray toward the lens hits nothing. `any_hit` is called for all points and
 # directions as one packet. `cache` holds the reversed directions and keeps the last
-# blocking leaf of each direction across a work unit.
+# blocking leaf of each direction across a work unit. The two vectors returned are the
+# scratch space `cache.sc`, which the next call overwrites.
 function _visible_directions(t::Target, bary, v0, e1, e2, side_n, ds, ε, cache)
     n = length(bary)
-    xs = Vector{Vec3}(undef, n)
-    os = Vector{Vec3}(undef, n)
+    xs, os, ms = resize!(cache.sc.xs, n), resize!(cache.sc.os, n), resize!(cache.sc.ms, n)
     for (i, λ) in enumerate(bary)
         x = v0 + λ[1] * e1 + λ[2] * e2
         xs[i] = x
         os[i] = x + ε * side_n
     end
-    ms = fill(_facing_mask(ds, side_n), n)
+    fill!(ms, _facing_mask(ds, side_n))
     _unblocked!(ms, t.bvh, os, cache.dirs, cache.invs, cache.leaf)
     return xs, ms
 end
@@ -413,12 +474,12 @@ end
 
 const _GL2 = (0.5 - sqrt(3) / 6, 0.5 + sqrt(3) / 6)
 
-# Returns the panel ends on [0, 1] for `n` equal panels. With `lo` the first panel, and
-# with `hi` the last, is divided geometrically with ratio `q` toward its end, down to
-# width `wmin`.
-function _graded_cuts(n, lo, hi, wmin, q)
+# Writes into `cuts`, and returns, the panel ends on [0, 1] for `n` equal panels. With
+# `lo` the first panel, and with `hi` the last, is divided geometrically with ratio `q`
+# toward its end, down to width `wmin`.
+function _graded_cuts!(cuts::Vector{Float64}, n, lo, hi, wmin, q)
     n = max(n, lo && hi ? 2 : 1)
-    cuts = Float64[]
+    empty!(cuts)
     for i in 0:n
         x = i / n
         if lo && i == 1
@@ -446,10 +507,10 @@ end
 # each panel has two Gauss points. A vertex on the rim needs this grading as much as an
 # edge, because the triangles that fan out from it hold a share ~λ/L of the light at the
 # rim, with λ the tail length and L the edge. Panels are `resolution` spot semi-axes
-# across the triangle and `coarse` along an open edge. Returns false, with no points
-# added, for a triangle off the open boundary.
-function _backside_points!(P, W, N, M, D, t::Target, tri, back, amin, side_n, target_id, ds, ε,
-                           cache)
+# across the triangle and `coarse` along an open edge. The points are added to the work
+# unit in `cache.sc`. Returns false, with no points added, for a triangle off the open
+# boundary.
+function _backside_points!(t::Target, tri, back, amin, side_n, target_id, ds, ε, cache)
     f = back.flags[tri]
     f == 0 && return false
     E(j) = (f >> (mod1(j, 3) - 1)) & 0x1 == 0x1      # edge j: vertex j to j+1
@@ -470,13 +531,13 @@ function _backside_points!(P, W, N, M, D, t::Target, tri, back, amin, side_n, ta
     h, halong, wmin = back.resolution * amin, back.coarse * amin, back.edge * amin
     # Use two-point Gauss panels in u, and in v as many panels as the width of the u panel
     # needs.
-    ucuts = _graded_cuts(ceil(Int, Lu / (vlo || vhi ? halong : h)), ulo, uhi, wmin / Lu, 0.5)
+    sc = cache.sc
+    ucuts = _graded_cuts!(sc.ucuts, ceil(Int, Lu / (vlo || vhi ? halong : h)), ulo, uhi, wmin / Lu, 0.5)
     hv = uhi ? halong : h
-    bary = Tuple{Float64,Float64}[]
-    wq = Float64[]
+    bary, wq = empty!(sc.bary), empty!(sc.wq)
     for k in 1:length(ucuts)-1
         a, b = ucuts[k], ucuts[k+1]
-        vcuts = _graded_cuts(ceil(Int, b * Lv / hv), vlo, vhi, wmin / (b * Lv), 0.5)
+        vcuts = _graded_cuts!(sc.vcuts, ceil(Int, b * Lv / hv), vlo, vhi, wmin / (b * Lv), 0.5)
         for gu in _GL2, l in 1:length(vcuts)-1, gv in _GL2
             u = a + gu * (b - a)
             v = vcuts[l] + gv * (vcuts[l+1] - vcuts[l])
@@ -486,11 +547,7 @@ function _backside_points!(P, W, N, M, D, t::Target, tri, back, amin, side_n, ta
         end
     end
     xs, ms = _visible_directions(t, bary, v0, e1, e2, side_n, ds, ε, cache)
-    A = t.tri_area[tri]
-    for (x, m, w) in zip(xs, ms, wq)
-        m == 0 && continue
-        push!(P, x); push!(W, A * w); push!(N, side_n); push!(M, m); push!(D, target_id)
-    end
+    _push_points!(sc, xs, ms, wq, t.tri_area[tri], side_n, target_id)
     return true
 end
 
