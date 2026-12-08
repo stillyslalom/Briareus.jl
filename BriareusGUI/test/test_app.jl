@@ -7,19 +7,19 @@ const A = BriareusGUI
         @static if isdefined(Base, Symbol("@main"))
             @test isdefined(A, :main)
         end
-        @test A._main(["--from-shortcut", "/no/such/design.briar.toml"]) == 1
+        @test A._main(["/no/such/design.briar.toml"]) == 1
     end
 
     @testset "arguments" begin
-        c = A.parse_command(["design.briar", "--tab", "talis"])
-        @test c.command == "" && c.files == ["design.briar"] && c.tab == "talis" && !c.json
+        c = A.parse_command(["design.briar", "--port", "8123", "--no-browser"])
+        @test c.command == "" && c.files == ["design.briar"] && c.port == 8123 && !c.browser && !c.json
         c = A.parse_command(["review-1w", "in.vrw", "--out", "dir", "--threshold", "0.5", "--json"])
         @test (c.command, c.files, c.out, c.threshold, c.json) == ("review-1w", ["in.vrw"], "dir", 0.5, true)
-        @test A.parse_command(["review-1w", "in.vrw", "--out", "dir", "--images"]).images && !c.images
+        @test c.browser
         @test A.parse_command(["diff", "a.briar", "b.vrw", "--out", "d"]).files == ["a.briar", "b.vrw"]
         c = A.parse_command(["run", "s.jl", "--out", "x", "talis"])
         @test c.command == "run" && c.files == ["s.jl"] && c.rest == ["--out", "x", "talis"] && c.out === nothing
-        @test A.parse_command(String[]).files == String[] && A.parse_command(["--from-shortcut"]).files == String[]
+        @test A.parse_command(String[]).files == String[]
         @test_throws ArgumentError A.parse_command(["talis", "a.briar", "--out"])
         @test_throws ArgumentError A.parse_command(["review-1w", "a.briar", "--threshold", "wide"])
         c = A.parse_command(["serve", "design.briar", "--port", "8123"])
@@ -29,11 +29,11 @@ const A = BriareusGUI
         @test_throws ArgumentError A.parse_command(["serve", "--port", "http"])
         @test A._main(["serve", "a.briar", "b.briar"]) == 1 && A._main(["serve", "absent.briar"]) == 1 &&
               occursin("briareus serve", A.USAGE)
-        @test A._main(["--help"]) == 0 && all(t -> occursin(t, A.USAGE), A.TABS)
+        @test A._main(["--help"]) == 0
         mktempdir() do dir
             f = joinpath(dir, "d.briar.toml")
             save_session(f, DesignSession(resolution = :coarse))
-            @test A._main([f, "--tab", "nonesuch"]) == 1            # checked before a window opens
+            @test A._main([f, f]) == 1                               # one design at most
             @test A._main(["talis", f]) == 1                         # no --out
             @test A._main(["roe", joinpath(dir, "absent.briar"), "--out", dir]) == 1
         end

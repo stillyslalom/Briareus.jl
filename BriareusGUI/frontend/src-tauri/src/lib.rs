@@ -37,11 +37,19 @@ pub fn parse_ready_line(line: &str) -> Result<Endpoint, String> {
     }
 }
 
+/// The `briareus` executable that an installer places among the application's resources,
+/// in the folder `backend` (`tauri.bundle.conf.json`), if it is there.
+pub fn bundled_server(resources: Option<PathBuf>) -> Option<String> {
+    let name = if cfg!(windows) { "briareus.exe" } else { "briareus" };
+    let exe = resources?.join("backend").join("bin").join(name);
+    exe.is_file().then(|| exe.to_string_lossy().into_owned())
+}
+
 /// The program and the arguments that start the session server.
 ///
-/// With `serve` (the environment variable `BRIAREUS_SERVE`), a built `briareus` executable
-/// runs. Otherwise `julia` runs the package in the directory `project`, which takes longer
-/// to start. `design` is a design file to open.
+/// With `serve` (the environment variable `BRIAREUS_SERVE`, else the installer's bundled
+/// executable), a built `briareus` executable runs. Otherwise `julia` runs the package in
+/// the directory `project`, which takes longer to start. `design` is a design file to open.
 pub fn server_invocation(serve: Option<&str>, julia: &str, project: &str, design: Option<&str>) -> (String, Vec<String>) {
     let (program, mut args) = match serve {
         Some(executable) => (executable.to_string(), Vec::new()),
@@ -163,9 +171,9 @@ fn default_project() -> String {
 /// Start the session server on a thread that reads its output. The first line of the
 /// output reports the port and the token. The last lines of the error output explain a
 /// server that stops before it listens.
-fn start_server(server: Arc<Server>, design: Option<String>) {
+fn start_server(server: Arc<Server>, design: Option<String>, bundled: Option<String>) {
     std::thread::spawn(move || {
-        let serve = std::env::var("BRIAREUS_SERVE").ok();
+        let serve = std::env::var("BRIAREUS_SERVE").ok().or(bundled);
         let julia = std::env::var("JULIA").unwrap_or_else(|_| "julia".to_string());
         let project = std::env::var("BRIAREUS_PROJECT").unwrap_or_else(|_| default_project());
         let (program, args) = server_invocation(serve.as_deref(), &julia, &project, design.as_deref());
@@ -543,7 +551,8 @@ pub fn run() {
         ])
         .on_window_event(on_window_event)
         .setup(move |app| {
-            start_server(server.clone(), design_argument(std::env::args()));
+            let bundled = bundled_server(app.path().resource_dir().ok());
+            start_server(server.clone(), design_argument(std::env::args()), bundled);
             if let Some(main) = app.get_webview_window("main") {
                 let _ = keep_on_screen(&main);
             }
@@ -596,6 +605,19 @@ mod tests {
         assert_eq!(args[0], "--project=/checkout/BriareusGUI");
         assert_eq!(args[args.len() - 2..], ["serve", "--exit-on-eof"]);
         assert!(args.contains(&"-e".to_string()));
+    }
+
+    #[test]
+    fn finds_the_bundled_server() {
+        let dir = std::env::temp_dir().join(format!("briareus-bundle-{}", std::process::id()));
+        let bin = dir.join("backend").join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        assert_eq!(bundled_server(Some(dir.clone())), None);
+        assert_eq!(bundled_server(None), None);
+        let exe = bin.join(if cfg!(windows) { "briareus.exe" } else { "briareus" });
+        std::fs::write(&exe, b"").unwrap();
+        assert_eq!(bundled_server(Some(dir.clone())), Some(exe.to_string_lossy().into_owned()));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

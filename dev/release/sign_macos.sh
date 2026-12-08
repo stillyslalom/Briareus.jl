@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Signs a macOS build of `briareus` (build.jl) with a Developer ID certificate, submits it
-# for notarization and wraps it in a disk image. Run by the Release workflow when its
-# secrets are set; it needs, in the environment, MACOS_CERTIFICATE (a .p12, base64),
-# MACOS_CERTIFICATE_PASSWORD, MACOS_IDENTITY ("Developer ID Application: …"), APPLE_ID,
-# APPLE_TEAM_ID and APPLE_APP_PASSWORD (an app-specific password). Julia compiles code
-# at run time, so the hardened runtime allows JIT and unsigned executable memory
-# (entitlements.plist).
+# Signs every library and executable in a macOS build of `briareus` (build.jl) with a
+# Developer ID certificate, before the Tauri bundler places the folder in Briareus.app.
+# The bundler then signs the app and notarizes the disk image with the same keychain. The
+# Release workflow runs this script when its secrets are set. The script reads
+# MACOS_CERTIFICATE (a .p12, base64), MACOS_CERTIFICATE_PASSWORD, and MACOS_IDENTITY
+# ("Developer ID Application: …") from the environment. Julia compiles code at run time,
+# so the hardened runtime allows JIT and unsigned executable memory (entitlements.plist).
 #
 #     dev/release/sign_macos.sh build/Briareus
 set -euo pipefail
@@ -24,8 +24,3 @@ sign() { codesign --force --timestamp --options runtime --entitlements "$here/en
 # every library and executable, the innermost first
 while IFS= read -r -d '' f; do sign "$f"; done < <(find "$app" -type f \( -name '*.dylib' -o -name '*.so' -o -perm -u+x \) -print0)
 sign "$app/bin/briareus"
-dmg="$(dirname "$app")/Briareus.dmg"
-hdiutil create -volname Briareus -srcfolder "$app" -ov -format UDZO "$dmg"
-sign "$dmg"
-xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
-xcrun stapler staple "$dmg"

@@ -5,41 +5,38 @@
 # `Briareus.design_diff`. The optimization runs as the Optimize page of the window runs
 # it, with the settings saved in the design.
 
-"The results tabs that `briareus design.briar --tab <name>` opens."
-const TABS = ("beams", "drive", "time", "diagnostics", "optimize", "clearance", "sweep", "outages", "talis")
-
 const USAGE = """
 usage:
-  briareus [design.briar] [--tab <name>]      open the window (tabs: $(join(TABS, ", ")))
+  briareus [design.briar] [--port n] [--no-browser]
+                                              open the window in the default browser; Ctrl+C stops it
   briareus run script.jl [args...]            run a Julia script with Briareus and the controllers loaded
   briareus serve [design.briar] [--port n] [--exit-on-eof]
                                               serve the session to local clients; prints the port and the token;
                                               --exit-on-eof stops the server when the standard input ends
   briareus talis <design> --out report.csv [--json]
                                               the TaLIS checks as CSV (and JSON); exit code 2 when a check fails
-  briareus review-1w <design> --out dir/ [--threshold 1.0] [--json] [--images]
-                                              the 1ω review packet: HTML, CSV and one SVG slice per tight pair;
-                                              --images adds a rendered Daylight view of each pair
+  briareus review-1w <design> --out dir/ [--threshold 1.0] [--json]
+                                              the 1ω review packet: HTML, CSV and one SVG slice per tight pair
   briareus roe <design> --out dir/ [--json]   the beam rules of engagement: HTML, CSV, Markdown and port map
   briareus diff <reference> <design> --out dir/ [--json]
                                               what changed between two designs: parts, beams, TaLIS margins, physics
   briareus optimize <design> --out dir/ [--json]
                                               the optimization saved in the design: the optimized session, its
                                               pointing as a VisRad SST file and, for a workspace, a copy of it
-  briareus --shortcut                         add Briareus to the desktop and the applications menu
 <design> is a saved session (.briar, .briar.toml) or a VisRad workspace (.vrw).
 """
 
 """
-    parse_command(args) -> (; command, files, out, threshold, port, json, images, tab, rest, exit_on_eof)
+    parse_command(args) -> (; command, files, out, threshold, port, json, browser, rest, exit_on_eof)
 
 Parse the arguments of the `briareus` command. `command` is `"run"`, `"serve"`, `"talis"`,
 `"review-1w"`, `"roe"`, `"diff"`, or `"optimize"`, or `""` for the window. `files` holds
-the arguments that are not options. `out`, `threshold`, `port`, and `tab` hold the values
-of `--out`, `--threshold`, `--port`, and `--tab`, or `nothing` for an absent option.
-`json`, `images`, and `exit_on_eof` report whether `--json`, `--images`, and
-`--exit-on-eof` were given, and `rest` holds every argument after the script of `run`. An option without a value, a `--threshold` that
-is not a number, or a `--port` that is not a port number throws an `ArgumentError`.
+the arguments that are not options. `out`, `threshold`, and `port` hold the values of
+`--out`, `--threshold`, and `--port`, or `nothing` for an absent option. `json` and
+`exit_on_eof` report whether `--json` and `--exit-on-eof` were given, `browser` is `false`
+after `--no-browser`, and `rest` holds every argument after the script of `run`. An option
+without a value, a `--threshold` that is not a number, or a `--port` that is not a port
+number throws an `ArgumentError`.
 """
 function parse_command(args::AbstractVector{<:AbstractString})
     command = !isempty(args) && args[1] in ("run", "serve", "talis", "review-1w", "roe", "diff", "optimize") ?
@@ -47,20 +44,18 @@ function parse_command(args::AbstractVector{<:AbstractString})
     as = command == "" ? collect(String, args) : collect(String, args[2:end])
     if command == "run"
         return (; command, files = first(as, 1), out = nothing, threshold = nothing, port = nothing, json = false,
-                images = false, tab = nothing, rest = as[2:end], exit_on_eof = false)
+                browser = true, rest = as[2:end], exit_on_eof = false)
     end
-    files, out, threshold, port, tab, json, images = String[], nothing, nothing, nothing, nothing, false, false
+    files, out, threshold, port, json, browser = String[], nothing, nothing, nothing, false, true
     exit_on_eof = false
     i = 1
     while i <= length(as)
         a = as[i]
-        if a in ("--out", "--threshold", "--port", "--tab")
+        if a in ("--out", "--threshold", "--port")
             i < length(as) || throw(ArgumentError("$a needs a value"))
             v = as[i += 1]
             if a == "--out"
                 out = v
-            elseif a == "--tab"
-                tab = v
             elseif a == "--port"
                 port = tryparse(Int, v)
                 (port !== nothing && 0 <= port <= 65535) ||
@@ -71,8 +66,8 @@ function parse_command(args::AbstractVector{<:AbstractString})
             end
         elseif a == "--json"
             json = true
-        elseif a == "--images"
-            images = true
+        elseif a == "--no-browser"
+            browser = false
         elseif a == "--exit-on-eof"
             exit_on_eof = true
         elseif !startswith(a, "--")
@@ -80,7 +75,7 @@ function parse_command(args::AbstractVector{<:AbstractString})
         end
         i += 1
     end
-    return (; command, files, out, threshold, port, json, images, tab, rest = String[], exit_on_eof)
+    return (; command, files, out, threshold, port, json, browser, rest = String[], exit_on_eof)
 end
 
 """
@@ -126,21 +121,18 @@ function talis_command(sess::DesignSession, out::AbstractString; json::Bool = fa
 end
 
 """
-    review_1w_command(sess::DesignSession, out; threshold = 1.0, json = false, images = false,
+    review_1w_command(sess::DesignSession, out; threshold = 1.0, json = false,
                       title = "1ω review") -> (; review, paths)
 
 The `briareus review-1w` command on a session: `Briareus.omega1_review` with the settings
-of the session, written into the folder `out` (`Briareus.write_omega1_review`). With
-`images` the page also shows a rendered Daylight view of each approach
-([`review_images`](@ref)).
+of the session, written into the folder `out` (`Briareus.write_omega1_review`).
 """
 function review_1w_command(sess::DesignSession, out::AbstractString; threshold::Real = 1.0, json::Bool = false,
-                           images::Bool = false, title::AbstractString = "1ω review")
+                           title::AbstractString = "1ω review")
     inp = _talis_inputs(sess)
     inp isa String && throw(ArgumentError(inp))
     review = omega1_review(inp.target, inp.beams; threshold, inp.kw...)
-    pics = images ? window_call(:review_images, sess, review) : Dict{Int,String}()
-    return (; review, paths = write_omega1_review(out, review; json, title, images = pics))
+    return (; review, paths = write_omega1_review(out, review; json, title))
 end
 
 """
@@ -309,7 +301,7 @@ function _run_command(c, io::IO = stdout)
         println(io, sess.optimize.status[])
         foreach(p -> println(io, "wrote ", p), r.paths)
     elseif c.command == "review-1w"
-        r = review_1w_command(sess, c.out; threshold = something(c.threshold, 1.0), c.json, c.images, title = "1ω review: " * name)
+        r = review_1w_command(sess, c.out; threshold = something(c.threshold, 1.0), c.json, title = "1ω review: " * name)
         println(io, r.review)
         foreach(p -> println(io, "wrote ", p), first(r.paths, 2))
         length(r.paths) > 2 && println(io, "wrote ", length(r.paths) - 2, " more files in ", c.out)

@@ -110,10 +110,6 @@ function view_command!(v::ServerView, name::Symbol, args...; kwargs...)
     name === :clear_sight && return (clear_sight!(v.layers); nothing)
     name === :show_comparison && return (show_comparison!(v.layers, args...); nothing)
     name === :clear_comparison && return (clear_comparison!(v.layers); nothing)
-    # The layer revisions report a redraw, and a client reads a diagnostic image with the
-    # `plot` method, so neither message carries data.
-    name === :redraw && return nothing
-    name === :diagnostic_image && (args = ())
     options = Dict{String,Any}(String(k) => _wire(x) for (k, x) in pairs(kwargs))
     if name === :look_along_beam
         # A client owns the camera but not the beams, so the message carries the first

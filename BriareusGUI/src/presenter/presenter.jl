@@ -9,8 +9,7 @@ const _MODEL_ROWS = (treeModel = TreeItem, partFieldModel = FieldRow,
                      powerModel = PowerRow, optModeModel = ModeRow, paramModel = ParamRow,
                      compModel = CompRow, clearModel = ClearRow, worstModel = ClearRow,
                      talisCompModel = CompRow, ruleModel = RuleRow, talisModel = TalisRow,
-                     noteModel = NoteRow, timeLegendModel = LegendRow, sweepModel = SweepRowItem,
-                     sweepLegendModel = LegendRow, diagLegendModel = LegendRow, diagModel = DiagRow,
+                     noteModel = NoteRow, sweepModel = SweepRowItem, diagModel = DiagRow,
                      folderModel = FolderRow,
                      issueModel = IssueRow, diagImageModel = ImageRow)
 
@@ -42,26 +41,20 @@ mutable struct Presenter
     dirty::Base.RefValue{UInt16}
     session_path::String                           # the session file, once saved or opened
     last_refresh::Float64                          # `time()` at the last refresh
-    grab::Any                                      # the state of a running 1ω review export, or `nothing`
     domain::Symbol                                 # the dirty domain under refresh, or `:shell`
 end
 
 function Presenter(sess::DesignSession; queue::Channel{Any} = Channel{Any}(Inf))
     rows = Dict{Symbol,Vector}(k => R[] for (k, R) in pairs(_MODEL_ROWS))
     sh = Presenter(sess, rows, Dict{String,Any}(), Change[], nothing, nothing, queue,
-                   Ref(_DIRTY_ALL), "", 0.0, nothing, :shell)
+                   Ref(_DIRTY_ALL), "", 0.0, :shell)
     _set!(sh, "diagCategory", "xray_power")
     _set!(sh, "pulseShapeKeys", [String(k) for k in PULSE_SHAPES])
     _set!(sh, "pulseShapeLabels", [PULSE_SHAPE_LABELS[k] for k in PULSE_SHAPES])
     _set!(sh, "facilityKeys", [String(f) for f in FACILITIES])
     _set!(sh, "facilityLabels", [FACILITY_LABELS[f] for f in FACILITIES])
-    _set!(sh, "mainCanvas", "scene")
-    _set!(sh, "sideView", false)
-    _set!(sh, "grabPath", "")
     _set!(sh, "resultsRequest", "")
-    _set!(sh, "sizeRequest", "")
     _set!(sh, "popupRequest", "")
-    _set!(sh, "popupGrabPath", "")
     _set!(sh, "helpRequest", "")
     _set!(sh, "sessionPath", "")
     _set!(sh, "canUndo", false)
@@ -82,7 +75,6 @@ function Presenter(sess::DesignSession; queue::Channel{Any} = Channel{Any}(Inf))
     _set!(sh, "bnAimFrameLabel", "")
     _set!(sh, "beamNames", String[])
     _set!(sh, "cutSettingsRequest", false)
-    _set!(sh, "cutGrabPath", "")
     _set!(sh, "facility", "nif")
     for k in ("partTwoSided", "partInward", "partAperture", "partCopy", "partSourceExists", "partLehClosure", "partCapsuleMesh")
         _set!(sh, k, false)
@@ -339,12 +331,6 @@ function _refresh_panels!(sh::Presenter, mask::UInt16)
         _set!(sh, "treeFilter", sess.view.tree_filter[])
         _sync_rows!(sh, :treeModel, tree)
     end
-    refresh(:drive) do sh
-        # the flux map (or the x-ray image) when chosen, in place of the 3D view or beside it
-        side = sess.drive.side[]
-        _set!(sh, "mainCanvas", !side && sess.drive.view[] in (:map, :image) ? "map" : "scene")
-        _set!(sh, "sideView", side)
-    end
     return
 end
 
@@ -434,7 +420,6 @@ function _refresh_target!(sh::Presenter)
     _set!(sh, "assemblyChoices", ["Top level"; [String(a.name) for a in assemblies(ts)]])
     names = component_names(ts.target[])
     obs = observed_name(ts)
-    _set!(sh, "hasCapsule", obs !== nothing && obs in names)
     # the observed surface in the calculations: a capsule or a flat face (the map, the keep-out)
     _set!(sh, "observedKind", obs !== nothing && obs in names ? (observed_flat(ts) ? "face" : "capsule") : "")
     foil = active_foil(ts)
@@ -814,24 +799,6 @@ function _diag_rows(sess)
     return rows
 end
 
-# The image the Diagnostics tab shows: the chosen one of the history's (`_diagImage`, an
-# `(id, frame)`), else its first; drawn again when the history, the choice or (for the
-# image at the cursor) the cursor's step changes.
-function _refresh_diag_image!(sh::Presenter, images)
-    sess = sh.sess
-    sel = get(sh.shown, "_diagImage", nothing)
-    k = sel === nothing ? nothing : findfirst(r -> (r.id, r.frame) == sel, images)
-    k === nothing && !isempty(images) && (k = 1)
-    _set!(sh, "diagImageIndex", something(k, 0) - 1)
-    pick = k === nothing ? nothing : (images[k].id, images[k].frame)
-    key = (sess.time.history[], pick, pick !== nothing && pick[2] == 0 ? time_step(sess.time) : nothing)
-    isequal(get(sh.shown, "_diagImageKey", missing), key) && return
-    sh.shown["_diagImageKey"] = key
-    im = pick === nothing ? nothing : Controllers.diagnostic_image(sess, pick...)
-    view_command!(sh.view, :diagnostic_image, im)
-    return
-end
-
 function _refresh_time!(sh::Presenter)
     sess = sh.sess
     tm = sess.time
@@ -841,8 +808,6 @@ function _refresh_time!(sh::Presenter)
     ch = time_chart(sess)
     h = tm.history[]
     _set!(sh, "timeChart", String(ch.chart))
-    _set!(sh, "timeTitle", ch.title)
-    _set!(sh, "timeEmpty", ch.empty)
     _set!(sh, "timeRunning", tm.running[])
     k, n = tm.progress[]
     _set!(sh, "timeProgress", tm.running[] ? @sprintf("step %d of %d, %s", k, n,
@@ -861,7 +826,6 @@ function _refresh_time!(sh::Presenter)
     _set!(sh, "timeSteps", h === nothing ? 0 : length(h.time))
     step = time_step(tm)
     _set!(sh, "timeStep", step === nothing ? 0 : step)
-    _set!(sh, "timeLabel", time_label(sess))
     # The time bar: the time (ns) and the total laser power (TW) of each step, for its
     # slider and the curve under it, and the cursor's time as the text of its entry field.
     _set!(sh, "timeTimes", h === nothing ? Float64[] : collect(Float64, h.time))
@@ -878,7 +842,6 @@ function _refresh_time!(sh::Presenter)
                            any(b -> !isempty(b.quad), sess.beams.beams[]) ? String(src.unit) : "")
     images = diagnostic_images(sess)
     _sync_rows!(sh, :diagImageModel, ImageRow[ImageRow(r.id, r.label, r.frame) for r in images])
-    _refresh_diag_image!(sh, images)
     rows = diagnostic_catalog(sess)
     drows = _diag_rows(sess)
     _sync_rows!(sh, :diagModel, drows)
@@ -889,8 +852,6 @@ function _refresh_time!(sh::Presenter)
     dch = time_chart(sess, :diagnostics)
     _set!(sh, "diagEmpty", dch.empty)
     _set!(sh, "diagTitle", dch.title)
-    _sync_rows!(sh, :diagLegendModel,
-                LegendRow[LegendRow(r.label, r.color, String(r.style)) for r in dch.legend])
     if get(sh.shown, "_catalog", nothing) !== rows             # the folders and problems, once per reading
         sh.shown["_catalog"] = rows
         _sync_rows!(sh, :folderModel,
@@ -899,11 +860,8 @@ function _refresh_time!(sh::Presenter)
                     IssueRow[IssueRow(String(i.level), basename(i.file) * (isempty(i.key) ? "" : " [" * i.key * "]"),
                                       i.message, i.file) for i in tm.issues[]])
         _set!(sh, "diagCount", length(rows))
-        _set!(sh, "diagFolders", length(sh.rows[:folderModel]))
         _set!(sh, "diagIssues", count(i -> i.level !== :warning, tm.issues[]))
     end
-    _sync_rows!(sh, :timeLegendModel,
-                LegendRow[LegendRow(r.label, r.color, String(r.style)) for r in ch.legend])
     return
 end
 
@@ -1065,10 +1023,7 @@ function _refresh_sweep!(sh::Presenter)
         _sync_rows!(sh, :sweepModel, rows)
     end
     ch = sweep_chart(sess)
-    _set!(sh, "swEmpty", ch.empty)
     _set!(sh, "swTitle", ch.title)
-    _sync_rows!(sh, :sweepLegendModel,
-                LegendRow[LegendRow(r.label, r.color, String(r.style)) for r in ch.legend])
     return
 end
 

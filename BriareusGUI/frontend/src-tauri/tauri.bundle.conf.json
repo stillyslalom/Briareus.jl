@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "Briareus.jl contributors",
+    "category": "Education",
+    "shortDescription": "View-factor radiation and laser pointing for hohlraums and backlighters",
+    "resources": { "../../../build/Briareus/": "backend/" },
+    "windows": {
+      "nsis": { "installMode": "currentUser" }
+    },
+    "macOS": {
+      "minimumSystemVersion": "12.0"
+    }
+  }
+}

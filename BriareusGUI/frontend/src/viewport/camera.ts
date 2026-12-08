@@ -1,6 +1,6 @@
-// The camera of the 3D view: the pose, the gestures, and the projection. This file is the
-// TypeScript counterpart of `src/canvas/cad_camera.jl`, with pixels counted from the
-// view's top left corner. It holds no graphics state, so the tests run it directly.
+// The camera of the 3D view: the pose, the gestures, and the projection, with pixels
+// counted from the view's top left corner. It holds no graphics state, so the tests run it
+// directly.
 
 export type Vec3 = [number, number, number];
 export type Pixel = [number, number];

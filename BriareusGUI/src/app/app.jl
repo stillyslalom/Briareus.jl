@@ -1,51 +1,129 @@
 # The `briareus` command: the `[apps.briareus]` entry of Project.toml runs `julia -m
-# BriareusGUI`, whose `@main` is below. The package loads without the window, so the
-# headless commands start immediately. A bare `briareus` first loads the window packages
-# (15-20 s, most of it GLMakie's and QML's package images) and shows nothing in a terminal
-# until the window appears. A desktop launch goes through a script that `briareus
-# --shortcut` writes (`install_shortcut` in src/qt/shortcut.jl, part of the window
-# extension). The script shows a splash with Qt's `qml` tool within about a second, runs
-# the app with `--from-shortcut` and the splash's status file in `BRIAREUS_SPLASH`, and
-# sends the app's output to `log_path()`. The app writes its stage to that file: "quit"
-# once the window shows, and "error: <message>" on a failure, which the splash then shows
-# with the log's location.
-
-const SPLASH_ENV = "BRIAREUS_SPLASH"
+# BriareusGUI`, whose `@main` is below. A bare `briareus` starts the session server with
+# the window page and opens the page in the default browser. The desktop application
+# (frontend/src-tauri/) shows the same page in a native window and starts `briareus serve`
+# itself.
 
 """
-    log_path() -> String
+    window_page() -> Union{Nothing,String}
 
-Where a launch from a shortcut (`briareus --shortcut`) writes its output:
-`%LOCALAPPDATA%\\Briareus` on Windows, `~/Library/Logs/Briareus` on macOS,
-`\$XDG_STATE_HOME/briareus` elsewhere.
+Return the folder of the built window page (`index.html` and its assets) that `briareus`
+serves, or `nothing` when none is found. The search order is:
+
+1. the folder in the environment variable `BRIAREUS_PAGE`;
+2. `share/briareus/page` beside the launcher of a compiled application
+   (`dev/release/build.jl` copies the page there);
+3. `frontend/dist` in a development checkout, after `npm run build`;
+4. the artifact `briareus_page` of a registered release, which Pkg installs with the
+   package (`dev/release/bind_page.jl` writes its entry in `Artifacts.toml`).
 """
-function log_path()
-    dir = Sys.iswindows() ? joinpath(get(ENV, "LOCALAPPDATA", homedir()), "Briareus") :
-          Sys.isapple() ? joinpath(homedir(), "Library", "Logs", "Briareus") :
-          joinpath(get(ENV, "XDG_STATE_HOME", joinpath(homedir(), ".local", "state")), "briareus")
-    return joinpath(dir, "briareus.log")
+function window_page()
+    env = get(ENV, "BRIAREUS_PAGE", "")
+    isempty(env) || return env
+    for dir in (joinpath(Sys.BINDIR, "..", "share", "briareus", "page"),
+                joinpath(@__DIR__, "..", "..", "frontend", "dist"))
+        isfile(joinpath(dir, "index.html")) && return normpath(dir)
+    end
+    toml = Artifacts.find_artifacts_toml(@__FILE__)
+    meta = toml === nothing ? nothing : Artifacts.artifact_meta("briareus_page", toml)
+    if meta !== nothing
+        dir = Artifacts.artifact_path(Base.SHA1(meta["git-tree-sha1"]))
+        isfile(joinpath(dir, "index.html")) && return dir
+    end
+    return nothing
+end
+
+const _NO_PAGE = "the window page is missing: build it with `npm run build` in BriareusGUI/frontend, " *
+                 "or set BRIAREUS_PAGE to a folder that holds a built page"
+
+"""
+    open_browser(url) -> Bool
+
+Open `url` in the default browser. Returns `false` when no browser could be started.
+"""
+function open_browser(url::AbstractString)
+    cmd = Sys.iswindows() ? `rundll32 url.dll,FileProtocolHandler $url` :
+          Sys.isapple() ? `open $url` : `xdg-open $url`
+    try
+        run(pipeline(cmd; stdout = devnull, stderr = devnull); wait = false)
+        return true
+    catch
+        return false
+    end
+end
+
+"""
+    briareus(sess = DesignSession(); port = 0, browser = true) -> SessionServer
+
+Serve `sess` with the window page ([`window_page`](@ref)) and open the page in the
+default browser. The call returns the running [`SessionServer`](@ref) immediately; `close`
+stops it, and [`page_url`](@ref) returns the address to open in another browser. With
+`browser = false` the page is not opened. A missing page throws an `ArgumentError`.
+
+The window is a design tool in the manner of VisRad, not a sequence of steps. The model
+tree lists the target's parts, frames, beams, and analyses; Properties edits the
+selection; the 3D view draws the target and the beams; and the result panes and plot tabs
+show the drive, the drive history, the diagnostics, the optimization, the clearance and
+TaLIS checks, and the placement sweep. The Desktop application page of the documentation
+describes every panel.
+
+While the server runs, the session's background jobs deliver their results to the
+server, so edit the session through the page, or through the server's presenter
+(`s.presenter`) while holding `s.lock`.
+"""
+function briareus(sess::DesignSession = DesignSession(); port::Integer = 0, browser::Bool = true)
+    page = window_page()
+    page === nothing && throw(ArgumentError(_NO_PAGE))
+    s = serve_session(sess; port, page)
+    url = page_url(s)
+    browser && !open_browser(url) && println("Open ", url, " in a browser.")
+    return s
+end
+
+# Stop the server `s` once its page has been open and no client has been connected for
+# `grace` seconds, which covers a reload of the page.
+function _close_when_unused(s::SessionServer; grace::Real = 10.0, poll::Real = 0.5)
+    seen = false
+    idle = 0.0
+    while isopen(s)
+        sleep(poll)
+        n = lock(() -> length(s.clients), s.lock)
+        seen |= n > 0
+        idle = n > 0 ? 0.0 : idle + poll
+        seen && idle >= grace && (close(s); break)
+    end
+    return
+end
+
+# A bare `briareus`: the server with the page, the page in the browser, and a wait until
+# the last browser tab closes or Ctrl+C.
+function _open_window(c, io::IO = stdout)
+    length(c.files) <= 1 || (println(stderr, "briareus: give at most one design file\n", USAGE); return 1)
+    design = isempty(c.files) ? nothing : c.files[1]
+    design === nothing || isfile(design) || (println(stderr, "briareus: no such file: ", design); return 1)
+    page = window_page()
+    page === nothing && (println(stderr, "briareus: ", _NO_PAGE); return 1)
+    println(io, "Starting Briareus…")
+    s = serve_command(design, devnull; port = something(c.port, 0), page)
+    url = page_url(s)
+    opened = c.browser && open_browser(url)
+    println(io, opened ? "Briareus is open in the browser at\n  " : "Open Briareus in a browser at\n  ", url)
+    println(io, "It stops when its last browser tab closes, or at Ctrl+C.")
+    watcher = errormonitor(@async _close_when_unused(s))
+    Base.exit_on_sigint(false)
+    try
+        wait(s)
+    catch err
+        err isa InterruptException || rethrow()
+        close(s)
+    end
+    istaskdone(watcher) || wait(watcher)
+    return 0
 end
 
 # ---------------------------------------------------------------- the command
 
-# Returns the window module. When the window packages are missing, prints the reason to
-# stderr and returns `nothing`.
-function _window_or_report()
-    try
-        return window_module()
-    catch err
-        err isa ArgumentError || rethrow()
-        println(stderr, "briareus: ", err.msg)
-        return nothing
-    end
-end
-
 function _main(args)
-    if "--shortcut" in args
-        _window_or_report() === nothing && return 1
-        foreach(p -> println("created ", p), window_call(:install_shortcut))
-        return 0
-    end
     ("--help" in args || "-h" in args) && (print(USAGE); return 0)
     c = try
         parse_command(args)
@@ -54,45 +132,13 @@ function _main(args)
         println(stderr, "briareus: ", err.msg)
         return 1
     end
-    if c.command != ""
-        try
-            return _run_command(c)
-        catch err
-            err isa ArgumentError || rethrow()
-            println(stderr, "briareus ", c.command, ": ", err.msg)
-            return 1
-        end
-    end
-    # the status file of the splash a shortcut's script shows
-    splash = "--from-shortcut" in args ? get(ENV, SPLASH_ENV, "") : ""
-    stage(text) = isempty(splash) || try write(splash, text) catch end
-    files = c.files
-    if !isempty(files) && !isfile(files[1])
-        println(stderr, "briareus: no such file: ", files[1])
-        return 1
-    end
-    if c.tab !== nothing && !(c.tab in TABS)
-        println(stderr, "briareus: --tab must be one of ", join(TABS, ", "))
-        return 1
-    end
-    if _window_or_report() === nothing
-        stage("error: Briareus could not start: the window packages are not installed. The log is $(log_path()).")
-        return 1
-    end
     try
-        stage("Opening the window")
-        sess = DesignSession()
-        isempty(files) || load_session!(sess, files[1])
-        briareus(sess; shown = () -> (stage("quit"); c.tab === nothing || window_call(:request_tab, c.tab)))
+        return c.command == "" ? _open_window(c) : _run_command(c)
     catch err
-        @error "Briareus could not start" exception = (err, catch_backtrace())
-        # the message on one line (a TOML error's first line is only "TOML Parser error:")
-        msg = replace(strip(sprint(showerror, err)), r"\s+" => " ")
-        length(msg) > 160 && (msg = first(msg, 159) * "…")
-        stage("error: Briareus could not start: $msg. The log is $(log_path()).")
+        err isa ArgumentError || rethrow()
+        println(stderr, c.command == "" ? "briareus: " : "briareus $(c.command): ", err.msg)
         return 1
     end
-    return 0
 end
 
 """

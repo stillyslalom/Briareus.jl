@@ -11,7 +11,8 @@
     "test:server": "vitest run tests",
     "unused": "node scripts/unused.mjs",
     "window": "tauri dev",
-    "window:build": "tauri build --no-bundle"
+    "window:build": "tauri build --no-bundle",
+    "installer": "tauri build --config src-tauri/tauri.bundle.conf.json"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

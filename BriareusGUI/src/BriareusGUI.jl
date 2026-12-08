@@ -4,42 +4,37 @@
 The Briareus window (`briareus`): a laser-target design tool in the manner of VisRad. A
 target (a hohlraum with diagnostic windows, a backlighter foil, or free parts), its
 beams (with VisRad pointing and beam-summary interchange), and analyses run on them in
-any order: the laser and x-ray drive, a pointing optimization, beam clearance and the TaLIS target-configuration rules, and the drive in
-time (pulse tables, drive histories and a time cursor on the 3D view). One Qt Quick
-window: model tree, properties, a 3D viewer with CAD-style navigation, and result
-panels. Use `Controllers` to do the same from a script without a window. Controller
-state is exposed through `Observables`.
+any order: the laser and x-ray drive, a pointing optimization, beam clearance and the
+TaLIS target-configuration rules, and the drive in time (pulse tables, drive histories,
+and a time cursor on the 3D view). Use `Controllers` to do the same from a script
+without a window. Controller state is exposed through `Observables`.
 
-The window is the package extension `BriareusGUIQtExt`, which loads with GLMakie, QML, and
-QMLMakie ([`window_module`](@ref)). The package, the controllers, and the headless
-commands load without Qt or a graphics library.
+The window is a web page (`frontend/`) that a session server ([`serve_session`](@ref))
+drives over a local WebSocket. The desktop application shows the page in a native window,
+and [`briareus`](@ref) opens it in the default browser. The package itself loads no
+graphics library.
 
 The package is also the `briareus` command (a Pkg app, `[apps.briareus]` in its
 `Project.toml`), installed as the BriareusGUI README describes:
 
-    briareus                       # the window on a fresh design
+    briareus                       # the window in the browser, on a fresh design
     briareus design.briar          # on a saved session
-    briareus design.briar --tab talis   # on a saved session, showing a results tab
-    briareus --shortcut            # add Briareus to the desktop and the applications menu
+    briareus serve design.briar    # the session server only, for the desktop application
     briareus talis design.vrw --out talis.csv --json      # the TaLIS checks, no window
     briareus review-1w design.briar --out review/         # the 1ω review packet (HTML, SVG)
     briareus roe design.briar --out roe/                  # the beam rules of engagement
     briareus run script.jl                                # a script with Briareus loaded
 
 `briareus --help` lists the commands. The commands that take a design read a saved
-session or a VisRad workspace (`.vrw`) and need no graphics context. The window, the
-shortcut, and the `review-1w --images` pictures require the window packages.
-
-A shortcut runs a script that shows a splash while the package loads and writes the
-command's output to `BriareusGUI.log_path()`.
+session or a VisRad workspace (`.vrw`).
 """
 module BriareusGUI
 
 using Briareus
 using Printf
 
-# The framework-free controller layer. The window is a package extension (app/window.jl),
-# so neither this module nor the controllers can reference Makie or Qt.
+# The framework-free controller layer: the design session and its edits, which the
+# presenter and the headless commands share.
 module Controllers
 
 using Briareus
@@ -215,12 +210,9 @@ export TargetSetup, new_target!, set_resolution!, edit_mesh!, add_window!,
        import_visrad_sst!, import_visrad_summary!, export_visrad_sst, export_visrad_summary,
        set_field!, set_view!, export_clearance, export_talis
 
-include("app/window.jl")               # the window extension loader: `window_module`, `briareus`
 include("app/commands.jl")             # the headless commands of `briareus`
-include("app/app.jl")                  # the `briareus` command
 
 # The presenter contains the window's state and commands without a window toolkit.
-using Base64: base64encode
 using LinearAlgebra: norm, dot, cross, normalize
 using Observables: on
 import JSON
@@ -238,13 +230,16 @@ include("server/protocol.jl")          # the messages and the client requests
 include("server/buffers.jl")           # the scene layers as binary buffers
 include("server/server.jl")            # the server and the `briareus serve` command
 include("server/typescript.jl")        # the generated TypeScript types of the protocol
-export SessionServer, serve_session, session_url, layer_url, encode_layer, layer_buffer,
+export SessionServer, serve_session, session_url, layer_url, page_url, window_page, encode_layer, layer_buffer,
        typescript_protocol, write_typescript_protocol
+
+import Artifacts
+include("app/app.jl")                  # the `briareus` command and `briareus()`
 
 using PrecompileTools: @setup_workload, @compile_workload
 
-# The workload runs the controllers on a coarse hohlraum, as the window and the headless
-# commands do. The window extension has a separate workload for the canvases and the shell.
+# The workload runs the controllers on a coarse hohlraum, as the session server and the
+# headless commands do.
 @setup_workload begin
     # BRIAREUSGUI_NO_WORKLOAD=true skips the workload (faster rebuilds while developing)
     get(ENV, "BRIAREUSGUI_NO_WORKLOAD", "") == "true" || @compile_workload begin
@@ -318,7 +313,7 @@ using PrecompileTools: @setup_workload, @compile_workload
         with_presenter(() -> br_select("target"), sh)
         tick!(sh)
         # The session server builds its messages and layer buffers, without a socket.
-        layers = scene_layers(sess; clip = false)
+        layers = scene_layers(sess)
         view = ServerView(layers)
         sh.view = view
         JSON.json(state_message(sh, layers))

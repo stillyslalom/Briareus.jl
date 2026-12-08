@@ -301,7 +301,6 @@ export class SceneView {
     const opaque = field(body, "opaque", "triangles");
     const translucent = field(body, "translucent", "triangles");
     const wire = field(body, "wire", "segments");
-    const sections = field(body, "sections", "segments");
     const cut = (object: THREE.Mesh | THREE.LineSegments | null) => {
       if (object !== null) this.cut.applyTo(object.material as THREE.Material);
       return object;
@@ -311,7 +310,6 @@ export class SceneView {
       put("translucent", cut(meshOf(translucent, sourceColors(coloring, source("translucent_source"), 3, TRANSLUCENT_ALPHA))));
     }
     if (wire !== undefined) put("wire", cut(linesOf(wire, sourceColors(coloring, source("wire_source"), 2))));
-    if (sections !== undefined) put("sections", linesOf(sections));
   }
 
   // New colors on the body's objects, which keep their positions.

@@ -64,7 +64,7 @@ end
         # `emit` receives each change immediately, and the log stays empty
         got = P.Change[]
         sh.emit = c -> push!(got, c)
-        P.br_help("talis.tolerance")
+        P.request_help("talis.tolerance")
         @test [(c.kind, c.key, c.value) for c in got] == [(:property, "helpRequest", "topic:talis.tolerance")] &&
               isempty(sh.changes)
         sh.emit = nothing
@@ -76,7 +76,7 @@ end
         n = length(sh.rows[:windowModel])
         P.br_edit_window(n, "z", "not a number")
         @test n > 0 && any(c -> c.kind === :row && c.key === :windowModel && c.value == n, P.take_changes!(sh))
-        P.br_time_chart("no such chart")
+        P.br_set_color("no such mode")
         @test sh.dirty[] == P._DIRTY_ALL && startswith(s.status[], "error")
 
         # without a view, a view command does nothing and a camera command reports the missing camera
@@ -105,7 +105,7 @@ end
         P.br_projection(true)
         P.br_move_step("0.25")
         P.br_clear_sight()
-        @test v.calls == Any[(:fit_all,), (:standard_view, :top), (:projection, true), (:triad_step, 0.25), (:clear_sight,)]
+        @test v.calls == Any[(:fit_all,), (:standard_view, :top), (:projection, true), (:clear_sight,)]
         @test sh.shown["moveStep"] == "0.25" && P._camera(sh).fov == 40.0
         P._refresh!(sh)
         @test sh.shown["ortho"] === true && sh.shown["turntable"] === false
@@ -155,7 +155,7 @@ end
         csv = joinpath(mktempdir(), "pulses.csv")
         P.br_export_plot("time_chart", "file:///" * replace(csv, "\\" => "/"), "pulses")
         @test s.status[] == "exported the time chart to pulses.csv" && readlines(csv)[4] == "series,axis,x,y"
-        P.br_cm_export(joinpath(dirname(csv), "map.svg"))             # logs the error
+        P.br_export_plot("corridor", joinpath(dirname(csv), "map.svg"))   # logs the error
         @test occursin("no keep-out map to export: show the map first", s.status[]) && !isfile(joinpath(dirname(csv), "map.svg"))
     finally
         P.use_presenter!(nothing)

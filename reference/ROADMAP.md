@@ -43,13 +43,9 @@ constrained runs that stall at their bounds and force staged tolerances (item 36
 ## Release
 
 2. **Desktop launch.**
-   - The macOS app bundle and splash are untested (the macOS `qml` tool needs each Qt
-     framework folder on dyld's fallback path).
-   - It is untested whether the Windows shortcut groups with its window on the taskbar.
-     The window sets the AppUserModelID itself, and the `.lnk` does not carry it.
-   - The first frame takes 21 s on Windows: 15 s loading package images and 3 s compiling
-     in QML's `__init__` (upstream; a system image would remove both). A bare `briareus`
-     in a terminal shows nothing until the window.
+   - The Tauri installers (`dev/release/README.md`) have not been built or measured: the
+     installer size, the cold launch, the macOS signing and notarization path, and the
+     arm64 runner's memory peak.
    - The precompile workload changes the default drive at the round-off level (P0 is
      5e-17 with it against 7e-17 built without it). The change is harmless and
      unexplained.
@@ -839,14 +835,9 @@ phases of a pulse (the public example is the pointing-design tutorial,
       canvas only; a beam within the pick distance wins over a nearer surface.
 24. **GUI: Help, tooltips and layout** *(survey, and the user review of 2026-11-13; the
     rule: a tooltip is a one-line hint, an explanation belongs in Help, written as short
-    structured entries (`qml/common/help.js`), never page paragraphs)*.
+    structured entries (`BriareusGUI/frontend/src/help/topics.ts`), never page paragraphs)*.
     - Controls outside the survey's list still without tooltips: Target, Component,
       Frames and placement-step properties, the model tree's dialogs, Look from port.
-25. **GUI density and layout (user review, 2026-10-29).** The aim is Office-ribbon
-    density, but not all the way, with the 3D view first. *Left:* the next pass on what
-    still takes room once the user has used it. The principle is to keep frequent
-    commands near at hand and explanations in tooltips and Help, and to give the 3D view
-    and its inspection the most room.
 26. **GUI responsiveness** *(survey; measured 2026-11-03 through the window's shell
     offscreen, on the default design, 5.2k elements, and a CAD mock-up of 40 solids, 10.8k
     elements)*. *Done:* `record!` and `can_undo` answer from a count of the session's

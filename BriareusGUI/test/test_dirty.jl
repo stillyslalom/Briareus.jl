@@ -66,7 +66,6 @@ end
         @test same(() -> B.br_time_step(2)) && time_label(s) != "" && s.view.color[] !== :component
         @test narrow(() -> B.br_time_step(3)) == ((:time,), true)
         @test narrow(() -> set_time_cursor!(s, s.time.history[].time[1])) == ((:time,), true)
-        @test narrow(() -> B.br_time_chart(s.time.chart[] === :energy ? "pulses" : "energy")) == ((:time,), true)
         d, ok = narrow(() -> B.br_time_mode("beams"))
         @test ok && !(:tree in d) && !(:selection in d)
         # the viewer's options
@@ -103,7 +102,7 @@ end
         @test narrow(() -> (s.optimize.evaluations[] = 12)) == ((:tree, :optimize, :view), true)
         # with nothing marked, a tick refreshes nothing; a failing callback marks every domain
         @test sh.dirty[] == B._DIRTY_NONE
-        B.br_time_chart("no such chart")
+        B.br_set_color("no such mode")
         @test sh.dirty[] == B._DIRTY_ALL && startswith(s.status[], "error")
     finally
         B.use_presenter!(nothing)

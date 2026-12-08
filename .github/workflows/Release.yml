@@ -1,11 +1,12 @@
-# Relocatable `briareus` applications (dev/release/README.md): one PackageCompiler build
-# per platform, a smoke test of each as a user without Julia would run it, and the archive
-# as a workflow artifact. Signing runs only where its secrets are set; a release on GitHub
-# is drafted by hand from the artifacts. The application contains the headless commands
-# and no window, because the Qt window is a BriareusGUI package extension and its packages
-# are not compiled in. The memory figures in dev/release/README.md (a 12.6 GB peak) come
-# from the build that included the window. The windowless build has not been measured, so
-# the 7 GB macOS arm64 runner is untested.
+# Release builds (dev/release/README.md). Each platform builds the window page, compiles
+# the relocatable `briareus` backend with PackageCompiler, and smoke-tests the backend as a
+# user without Julia would run it. On Windows and macOS the Tauri bundler then wraps the
+# backend and the window in an installer: an NSIS setup program on Windows and a disk
+# image with Briareus.app on macOS. Linux ships the backend archive, whose bare
+# `briareus` serves the window in a browser. Signing runs only where its secrets are set.
+# The workflow keeps the files as workflow artifacts, and a maintainer drafts the GitHub
+# release from them. The 7 GB macOS arm64 runner has not been measured against the
+# compile's peak memory.
 name: Release
 on:
   push:
@@ -25,10 +26,13 @@ jobs:
         include:
           - os: windows-latest
             name: windows-x64
+            bundles: nsis
           - os: macos-14
             name: macos-arm64
+            bundles: app,dmg
           - os: ubuntu-latest
             name: linux-x64
+            bundles: ''
     env:
       # a step's `if` cannot read secrets: these say which signing secrets are set
       HAS_WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
@@ -42,16 +46,24 @@ jobs:
         with:
           version: '1'
       - uses: julia-actions/cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: BriareusGUI/frontend/package-lock.json
+      - name: Build the window page
+        working-directory: BriareusGUI/frontend
+        run: npm ci && npm run build
       - name: Install PackageCompiler
         run: julia --project=dev/release -e 'using Pkg; Pkg.instantiate()'
-      - name: Build
+      - name: Build the backend
         env:
           JULIA_NUM_THREADS: '4'
           JULIA_IMAGE_THREADS: '1'
         run: julia --project=dev/release dev/release/build.jl build/Briareus
       - name: Smoke test without Julia
         run: dev/release/smoke.sh build/Briareus smoke
-      - name: Sign (Windows)
+      - name: Sign the backend (Windows)
         if: runner.os == 'Windows' && env.HAS_WINDOWS_CERTIFICATE == 'true'
         env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
@@ -61,17 +73,14 @@ jobs:
           signtool=$(ls "/c/Program Files (x86)/Windows Kits/10/bin/"*/x64/signtool.exe | tail -1)
           "$signtool" sign //f cert.pfx //p "$WINDOWS_CERTIFICATE_PASSWORD" //fd SHA256 //tr http://timestamp.digicert.com //td SHA256 build/Briareus/bin/briareus.exe
           rm cert.pfx
-      - name: Sign and notarize (macOS)
+      - name: Sign the backend (macOS)
         if: runner.os == 'macOS' && env.HAS_MACOS_CERTIFICATE == 'true'
         env:
           MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
           MACOS_IDENTITY: ${{ secrets.MACOS_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: dev/release/sign_macos.sh build/Briareus
-      - name: Archive
+      - name: Archive the backend
         run: |
           cd build
           if [ "$RUNNER_OS" = Windows ]; then
@@ -79,11 +88,42 @@ jobs:
           else
             tar czf "../briareus-${{ matrix.name }}.tar.gz" Briareus
           fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.bundles != ''
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.bundles != ''
+        with:
+          workspaces: BriareusGUI/frontend/src-tauri
+      - name: Build the installer
+        if: matrix.bundles != ''
+        working-directory: BriareusGUI/frontend
+        env:
+          # read by the Tauri bundler on macOS: the app's signature and the notarization
+          APPLE_SIGNING_IDENTITY: ${{ env.HAS_MACOS_CERTIFICATE == 'true' && secrets.MACOS_IDENTITY || '' }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          version=$(julia -e 'import TOML; print(TOML.parsefile("../Project.toml")["version"])')
+          npm run installer -- --bundles ${{ matrix.bundles }} --config "{\"version\":\"$version\"}"
+          mkdir -p ../../installer
+          find src-tauri/target/release/bundle \( -name '*-setup.exe' -o -name '*.dmg' \) -exec cp {} ../../installer/ \;
+          ls -l ../../installer
+      - name: Sign the installer (Windows)
+        if: runner.os == 'Windows' && env.HAS_WINDOWS_CERTIFICATE == 'true'
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          echo "$WINDOWS_CERTIFICATE" | base64 -d > cert.pfx
+          signtool=$(ls "/c/Program Files (x86)/Windows Kits/10/bin/"*/x64/signtool.exe | tail -1)
+          "$signtool" sign //f cert.pfx //p "$WINDOWS_CERTIFICATE_PASSWORD" //fd SHA256 //tr http://timestamp.digicert.com //td SHA256 installer/*-setup.exe
+          rm cert.pfx
       - uses: actions/upload-artifact@v4
         with:
           name: briareus-${{ matrix.name }}
           path: |
             briareus-${{ matrix.name }}.*
-            build/Briareus.dmg
+            installer/*
           if-no-files-found: error
           retention-days: 30

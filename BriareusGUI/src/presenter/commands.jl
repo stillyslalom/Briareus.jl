@@ -4,15 +4,6 @@
 # ---------------------------------------------------------------- commands
 
 """
-    request_grab(path)
-
-Save an image of the open window's body (panels and viewer) to `path` (PNG) on the
-window's next tick, through QML `grabToImage`. The file appears asynchronously.
-"""
-request_grab(path::AbstractString) = (sh = current_presenter(); sh === nothing || _set!(sh, "grabPath", String(path)); nothing)
-br_grab_started() = (sh = current_presenter(); sh === nothing || _set!(sh, "grabPath", ""); nothing)
-
-"""
     request_tab(key)
 
 Show a results tab of the open window (`"beams"`, `"drive"`, `"time"`, `"optimize"`,
@@ -22,22 +13,13 @@ request_tab(key::AbstractString) = (sh = current_presenter(); sh === nothing ||
                                     (_set!(sh, "resultsRequest", ""); _set!(sh, "resultsRequest", String(key))); nothing)
 
 """
-    request_window_size(width, height)
+    request_help(topic)
 
-Resize the open window to `width × height` (in Qt's device-independent pixels), for
-scripted screenshots of the layout at several window sizes.
+Open the window's Help panel at `topic` (a key of `frontend/src/help/topics.ts`, such as
+`"talis.tolerance"`, or `""` for the first page), as an ⓘ does when clicked.
 """
-request_window_size(width::Integer, height::Integer) =
-    (sh = current_presenter(); sh === nothing || _set!(sh, "sizeRequest", string(width, "x", height)); nothing)
-
-"""
-    br_help(topic)
-
-Open the window's Help screen at `topic` (a key of `qml/common/help.js`, e.g.
-`"talis.tolerance"`; `""` for the first page), as an ⓘ does when clicked.
-"""
-br_help(topic) = (sh = current_presenter(); sh === nothing ||
-                  (_set!(sh, "helpRequest", ""); _set!(sh, "helpRequest", "topic:" * String(topic))); nothing)
+request_help(topic::AbstractString) = (sh = current_presenter(); sh === nothing ||
+                                       (_set!(sh, "helpRequest", ""); _set!(sh, "helpRequest", "topic:" * String(topic))); nothing)
 
 "The documentation's Desktop application page online (Help ▸ Documentation)."
 const DOCS_URL = "https://stillyslalom.github.io/Briareus.jl/dev/gui/"
@@ -57,38 +39,27 @@ function br_docs_url()
 end
 
 """
-    request_popup(key, path = "")
+    request_popup(key)
 
-Open a dialog or menu of the open window: `"retune"`, `"port"`, `"sight"` or `"group"` (the
-dialogs), `"cadprep"` or `"cadprep:<step>"` (Prepare CAD target at step 0, 1 or 2), `"diagnostics"` (the Diagnostics tab's list of instruments) and `"images"` (the
-Diagnostics tab on its imagers), `"topics"` or `"topics:<topic>"` (the Help window, see
-`br_help`; `"help"` opens it at the mouse and keys), `"rowmenu:<node id>"` (the model
-tree's row menu for a beam row, a frame or an analysis), a menu bar menu by its title
-without the `&` (`"File"`, `"View"`, …), or `"window"` for none.
-With a `path`, save an image of the popup there (for `"window"`, of the toolbar; PNG,
-written asynchronously, as by [`request_grab`](@ref)); `request_popup("")` closes it.
+Open a panel of the open window by `key`, as its menus do: `"retune"` (Retune to a
+reference drive), `"transform"` (Coordinate transform), or `"cadprep"` (Prepare CAD target).
 """
-function request_popup(key::AbstractString, path::AbstractString = "")
+function request_popup(key::AbstractString)
     sh = current_presenter()
     sh === nothing && return nothing
-    _set!(sh, "popupGrabPath", String(path))
     _set!(sh, "popupRequest", "")
     _set!(sh, "popupRequest", String(key))
     return nothing
 end
 
 """
-    request_cut_settings(path = "")
+    request_cut_settings()
 
-Open the cut settings in the open window: the Cut settings popup in the Qt window, or the
-Cut settings panel in the web frontend. With a `path`, the Qt window also saves an image
-of the popup to that file. It writes the PNG file asynchronously, as
-[`request_grab`](@ref) does.
+Open the Cut settings panel of the open window.
 """
-function request_cut_settings(path::AbstractString = "")
+function request_cut_settings()
     sh = current_presenter()
     sh === nothing && return nothing
-    _set!(sh, "cutGrabPath", String(path))
     _set!(sh, "cutSettingsRequest", false)
     _set!(sh, "cutSettingsRequest", true)
     return nothing
@@ -140,20 +111,13 @@ const _DIRTY_OBSERVED = _dirty_mask()
 """
     tick!(sh::Presenter) -> Bool
 
-Advance a running 1ω review export by one step, run the queued background updates, then
-refresh what `sh` shows. After an edit, the tick records the design for undo and
+Run the queued background updates, then refresh what `sh` shows. After an edit, the tick records the design for undo and
 refreshes the dirty domains. While a job runs, the tick refreshes every panel four times
 a second. Return whether a refresh ran. `sh` is the current presenter during the tick.
 """
 tick!(sh::Presenter) = with_presenter(() -> _tick!(sh), sh)
 
 function _tick!(sh::Presenter)
-    try
-        _review_grab_step!(sh)
-    catch err
-        sh.grab = nothing
-        sh.sess.status[] = "the 1ω review was not written: " * sprint(showerror, err)
-    end
     while isready(sh.queue)
         f = take!(sh.queue)
         try
@@ -481,7 +445,7 @@ function br_edit_part(key, text)
     end
 end
 # A hohlraum part's section list: break k's height or radius, a break added in the longest
-# section, an inner break removed (the first selected part; k from 0 in QML).
+# section, an inner break removed (the first selected part; k counts from 0).
 function _section_edit(f)
     _with_shell() do sh
         idx = _selected_parts(sh)
@@ -753,9 +717,9 @@ function _move_frame(sh)
     return f in _move_frame_choices(sh.sess) ? f : :tcc
 end
 br_move_axis(index) = _with_shell(sh -> _set!(sh, "moveAxis", Int(index)))
-# (the placement triad's arrows snap to the same step)
+# (the placement triad's Shift snap uses the same step)
 br_move_step(text) = _with_shell() do sh
-    view_command!(sh.view, :triad_step, Controllers._parse_number(string(text), "the step"; positive = true))
+    Controllers._parse_number(string(text), "the step"; positive = true)
     _set!(sh, "moveStep", String(strip(string(text))))
 end
 # Move the selected part by ± the step along the chosen axis (`sign` +1 or -1): one edit.
@@ -1244,10 +1208,6 @@ br_export_summary(url) = _visrad_io(export_visrad_summary, url, "wrote the VisRa
 br_run_task(id) = _with_shell(sh -> (k = _sym(id); run_task!(sh.sess, k); k === :sweep && request_tab("sweep")))
 # Drive
 br_build() = br_run_task("drive")
-br_set_view(v) = _with_shell(sh -> set_view!(sh.sess.drive, _sym(v)))
-# Leave the x-ray image for the view shown before it.
-br_close_image() = _with_shell(sh -> set_view!(sh.sess.drive, get(sh.shown, "_viewBeforeImage", :scene)))
-br_side_view(on) = _with_shell(sh -> set_side_view!(sh.sess.drive, Bool(on)))
 # An x-ray image seen along the 3D view's direction, framing what the view frames.
 function br_xray_image()
     _with_shell() do sh
@@ -1255,8 +1215,6 @@ function br_xray_image()
         f, u = _camera_frame(c)
         width = 2 * norm(Briareus.Vec3(c.lookat...) - Briareus.Vec3(c.eye...)) * tand(c.fov / 2)
         current = Controllers._drive_current(sh.sess)
-        v = sh.sess.drive.view[]
-        v === :image || (sh.shown["_viewBeforeImage"] = v)
         xray_image!(sh.sess; direction = Tuple(f), up = Tuple(u), center = Tuple(c.lookat), width)
         current || (sh.sess.status[] = "computing the drive for the x-ray image…")
         current && sh.sess.drive.image[] !== nothing && (sh.sess.status[] = "x-ray image along the view")
@@ -1350,7 +1308,6 @@ function br_retune(table, out, by, cap, stay, on, target, level, load)
     end
 end
 # Time panel
-br_time_chart(key) = _with_shell(sh -> set_chart!(sh.sess.time, _sym(key)), _DIRTY_OBSERVED)
 # A click on a beam-table header sorts the display of the rows by that column.
 br_sort_beams(key) = _with_shell(sh -> sort_beam_rows!(sh.sess.view, _sym(key)), _DIRTY_OBSERVED)
 br_time_pulses(url) = _with_shell(sh -> load_pulses!(sh.sess, _url_to_path(String(url))))
@@ -1386,17 +1343,6 @@ br_diag_config(id, new) = _with_shell(sh -> Controllers.set_configuration!(sh.se
 # The category the Diagnostics tab shows (a diagnostic kind: "xray_power", …).
 br_diag_category(kind) = _with_shell(sh -> _set!(sh, "diagCategory", String(kind)))
 br_diag_use_path(id) = _with_shell(sh -> use_path_diagnostic!(sh.sess, String(id)))
-# The image the Diagnostics tab shows (an imager's id and frame, as `diagImageModel` lists them).
-br_diag_pick_image(id, frame) = _with_shell(sh -> (sh.shown["_diagImage"] = (String(id), round(Int, frame))))
-# Open an imager's image in the main image view, where it zooms and pans.
-function br_diag_image(id, frame)
-    _with_shell() do sh
-        v = sh.sess.drive.view[]
-        v === :image || (sh.shown["_viewBeforeImage"] = v)
-        sh.shown["_diagImage"] = (String(id), round(Int, frame))
-        show_diagnostic_image!(sh.sess, String(id), round(Int, frame))
-    end
-end
 br_diag_reload() = _with_shell(sh -> refresh_diagnostics!(sh.sess))
 br_diag_add_folder(url) = _with_shell(sh -> add_diagnostic_folder!(sh.sess, _url_to_path(String(url))))
 br_diag_remove_folder(path) = _with_shell(sh -> remove_diagnostic_folder!(sh.sess, String(path)))
@@ -1435,7 +1381,6 @@ function br_cm_shadows(on)
     end
 end
 br_cm_edit(key, text) = _with_shell(sh -> edit_corridor!(sh.sess, _sym(key), string(text)))
-br_cm_export(url) = br_export_plot("corridor", url)
 # Write the plot `name` (`PLOT_FORMATS`) to a file. Every view of a plot exports through
 # this command. `key` is the chart of the time chart ("" for the chart shown) or the imager
 # of a diagnostic image, and `frame` is the image's frame.
@@ -1520,9 +1465,8 @@ br_tl_view(kind) = _with_shell(sh -> talis_view!(sh.sess, _sym(kind)))
 br_tl_start() = br_run_task("talis")
 br_tl_cancel() = _with_shell(sh -> cancel_talis!(sh.sess))
 br_tl_export(url) = _with_shell(sh -> export_talis(sh.sess.talis, _url_to_path(String(url))))
-# File ▸ Export writes the 1ω review report with a Daylight picture for each approach.
-# `_review_grab_step!` takes the pictures from the 3D view over successive ticks and
-# writes the report after the last picture.
+# File ▸ Export writes the 1ω review report: the HTML page, the CSV table, and one SVG
+# slice per approach, as `briareus review-1w` does.
 function br_tl_review(url)
     _with_shell() do sh
         dir = _url_to_path(String(url))
@@ -1530,75 +1474,13 @@ function br_tl_review(url)
         inp = _talis_inputs(sess)
         inp isa String && throw(ArgumentError(inp))
         review = omega1_review(inp.target, inp.beams; threshold = sess.talis.tight[], inp.kw...)
-        if isempty(review.items)
-            paths = write_omega1_review(dir, review; title = "1ω review")
-            sess.status[] = string("wrote the 1ω review (no approach) to ", paths[1])
-            return
-        end
-        start_talis!(sess; spawn = false)
-        c = _camera(sh)
-        sh.grab = (; dir, review, pose = (; c.eye, c.lookat, c.up, c.ortho, c.turntable),
-                   images = Dict{Int,String}(), tmp = mktempdir(), state = Ref((:aim, 1, 0, 0.0)))
-        sess.status[] = "drawing the Daylight views of the 1ω review…"
+        paths = write_omega1_review(dir, review; title = "1ω review")
+        n = length(review.items)
+        sess.status[] = string("wrote the 1ω review (", n == 0 ? "no approach" : n == 1 ? "1 approach" : "$n approaches",
+                               ") to ", paths[1])
     end
 end
 
-const _REVIEW_PICTURES = 24          # at most, the tightest first, as `review_images` draws
-
-# One step of a running 1ω review export (`sh.grab`). The step aims the view at the next
-# approach, waits a few ticks for the 3D view to draw it, sets `canvasGrabPath` so that
-# the consumer saves the view to a file, then reads the file.
-function _review_grab_step!(sh)
-    g = sh.grab
-    g === nothing && return
-    sess = sh.sess
-    phase, i, n, t0 = g.state[]
-    items = g.review.items
-    if phase === :aim
-        sess.talis.running[] && return                   # the TaLIS check the views focus rows of
-        rows = talis_rows(sess.talis)
-        k = nothing
-        while i <= length(items) && length(g.images) < _REVIEW_PICTURES
-            it = items[i]
-            k = findfirst(x -> x.beam == it.row.beam && x.rule === it.row.rule && x.component === it.row.component, rows)
-            k === nothing || break
-            i += 1
-        end
-        if k === nothing || i > length(items) || length(g.images) >= _REVIEW_PICTURES
-            sh.grab = nothing
-            clear_talis_focus!(sess.talis)
-            sess.view.camera[] = g.pose
-            view_command!(sh.view, :redraw)
-            paths = write_omega1_review(g.dir, g.review; title = "1ω review", images = g.images)
-            rm(g.tmp; recursive = true, force = true)
-            sess.status[] = string("wrote the 1ω review (", length(items), " approaches, ", length(g.images),
-                                   " Daylight views) to ", paths[1])
-            return
-        end
-        focus_talis_row!(sess.talis, k)
-        talis_view!(sess, :daylight)
-        view_command!(sh.view, :redraw)
-        g.state[] = (:wait, i, 0, time())
-    elseif phase === :wait
-        # a few frames for the canvas to draw the view
-        n < 4 && (view_command!(sh.view, :redraw); g.state[] = (:wait, i, n + 1, t0); return)
-        path = joinpath(g.tmp, "view_$i.png")
-        _set!(sh, "canvasGrabPath", path)
-        g.state[] = (:grab, i, 0, time())
-    elseif phase === :grab
-        path = joinpath(g.tmp, "view_$i.png")
-        if isfile(path) && filesize(path) > 0 && time() - t0 > 0.3
-            g.images[i] = "data:image/png;base64," * base64encode(read(path))
-            sess.status[] = string("drawing the Daylight views of the 1ω review (", length(g.images), " of ",
-                                   min(length(items), _REVIEW_PICTURES), ")…")
-            g.state[] = (:aim, i + 1, 0, 0.0)
-        elseif time() - t0 > 10
-            g.state[] = (:aim, i + 1, 0, 0.0)            # no picture: go on without it
-        end
-    end
-    return
-end
-br_canvas_grab_started() = (sh = current_presenter(); sh === nothing || _set!(sh, "canvasGrabPath", ""); nothing)
 br_cancel_all() = _with_shell(sh -> (cancel_optimize!(sh.sess); cancel_clearance!(sh.sess);
                                      cancel_talis!(sh.sess); cancel_sweep!(sh.sess)))
 # Viewer
@@ -1858,7 +1740,7 @@ br_projection(ortho) = _with_shell(sh -> (view_command!(sh.view, :projection, Bo
 br_turntable(on) = _with_shell(sh -> (view_command!(sh.view, :turntable, Bool(on)); _set!(sh, "turntable", Bool(on))))
 
 begin
-    @commands br_grab_started br_select br_select_add br_toggle_expand br_tree_filter br_tree_on
+    @commands br_select br_select_add br_toggle_expand br_tree_filter br_tree_on
     @commands br_select_range br_node_menu br_node_show br_node_include
     @commands br_undo br_redo br_open_session br_save_session br_reload_cad_sources br_keep_cad_copies
     @commands br_relink_part br_part_from_source
@@ -1875,24 +1757,24 @@ begin
     @commands br_sw_quality br_sw_start br_sw_cancel br_sw_select br_sw_apply
     @commands br_sw_mode br_sw_step br_sw_number br_step_sweep
     @commands br_part_role br_piece_role br_active_foil br_drive_cavity br_export_stl br_export_script br_cavity br_cavity_point br_part_film
-    @commands br_remove_selected br_help br_docs_url
+    @commands br_remove_selected br_docs_url
     @commands br_new_assembly br_move_into_assembly br_ungroup_assembly br_rename_node
     @commands br_add_frame br_add_port_frame br_set_triad br_tf_set br_tf_open br_tf_create br_open_transform
     @commands br_sort_beams
     @commands br_load_preset br_set_grouping br_edit_beam br_set_beam_on br_edit_node
     @commands br_import_beams br_export_beams br_import_sst br_import_summary br_export_sst
-    @commands br_export_summary br_run_task br_build br_set_view br_side_view br_xray_image br_close_image br_set_spot_radius br_unconverted_ratio br_beam_model br_export_results
+    @commands br_export_summary br_run_task br_build br_xray_image br_set_spot_radius br_unconverted_ratio br_beam_model br_export_results
     @commands br_import_visrad_workspace br_export_visrad_workspace br_retune
-    @commands br_time_chart br_time_pulses br_time_shape br_time_run br_time_cancel br_time_step br_time_mode
+    @commands br_time_pulses br_time_shape br_time_run br_time_cancel br_time_step br_time_mode
     @commands br_time_unit
     @commands br_time_checks br_prepulse br_irr_threshold
     @commands br_time_at br_time_diagnostic br_diag_use_path br_diag_reload br_diag_add_folder
-    @commands br_diag_remove_folder br_diag_image br_diag_record br_diag_config br_diag_category br_diag_pick_image
+    @commands br_diag_remove_folder br_diag_record br_diag_config br_diag_category
     @commands br_opt_set_by br_opt_free br_opt_edit br_opt_objective br_opt_hold
     @commands br_opt_keepout br_opt_capsule br_opt_start br_opt_cancel br_opt_accept
-    @commands br_rv_role br_rv_edit br_rv_wings br_rv_quality br_rv_start br_rv_cancel br_cm_show br_cm_radius br_roe_pick br_roe_clear br_cm_surface br_cm_shadows br_cm_edit br_cm_export
+    @commands br_rv_role br_rv_edit br_rv_wings br_rv_quality br_rv_start br_rv_cancel br_cm_show br_cm_radius br_roe_pick br_roe_clear br_cm_surface br_cm_shadows br_cm_edit
     @commands br_rv_export br_export_plot br_tl_role br_tl_edit br_tl_pivot br_tl_omega1 br_tl_start
-    @commands br_tl_cancel br_tl_export br_tl_review br_canvas_grab_started br_cancel_all br_tl_tight br_tl_hide_curved br_tl_focus br_tl_view br_tl_pinch
+    @commands br_tl_cancel br_tl_export br_tl_review br_cancel_all br_tl_tight br_tl_hide_curved br_tl_focus br_tl_view br_tl_pinch
     @commands br_color_limits br_color_log
     @commands br_set_color br_beam_style br_beam_color br_roe_start br_beam_length br_set_cutaway br_show_off br_omega1_contour
     @commands br_cut_width br_cut_azimuth br_cut_toward_view br_cut_component

@@ -27,6 +27,6 @@
   },
   "bundle": {
     "active": false,
-    "icon": ["../../src/qml/icons/briareus.png", "../../src/qml/icons/briareus.icns", "../../src/qml/icons/briareus.ico"]
+    "icon": ["icons/briareus.png", "icons/briareus.icns", "icons/briareus.ico"]
   }
 }

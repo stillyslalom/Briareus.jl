@@ -1,6 +1,6 @@
 # This file defines the session server: one presenter for a design session, served to
 # local clients over a WebSocket for the state and commands, and over HTTP for the scene
-# layers.
+# layers and the window page.
 
 # One WebSocket client. A writer task sends the messages in `outbox`, so a slow client
 # does not delay the session.
@@ -25,8 +25,9 @@ end
     SessionServer
 
 A running session server, returned by [`serve_session`](@ref). `port` is the TCP port on
-127.0.0.1, `token` is the secret that every request must carry, and `presenter` is the
-session's presenter. `close` stops the server, and `wait` blocks until it has stopped.
+127.0.0.1, `token` is the secret that every session request must carry, `presenter` is
+the session's presenter, and `page` is the folder of the window page that the server
+serves, or `nothing`. `close` stops the server, and `wait` blocks until it has stopped.
 """
 mutable struct SessionServer
     presenter::Presenter
@@ -42,6 +43,7 @@ mutable struct SessionServer
     closed::Base.RefValue{Bool}
     done::Base.Event
     restore::Any                                   # the session's `deliver` and `spawn` before the server
+    page::Union{Nothing,String}                    # the folder of the window page, or `nothing`
 end
 
 Base.wait(s::SessionServer) = wait(s.done)
@@ -65,7 +67,18 @@ Return the address of the HTTP endpoint that serves scene layer `name` as a bina
 layer_url(s::SessionServer, name::Symbol) = string("http://127.0.0.1:", s.port, "/layer/", name, "?token=", s.token)
 
 """
-    serve_session(sess::DesignSession; port = 0, token = …, tick = 1 / 60) -> SessionServer
+    page_url(s::SessionServer) -> String
+
+Return the address of the window page that `s` serves, with the port and the token that
+the page connects with. A server started without a page throws an `ArgumentError`.
+"""
+function page_url(s::SessionServer)
+    s.page === nothing && throw(ArgumentError("this session server serves no window page"))
+    return string("http://127.0.0.1:", s.port, "/?port=", s.port, "&token=", s.token)
+end
+
+"""
+    serve_session(sess::DesignSession; port = 0, token = …, tick = 1 / 60, page = nothing) -> SessionServer
 
 Start a session server for `sess` and return immediately. The server listens on 127.0.0.1
 only. With `port = 0` the operating system assigns a free port, which the returned server
@@ -89,23 +102,31 @@ its reply is still `ok`. Each request is one undo step.
 response's `ETag` is the layer's revision, and a request with that revision in
 `If-None-Match` receives status 304 without a body.
 
+With `page`, the folder of the built window page ([`window_page`](@ref)), the server also
+answers `GET` requests for the page's files without a token: `/` returns `index.html`,
+and [`page_url`](@ref) returns the address to open. The page holds no session data, and
+the page still needs the token to open the session.
+
 Every client shares the one presenter, so a second window shows the same session. While
 the server runs, the session's background jobs deliver their results to the server's tick.
 `close` restores the session's job settings.
 """
 function serve_session(sess::DesignSession; port::Integer = 0,
                        token::AbstractString = bytes2hex(rand(Random.RandomDevice(), UInt8, 32)),
-                       tick::Real = 1 / 60)
+                       tick::Real = 1 / 60, page::Union{Nothing,AbstractString} = nothing)
     isempty(token) && throw(ArgumentError("a session server needs a token"))
+    page === nothing || isfile(joinpath(page, "index.html")) ||
+        throw(ArgumentError("the window page folder $page holds no index.html"))
     queue = Channel{Any}(Inf)
     restore = (sess.deliver[], sess.spawn[])
     presenter = Presenter(sess; queue)
-    layers = scene_layers(sess; clip = false)       # a client discards the cut while drawing
+    layers = scene_layers(sess)                     # a client discards the cut while drawing
     view = ServerView(layers)
     presenter.view = view
     take_changes!(presenter)                       # a client starts from the state message
     s = SessionServer(presenter, layers, view, String(token), 0, nothing, ReentrantLock(), ServerClient[],
-                      Symbol[], nothing, Ref(false), Base.Event(), restore)
+                      Symbol[], nothing, Ref(false), Base.Event(), restore,
+                      page === nothing ? nothing : abspath(page))
     on_layers(names -> append!(s.rebuilt, names), layers)
     socket = Sockets.listen(Sockets.InetAddr(Sockets.IPv4(127, 0, 0, 1), port))
     s.port = Int(Sockets.getsockname(socket)[2])
@@ -201,6 +222,10 @@ _response(status::Integer, body, headers...) =
 _text_response(status::Integer, text::String) = _response(status, text, "Content-Type" => "text/plain; charset=utf-8")
 
 function _respond(s::SessionServer, request, path::AbstractString, query)
+    if s.page !== nothing && path != "/session" && !startswith(path, "/layer/")
+        request.method == "GET" || return _text_response(405, "this server answers GET requests")
+        return _page_file(s.page, path)
+    end
     _authorized(s, request, query) || return _text_response(401, "the token is missing or wrong")
     request.method == "GET" || return _text_response(405, "this server answers GET requests")
     if startswith(path, "/layer/")
@@ -214,6 +239,26 @@ function _respond(s::SessionServer, request, path::AbstractString, query)
                          "ETag" => etag, "Access-Control-Expose-Headers" => "ETag")
     end
     return _text_response(404, "no such path")
+end
+
+# The content types of the files that a built page holds.
+const _PAGE_TYPES = Dict(".html" => "text/html; charset=utf-8", ".js" => "text/javascript; charset=utf-8",
+                         ".css" => "text/css; charset=utf-8", ".json" => "application/json",
+                         ".svg" => "image/svg+xml", ".png" => "image/png", ".ico" => "image/x-icon",
+                         ".woff2" => "font/woff2", ".woff" => "font/woff", ".map" => "application/json")
+
+# A file of the page folder `page` at the request path `path`. The path `/` is the page's
+# `index.html`. A path that leaves the folder, or names no file, returns status 404.
+function _page_file(page::String, path::AbstractString)
+    rel = HTTP.unescapeuri(String(path))
+    rel == "/" && (rel = "/index.html")
+    parts = split(rel, '/'; keepempty = false)
+    (isempty(parts) || any(p -> p in (".", "..") || occursin('\\', p) || occursin(':', p), parts)) &&
+        return _text_response(404, "no such file")
+    file = joinpath(page, parts...)
+    isfile(file) || return _text_response(404, "no such file")
+    kind = get(_PAGE_TYPES, lowercase(last(splitext(file))), "application/octet-stream")
+    return _response(200, read(file), "Content-Type" => kind)
 end
 
 function _serve_client(s::SessionServer, ws)
@@ -243,12 +288,13 @@ function _serve_client(s::SessionServer, ws)
 end
 
 """
-    serve_command(design, io = stdout; port = 0, lifetime = nothing) -> SessionServer
+    serve_command(design, io = stdout; port = 0, lifetime = nothing, page = window_page()) -> SessionServer
 
 Start the session server of `briareus serve` and return it. `design` is a design file to
-load first, or `nothing` for the starter session. Once the server listens, the command
-prints one line of JSON on `io` with the members `briareus` (`"serve"`), `protocol`,
-`port`, and `token`. A parent process reads that line to connect.
+load first, or `nothing` for the starter session. `page` is the folder of the window page
+that the server also serves ([`serve_session`](@ref)), or `nothing`. Once the server
+listens, the command prints one line of JSON on `io` with the members `briareus`
+(`"serve"`), `protocol`, `port`, and `token`. A parent process reads that line to connect.
 
 With a stream as `lifetime`, the server closes when that stream reaches its end.
 `briareus serve --exit-on-eof` passes the standard input. A parent process that keeps the
@@ -256,9 +302,9 @@ other end of that pipe open therefore stops the server when the parent ends, inc
 after a crash.
 """
 function serve_command(design::Union{Nothing,AbstractString}, io::IO = stdout; port::Integer = 0,
-                       lifetime::Union{Nothing,IO} = nothing)
+                       lifetime::Union{Nothing,IO} = nothing, page::Union{Nothing,AbstractString} = window_page())
     sess = design === nothing ? DesignSession() : load_design(design)
-    s = serve_session(sess; port)
+    s = serve_session(sess; port, page)
     lifetime === nothing || errormonitor(@async _close_at_end(s, lifetime))
     if design !== nothing && !endswith(lowercase(design), ".vrw")
         lock(s.lock) do

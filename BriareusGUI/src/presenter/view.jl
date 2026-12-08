@@ -43,13 +43,10 @@ without a view accepts every command.
 | `:look_along_beam` | | Look along the selected beam |
 | `:projection` | `ortho::Bool` | Switch between the orthographic and perspective projections |
 | `:turntable` | `on::Bool` | Switch the turntable orbit on or off |
-| `:triad_step` | `step::Real` | Set the placement triad's snap step in mm |
 | `:show_sight` | `id` | Draw a diagnostic's view over the scene, and return the sight image |
 | `:clear_sight` | | Remove the diagnostic's view |
 | `:show_comparison` | `comparison` | Draw the differences from another design |
 | `:clear_comparison` | | Remove the comparison |
-| `:diagnostic_image` | `image` | Show a recorded diagnostic image, or the empty state for `nothing` |
-| `:redraw` | | Draw the 3D view again on the next frame |
 """
 view_command!(view, name::Symbol, args...; kwargs...) = nothing
 

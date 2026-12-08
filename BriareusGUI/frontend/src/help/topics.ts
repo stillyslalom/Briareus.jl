@@ -1,18 +1,36 @@
-// The window's Help: one entry per topic, grouped by page. The Help window
-// (HelpWindow.qml) shows the pages; an ⓘ (Info.qml) shows its topic's `tip` on hover and
-// opens the Help window at the topic on a click.
+// The window's Help: one entry per topic, grouped by page. The Help panel shows the pages;
+// an ⓘ shows its topic's `tip` on hover and opens the Help panel at the topic on a click.
 //
 // Writing an entry: `tip` is one short line for the hover. `text` is Markdown, written for
 // someone who is stuck: short sentences, one idea each, lists for steps and choices, the
 // control's name in bold where it helps to find it. Say what a control does and when to
 // use it; leave derivations and sources to the documentation.
-.pragma library
+
+export interface HelpItem {
+  key: string;
+  title: string;
+  /** One line for a hover. */
+  tip?: string;
+  /** The explanation, as Markdown. */
+  text: string;
+}
+
+export interface HelpPage {
+  key: string;
+  title: string;
+  items: HelpItem[];
+}
 
 // A text block written with the code's indentation: each line trimmed, so that Markdown
 // sees paragraphs and list items at the left margin.
-function md(s) { return s.split("\n").map(l => l.trim()).join("\n").trim() }
+const md = (s: string): string =>
+  s
+    .split("\n")
+    .map((line) => line.trim())
+    .join("\n")
+    .trim();
 
-var pages = [
+export const pages: HelpPage[] = [
     { key: "start", title: "Getting around", items: [
         { key: "start.layout", title: "The window",
           tip: "Model tree, 3D view, Properties, result tabs",
@@ -41,23 +59,24 @@ var pages = [
 
             - Wheel: zoom toward the pointer.
             - Left or middle drag: orbit about the selection, or about the point under the pointer.
-            - Right drag, Shift + drag or Ctrl + middle drag: pan.
+            - Right drag, Shift + drag, or Ctrl + middle drag: pan.
             - Click: select. Ctrl + click: add or remove. Esc: clear the selection.
-            - Double click: fit the view to what was clicked.
-            - F: fit everything. Arrow keys: orbit by 15°.
+            - Double click: fit the view to what was clicked. Right click: the commands for what was clicked.
+            - G: move the selected part with the triad.
 
-            **Maps and images**
+            **Charts and images**
 
-            - Wheel: zoom. Left drag: zoom to a box. Right drag: pan.
-            - Ctrl + click: back to the opening view.
-            - Ctrl + Shift + click: the whole field.
+            - Wheel: zoom. Drag: zoom to a box. Double click: restore the view.
 
             **Keyboard**
 
+            - Ctrl + K: search the commands, parts, beams, ports, and diagnostics.
             - Ctrl + Z, Ctrl + Y: undo, redo.
-            - Delete: remove the selected parts, assemblies, frames and windows.
-            - Ctrl + S, Ctrl + O: save, open a session.
+            - Delete: remove the selected parts, assemblies, frames, and windows.
+            - Ctrl + S, Ctrl + Shift + S, Ctrl + O: save, save as, open a session.
             - Ctrl + R: compute the drive.
+            - [ and ]: step the drive history back and forward.
+            - Ctrl + B, Ctrl + I, Ctrl + J: collapse or open the left, right, and bottom panes. Shift + Space: all of them.
             - F1: Help.`) },
         { key: "start.turntable", title: "Turntable rotation",
           tip: "Keeps z up while orbiting",
@@ -217,15 +236,19 @@ var pages = [
 
             To move a part by a step, use **Move along** or drag the triad in the 3D view.`) },
         { key: "part.triad", title: "Moving with the triad",
-          tip: "Drag an arrow to move, a ring to turn",
+          tip: "Press G, then drag an arrow to move or a ring to turn",
           text: md(`
-            The 3D view draws a triad on the selected part, along the axes of the frame it is placed in.
+            The triad moves the selected part in the 3D view, along the axes of the frame that the part is placed in.
+
+            To show the triad, select a part and press **G**, right-click the part and pick **Move with triad**, or press **Move with triad** in the Placement section. Selecting a part does not show the triad.
 
             - Drag an **arrow** to move the part along that axis.
-            - Drag a **square** to move it in that plane.
-            - Drag a **ring** to turn it about that axis.
+            - Drag a **square** to move the part in that plane.
+            - Drag a **ring** to turn the part about that axis.
 
-            Moves snap to the **Move along** step and turns to 15°. Hold Ctrl when pressing for a tenth of that. Each drag is one undo step.`) },
+            A drag follows the pointer. Hold **Shift** to snap a move to the **Move along** step and a turn to 15°. Hold **Ctrl** with **Shift** to snap to a tenth of that step and to 1°.
+
+            Click a handle to type an exact amount. Each drag or typed amount is one undo step. **Done** or **Esc** leaves the triad.`) },
         { key: "part.steps", title: "Placement steps",
           tip: "Relations and moves applied after the placement fields",
           text: md(`
@@ -486,14 +509,20 @@ var pages = [
           text: md(`
             The 3D view colors the target by one of two drives:
 
-            - **Beam powers**: the drive at the powers set on the beams (Beams tree, Beam table). Pointing and power edits show at once.
-            - **Drive history**: the drive at one time of the latest history. Move the slider, or click or drag on the chart, to choose the time.
+            - **Static**: the drive at the powers set on the beams. Pointing and power edits show immediately.
+            - **History**: the drive at one time of the latest drive history.
 
-            The history view is unavailable while the history is out of date.`) },
+            The time bar appears under the panes once a history has run. The curve under its slider is the total laser power.
+
+            - Drag the slider, or type a time in ns.
+            - Press **[** and **]** to step back and forward.
+            - Press play to run through the history, with **Loop** to start again at the end.
+
+            The 3D view, the time charts, and the diagnostics all show the time of the bar. The History view is unavailable while the history is out of date. **Run again** computes the history for the current design.`) },
         { key: "time.irradiance", title: "Irradiance checks",
           tip: "Unconverted light against the plasma threshold",
           text: md(`
-            **Run checks** computes the irradiance of the unconverted 1ω and 2ω light on each part through the pulse and compares it with the plasma threshold (Drive properties, 10⁸ W/cm² by default).
+            **Run irradiance checks** computes the irradiance of the unconverted 1ω and 2ω light on each part through the pulse and compares it with the plasma threshold (Drive properties, 10⁸ W/cm² by default).
 
             - **Specular** passes while every part stays below the threshold.
             - **Pre-plasma** fails when unconverted light reaches the threshold on the active foil before the 3ω light does.
@@ -533,7 +562,7 @@ var pages = [
             - an image **at the cursor**: what it detects at the time the cursor shows;
             - its **recording**: one time-integrated image, or one frame per gate.
 
-            Click an entry to show it. **Open in the main view** shows it large, where it zooms and pans.`) },
+            Click an entry to open it in the Diagnostics plot tab, where it zooms and follows the time cursor.`) },
         { key: "diagnostics.folders", title: "Diagnostic directories",
           tip: "Where diagnostic definitions are read from",
           text: md(`
@@ -649,7 +678,7 @@ var pages = [
             - A **sector** removes a slice about an axis: set its center azimuth and width.
             - A **plane** removes one side: set its normal, a point and an offset.
 
-            Right-click the Cutaway button for common cuts, **Cut settings…** and the list of components that are cut.`) },
+            Press **▾** beside the Cutaway button for common cuts, **Cut settings…**, and the list of components that are cut.`) },
         { key: "view.cut", title: "Cutaway angles",
           tip: "Azimuth runs from +x toward +y about z",
           text: md(`
@@ -661,27 +690,10 @@ var pages = [
 
             This only changes the drawing. Whether a component takes part in the calculations is set by **Include in calculations**.`) },
         { key: "view.image", title: "Maps and images",
-          tip: "Wheel zooms, drag zooms to a box, right-drag pans",
+          tip: "Wheel zooms, drag zooms to a box, double click restores",
           text: md(`
-            The capsule map, the foil face and the x-ray images zoom with the wheel or a dragged box and pan with the right button.
+            The flux map, the x-ray image, and the diagnostic images open as plot tabs beside the 3D view. Each zooms with the wheel or a dragged box, and a double click restores the view.
 
-            A diagnostic image opens on its region with signal. Ctrl + Shift + click shows the whole field; Ctrl + click returns.`) }
+            **Pop out** moves a plot to a window of its own, and **Dock back** returns it.`) }
     ] }
-]
-
-var _entries = {}
-var _page = {}
-for (var i = 0; i < pages.length; ++i)
-    for (var j = 0; j < pages[i].items.length; ++j) {
-        _entries[pages[i].items[j].key] = pages[i].items[j]
-        _page[pages[i].items[j].key] = i
-    }
-
-// Whether `key` is a topic.
-function has(key) { return _entries[key] !== undefined }
-// A topic's one-line hint for a hover: its `tip`, else its title ("" for an unknown one).
-function hint(key) { return _entries[key] ? (_entries[key].tip || _entries[key].title) : "" }
-// The explanation of a topic, Markdown ("" for an unknown one).
-function text(key) { return _entries[key] ? _entries[key].text : "" }
-// The index into `pages` of a topic's page (0 for an unknown one).
-function pageOf(key) { return _page[key] !== undefined ? _page[key] : 0 }
+];

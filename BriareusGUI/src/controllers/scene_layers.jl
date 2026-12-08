@@ -155,7 +155,6 @@ struct SceneLayers
     listeners::Vector{Any}
     sight::Base.RefValue{Union{Nothing,String}}      # the diagnostic whose view is shown
     comparison::Base.RefValue{Any}                   # the reference comparison that is shown
-    clip::Bool                                       # whether the layers hold the clipped pieces
 end
 
 """
@@ -183,7 +182,7 @@ as a tuple, in the order they were rebuilt.
 on_layers(f, s::SceneLayers) = (push!(s.listeners, f); s)
 
 """
-    scene_layers(sess::DesignSession; clip = true) -> SceneLayers
+    scene_layers(sess::DesignSession) -> SceneLayers
 
 Build the 3D scene of `sess` as data and keep it current. Each layer is rebuilt when a
 session observable that it reads changes. A layer is a `NamedTuple` whose geometry fields
@@ -192,8 +191,8 @@ are [`SceneTriangles`](@ref), [`SceneSegments`](@ref), [`ScenePoints`](@ref), or
 
 | Layer | Fields |
 |---|---|
-| `:body` | `opaque`, `translucent` (triangles), `wire` (segments), and for each the target triangle of every piece (`opaque_source`, `translucent_source`, `wire_source`); `sections` (segments where the cut crosses a surface, with `clip`); `target`; `components` (names) and `component` (the component index of each target triangle); `drawn` for picking |
-| `:cut` | `region` (the [`CutRegion`](@ref), for picking); without `clip`, what a renderer removes: `kind` (`:none`, `:sector`, or `:plane`), the sector's `axis`, azimuth basis `from` and `toward`, `azimuth` and `width` (degrees), and `range` along the axis, the plane's `normal` and `offset`, `components` (1 for each target component that the cut applies to), and `sections` |
+| `:body` | `opaque`, `translucent` (triangles), `wire` (segments), and for each the target triangle of every piece (`opaque_source`, `translucent_source`, `wire_source`); `target`; `components` (names) and `component` (the component index of each target triangle); `drawn` for picking |
+| `:cut` | `region` (the [`CutRegion`](@ref), for picking); what a renderer removes: `kind` (`:none`, `:sector`, or `:plane`), the sector's `axis`, azimuth basis `from` and `toward`, `azimuth` and `width` (degrees), and `range` along the axis, the plane's `normal` and `offset`, `components` (1 for each target component that the cut applies to); `sections` (segments where the cut crosses a surface) |
 | `:coloring` | `kind` (`:colors` or `:values`); per target triangle, `colors` or `values`; `limits`, `colormap`, and `nan_color` for values; `label`; `colorbar` (whether a renderer shows a scale); `scale` (the scale's texts at the low end, the middle, and the high end); `log` (a logarithmic scale between the limits), `locked` (the user set the limits), and `adjustable` (the scale accepts both, see [`set_color_scale!`](@ref)) |
 | `:highlight` | `triangles` (the selected components) and `source` (the target triangle of each, or 0 for a part left out of the calculations) |
 | `:ghost` | `triangles` (components left out of the calculations) |
@@ -214,18 +213,17 @@ the `rays` of the `:beams` layer in the `:rays` style and its `volumes` in the `
 style. [`show_sight!`](@ref) and [`show_comparison!`](@ref) set the two overlays that no
 session observable holds.
 
-The cutaway reaches a renderer in one of two forms. With `clip = true`, the body and the
-highlight hold the pieces that the cut keeps, clipped exactly ([`cut_triangle`](@ref)), and
-a change of the cut rebuilds them. With `clip = false`, they hold whole triangles, and the
-`:cut` layer describes the removed region for a renderer that discards it while drawing.
-A change of the cut then rebuilds only the `:cut` layer. A point of a cut component is
-removed as [`is_cut`](@ref) states: in a sector, within `width / 2` of `azimuth` about
-`axis` (measured from `from` toward `toward`) and within `range` along it, and for a plane,
-where `normal · p > offset`.
+The body and the highlight hold whole triangles, and the `:cut` layer describes the region
+that the cutaway removes, for a renderer that discards it while drawing. A change of the
+cut therefore rebuilds only the `:cut` layer. A point of a cut component is removed as
+[`is_cut`](@ref) states: in a sector, within `width / 2` of `azimuth` about `axis`
+(measured from `from` toward `toward`) and within `range` along it, and for a plane, where
+`normal · p > offset`. The `sections` of the `:cut` layer are the edges of the pieces that
+[`cut_triangle`](@ref) keeps.
 """
-function scene_layers(sess::DesignSession; clip::Bool = true)
+function scene_layers(sess::DesignSession)
     s = SceneLayers(sess, Dict(n => SceneLayer(0, 0.0, nothing) for n in SCENE_LAYERS), Any[],
-                    Ref{Union{Nothing,String}}(nothing), Ref{Any}(nothing), clip)
+                    Ref{Union{Nothing,String}}(nothing), Ref{Any}(nothing))
     foreach(n -> _set_layer!(s, n), SCENE_LAYERS)
     dr, v, tl = sess.drive, sess.view, sess.talis
     sight() = s.sight[] === nothing ? () : (:sight,)
@@ -236,12 +234,8 @@ function scene_layers(sess::DesignSession; clip::Bool = true)
     onany((_...) -> v.color[] in DISPOSITION_MODES && _rebuild!(s, :coloring), tl.disposition, tl.tight,
           tl.hide_curved)
     on(_ -> _rebuild!(s, :body, :cut, :coloring, sight()...), sess.target.target)
-    if clip
-        onany((_...) -> _rebuild!(s, :body, :cut, :coloring), v.display, cuts...)
-    else
-        on(_ -> _rebuild!(s, :body, :cut, :coloring), v.display)
-        onany((_...) -> _rebuild!(s, :cut), cuts...)
-    end
+    on(_ -> _rebuild!(s, :body, :cut, :coloring), v.display)
+    onany((_...) -> _rebuild!(s, :cut), cuts...)
     onany((_...) -> _rebuild!(s, :coloring, sight()...), dr.result, v.color)
     onany((_...) -> _rebuild!(s, :coloring), dr.field, sess.time.cursor, sess.time.history, v.color_limits,
           v.color_log)
@@ -249,7 +243,7 @@ function scene_layers(sess::DesignSession; clip::Bool = true)
           sess.beams.enabled, sess.beams.cluster, v.beams, v.beam_color, v.beam_length, sess.roe.report,
           sess.review.report, tl.report, v.hidden_beams, v.show_off, v.shown_1w, v.shown_2w, v.omega1_contour)
     onany((_...) -> _rebuild!(s, :highlight, :selected_beams), v.selection, v.extra, sess.target.target,
-          (clip ? cuts : ())..., sess.beams.beams, sess.beams.cluster)
+          sess.beams.beams, sess.beams.cluster)
     on(_ -> _rebuild!(s, :windows), sess.target.target)
     onany((_...) -> _rebuild!(s, :ghost), sess.target.ghost, v.display)
     onany((_...) -> _rebuild!(s, :sweep), sess.sweep.selected, sess.sweep.result, sess.target.target,
@@ -297,10 +291,10 @@ end
 
 function _build_layer(s::SceneLayers, name::Symbol)
     sess = s.sess
-    name === :body && return _body_layer(sess, s.clip)
-    name === :cut && return _cut_layer(sess, scene_layer(s, :body), s.clip)
+    name === :body && return _body_layer(sess)
+    name === :cut && return _cut_layer(sess, scene_layer(s, :body))
     name === :coloring && return _coloring_layer(sess, scene_layer(s, :body))
-    name === :highlight && return _highlight_layer(sess, scene_layer(s, :body), s.clip)
+    name === :highlight && return _highlight_layer(sess, scene_layer(s, :body))
     name === :ghost && return _ghost_layer(sess)
     name === :sweep && return _sweep_layer(sess)
     name === :comparison && return _comparison_layer(s.comparison[])
@@ -365,64 +359,43 @@ function _drawn_triangles(t::Target, v::ViewState)
     return out
 end
 
-# The target, with each drawn triangle in the display mode of its component: opaque,
-# semi-transparent, or as edges. With `clip`, each triangle is clipped exactly to what the
-# cutaway keeps (`cut_triangle`), with the edges of the cut in `sections`. Without it, the
-# triangles are whole, and the `:cut` layer holds the cut.
-function _body_layer(sess::DesignSession, clip::Bool)
+# The target, with each drawn triangle whole in the display mode of its component: opaque,
+# semi-transparent, or as its three edges. The `:cut` layer holds the cut.
+function _body_layer(sess::DesignSession)
     t = sess.target.target[]
     v = sess.view
     drawn = _drawn_triangles(t, v)
-    r = cut_region(v; scale = t.scale, on = clip && v.cutaway[])
-    # the pieces drawn, each with the triangle it comes from
+    # the triangles drawn in each mode, each with its index in the target
     opaque, otri = ScenePoint[], Int32[]
     clear, ctri = ScenePoint[], Int32[]
     wire, wtri = ScenePoint[], Int32[]
-    secs = ScenePoint[]
     for k in eachindex(t.tri_area)
         drawn[k] == 0 && continue
-        name = t.components[t.tri_comp[k]].name
-        mode = display_mode(v, shown_component(name))
-        v0, e1, e2 = t.tri_v0[k], t.tri_e1[k], t.tri_e2[k]
-        if mode === :opaque && (r.kind === :none || !(name in r.components))
-            push!(opaque, _point(v0), _point(v0 + e1), _point(v0 + e2))       # untouched, so no allocation
+        mode = display_mode(v, shown_component(t.components[t.tri_comp[k]].name))
+        a, b, c = _point(t.tri_v0[k]), _point(t.tri_v0[k] + t.tri_e1[k]), _point(t.tri_v0[k] + t.tri_e2[k])
+        if mode === :opaque
+            push!(opaque, a, b, c)
             push!(otri, k)
-            continue
-        end
-        tris, wires, ss = cut_triangle(r, name, v0, v0 + e1, v0 + e2)
-        for (a, b, c) in tris
-            if mode === :opaque
-                push!(opaque, _point(a), _point(b), _point(c))
-                push!(otri, k)
-            elseif mode === :transparent
-                push!(clear, _point(a), _point(b), _point(c))
-                push!(ctri, k)
-            end
-        end
-        if mode === :wireframe
-            for (a, b) in wires
-                push!(wire, _point(a), _point(b))
-                push!(wtri, k)
-            end
-        end
-        for (a, b) in ss
-            push!(secs, _point(a), _point(b))
+        elseif mode === :transparent
+            push!(clear, a, b, c)
+            push!(ctri, k)
+        elseif mode === :wireframe
+            push!(wire, a, b, b, c, c, a)
+            push!(wtri, k, k, k)
         end
     end
     return (; target = t, drawn, components = Symbol[c.name for c in t.components],
             component = t.tri_comp, opaque = SceneTriangles(opaque), opaque_source = otri,
             translucent = SceneTriangles(clear), translucent_source = ctri,
-            wire = SceneSegments(wire, SceneColor[]), wire_source = wtri,
-            sections = SceneSegments(secs, [SECTION_COLOR]))
+            wire = SceneSegments(wire, SceneColor[]), wire_source = wtri)
 end
 
-# The cutaway: the region for picking, and without `clip` what a renderer removes from the
-# whole triangles of the body and the highlight, with the edges of the cut in `sections`.
-# With `clip` the body holds the clipped pieces and those edges, so `kind` is `:none`.
-function _cut_layer(sess::DesignSession, body, clip::Bool)
+# The cutaway: the region for picking, what a renderer removes from the whole triangles of
+# the body and the highlight, and the edges of the cut in `sections`.
+function _cut_layer(sess::DesignSession, body)
     t = sess.target.target[]
     r = cut_region(sess.view; scale = t.scale)
-    kind = clip ? :none : r.kind
+    kind = r.kind
     flags = zeros(UInt8, length(t.components))
     secs = ScenePoint[]
     if kind !== :none
@@ -599,10 +572,10 @@ function _disposition_coloring(sess::DesignSession, used)
 end
 
 # Every selected component, part, and window, with the components of an assembly's parts.
-# Apertures and invisible parts are not drawn, and they are highlighted anyway. With `clip`
-# the triangles are clipped to what the cutaway keeps. Without it they are whole, and
-# `source` names the target triangle of each, whose component the `:cut` layer may cut.
-function _highlight_layer(sess::DesignSession, body, clip::Bool)
+# Apertures and invisible parts are not drawn, and they are highlighted anyway. The
+# triangles are whole, and `source` names the target triangle of each, whose component the
+# `:cut` layer may cut.
+function _highlight_layer(sess::DesignSession, body)
     t = sess.target.target[]
     names = Set{Symbol}(selected_components(sess))
     pts = ScenePoint[]
@@ -615,14 +588,11 @@ function _highlight_layer(sess::DesignSession, body, clip::Bool)
             tt === nothing && continue
             cis = findall(x -> x.name in lipped || x.part in names, tt.components)
             isempty(cis) && continue
-            r = cut_region(sess.view; scale = t.scale, on = clip && sess.view.cutaway[] && tt === t)
             for k in eachindex(tt.tri_area)
                 tt.tri_comp[k] in cis || continue
                 v0, e1, e2 = tt.tri_v0[k], tt.tri_e1[k], tt.tri_e2[k]
-                for (a, b, c) in first(cut_triangle(r, tt.components[tt.tri_comp[k]].name, v0, v0 + e1, v0 + e2))
-                    push!(pts, _point(a), _point(b), _point(c))
-                    push!(source, tt === t ? k : 0)
-                end
+                push!(pts, _point(v0), _point(v0 + e1), _point(v0 + e2))
+                push!(source, tt === t ? k : 0)
             end
         end
     end

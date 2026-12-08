@@ -1,9 +1,9 @@
-# Builds the relocatable `briareus` application with PackageCompiler (reference/userbase-roadmap.md,
-# E.1): one system image holding Briareus, the controllers and the headless commands, and
-# a launcher `bin/briareus` (`bin/briareus.exe` on Windows) that needs no Julia
-# installation on the machine that runs it. The Qt window is a BriareusGUI package
-# extension with weak dependencies, so the application contains no window
-# (reference/tauri-gui-roadmap.md).
+# Builds the relocatable `briareus` application with PackageCompiler: one system image
+# holding Briareus, the controllers, the headless commands, and the session server, and a
+# launcher `bin/briareus` (`bin/briareus.exe` on Windows) that needs no Julia installation
+# on the machine that runs it. The built window page (BriareusGUI/frontend/dist, from `npm
+# run build`) is copied to `share/briareus/page`, where `briareus` serves it. The desktop
+# installers bundle this folder (README.md in this folder).
 #
 #     julia --project=dev/release -e 'using Pkg; Pkg.instantiate()'
 #     julia --project=dev/release dev/release/build.jl [out] [--cpu-target=<targets>] [--incremental]
@@ -12,13 +12,11 @@
 # targets (a generic build with code for several x86 generations, which runs on any
 # machine of the architecture); `--cpu-target=native` runs only on machines like the one
 # that built it. `--incremental` builds on the system image of the Julia that runs the
-# build. The system image is compiled without debug information (`-g0`): with the window
-# among the dependencies and debug information, the compile ran out of memory at 13.5 GB
-# on Linux x64, and without debug information it peaked at 12.6 GB (README.md in this
-# folder). The environment variable BRIAREUS_SYSIMAGE_ARGS replaces these flags of the
-# compiling process, for example to measure another choice. The precompile run
-# (precompile.jl) runs every headless command on a starter design. Signing and installers
-# are separate steps (README.md in this folder).
+# build. The system image is compiled without debug information (`-g0`), which lowers the
+# compile's peak memory (README.md in this folder). The environment variable
+# BRIAREUS_SYSIMAGE_ARGS replaces these flags of the compiling process, for example to
+# measure another choice. The precompile run (precompile.jl) runs every headless command
+# and the session server on a starter design.
 
 using PackageCompiler
 
@@ -26,6 +24,10 @@ const ROOT = dirname(dirname(@__DIR__))
 const GUI = joinpath(ROOT, "BriareusGUI")
 const POSITIONAL = filter(a -> !startswith(a, "--"), ARGS)
 const OUT = abspath(isempty(POSITIONAL) ? joinpath(ROOT, "build", "Briareus") : POSITIONAL[1])
+const PAGE = joinpath(GUI, "frontend", "dist")
+
+isfile(joinpath(PAGE, "index.html")) ||
+    error("the window page is missing: run `npm ci` and `npm run build` in BriareusGUI/frontend first")
 
 # The GUI environment finds the core package in this checkout, as in CI. Developing it
 # writes a [sources] entry into BriareusGUI/Project.toml, which must not be committed
@@ -44,6 +46,9 @@ try
                             precompile_execution_file = joinpath(@__DIR__, "precompile.jl"),
                             include_lazy_artifacts = true,
                             force = true)
+    page = joinpath(OUT, "share", "briareus", "page")
+    mkpath(dirname(page))
+    cp(PAGE, page; force = true)
     println("built ", OUT, " in ", round(t / 60; digits = 1), " min")
 finally
     write(project, saved)

@@ -1,28 +1,52 @@
-import * as shared from "briareus-help";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { has, hint, pageOf, pages, REPLACED_KEYS } from "./entries";
+import { has, hint, pageOf, pages } from "./entries";
 import { helpStore, openHelp, requestedTopic, searchHelp } from "./help";
 import { parseMarkdown, parseSpans } from "./markdown";
 
+// The topic keys that the frontend sources name: an ⓘ's `topic`, or a call that opens Help.
+function namedTopics(): Set<string> {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const named = new Set<string>();
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (/\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) && entry.name !== "topics.ts") {
+        const source = readFileSync(path, "utf8");
+        for (const match of source.matchAll(/(?:topic=|openHelp\()"([a-z_]+\.[a-z_]+)"/g)) named.add(match[1]);
+      }
+    }
+  };
+  walk(root);
+  return named;
+}
+
 describe("the Help entries", () => {
-  it("load from the Qt window's file", () => {
+  it("are grouped by page", () => {
     expect(pages.length).toBeGreaterThan(5);
     expect(pages.every((page) => page.items.length > 0 && page.items.every((item) => item.text !== ""))).toBe(true);
     expect(has("start.select")).toBe(true);
     expect(has("no.such.topic")).toBe(false);
     expect(hint("start.select")).not.toBe("");
     expect(pages[pageOf("beams.pointing")].items.some((item) => item.key === "beams.pointing")).toBe(true);
+    const keys = pages.flatMap((page) => page.items.map((item) => item.key));
+    expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it("replace the entries of the controls that differ in this window, in place", () => {
-    expect(REPLACED_KEYS.length).toBeGreaterThan(0);
-    expect(REPLACED_KEYS.every((key) => shared.has(key) && has(key))).toBe(true);
-    // The pages keep their order and their keys, so a page index of the shared file holds.
-    expect(pages.map((page) => page.items.map((item) => item.key))).toEqual(shared.pages.map((page) => page.items.map((item) => item.key)));
-    const triad = pages[pageOf("part.triad")].items.find((item) => item.key === "part.triad");
-    expect(triad?.text).toContain("**G**");
-    expect(triad?.text).not.toBe(shared.text("part.triad"));
-    expect(hint("part.triad")).toBe(triad?.tip);
+  it("cover every topic that the window names", () => {
+    const named = namedTopics();
+    expect(named.size).toBeGreaterThan(5);
+    expect([...named].filter((key) => !has(key))).toEqual([]);
+  });
+
+  it("have a hint of one short line and no long paragraph", () => {
+    const items = pages.flatMap((page) => page.items);
+    expect(items.filter((item) => !(item.tip !== undefined && item.tip.length > 0 && item.tip.length <= 64)).map((item) => item.key)).toEqual([]);
+    const long = items.filter((item) => item.text.split(/\n\s*\n/).some((paragraph) => paragraph.length >= 560));
+    expect(long.map((item) => item.key)).toEqual([]);
   });
 
   it("use only the Markdown that the panel draws", () => {

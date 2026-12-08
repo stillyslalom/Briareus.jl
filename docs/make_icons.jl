@@ -3,9 +3,9 @@
 #     julia docs/make_icons.jl
 #
 # Writes the SVG (docs sidebar logo) and a multi-size ICO (docs favicon, Windows title
-# bar and taskbar icon of the GUI window) to docs/src/assets/ and
-# BriareusGUI/src/qml/icons/, and to the latter a 256 px PNG (the shortcut's splash and the
-# Linux menu entry) and an ICNS (the macOS app bundle). The drawing: a backlighter shot, three focusing beam
+# bar and taskbar icon of the desktop application) to docs/src/assets/ and
+# BriareusGUI/frontend/src-tauri/icons/, and to the latter a 256 px PNG (the Linux
+# application icon) and an ICNS (the macOS app bundle). The drawing: a backlighter shot, three focusing beam
 # cones in Julia's green, red and purple converging on one spot of a blue foil. From
 # 64 px up, x-rays fan out of the back of the foil; smaller sizes leave them out.
 using Pkg
@@ -66,7 +66,7 @@ function write_icns(path, pngs::Vector{Pair{Int,Vector{UInt8}}})
 end
 
 root = dirname(@__DIR__)
-dirs = (joinpath(root, "docs", "src", "assets"), joinpath(root, "BriareusGUI", "src", "qml", "icons"))
+dirs = (joinpath(root, "docs", "src", "assets"), joinpath(root, "BriareusGUI", "frontend", "src-tauri", "icons"))
 mktempdir() do tmp
     svgs = Dict(d => joinpath(tmp, "$d.svg") for d in (false, true))
     for (d, path) in svgs

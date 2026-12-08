@@ -152,12 +152,6 @@ export interface NoteRow {
   text: string;
 }
 
-export interface LegendRow {
-  label: string;
-  color: string;
-  style: string;
-}
-
 export interface SweepRowItem {
   number: number;
   value: string;
@@ -222,10 +216,7 @@ export interface RowModels {
   ruleModel: RuleRow;
   talisModel: TalisRow;
   noteModel: NoteRow;
-  timeLegendModel: LegendRow;
   sweepModel: SweepRowItem;
-  sweepLegendModel: LegendRow;
-  diagLegendModel: LegendRow;
   diagModel: DiagRow;
   folderModel: FolderRow;
   issueModel: IssueRow;
@@ -298,7 +289,6 @@ export interface Properties {
   cutAxis: string;
   cutAzimuth: number;
   cutChoices: string[];
-  cutGrabPath: string;
   cutHi: string;
   cutKind: string;
   cutLabels: string[];
@@ -324,8 +314,6 @@ export interface Properties {
   diagCount: number;
   diagCounts: number[];
   diagEmpty: string;
-  diagFolders: number;
-  diagImageIndex: number;
   diagIssues: number;
   diagKindLabels: string[];
   diagKinds: string[];
@@ -352,8 +340,6 @@ export interface Properties {
   frameLabels: string[];
   framePort: string;
   frameTriad: boolean;
-  grabPath: string;
-  hasCapsule: boolean;
   hasFoil: boolean;
   hasHohlraum: boolean;
   hasQuads: boolean;
@@ -363,7 +349,6 @@ export interface Properties {
   irrTexts: string[];
   irrThreshold: string;
   irrTips: string[];
-  mainCanvas: string;
   mesh_capsule_h: string;
   mesh_h: string;
   moveAxis: number;
@@ -438,7 +423,6 @@ export interface Properties {
   pieceRoleLabels: string[];
   pieceRoleable: boolean;
   placementNote: string;
-  popupGrabPath: string;
   popupRequest: string;
   portChoices: string[];
   ppOmega1: string;
@@ -486,8 +470,6 @@ export interface Properties {
   selectionCount: number;
   sessionPath: string;
   showOff: boolean;
-  sideView: boolean;
-  sizeRequest: string;
   spotRadius: string;
   spotText: string;
   status: string;
@@ -495,7 +477,6 @@ export interface Properties {
   swAxis: number;
   swBrief: string;
   swDone: number;
-  swEmpty: string;
   swError: string;
   swFrame: number;
   swFrames: string[];
@@ -541,11 +522,9 @@ export interface Properties {
   tfTo: number;
   timeChart: string;
   timeChecking: boolean;
-  timeEmpty: string;
   timeFraction: number;
   timeHasHistory: boolean;
   timeHasPulses: boolean;
-  timeLabel: string;
   timeMode: string;
   timePower: number[];
   timeProgress: string;
@@ -555,7 +534,6 @@ export interface Properties {
   timeStep: number;
   timeSteps: number;
   timeTimes: number[];
-  timeTitle: string;
   timeValue: string;
   title: string;
   tlBrief: string;
@@ -592,7 +570,6 @@ export type PropertyKey = keyof Properties;
 
 export type CommandArg = string | number | boolean | CommandArg[];
 export interface Commands {
-  br_grab_started: [];
   br_select: [id: CommandArg];
   br_select_add: [id: CommandArg];
   br_toggle_expand: [id: CommandArg];
@@ -679,7 +656,6 @@ export interface Commands {
   br_cavity_point: [text: CommandArg];
   br_part_film: [on: CommandArg];
   br_remove_selected: [];
-  br_help: [topic: CommandArg];
   br_docs_url: [];
   br_new_assembly: [];
   br_move_into_assembly: [index: CommandArg];
@@ -706,10 +682,7 @@ export interface Commands {
   br_export_summary: [url: CommandArg];
   br_run_task: [id: CommandArg];
   br_build: [];
-  br_set_view: [v: CommandArg];
-  br_side_view: [on: CommandArg];
   br_xray_image: [];
-  br_close_image: [];
   br_set_spot_radius: [text: CommandArg];
   br_unconverted_ratio: [h: CommandArg, text: CommandArg];
   br_beam_model: [model: CommandArg];
@@ -717,7 +690,6 @@ export interface Commands {
   br_import_visrad_workspace: [url: CommandArg];
   br_export_visrad_workspace: [url: CommandArg];
   br_retune: [table: CommandArg, out: CommandArg, by: CommandArg, cap: CommandArg, stay: CommandArg, on: CommandArg, target: CommandArg, level: CommandArg, load: CommandArg];
-  br_time_chart: [key: CommandArg];
   br_time_pulses: [url: CommandArg];
   br_time_shape: [key?: CommandArg];
   br_time_run: [];
@@ -734,11 +706,9 @@ export interface Commands {
   br_diag_reload: [];
   br_diag_add_folder: [url: CommandArg];
   br_diag_remove_folder: [path: CommandArg];
-  br_diag_image: [id: CommandArg, frame: CommandArg];
   br_diag_record: [instrument: CommandArg, on: CommandArg];
   br_diag_config: [id: CommandArg, new_: CommandArg];
   br_diag_category: [kind: CommandArg];
-  br_diag_pick_image: [id: CommandArg, frame: CommandArg];
   br_opt_set_by: [by: CommandArg];
   br_opt_free: [field: CommandArg, on: CommandArg];
   br_opt_edit: [key: CommandArg, text: CommandArg];
@@ -762,7 +732,6 @@ export interface Commands {
   br_cm_surface: [s: CommandArg];
   br_cm_shadows: [on: CommandArg];
   br_cm_edit: [key: CommandArg, text: CommandArg];
-  br_cm_export: [url: CommandArg];
   br_rv_export: [url: CommandArg];
   br_export_plot: [name: CommandArg, url: CommandArg, key?: CommandArg, frame?: CommandArg];
   br_tl_role: [name: CommandArg, role: CommandArg];
@@ -773,7 +742,6 @@ export interface Commands {
   br_tl_cancel: [];
   br_tl_export: [url: CommandArg];
   br_tl_review: [url: CommandArg];
-  br_canvas_grab_started: [];
   br_cancel_all: [];
   br_tl_tight: [text: CommandArg];
   br_tl_hide_curved: [on: CommandArg];

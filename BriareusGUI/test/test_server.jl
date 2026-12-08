@@ -1,6 +1,6 @@
 # This file tests the session server: the protocol messages and layer buffers without a
-# socket, the HTTP and WebSocket endpoints with two clients, and the window scenario of
-# qt_window.jl driven by a WebSocket client.
+# socket, the HTTP and WebSocket endpoints with two clients, the window page, and a window
+# scenario driven by a WebSocket client.
 
 const ServerHTTP = BriareusGUI.HTTP
 const ServerJSON = BriareusGUI.JSON
@@ -192,7 +192,7 @@ layer_array(data, d, T) = collect(reinterpret(T, data[d["offset"]+1:d["offset"]+
     @test [(v["command"], v["args"]) for v in view.outbox] == [("fit_all", []), ("look_from_port", [80.0, 225.0])]
     r0 = layer_revision(layers, :comparison)
     @test G.view_command!(view, :clear_comparison) === nothing && layer_revision(layers, :comparison) == r0 + 1 &&
-          G.view_command!(view, :redraw) === nothing && length(view.outbox) == 2
+          length(view.outbox) == 2
     # a look along a beam carries the beam's direction and aim; without a beam selected
     # there is nothing to send
     G.with_presenter(() -> (G.br_select("target"); G.br_look_along_beam()), sh)
@@ -322,10 +322,56 @@ end
     end
 end
 
-# The scenario of qt_window.jl, driven by one client. The client sends each command as a
-# request and checks the state that the server sent, and the session where the scenario
-# checks the design. Where the window used its camera or a canvas, the client sends a
-# `pick`, `camera`, or `plot` request, reads a `view` message, or fetches a layer.
+@testset "server: the window page" begin
+    G = BriareusGUI
+    page = mktempdir()
+    write(joinpath(page, "index.html"), "<!doctype html><title>Briareus</title>")
+    mkpath(joinpath(page, "assets"))
+    write(joinpath(page, "assets", "index.js"), "export {};")
+    write(joinpath(dirname(page), "secret.txt"), "not served")
+    @test_throws ArgumentError serve_session(DesignSession(resolution = :coarse); page = mktempdir())
+    server = serve_session(DesignSession(resolution = :coarse); page)
+    get(path) = ServerHTTP.get(string("http://127.0.0.1:", server.port, path); status_exception = false, retry = false)
+    try
+        url = page_url(server)
+        @test url == string("http://127.0.0.1:", server.port, "/?port=", server.port, "&token=", server.token)
+        # the page's files without the token; the session's layers still need it
+        r = get("/")
+        @test r.status == 200 && occursin("Briareus", String(r.body)) &&
+              startswith(ServerHTTP.header(r, "Content-Type"), "text/html")
+        r = get("/assets/index.js")
+        @test r.status == 200 && startswith(ServerHTTP.header(r, "Content-Type"), "text/javascript")
+        @test get("/assets/absent.js").status == 404 && get("/../secret.txt").status == 404 &&
+              get("/assets/%2e%2e/%2e%2e/secret.txt").status == 404
+        @test get("/layer/body").status == 401
+        @test ServerHTTP.get(layer_url(server, :body); retry = false).status == 200
+        # The bare `briareus` command stops the server once its last client has gone.
+        watcher = @async G._close_when_unused(server; grace = 0.3, poll = 0.05)
+        sleep(0.5)
+        @test isopen(server)                           # no client yet
+        c = mirror_client(server, G.property_types())
+        sleep(0.3)
+        close(c.socket)
+        @test timedwait(() -> !isopen(server), 30) === :ok
+        wait(watcher)
+    finally
+        close(server)
+    end
+    # without a page, the server answers only the session's paths
+    server = serve_session(DesignSession(resolution = :coarse))
+    try
+        @test ServerHTTP.get(string("http://127.0.0.1:", server.port, "/"); status_exception = false,
+                             retry = false).status == 401
+        @test_throws ArgumentError page_url(server)
+    finally
+        close(server)
+    end
+end
+
+# A window scenario driven by one client. The client sends each command as a request and
+# checks the state that the server sent, and the session where the scenario checks the
+# design. For the camera and the drawings, the client sends a `pick`, `camera`, or `plot`
+# request, reads a `view` message, or fetches a layer.
 @testset "server: the window scenario over a WebSocket" begin
     G = BriareusGUI
     s = DesignSession(resolution = :coarse)
@@ -463,11 +509,9 @@ end
             f["locked"]["value"] === false && f["log"]["value"] === false && f["limits"]["value"][1] == 0
         end)
         cmd("br_select", "task:drive")
-        cmd("br_set_view", "map")
-        see(:map, c.properties["mainCanvas"] == "map" && cmd("plot", "flux_map") isa AbstractDict)
+        see(:map, cmd("plot", "flux_map") isa AbstractDict)
 
         # the optimization with the capsule keep-out
-        cmd("br_set_view", "scene")
         cmd("br_set_color", "component")
         cmd("br_select", "task:optimize")
         cmd("br_opt_edit", "iterations", "6")
@@ -560,17 +604,12 @@ end
         cmd("camera", Dict("eye" => [0, 0, 60], "lookat" => [0, 0, 0], "up" => [0, 1, 0], "ortho" => true, "fov" => 30))
         cmd("br_xray_image")
         see(:xray, settled(() -> s.drive.image[] !== nothing && !s.drive.building[] && !s.drive.evaluating[]) &&
-                   truth(() -> count(isfinite, s.drive.image[].values) > 100) && shown(() -> c.properties["mainCanvas"] == "map"))
-        cmd("br_side_view", true)
-        cmd("br_standard_view", "iso")
-        see(:side, c.properties["sideView"] && c.properties["mainCanvas"] == "scene" && truth(() -> s.drive.view[] === :image))
-        # back to the scene, a cut half the shell wide, and the view from a port
-        cmd("br_side_view", false)
-        cmd("br_close_image")
+                   truth(() -> count(isfinite, s.drive.image[].values) > 100) && cmd("plot", "xray_image") isa AbstractDict)
+        # a cut half the shell wide, and the view from a port
         cmd("br_cut_width", 180)
         cmd("br_look_from_port", "80", "225")                  # into the cut
         see(:port, c.views[end]["command"] == "look_from_port" && c.views[end]["args"] == [80.0, 225.0] &&
-                   c.properties["mainCanvas"] == "scene" && startswith(c.properties["status"], "looking from the port") &&
+                   startswith(c.properties["status"], "looking from the port") &&
                    truth(() -> s.view.cut_width[] == 180 && s.view.cutaway[]))
 
         # a retune to a reference drive with bundle 31 down, on a worker
@@ -596,7 +635,8 @@ end
         cmd("br_time_step", truth(() -> argmax(s.time.history[].Tr)))      # the peak, in the 3D view
         see(:history, truth(() -> s.view.color[] !== :component) && shown() do
             label = truth(() -> time_label(s))
-            c.properties["timeLabel"] == label && startswith(label, "t = ") && length(c.rows["timeLegendModel"]) == 5 &&
+            c.properties["timeMode"] == "history" && startswith(label, "t = ") &&
+                c.properties["timeValue"] == label[5:end-3] &&
                 count(r -> r["first"], c.rows["diagModel"]) == truth(() -> length(diagnostic_instruments(s))) &&
                 count(r -> r["ticked"], c.rows["diagModel"]) == 2
         end)
@@ -611,7 +651,7 @@ end
         cmd("br_time_step", k)
         see(:scrub, count(==("changes"), c.order[received+1:end]) == 1 && c.layers["coloring"] > coloring &&
                     c.properties["timeStep"] == k && c.properties["timeTimes"][k] == t &&
-                    c.properties["timeLabel"] == truth(() -> time_label(s)) && c.properties["timeMode"] == "history" &&
+                    c.properties["timeMode"] == "history" &&
                     length(c.properties["timePower"]) == c.properties["timeSteps"] &&
                     maximum(c.properties["timePower"]) > 0 &&
                     cmd("plot", "time_chart")["cursor"] == t &&
@@ -620,9 +660,8 @@ end
         cmd("br_time_at", string(truth(() -> s.time.history[].time[end]) + 1))
         see(:time_at, c.properties["timeStep"] == c.properties["timeSteps"] &&
                       c.properties["timeValue"] == truth(() -> time_label(s))[5:end-3])
-        cmd("br_time_chart", "energy")
         cmd("br_time_mode", "beams")
-        see(:time_beams,truth(() -> time_label(s) == "") && c.properties["timeChart"] == "energy")
+        see(:time_beams, truth(() -> time_label(s) == "") && c.properties["timeMode"] == "beams")
         # no parts, then a sphere; File ▸ Export target as STL; beams that are off hidden
         cmd("br_new_target", "empty")
         truth(() -> isempty(s.target.parts[])) && cmd("br_add_part", "sphere")
@@ -646,7 +685,7 @@ end
     @info "server scenario" seconds = round(time() - t0; digits = 1)
     expected = [:target, :windows, :part, :mesh, :steps, :remove, :tree_beams, :visrad, :volumes, :pick, :drive, :field,
                 :scale, :autoscale, :map, :optimize, :capsule, :applied, :clearance, :talis, :slice, :plots, :talis_csv, :along_beam, :group,
-                :split, :undo, :redo, :session, :xray, :side, :port, :retune_started, :retune, :history_started,
+                :split, :undo, :redo, :session, :xray, :port, :retune_started, :retune, :history_started,
                 :history, :time_chart, :scrub, :time_at, :time_beams, :custom, :stl]
     seen == expected || @info "server scenario stages" missing = setdiff(expected, seen) extra = setdiff(seen, expected)
     @test seen == expected

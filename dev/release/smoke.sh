@@ -20,7 +20,12 @@ timed "$exe" run "$here/fixture.jl" "$work/design.briar"
 timed "$exe" talis "$work/design.briar" --out "$work/talis.csv" || [ $? -eq 2 ]
 timed "$exe" review-1w "$work/design.briar" --out "$work/review"
 timed "$exe" roe "$work/design.briar" --out "$work/roe"
+# the session server that the desktop application starts: its ready line, then a stop at
+# the end of its input
+timed "$exe" serve "$work/design.briar" --exit-on-eof < /dev/null > "$work/serve.txt"
+grep -q '"briareus":"serve"' "$work/serve.txt" || { echo "no ready line from briareus serve"; exit 1; }
 for f in design.briar talis.csv review/review-1w.html roe/roe.html roe/ports.svg; do
     [ -s "$work/$f" ] || { echo "missing: $f"; exit 1; }
 done
+[ -s "$app/share/briareus/page/index.html" ] || { echo "missing: the window page"; exit 1; }
 echo "smoke test passed in $work"

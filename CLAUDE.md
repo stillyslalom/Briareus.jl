@@ -16,7 +16,7 @@ julia --project=. test/docrefs.jl                        # docs guard, ~3 s
 julia --project=docs -t auto docs/make.jl                # docs; runs every tutorial
 julia --project=docs -t auto docs/literate/<name>.jl     # one tutorial as a script
 julia --project=BriareusGUI -t 8 -e 'using Pkg; Pkg.test(; julia_args = ["--heap-size-hint=2G"])'     # GUI (~7 min)
-julia --project=dev/window -t auto -e 'using BriareusGUI; briareus()'   # the Qt window from the checkout
+julia --project=BriareusGUI -t 8 -e 'using BriareusGUI; exit(BriareusGUI._main(ARGS))'   # the window in a browser (after npm run build)
 julia dev/prose/lint.jl [--fix] [files]                  # prose lint; --fix: spelling, %
 cd BriareusGUI/frontend && npm run build && npm test     # frontend: types, bundle, unit tests
 cd BriareusGUI/frontend && npm run dev                   # session server + page (prints the address)
@@ -158,12 +158,12 @@ TypeScript, and Three.js) is a client of that server: it draws the scene layers 
 the presenter's text, so scene content, number formatting, and labels stay in Julia. Its
 plot panes are in `frontend/src/plots/`: a new plot also needs a catalog entry
 (`catalog.ts`) and a pane body (`PlotPane.tsx`) there. Its
-Help panel reads `src/qml/common/help.js`, and `frontend/src/help/entries.ts` replaces the
-entries for controls that differ from the Qt window. The
-Tauri window (`frontend/src-tauri/`) starts the server and shows the same page; what
-differs between the browser and the window goes through `frontend/src/host.ts`. GUI
-text joins phrases with commas or semicolons, never with a middle dot. The Qt window (`src/canvas/`, `src/qt/`, `src/qml/`) is the package extension
-`ext/BriareusGUIQtExt.jl`, one presenter consumer. The package, `Controllers`, the presenter, and the headless commands must load
-without GLMakie and QML (`test/test_boundary.jl`), and they call the window only through
-`window_module`/`window_call`. Pkg writes a `[sources]` entry into
+Help topics are in `frontend/src/help/topics.ts`. The Tauri window
+(`frontend/src-tauri/`) starts `briareus serve` and shows the page; a bare `briareus`
+serves the built page (`frontend/dist`, or `window_page()`) and opens it in the browser.
+What differs between the browser and the window goes through `frontend/src/host.ts`. GUI
+text joins phrases with commas or semicolons, never with a middle dot. The package loads
+no graphics package (`test/test_boundary.jl`). `npm run unused` lists presenter commands,
+properties, and row models that no frontend source uses: a new one needs a consumer. Pkg
+writes a `[sources]` entry into
 `BriareusGUI/Project.toml` on `resolve` or `develop`; remove the entry before committing.

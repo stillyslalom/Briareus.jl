@@ -16,8 +16,7 @@ mutable struct TreeItem
     status::String
     selected::Bool
     color::String                                  # swatch (hex), "" for none
-    drawmode::String                               # a component's display mode, "" for none (not
-                                                   # `display`: Qt's DisplayRole name)
+    drawmode::String                               # a component's display mode, "" for none
     matrix::String                                 # a beam row's 2 × 3 dots, "" for none
 end
 
@@ -80,7 +79,7 @@ end
 
 # One beam-table row; numbers travel as text-field text. `on`: 0 off, 1 on, 2 mixed.
 mutable struct BeamRow
-    number::Int                                    # "index" is reserved in QML delegates
+    number::Int                                    # the beam's index
     key::String
     count::Int
     theta::String
@@ -228,13 +227,6 @@ mutable struct IssueRow
     where_::String                                 # file name [key]
     message::String
     file::String
-end
-
-# One entry of the time chart's key.
-mutable struct LegendRow
-    label::String
-    color::String
-    style::String                                  # solid, dash, dot
 end
 
 _same(a, b) = all(f -> getfield(a, f) == getfield(b, f), fieldnames(typeof(a)))

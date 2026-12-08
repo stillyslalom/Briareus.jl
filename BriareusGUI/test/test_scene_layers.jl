@@ -8,10 +8,12 @@
     @test all(n -> layer_revision(s, n) == 1 && scene_layer(s, n) isa NamedTuple, SCENE_LAYERS)
     @test_throws KeyError scene_layer(s, :nowhere)
     body, col = scene_layer(s, :body), scene_layer(s, :coloring)
-    # the cut removes some opaque triangles, and each piece names its target triangle
+    # the body holds every opaque triangle whole, each with its index in the target, and the
+    # cut layer holds the cutaway
     nopaque = count(t.tri_opaque)
-    @test 0 < length(body.opaque_source) < nopaque && length(body.opaque.positions) == 3 * length(body.opaque_source)
-    @test body.target === t && body.components == [c.name for c in t.components] && !isempty(body.sections)
+    @test length(body.opaque_source) == nopaque && length(body.opaque.positions) == 3 * nopaque
+    @test body.target === t && body.components == [c.name for c in t.components]
+    @test scene_layer(s, :cut).kind === :sector && !isempty(scene_layer(s, :cut).sections)
     @test all(k -> body.drawn[k] == 1, body.opaque_source) && body.component === t.tri_comp
     # colored by component, as the swatches of the model tree are
     pal = component_colors(t)
@@ -24,15 +26,15 @@
     seen = Any[]
     on_layers(n -> push!(seen, n), s)
     sess.view.cutaway[] = false
-    @test seen == [(:body, :cut, :coloring), (:highlight, :selected_beams)]
-    @test layer_revision(s, :body) == 2 && layer_revision(s, :coloring) == 2 && layer_revision(s, :beams) == 1
-    @test length(scene_layer(s, :body).opaque_source) == nopaque && isempty(scene_layer(s, :body).sections)
+    @test seen == [(:cut,)] && layer_revision(s, :cut) == 2
+    @test layer_revision(s, :body) == 1 && layer_revision(s, :coloring) == 1 && layer_revision(s, :beams) == 1
+    @test scene_layer(s, :cut).kind === :none && isempty(scene_layer(s, :cut).sections)
     # a drive field rebuilds the coloring only: one value per triangle on one scale
     empty!(seen)
     set_color!(sess, :laser)
     col = scene_layer(s, :coloring)
     used = scene_layer(s, :body).opaque_source
-    @test !isempty(seen) && all(==((:coloring,)), seen) && layer_revision(s, :body) == 2
+    @test !isempty(seen) && all(==((:coloring,)), seen) && layer_revision(s, :body) == 1
     @test col.kind === :values && col.colorbar && col.label == Controllers.DRIVE_FIELD_LABELS[:laser]
     @test col.colormap === :inferno && col.limits == (0.0, maximum(filter(isfinite, col.values[used])))
     @test col.limits[2] > 1e13 && length(col.values) == length(t.tri_area)
@@ -147,38 +149,47 @@ end
     sess = DesignSession(resolution = :coarse)
     t = sess.target.target[]
     v = sess.view
-    clipped = scene_layers(sess)                    # the reference: pieces clipped exactly
-    s = scene_layers(sess; clip = false)
+    s = scene_layers(sess)
     body, cut = scene_layer(s, :body), scene_layer(s, :cut)
+    # the reference edges of the cut: every drawn triangle clipped exactly, without the
+    # layer's screen for triangles that reach a bounding plane
+    function clipped_sections()
+        r = cut_region(v; scale = t.scale)
+        pts = Controllers.ScenePoint[]
+        for k in eachindex(t.tri_area)
+            body.drawn[k] == 0 && continue
+            a, e1, e2 = t.tri_v0[k], t.tri_e1[k], t.tri_e2[k]
+            for (p, q) in last(cut_triangle(r, t.components[t.tri_comp[k]].name, a, a + e1, a + e2))
+                push!(pts, Controllers._point(p), Controllers._point(q))
+            end
+        end
+        return pts
+    end
     # the body holds every drawn triangle whole, and the cut layer holds the region
-    @test length(body.opaque_source) == count(t.tri_opaque) && isempty(body.sections)
+    @test length(body.opaque_source) == count(t.tri_opaque)
     @test cut.kind === :sector && cut.region.kind === :sector && cut.width == v.cut_width[]
     @test cut.axis == (0.0, 0.0, 1.0) && cut.from == (1.0, 0.0, 0.0) && cut.toward == (0.0, 1.0, 0.0)
     @test cut.azimuth == v.cut_azimuth[] && cut.range == v.cut_range[]
     @test cut.components == [UInt8(Controllers._in_cut(cut.region, c.name)) for c in t.components]
     @test 0 < count(==(1), cut.components) < length(t.components)
-    # the edges of the cut are those of the clipped pieces, and a clipped scene leaves a
-    # renderer nothing to remove
-    @test !isempty(cut.sections) && cut.sections.positions == scene_layer(clipped, :body).sections.positions
-    @test scene_layer(clipped, :cut).kind === :none && isempty(scene_layer(clipped, :cut).sections)
-    @test scene_layer(clipped, :cut).region.kind === :sector
-    # a pick passes through the removed quadrant in both forms
+    # the edges of the cut are those of the exactly clipped triangles
+    @test !isempty(cut.sections) && cut.sections.positions == clipped_sections()
+    # a pick passes through the removed quadrant to the capsule
     o, d = (-20.0, -20.0, 0.0), (1.0, 1.0, 0.0) ./ sqrt(2)
     hit = pick_surface(s, o, d)
-    @test hit == pick_surface(clipped, o, d) && t.components[t.tri_comp[hit[2]]].name === :capsule
+    @test t.components[t.tri_comp[hit[2]]].name === :capsule
     # a change of the cut rebuilds the cut layer only
     seen = Any[]
     on_layers(n -> push!(seen, n), s)
     set_cut!(v; width = 180)
     @test seen == [(:cut,)] && layer_revision(s, :body) == 1 && layer_revision(s, :highlight) == 1
-    @test scene_layer(s, :cut).width == 180 &&
-          scene_layer(s, :cut).sections.positions == scene_layer(clipped, :body).sections.positions
+    @test scene_layer(s, :cut).width == 180 && scene_layer(s, :cut).sections.positions == clipped_sections()
     # a plane cut: the normal, the offset, and the edges
     empty!(seen)
     set_cut_plane!(v; normal = (1.0, 0.0, 0.0), point = (0.0, 0.0, 0.0), offset = 0.5)
     cut = scene_layer(s, :cut)
     @test all(==((:cut,)), seen) && cut.kind === :plane && cut.normal == (1.0, 0.0, 0.0) && cut.offset == 0.5
-    @test !isempty(cut.sections) && cut.sections.positions == scene_layer(clipped, :body).sections.positions
+    @test !isempty(cut.sections) && cut.sections.positions == clipped_sections()
     @test all(p -> abs(p[1] - 0.5) < 1e-5, cut.sections.positions)
     # the highlight holds whole triangles, each with its target triangle
     select!(v, "part:capsule")

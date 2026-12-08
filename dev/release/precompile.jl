@@ -30,6 +30,7 @@ mktempdir() do dir
     HTTP, JSON = A.HTTP, A.JSON
     c = A.parse_command(["serve", a, "--port", "0"])
     server = A.serve_command(c.files[1], IOBuffer(); port = c.port)
+    server.page === nothing || HTTP.get(string("http://127.0.0.1:", server.port, "/"))
     HTTP.get(layer_url(server, :body))
     HTTP.get(layer_url(server, :coloring))
     HTTP.WebSockets.open(session_url(server)) do ws
