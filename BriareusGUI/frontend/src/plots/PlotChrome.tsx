@@ -7,7 +7,7 @@ import { useHost } from "../host";
 import { PLOT_FORMATS, type PlotName } from "../protocol";
 import { useSession } from "../session/session";
 import { trimSeparators, useOverlays, type MenuItem } from "../shell/overlays";
-import { useSaveFile } from "../shell/saveFile";
+import { useSaveFile } from "../shell/files";
 import { copyPicture, svgBlob, svgToPng } from "./exports";
 
 /** The actions that a plot body provides to the bar. The bar reads them each time a menu opens. */

@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { Button, Info, Note, useCall } from "../inspector/controls";
 import { useProperty, useRows } from "../session/session";
 import { openPlot } from "../shell/layout";
-import { useSaveFile } from "../shell/saveFile";
+import { CSV_FILES, useSaveFile } from "../shell/files";
 
 /** The class that colors a check's status: pass, review, or fail. */
 function statusClass(status: string): string {
@@ -100,7 +100,7 @@ function Block({ title, help, children }: { title: string; help?: string; childr
 function useCsvExport(command: "br_rv_export" | "br_tl_export", title: string, name: string): () => void {
   const call = useCall();
   const saveFile = useSaveFile();
-  return () => saveFile({ title, name, filters: [{ name: "CSV table", extensions: ["csv"] }] }, (path) => call(command, path));
+  return () => saveFile({ title, name, filters: CSV_FILES }, (path) => call(command, path));
 }
 
 interface VisradRow {

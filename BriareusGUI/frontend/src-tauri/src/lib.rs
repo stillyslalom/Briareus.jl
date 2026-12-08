@@ -295,6 +295,13 @@ async fn pick_file(app: AppHandle, title: String, filters: Vec<FileFilter>) -> O
     Some(path.to_string_lossy().into_owned())
 }
 
+/// Ask for a folder to read. Returns the folder's path, or nothing when the user cancels.
+#[tauri::command]
+async fn pick_folder(app: AppHandle, title: String) -> Option<String> {
+    let path = app.dialog().file().set_title(title).blocking_pick_folder()?.into_path().ok()?;
+    Some(path.to_string_lossy().into_owned())
+}
+
 /// Opens a save dialog for a file that the session server writes. Returns the selected
 /// path, or `None` when the user cancels.
 #[tauri::command]
@@ -494,6 +501,7 @@ pub fn run() {
             save_layout,
             save_picture,
             pick_file,
+            pick_folder,
             pick_save_file,
             open_plot_window
         ])

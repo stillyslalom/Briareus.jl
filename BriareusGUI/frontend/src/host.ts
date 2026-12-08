@@ -42,6 +42,8 @@ export interface Host {
    * host has no such dialog, and the page asks for the path as text instead.
    */
   openFile?(request: FileRequest): Promise<string | null>;
+  /** Ask for a folder that the session server reads. Like `openFile`, the browser host has no such dialog. */
+  openFolder?(title: string): Promise<string | null>;
 }
 
 /** A file dialog's title and its list of file types. */
@@ -127,6 +129,9 @@ export async function desktopHost(api: DesktopApi): Promise<Host> {
     },
     async openFile(request) {
       return ((await api.invoke("pick_file", { title: request.title, filters: request.filters })) as string | null) ?? null;
+    },
+    async openFolder(title) {
+      return ((await api.invoke("pick_folder", { title })) as string | null) ?? null;
     },
     async saveFile(request) {
       return ((await api.invoke("pick_save_file", { title: request.title, name: request.name, filters: request.filters })) as string | null) ?? null;

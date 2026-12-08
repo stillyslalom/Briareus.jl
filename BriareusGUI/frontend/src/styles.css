@@ -1041,7 +1041,8 @@ button.info:hover {
   align-items: flex-start;
 }
 
-.results-block p {
+.results-block p,
+.results-side p {
   margin: 0 0 4px;
 }
 
@@ -1080,6 +1081,76 @@ button.info:hover {
 
 .results-rule {
   margin-bottom: 4px;
+}
+
+.results-progress {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  max-width: 520px;
+  margin-bottom: 6px;
+}
+
+.results-heading {
+  margin: 4px 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.results-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.results-path {
+  display: inline-block;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.results button.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  text-align: left;
+}
+
+.results button.link:hover {
+  text-decoration: underline;
+}
+
+.results-links {
+  list-style: none;
+  padding-left: 0;
+}
+
+.diag-chip {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  padding: 1px 2px 1px 9px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  cursor: default;
+}
+
+.diag-chip-close {
+  padding: 0 5px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.diag-chip-close:hover {
+  color: var(--text);
 }
 
 .result-table {

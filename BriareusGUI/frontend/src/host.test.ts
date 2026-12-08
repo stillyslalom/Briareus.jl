@@ -72,6 +72,14 @@ describe("the desktop host", () => {
     expect(browserHost("?port=1&token=t").openFile).toBeUndefined();
   });
 
+  it("opens the shell's folder dialog", async () => {
+    const shell = fakeShell({ session_endpoint: { port: 1, token: "t" }, load_layout: null, pick_folder: "C:/diagnostics" });
+    const host = await desktopHost(shell.api);
+    expect(await host.openFolder?.("Add a folder")).toBe("C:/diagnostics");
+    expect(shell.calls.at(-1)).toEqual(["pick_folder", { title: "Add a folder" }]);
+    expect(browserHost("?port=1&token=t").openFolder).toBeUndefined();
+  });
+
   it("sends a picture to the shell as bytes", async () => {
     const shell = fakeShell({ session_endpoint: { port: 1, token: "t" }, load_layout: null, save_picture: true });
     const host = await desktopHost(shell.api);

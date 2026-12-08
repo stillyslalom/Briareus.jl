@@ -22,6 +22,8 @@ export const FIXED_PANELS = ["view3d", "tree", "properties", "beams"] as const;
  */
 export const RESULT_PANELS = [
   { id: "drive", title: "Drive" },
+  { id: "time", title: "Time" },
+  { id: "diagnostics", title: "Diagnostics" },
   { id: "optimize", title: "Optimization" },
   { id: "clearance", title: "Clearance" },
   { id: "sweep", title: "Sweep" },

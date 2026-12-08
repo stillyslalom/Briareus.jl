@@ -25,6 +25,7 @@ import { PLOTS, isPlotId, panelPlot, plotSpec, type PlotView } from "../plots/ca
 import { onDockRequest } from "../plots/channel";
 import { PlotPane, hasPlotPane } from "../plots/PlotPane";
 import { ClearanceResults, DriveResults, OptimizeResults, SweepResults, TalisResults } from "../results/ResultPanes";
+import { DiagnosticsResults, TimeResults } from "../results/TimePanes";
 import {
   HELP_PANEL,
   PANES,
@@ -55,6 +56,8 @@ const COMPONENTS = {
   ),
   beams: () => <BeamTable />,
   drive: ({ containerApi }: IDockviewPanelProps) => <DriveResults dock={containerApi} />,
+  time: ({ containerApi }: IDockviewPanelProps) => <TimeResults dock={containerApi} />,
+  diagnostics: ({ containerApi }: IDockviewPanelProps) => <DiagnosticsResults dock={containerApi} />,
   optimize: () => <OptimizeResults />,
   clearance: ({ containerApi }: IDockviewPanelProps) => <ClearanceResults dock={containerApi} />,
   sweep: ({ containerApi }: IDockviewPanelProps) => <SweepResults dock={containerApi} />,
