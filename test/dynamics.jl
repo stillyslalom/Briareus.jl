@@ -78,8 +78,17 @@
     @test length(kf.models) == 2
     # The deposition uses the keyframe operators at their times and builds an operator at
     # any other time.
-    @test deposition_at(kf, 4.0) === deposition_at(kf, 4.0)
+    op4 = deposition_at(kf, 4.0)
+    @test deposition_at(kf, 4.0) === op4 && op4.target === model_at(kf, 4.0).target
     @test deposit(kf, quads, 2.0).element ≈ deposit(DepositionOperator(build(2.0), quads), quads).element
+    # Only the keyframes held keep their operators, and a released operator is rebuilt
+    # with the same points.
+    deposition_at(kf, 0.0)
+    deposition_at(kf, 8.0)
+    @test sort!(collect(keys(kf.ops))) == [1, 3] && sort(kf.used) == [1, 3]
+    re4 = deposition_at(kf, 4.0)
+    @test re4 !== op4 && re4.pts == op4.pts && re4.side == op4.side && re4.mask == op4.mask
+    @test deposit(re4, quads).element == deposit(op4, quads).element
 
     # a still wall reproduces the fixed target's history
     still = moving_hohlraum(WallMotion(speed = 0.0); radius = 2.875, kw...)

@@ -118,9 +118,12 @@ last, the nearest keyframe is used. The error against rebuilding at every time f
 the square of the spacing. On a NIF hohlraum whose wall moves at 0.1 mm/ns, keyframes
 2, 1 and 0.5 ns apart keep P2/P0 within 0.035, 0.012 and 0.009 percentage points.
 
-Keyframes are built when first needed, and only the `keep` most recently used models are
-held, since the view factors of a fine hohlraum take over 1 GB each. Deposition
-operators are kept. A history advances forward in time, so each keyframe is built once.
+Keyframes are built when first needed, and only the `keep` most recently used keyframes
+are held, since the view factors of a fine hohlraum take over 1 GB each. A keyframe holds
+its model and, after a call of [`deposition_at`](@ref) at its time, its deposition
+operator. The operator of 192 beams on a NIF hohlraum of 3,600 elements takes about
+0.15 GB. A history advances forward in time, so each keyframe is built once, and a
+released keyframe is rebuilt if it is needed again.
 
 `drive_history(kf, beams_at, times; ...)` runs a drive history on the moving target.
 """
@@ -135,7 +138,7 @@ struct Keyframes{B}
     reference::Target                              # build(time[1]), which fixes the elements
     models::Dict{Int,RadiationModel}
     used::Vector{Int}                              # keyframes, most recently used first
-    ops::Dict{Int,DepositionOperator}
+    ops::Dict{Int,DepositionOperator}              # of keyframes in `used`, built on first use
     between::Base.RefValue{Union{Nothing,Tuple{Float64,RadiationModel}}}          # (τ, model) last interpolated
     between_op::Base.RefValue{Union{Nothing,Tuple{Float64,DepositionOperator}}}   # (τ, operator) last built between keyframes
     lock::ReentrantLock
@@ -170,7 +173,8 @@ function _check_elements(kf::Keyframes, t::Target, τ)
     return t
 end
 
-# Returns the model and deposition operator of keyframe k, built on first use.
+# Returns the model of keyframe k, built on first use. The keyframes beyond the `keep`
+# most recently used release their models and deposition operators.
 function _keyframe(kf::Keyframes, k::Int)
     lock(kf.lock) do
         m = get(kf.models, k, nothing)
@@ -179,14 +183,24 @@ function _keyframe(kf::Keyframes, k::Int)
             t = k == 1 ? kf.reference : _check_elements(kf, kf.build(τ), τ)
             m = RadiationModel(t; closed = something(kf.closed, false), kf.viewfactor_kw...)
             kf.models[k] = m
-            haskey(kf.ops, k) || (kf.ops[k] = DepositionOperator(t, kf.beams; kf.deposition_kw...))
         end
         filter!(!=(k), kf.used)
         pushfirst!(kf.used, k)
         while length(kf.used) > kf.keep
-            delete!(kf.models, pop!(kf.used))
+            j = pop!(kf.used)
+            delete!(kf.models, j)
+            delete!(kf.ops, j)
         end
-        return m, kf.ops[k]
+        return m
+    end
+end
+
+# Returns the deposition operator of keyframe k, built on first use on the target of its
+# model.
+function _keyframe_op(kf::Keyframes, k::Int)
+    lock(kf.lock) do
+        t = _keyframe(kf, k).target
+        get!(() -> DepositionOperator(t, kf.beams; kf.deposition_kw...), kf.ops, k)
     end
 end
 
@@ -222,12 +236,12 @@ build it once.
 """
 function model_at(kf::Keyframes, τ::Real)
     k0, k1, w = _bracket(kf.time, τ)
-    w == 0 && return first(_keyframe(kf, k0))
+    w == 0 && return _keyframe(kf, k0)
     lock(kf.lock) do
         b = kf.between[]
         b !== nothing && b[1] == τ && return b[2]
-        m0, _ = _keyframe(kf, k0)
-        m1, _ = _keyframe(kf, k1)
+        m0 = _keyframe(kf, k0)
+        m1 = _keyframe(kf, k1)
         t = _check_elements(kf, kf.build(τ), τ)
         A0, A1, A = m0.target.elem_area, m1.target.elem_area, t.elem_area
         F = _interpolate_exchange(m0.F, m1.F, A0, A1, A, w)
@@ -242,15 +256,16 @@ end
     deposition_at(kf::Keyframes, τ) -> DepositionOperator
 
 The deposition operator of the beams of the keyframes on the moving target at time `τ`.
-It is the operator of a keyframe, or between two keyframes an operator built on
-`build(τ)`; the last one is kept. Unlike the view factors, it is not interpolated. An
+It is the operator of a keyframe, held as long as the keyframe (see [`Keyframes`](@ref)),
+or between two keyframes an operator built on `build(τ)`, of which only the last is
+kept. Unlike the view factors, it is not interpolated. An
 operator costs a tenth of the view factors, and interpolating depositions blurs
 footprints that slide with the wall. On a NIF hohlraum at 0.1 mm/ns with six keyframes,
 interpolation put P2/P0 off by 0.24 points, against 0.035 for the rebuilt operators.
 """
 function deposition_at(kf::Keyframes, τ::Real)
     k0, _, w = _bracket(kf.time, τ)
-    w == 0 && return last(_keyframe(kf, k0))
+    w == 0 && return _keyframe_op(kf, k0)
     lock(kf.lock) do
         b = kf.between_op[]
         b !== nothing && b[1] == τ && return b[2]
