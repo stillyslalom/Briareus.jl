@@ -895,6 +895,23 @@ phases of a pulse (the public example is the pointing-design tutorial,
       the windows' l = 4. *Data:* their N250622
       against N230729 (core P2 −1% against 9% prolate; M2/M0 12% along the window
       axis) as a check, not a fit target.
+    - Laser light on a window (2026-12-07). `BurnthroughAlbedo` kept the conversion of
+      intact gold on a laser-lit window after burnthrough. A literature pass found the
+      3ω light absorbed in the gold corona even once burned through (an
+      inverse-bremsstrahlung optical depth of 40–80 for 2 µm spread over 1 mm), and the
+      loss in the inward half of the conversion layer's emission, which the foil now
+      transmits: `η = η_Au [1 − s f α_b/(1 + α_b)]` (Mishra & Ghosh, Phys. Plasmas (2022),
+      doi:10.1063/5.0091996, eq. 2), 9–13% of the window's conversion. `conversion_leak`
+      applies it and books the leak as transmitted; `laser_front` (0–1) adds that inward
+      half to the heat front's drive (thin gold lit at 0.35 µm burns through by the
+      radiation wave of its conversion layer: Davis et al., doi:10.1063/1.5036934). Both are off by default.
+      A form `(1 − s f) η_Au` overstates the loss about twofold (all the converted x-rays,
+      not the inward half), and a conversion falling to zero has no support in-pulse.
+      *Remains:* the foil's transmission of the conversion layer's harder spectrum (the
+      leak takes the hohlraum flux's `f`, which errs low); the foot-time share of the
+      laser in the heat front. *Data:* a 2-D foil run with and without laser on the
+      window, reporting the laser absorbed per material and the burnthrough time; the
+      thickness scans of Goldstone et al., Phys. Rev. Lett. 59, 56 (1987).
 29. **CAD.**
     - A transmitting thin-film option for CAD tents and LEH windows, so the cavity can
       include the tent region.

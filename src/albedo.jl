@@ -416,7 +416,8 @@ end
 """
     BurnthroughAlbedo(; thickness, density = 19.3, before = WallLossAlbedo(),
                       transmission = eddington_transmission(τ), after = nothing,
-                      width = 0.4, burnthrough = nothing, front = HeatFront())
+                      width = 0.4, burnthrough = nothing, front = HeatFront(),
+                      conversion_leak = false, laser_front = 0.0)
 
 Albedo of a thin wall layer, such as a thin-foil diagnostic window, that re-emits like
 the wall until the Marshak heat front (`front`, a `HeatFront`) has heated its whole areal
@@ -506,6 +507,33 @@ about 0.18 of the flux on a 2.5 µm window near 8.5 ns, between 0.16 for the 1-D
 0.235 for this default. A study should bracket the transmission and start time of a window
 accordingly: `transmission = DiffusionTransmission()` (lower, temperature-following)
 against the default, and the arrival of the front against a start up to 0.6 ns later.
+
+**Laser light on the foil.** Gold converts laser light in a thin layer that emits half of
+its x-rays outward and half into the target, which re-emits the inward half with its
+albedo, `η = (η_CL/2)(1 + α_before)` (A. Mishra and S. Ghosh, Phys. Plasmas (2022),
+doi:10.1063/5.0091996, eq. 2). Once a foil has burned through, it transmits the share
+`s f` of that inward half. The 3ω light itself is not modeled as passing the foil: by an
+estimate with the inverse-bremsstrahlung coefficient, 2 µm of gold spread over 1 mm at
+3–5 keV still has an optical depth of 40–80 at 351 nm. With `conversion_leak = true` the
+conversion of a laser-lit foil element is
+
+    η(t) = η_material [1 - s f α_before/(1 + α_before)],
+
+9–13% less than that of the material for `f` 0.2–0.29 and `α_before` 0.8–0.9, and the
+leaked `s f η_material P/(1 + α_before)` is booked as transmitted (`energy_balance`,
+`drive_history`). This adds no constant, and it needs the `transmission` form (not
+`after`). The leak takes the foil's transmission of the hohlraum flux for the harder
+spectrum of the conversion layer, which errs low. The default (`false`) keeps the
+conversion of the material.
+
+`laser_front` (0 to 1) adds that inward half to the drive of the heat front: the front of
+a laser-lit element follows the flux `H + laser_front η P/(A (1 + α_before))` in place of
+`H`. Gold foils of 0.5–1.5 µm lit by 0.35 µm light emit from the rear when this radiation
+wave arrives there (S. Davis et al., doi:10.1063/1.5036934, with Rosen's Marshak scaling),
+at about 0.4 of the inward flux of `laser_front = 1` in their open geometry. Bracket 0
+(the default, the hohlraum flux only) against 1. At a 300 eV peak with a few 10¹⁴ W/cm²
+on the foil, the laser shortens the burnthrough by about 13%; its share is larger in a
+low foot.
 """
 struct BurnthroughAlbedo <: AlbedoModel
     thickness::Float64
@@ -516,12 +544,17 @@ struct BurnthroughAlbedo <: AlbedoModel
     width::Float64
     burnthrough::Union{Nothing,Float64}
     front::HeatFront
+    conversion_leak::Bool     # the inward half of the laser conversion leaks once burned through
+    laser_front::Float64      # weight of that inward half in the drive of the heat front
     function BurnthroughAlbedo(thickness, density, before, after, transmission, width,
-                               burnthrough, front)
+                               burnthrough, front, conversion_leak = false, laser_front = 0.0)
         thickness > 0 && density > 0 || throw(ArgumentError("thickness and density must be positive"))
         width >= 0 || throw(ArgumentError("the transition width must not be negative"))
         after === nothing || transmission === nothing ||
             throw(ArgumentError("give `after` or `transmission`, not both"))
+        conversion_leak && after !== nothing &&
+            throw(ArgumentError("conversion_leak needs the transmission form, not `after`"))
+        0 <= laser_front <= 1 || throw(ArgumentError("laser_front must lie in [0, 1]"))
         if after === nothing
             transmission === nothing &&
                 (transmission = eddington_transmission(_foil_optical_depth(density * thickness * 1e-4)))
@@ -531,15 +564,17 @@ struct BurnthroughAlbedo <: AlbedoModel
         new(thickness, density, _albedo_model(before),
             after === nothing ? nothing : _albedo_model(after),
             transmission isa Real ? Float64(transmission) : transmission, width,
-            burnthrough === nothing ? nothing : Float64(burnthrough), front)
+            burnthrough === nothing ? nothing : Float64(burnthrough), front,
+            conversion_leak, Float64(laser_front))
     end
 end
 _albedo_model(x) = x isa AlbedoModel ? x : ConstantAlbedo(x)
 
 BurnthroughAlbedo(; thickness, density = 19.3, before = WallLossAlbedo(), after = nothing,
                   transmission = nothing, width = 0.4, burnthrough = nothing,
-                  front = HeatFront()) =
-    BurnthroughAlbedo(thickness, density, before, after, transmission, width, burnthrough, front)
+                  front = HeatFront(), conversion_leak::Bool = false, laser_front::Real = 0.0) =
+    BurnthroughAlbedo(thickness, density, before, after, transmission, width, burnthrough, front,
+                      conversion_leak, laser_front)
 
 "Areal mass (g/cm²) of a burnthrough layer."
 areal_mass(m::BurnthroughAlbedo) = m.density * m.thickness * 1e-4

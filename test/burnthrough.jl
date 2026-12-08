@@ -415,6 +415,91 @@ end
     @test BurnthroughAlbedo(thickness = 2.5).transmission == 4 / 17
 end
 
+@testset "laser on a burned-through foil" begin
+    @test !BurnthroughAlbedo(thickness = 2.0).conversion_leak
+    @test BurnthroughAlbedo(thickness = 2.0).laser_front == 0
+    @test_throws ArgumentError BurnthroughAlbedo(thickness = 2.0, after = 0, conversion_leak = true)
+    @test_throws ArgumentError BurnthroughAlbedo(thickness = 2.0, laser_front = 1.5)
+    @test_throws ArgumentError BurnthroughAlbedo(thickness = 2.0, laser_front = -0.1)
+
+    kw = (; nz = 12, nphi = 16, capsule_ntheta = 8, capsule_nphi = 12)
+    wall = Material(:Au; albedo = WallLossAlbedo(), conversion = 0.8)
+    foil(; kwargs...) = Material(:Au; albedo = BurnthroughAlbedo(; thickness = 2.0, kwargs...), conversion = 0.8)
+    windowed(material) = hohlraum(; kw..., wall, windows = [WallWindow(; phi = 0, diameter = 2.0, material)])
+    t = windowed(foil(burnthrough = 1.0))
+    m = RadiationModel(t; closed = true)
+    ml = RadiationModel(windowed(foil(burnthrough = 1.0, conversion_leak = true)); F = m.F)
+    ew, c = elements(t, :window_1), elements(t, :capsule)
+    T = 2 / 7                                       # the default for 2 µm (τ = 4)
+    # laser on the wall and on the window
+    lit = zeros(nelements(t))
+    src = elements(t, :wall)
+    lit[src] .= t.elem_area[src] .* 0.02
+    lit[ew] .= t.elem_area[ew] .* 0.05
+    for time in (0.9, 1.2, 2.0)                      # intact, halfway, burned through
+        s0, s1 = solve(m, lit; time), solve(ml, lit; time)
+        # the foil keeps the share 1 - τ α_b/(1 + α_b) of its conversion
+        g = s1.transmission[ew] .* s1.intact[ew] ./ (1 .+ s1.intact[ew])
+        @test s1.converted[ew] ≈ 0.8 .* 0.05 .* (1 .- g) rtol = 1e-13
+        # the balance books the leak as converted and transmitted, and closes
+        b1 = energy_balance(s1)
+        @test b1.source ≈ 0.8 * sum(lit) rtol = 1e-12
+        @test b1.source ≈ sum(values(b1.absorbed)) + sum(values(b1.escaped)) +
+                          sum(values(b1.transmitted)) + b1.lost rtol = 1e-12
+        @test b1.transmitted[:window_1] ≈ sum(s1.transmission[ew] .* s1.H[ew] .* t.elem_area[ew]) +
+                                          sum(0.8 .* lit[ew] .* g) rtol = 1e-12 atol = 1e-15
+        if time == 0.9                                # intact: no leak, the same solution
+            @test all(iszero, g)
+            @test s1.B ≈ s0.B rtol = 1e-14
+        end
+    end
+    # Burned through, the foil leaks T α_b/(1 + α_b) of its conversion (about 13%) and the
+    # capsule loses drive; the wall far from it converts as before.
+    s0, s1 = solve(m, lit; time = 2.0), solve(ml, lit; time = 2.0)
+    share = 1 .- s1.converted[ew] ./ (0.8 * 0.05)
+    @test share ≈ T .* s1.intact[ew] ./ (1 .+ s1.intact[ew]) rtol = 1e-13
+    @test all(s -> 0.1 < s < 0.15, share)
+    @test sum(s1.H[c]) < sum(s0.H[c])
+    @test s1.converted[src] == s0.converted[src]
+    # an explicit albedo carries no transmission, hence no leak
+    sa = solve(ml, lit; time = 2.0, albedo = s1.albedo)
+    @test sa.converted ≈ 0.8 .* lit ./ t.elem_area rtol = 1e-14
+
+    # --- drive_history: beams aimed at the window (40% of the laser lands on it), a 1 µm
+    # foil, which burns through at about 3.8 ns on this drive of about 140 eV
+    thin(; kwargs...) = Material(:Au; albedo = BurnthroughAlbedo(; thickness = 1.0, kwargs...), conversion = 0.8)
+    q = [remake(b; aim = (2.875, 0.0, 0.0)) for b in nif_quads()]
+    pulse = PulseShape([0.0, 0.5, 2.0, 3.0, 5.0], [0.0, 1.0, 1.0, 8.0, 8.0])
+    times = 0.25:0.125:5.0
+    run(material) = (tw = windowed(material);
+                     drive_history(RadiationModel(tw; F = m.F), DepositionOperator(tw, q),
+                                   τ -> with_pulses(q, pulse, τ), times; wall_history = false))
+    h0 = run(thin())
+    hl = run(thin(conversion_leak = true))
+    hf = run(thin(laser_front = 1.0))
+    # The laser on the window speeds its front (to about 1.6 ns). The leak starts at the
+    # burnthrough, so it moves the front only through the drive the burned elements lose.
+    @test sum(h0.laser[:window_1]) > 0.3 * sum(sum(v) for v in values(h0.laser))
+    @test all(isfinite, h0.burnthrough[:window_1])
+    @test maximum(hf.burnthrough[:window_1]) < minimum(h0.burnthrough[:window_1]) - 1
+    @test hl.burnthrough[:window_1] ≈ h0.burnthrough[:window_1] rtol = 1e-3
+    early = times .< minimum(hf.burnthrough[:window_1])
+    @test all(hf.front[:window_1][early] .>= h0.front[:window_1][early])
+    # the leak adds to the window loss once the window has burned through, and the
+    # budget still closes
+    burned = times .> maximum(h0.burnthrough[:window_1]) + 0.4
+    @test any(burned) && all(hl.window_loss[burned] .> h0.window_loss[burned])
+    @test hl.window_loss[times .< minimum(h0.burnthrough[:window_1])] ==
+          h0.window_loss[times .< minimum(h0.burnthrough[:window_1])]
+    for h in (h0, hl, hf)
+        b = energy_budget(h)
+        @test b.setup ≈ b.backscattered + b.unabsorbed + sum(values(b.heating)) + sum(values(b.escaped)) +
+                        sum(values(b.transmitted)) + b.lost rtol = 1e-9
+    end
+    # the converted laser of the window is the same with and without the leak
+    @test energy_budget(hl).source[:window_1] ≈ energy_budget(h0).source[:window_1] rtol = 1e-12
+end
+
 @testset "closing gap" begin
     @test_throws ArgumentError GapClosure(closure = 1.0, width = -0.1)
     @test GapClosure(closure = 1.0).after isa WallLossAlbedo

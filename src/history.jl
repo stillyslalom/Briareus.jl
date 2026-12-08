@@ -522,8 +522,9 @@ Base.@nospecializeinfer function _solve_history_step!(cx, st::_MarchState, @nosp
         # With `local`, the per-step `Ik, tk, rk` below are not captured. A capture
         # would box them and could leave them undefined to the report_call of JET.
         local Ik, tk, rk = copy(I0), copy(tb0), copy(rate0)
+        local lk = _conversion_leak(sol)
         for e in foil_elems
-            rk[e] = _front_rate(model(e).front, radiation_temperature(ForwardDiff.value(sol.H[e])))
+            rk[e] = _front_rate(model(e).front, radiation_temperature(_front_flux(model(e), sol, e, lk)))
             τ0 === nothing && continue
             dI = Δ * (rate0[e] + rk[e]) / 2
             if isnan(tk[e]) && Ik[e] + dI >= need[e]   # (explicit times are never NaN)
@@ -761,14 +762,18 @@ Base.@nospecializeinfer function _record_history_step!(cx, st::_MarchState, rec,
     # The re-emission of the wall is part of the source of the solution, so the
     # x-ray source is booked as converted laser (ηP) and the absorbed power net of
     # the emission.
+    # The x-rays that a burned-through foil leaks (`conversion_leak`) are part of the
+    # converted laser, as in `energy_balance`.
     emitted = xe === nothing ? nothing : xe .* tg.elem_area
+    lk = _conversion_leak(sol)
     for (ci, c) in enumerate(tg.components)
         es = tg.comp_elems[ci]
         Ec = emitted === nothing ? 0.0 : sum(emitted[e] for e in es; init = 0.0)
+        Lc = lk === nothing ? 0.0 : sum(lk[e] * tg.elem_area[e] for e in es; init = 0.0)
         Pl = sum(v(sol.laser[e]) for e in es; init = 0.0) + v(dep.backside[ci])
         uc === nothing || (Pl += sum(uc[col.name].backside[ci] for col in ulight.colors; init = 0.0))
         push!(laser[c.name], Pl)
-        push!(source[c.name], sum(v(sol.source[e]) * tg.elem_area[e] for e in es; init = 0.0) - Ec)
+        push!(source[c.name], sum(v(sol.source[e]) * tg.elem_area[e] for e in es; init = 0.0) - Ec + Lc)
         push!(released[c.name], sum(rel[e] for e in es; init = 0.0))
         haskey(absorbed, c.name) && push!(absorbed[c.name], bal.absorbed[c.name] - Ec)
     end
@@ -989,6 +994,17 @@ end
 
 _columns(v, n) = isempty(v) ? zeros(n, 0) : reduce(hcat, v)
 _nan_inf(x) = isnan(x) ? Inf : x
+
+# Returns the flux (TW/mm²) that drives the heat front of thin-foil element `e` of the
+# solution: the incident flux and, with `laser_front` (`BurnthroughAlbedo`), that share of
+# the inward half of the element's laser conversion, `η P/(A (1 + α_b))`. `leak` is the
+# `_conversion_leak` of the solution.
+function _front_flux(m::BurnthroughAlbedo, sol, e, leak)
+    H = ForwardDiff.value(sol.H[e])
+    m.laser_front == 0 && return H
+    ηP = ForwardDiff.value(sol.converted[e]) + (leak === nothing ? 0.0 : leak[e])
+    return H + m.laser_front * ηP / (1 + sol.intact[e])
+end
 
 # A value computed from a target and kept while the target stays the same object.
 mutable struct _TargetCache{F}

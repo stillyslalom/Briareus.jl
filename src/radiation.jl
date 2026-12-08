@@ -785,7 +785,8 @@ Fields:
   `energy_balance`);
 - `time`;
 - `converted`: the part of `source` converted from laser light (TW/mm²), from every
-  color and without the emission of a re-emitting wall;
+  color and without the emission of a re-emitting wall, net of the share that a
+  burned-through foil with `conversion_leak` leaks (`BurnthroughAlbedo`);
 - `laser3`: the 3ω part of `laser` (TW per element; `laser` itself without
   `unconverted`), from which [`spectral_solve`](@ref) forms its default M-band.
 
@@ -925,7 +926,11 @@ function solve(m::RadiationModel, P::AbstractVector; time = 0.0, albedo = nothin
         throw(ArgumentError("guess is a solution of a model with other elements"))
     α, intact, tr, E = albedo === nothing ? _albedos(t, time, warm ? guess.H : nothing, burnthrough) :
                        (a = collect(Float64, albedo); (a, a, zero(a), nothing))
-    S0 = S
+    # The converted source net of the share that burned-through foils leak (`conversion_leak`)
+    Sx = S
+    net(g) = g === nothing ? Sx : Sx .* (1 .- g)
+    S0 = net(_leak_shares(t, intact, tr))
+    S = S0
     E === nothing || (S = S0 .+ E)
     B = H = nothing
     δ, δprev, ω, its, Δprev = 0.0, Inf, 1.0, 0, α
@@ -972,6 +977,7 @@ function solve(m::RadiationModel, P::AbstractVector; time = 0.0, albedo = nothin
             α, intact, tr = _relax(α, αn, ω), _relax(intact, intactn, ω), _relax(tr, trn, ω)
             E = _relax(E, En, ω)
         end
+        S0 = net(_leak_shares(t, intact, tr))
         S = E === nothing ? S0 : S0 .+ E
     end
     converged = !iterate || δ < tol
@@ -979,6 +985,31 @@ function solve(m::RadiationModel, P::AbstractVector; time = 0.0, albedo = nothin
     return RadiationSolution(m, laser, S, B, H, α, intact, tr, Float64(time), S0,
                              laser3 === laser ? laser : convert(Vector{eltype(laser)}, laser3),
                              its, iterate ? Float64(δ) : 0.0, converged)
+end
+
+# Returns the share of the laser-converted x-rays of each element that leaks out through
+# a burned-through foil with `conversion_leak` (`BurnthroughAlbedo`), `τ α_b/(1 + α_b)`
+# with `τ` the transmitted fraction and `α_b` the intact albedo, or `nothing` when no
+# component leaks.
+function _leak_shares(t::Target, intact, tr)
+    g = nothing
+    for (ci, c) in enumerate(t.components)
+        a = c.material.albedo
+        a isa BurnthroughAlbedo && a.conversion_leak || continue
+        g === nothing && (g = zeros(nelements(t)))
+        for e in t.comp_elems[ci]
+            g[e] = tr[e] * intact[e] / (1 + intact[e])
+        end
+    end
+    return g
+end
+
+# Returns the leaked x-ray flux per element (TW/mm²) of a solution, from its net converted
+# source, or `nothing` when no component leaks.
+function _conversion_leak(s::RadiationSolution)
+    g = _leak_shares(s.model.target, s.intact, s.transmission)
+    g === nothing && return nothing
+    return [g[e] < 1 ? ForwardDiff.value(s.converted[e]) * g[e] / (1 - g[e]) : 0.0 for e in eachindex(g)]
 end
 
 _relax(x, xn, ω) = x .+ ω .* (xn .- x)
@@ -1122,7 +1153,9 @@ which is the power that leaves the geometry without reaching any element. The lo
 `sol.transmission`, and the absorbed part `(1-α-τ)HA`. With the default `transmission`
 `T`, `τ = sT` and `α = (1-sT)α_before`, with `s` the progress of the transition, so the
 foil absorbs `(1-sT)(1-α_before)HA`. With an explicit `after`, `τ = α_before-α`, and the
-foil absorbs `(1-α_before)HA`, as if intact. A capsule with a `CapsuleAlbedo` absorbs
+foil absorbs `(1-α_before)HA`, as if intact. A burned-through foil with `conversion_leak`
+leaks part of its laser-converted x-rays before they enter the enclosure. That part is
+counted in `source` (which stays Σ ηPᵢ) and in the foil's `transmitted`. A capsule with a `CapsuleAlbedo` absorbs
 `(1-α_c)(R/R₀)² HA`, the share of its effective sphere, plus its `outside` share
 `a_out (1-(R/R₀)²) HA`. This is the power of ``E_{cap}``, which `energy_budget`
 integrates over a `drive_history`. `source ≈ Σabsorbed + Σescaped + Σtransmitted + lost`.
@@ -1135,6 +1168,8 @@ function energy_balance(s::RadiationSolution; by::Symbol = :part)
     m = s.model
     t = m.target
     α, τ = s.albedo, s.transmission
+    L = _conversion_leak(s)
+    leak(e) = L === nothing ? 0.0 : L[e] * t.elem_area[e]
     absorbed = Dict{Symbol,Float64}()
     escaped = Dict{Symbol,Float64}()
     transmitted = Dict{Symbol,Float64}()
@@ -1150,14 +1185,14 @@ function energy_balance(s::RadiationSolution; by::Symbol = :part)
             add!(escaped, n, sum(P, es; init = 0.0))
         elseif _transmits(c.material.albedo)
             add!(absorbed, n, sum((1 - α[e] - τ[e]) * P(e) for e in es; init = 0.0))
-            add!(transmitted, n, sum(τ[e] * P(e) for e in es; init = 0.0))
+            add!(transmitted, n, sum(τ[e] * P(e) + leak(e) for e in es; init = 0.0))
         else
             add!(absorbed, n, sum((1 - α[e]) * P(e) for e in es; init = 0.0))
         end
     end
     lost = sum(ForwardDiff.value(s.B[e]) * t.elem_area[e] * c for (e, c) in
                enumerate(closure_error(m.F)); init = 0.0)
-    source = sum(ForwardDiff.value(s.source[e]) * t.elem_area[e] for e in 1:nelements(t))
+    source = sum(ForwardDiff.value(s.source[e]) * t.elem_area[e] + leak(e) for e in 1:nelements(t))
     return (; source, absorbed, escaped, transmitted, lost)
 end
 
