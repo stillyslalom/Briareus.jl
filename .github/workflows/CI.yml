@@ -66,6 +66,10 @@ jobs:
           # Coverage is not uploaded, and Julia 1.13 miscompiles the inlined
           # point-to-polygon view-factor kernel under --code-coverage (wrong values).
           coverage: false
+          # On CompatHelper PRs the action forces the latest compatible version of every
+          # dependency, and the latest JET (a test-only extra) needs a newer Julia than the
+          # LTS, so the LTS jobs could not resolve. Julia 1 keeps the check.
+          force_latest_compatible_version: ${{ matrix.version == 'lts' && 'false' || 'auto' }}
   gui:
     name: BriareusGUI - Julia ${{ matrix.version }}
     runs-on: ubuntu-latest
