@@ -391,7 +391,7 @@ The power scales of a phased design per key and phase, from
 [`power_scale_table`](@ref). The table has a row per key (`keys`, the group keys of the
 scales in order of first appearance) and a column per scaled phase (`phases`).
 `scales[i, j]` is the scale of `keys[i]` in `phases[j]`, and `NaN` where that key has no
-scale in the phase. The text display prints the table and the least, mean and largest
+scale in the phase. The text display shows the table and the least, mean and largest
 scale of each phase for the log of a study; other reports use the fields.
 """
 struct PowerScaleTable{K}
@@ -890,7 +890,8 @@ function _same_points(a::DepositionOperator, b::DepositionOperator)
     (a.profile === nothing) == (b.profile === nothing) || return false
     a.profile === nothing || (a.profile.taper == b.profile.taper && a.envelope == b.envelope) || return false
     return a.ports == b.ports && same(a.dirs, b.dirs) && same(a.pts, b.pts) && same(a.w, b.w) &&
-           same(a.normal, b.normal) && same(a.mask, b.mask) && same(a.dest, b.dest)
+           same(a.side, b.side) && same(a.side_normal, b.side_normal) && same(a.mask, b.mask) &&
+           same(a.dest, b.dest)
 end
 
 PhasedScenario(pointing, phases::Phase...; kwargs...) = PhasedScenario(pointing, collect(Phase, phases); kwargs...)
@@ -1169,8 +1170,8 @@ _same_mesh(a::Target, b::Target) =
 # The operator `op` on the target `t` of the same mesh.
 _on_target(op::DepositionOperator, t::Target) =
     op.target === t ? op :
-    DepositionOperator(t, op.ports, op.dirs, op.pts, op.w, op.normal, op.mask, op.dest, op.plan, op.profile,
-                       op.envelope)
+    DepositionOperator(t, op.ports, op.dirs, op.pts, op.w, op.side, op.side_normal, op.mask, op.dest, op.plan,
+                       op.profile, op.envelope)
 
 # Returns the phased scenario that the optimizer uses on the VisRad profile with its hard
 # cut, with the scenario of each phase tapered (`_tapered(::Scenario)`). Returns `nothing`

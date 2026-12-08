@@ -109,7 +109,7 @@ On the NIF hohlraum, the clipped power then matches ray traces, averaged over ns
 241–361, to 1% from 1e-4 to 5% of a beam, 2.5% at 1e-6, and 0.6% up to 50%. It is also
 smooth in the aim. Element values do not depend on these two keywords.
 
-Each point stores its area weight, the normal of the lit side and a bitmask of which of
+Each point stores its area weight, the lit side of its triangle, and a bitmask of which of
 the `ncone` f-cone directions reach it from the lens without hitting another surface.
 These depend only on the target and the beam *directions*, so the operator stays valid
 as pointing, defocus, spot size and power change. Deposition is then a smooth function of
@@ -146,7 +146,8 @@ struct DepositionOperator
     dirs::Vector{Vector{Vec3}}     # cone directions per beam
     pts::Vector{Vector{Vec3}}
     w::Vector{Vector{Float64}}     # area weight (mm²)
-    normal::Vector{Vector{Vec3}}   # normal of the lit side
+    side::Vector{Vector{Int32}}    # lit triangle side, an index into `side_normal`
+    side_normal::Vector{Vec3}      # normal of each triangle side: 2i-1 the front of triangle i, 2i its back
     mask::Vector{Vector{UInt16}}   # visible cone directions (bit j-1 set: direction j)
     dest::Vector{Vector{Int32}}    # > 0: element; < 0: -(component) for an unmodeled back side
     plan::_DepositPlan             # work units of the threaded `deposit`
@@ -197,12 +198,21 @@ function _deposit_plan(ne::Integer, dest::Vector{Vector{Int32}}, pts::Vector{Vec
     return _DepositPlan(boff, back, sortperm(cost; rev = true), [_point_tiles(P) for P in pts])
 end
 
-DepositionOperator(t::Target, ports, dirs, pts, w, normal, mask, dest,
+DepositionOperator(t::Target, ports, dirs, pts, w, side, side_normal, mask, dest,
                    profile::Union{Nothing,VisRadProfile} = nothing, envelope = Float64[]) =
-    DepositionOperator(t, ports, dirs, pts, w, normal, mask, dest, _deposit_plan(nelements(t), dest, pts),
-                       profile, envelope)
-DepositionOperator(t::Target, ports, dirs, pts, w, normal, mask, dest, plan::_DepositPlan) =
-    DepositionOperator(t, ports, dirs, pts, w, normal, mask, dest, plan, nothing, Float64[])
+    DepositionOperator(t, ports, dirs, pts, w, side, side_normal, mask, dest,
+                       _deposit_plan(nelements(t), dest, pts), profile, envelope)
+DepositionOperator(t::Target, ports, dirs, pts, w, side, side_normal, mask, dest, plan::_DepositPlan) =
+    DepositionOperator(t, ports, dirs, pts, w, side, side_normal, mask, dest, plan, nothing, Float64[])
+
+# Returns the normals of the triangle sides of `t`, indexed as `DepositionOperator.side`.
+function _side_normals(t::Target)
+    ns = Vector{Vec3}(undef, 2length(t.tri_normal))
+    for (i, n) in enumerate(t.tri_normal)
+        ns[2i-1], ns[2i] = n, -n
+    end
+    return ns
+end
 
 function DepositionOperator(t::Target, beams::AbstractVector{<:Beam}; level::Integer = 1,
                             ncone::Integer = 13, resolution = 0.3, reach = 2.0,
@@ -237,23 +247,23 @@ function DepositionOperator(t::Target, beams::AbstractVector{<:Beam}; level::Int
     ne, nc = nelements(t), length(t.components)
     pts = Vector{Vector{Vec3}}(undef, nb)
     w = Vector{Vector{Float64}}(undef, nb)
-    normal = Vector{Vector{Vec3}}(undef, nb)
+    side = Vector{Vector{Int32}}(undef, nb)
     mask = Vector{Vector{UInt16}}(undef, nb)
     dest = Vector{Vector{Int32}}(undef, nb)
     _tforeach(nb) do bi
-        pts[bi], w[bi], normal[bi], mask[bi], dest[bi] = _join_points(view(parts, :, bi), ne, nc)
+        pts[bi], w[bi], side[bi], mask[bi], dest[bi] = _join_points(view(parts, :, bi), ne, nc)
         # The points of the units are copied: release them.
         fill!(view(parts, :, bi), _no_points())
     end
     envelope = profile === nothing ? Float64[] : [_vr_envelope(profile, b) for b in beams]
-    return DepositionOperator(t, [b.port for b in beams], [g.ds for g in geo], pts, w, normal,
-                              mask, dest, profile, envelope)
+    return DepositionOperator(t, [b.port for b in beams], [g.ds for g in geo], pts, w, side,
+                              _side_normals(t), mask, dest, profile, envelope)
 end
 
-const _OperatorPoints = @NamedTuple{P::Vector{Vec3}, W::Vector{Float64}, N::Vector{Vec3},
+const _OperatorPoints = @NamedTuple{P::Vector{Vec3}, W::Vector{Float64}, S::Vector{Int32},
                                     M::Vector{UInt16}, D::Vector{Int32}}
 
-_no_points() = _OperatorPoints((Vec3[], Float64[], Vec3[], UInt16[], Int32[]))
+_no_points() = _OperatorPoints((Vec3[], Float64[], Int32[], UInt16[], Int32[]))
 
 # Scratch space of one task of the operator build. It holds the points and visibility of
 # one triangle (`_visible_directions`), the rule and panel ends of a back side
@@ -268,13 +278,13 @@ struct _OperatorScratch
     vcuts::Vector{Float64}
     P::Vector{Vec3}
     W::Vector{Float64}
-    N::Vector{Vec3}
+    S::Vector{Int32}
     M::Vector{UInt16}
     D::Vector{Int32}
 end
 
 _OperatorScratch() = _OperatorScratch(Vec3[], Vec3[], UInt16[], Tuple{Float64,Float64}[], Float64[],
-                                      Float64[], Float64[], Vec3[], Float64[], Vec3[], UInt16[], Int32[])
+                                      Float64[], Float64[], Vec3[], Float64[], Int32[], UInt16[], Int32[])
 
 # Joins the points of one beam from its work units `col` and sorts them by destination:
 # elements ascending, then back sides by component. The sort is stable, so the points of
@@ -292,15 +302,15 @@ function _join_points(col, ne::Integer, nc::Integer)
         start[k] += start[k-1]
     end
     n = start[end]
-    P, W, N = Vector{Vec3}(undef, n), Vector{Float64}(undef, n), Vector{Vec3}(undef, n)
+    P, W, S = Vector{Vec3}(undef, n), Vector{Float64}(undef, n), Vector{Int32}(undef, n)
     M, D = Vector{UInt16}(undef, n), Vector{Int32}(undef, n)
     for p in col
         for i in eachindex(p.D)
             j = (start[key(p.D[i])] += 1)
-            P[j], W[j], N[j], M[j], D[j] = p.P[i], p.W[i], p.N[i], p.M[i], p.D[i]
+            P[j], W[j], S[j], M[j], D[j] = p.P[i], p.W[i], p.S[i], p.M[i], p.D[i]
         end
     end
-    return P, W, N, M, D
+    return P, W, S, M, D
 end
 
 # Returns the beam quantities, as Float64 values, that the sampling of the operator
@@ -335,7 +345,7 @@ end
 function _operator_points(t::Target, g, tris, rules, ε, level, maxlevel, resolution, reach, shadow,
                           back, sc::_OperatorScratch)
     (; k, ds, amin, extent, focus, cone) = g
-    empty!(sc.P); empty!(sc.W); empty!(sc.N); empty!(sc.M); empty!(sc.D)
+    empty!(sc.P); empty!(sc.W); empty!(sc.S); empty!(sc.M); empty!(sc.D)
     # Cache the rays toward the lens and the last leaf that blocked each one.
     cache = (; dirs = -ds, invs = [_safe_inv(-d) for d in ds], leaf = zeros(Int32, length(ds)), sc)
     for tri in tris
@@ -343,6 +353,7 @@ function _operator_points(t::Target, g, tris, rules, ε, level, maxlevel, resolu
         c = dot(k, n)
         c == 0 && continue
         side_n = c < 0 ? n : -n            # normal of the lit side
+        side = Int32(c < 0 ? 2tri - 1 : 2tri)   # its index in `_side_normals(t)`
         e = c < 0 ? t.tri_front[tri] : t.tri_back[tri]
         target_id = e > 0 ? e : -t.tri_comp[tri]
         A = t.tri_area[tri]
@@ -358,7 +369,7 @@ function _operator_points(t::Target, g, tris, rules, ε, level, maxlevel, resolu
             # On an unmodeled back side only the total matters (see `_backside_points!`).
             lv = 0
             if near
-                _backside_points!(t, tri, back, amin, side_n, target_id, ds, ε, cache) && continue
+                _backside_points!(t, tri, back, amin, side_n, side, target_id, ds, ε, cache) && continue
                 # The shoulder of a clipped spot is deposited within a spot semi-axis of an
                 # open edge, so those triangles get the finer resolution.
                 res = back.rimdist[tri] <= extent / 2.5 ? back.resolution : back.coarse
@@ -373,17 +384,18 @@ function _operator_points(t::Target, g, tris, rules, ε, level, maxlevel, resolu
             lv = min(lv + shadow, maxlevel)
             xs, ms = _visible_directions(t, rules[lv+1][1], v0, e1, e2, side_n, ds, ε, cache)
         end
-        _push_points!(sc, xs, ms, rules[lv+1][2], A, side_n, target_id)
+        _push_points!(sc, xs, ms, rules[lv+1][2], A, side, target_id)
     end
-    return _OperatorPoints((copy(sc.P), copy(sc.W), copy(sc.N), copy(sc.M), copy(sc.D)))
+    return _OperatorPoints((copy(sc.P), copy(sc.W), copy(sc.S), copy(sc.M), copy(sc.D)))
 end
 
-# Adds the points `xs` of a triangle with area `A` and quadrature weights `wq` to the
-# points of the work unit in `sc`, except those that no cone direction reaches.
-function _push_points!(sc::_OperatorScratch, xs, ms, wq, A, side_n, target_id)
+# Adds the points `xs` on the side `side` of a triangle with area `A` and quadrature
+# weights `wq` to the points of the work unit in `sc`, except those that no cone
+# direction reaches.
+function _push_points!(sc::_OperatorScratch, xs, ms, wq, A, side, target_id)
     for (x, m, w) in zip(xs, ms, wq)
         m == 0 && continue
-        push!(sc.P, x); push!(sc.W, A * w); push!(sc.N, side_n); push!(sc.M, m); push!(sc.D, target_id)
+        push!(sc.P, x); push!(sc.W, A * w); push!(sc.S, side); push!(sc.M, m); push!(sc.D, target_id)
     end
     return nothing
 end
@@ -510,7 +522,7 @@ end
 # across the triangle and `coarse` along an open edge. The points are added to the work
 # unit in `cache.sc`. Returns false, with no points added, for a triangle off the open
 # boundary.
-function _backside_points!(t::Target, tri, back, amin, side_n, target_id, ds, ε, cache)
+function _backside_points!(t::Target, tri, back, amin, side_n, side, target_id, ds, ε, cache)
     f = back.flags[tri]
     f == 0 && return false
     E(j) = (f >> (mod1(j, 3) - 1)) & 0x1 == 0x1      # edge j: vertex j to j+1
@@ -547,7 +559,7 @@ function _backside_points!(t::Target, tri, back, amin, side_n, target_id, ds, ε
         end
     end
     xs, ms = _visible_directions(t, bary, v0, e1, e2, side_n, ds, ε, cache)
-    _push_points!(sc, xs, ms, wq, t.tri_area[tri], side_n, target_id)
+    _push_points!(sc, xs, ms, wq, t.tri_area[tri], side, target_id)
     return true
 end
 
@@ -563,7 +575,7 @@ _fullmask(ds) = UInt16((1 << length(ds)) - 1)
 "Operator restricted to the beams `idx` (same order as `idx`)."
 Base.getindex(op::DepositionOperator, idx::AbstractVector{<:Integer}) =
     DepositionOperator(op.target, op.ports[idx], op.dirs[idx], op.pts[idx], op.w[idx],
-                       op.normal[idx], op.mask[idx], op.dest[idx], op.profile,
+                       op.side[idx], op.side_normal, op.mask[idx], op.dest[idx], op.profile,
                        op.profile === nothing ? Float64[] : op.envelope[idx])
 
 function Base.show(io::IO, op::DepositionOperator)
@@ -903,7 +915,8 @@ end
         return _sum_points_visrad(sink, op, bi, _VRFrame(f, op.envelope[bi], prof.taper),
                                   _VRFrame(fv, op.envelope[bi], prof.taper), r, T, η)
     ds = op.dirs[bi]
-    P, W, Nr, M, D = op.pts[bi], op.w[bi], op.normal[bi], op.mask[bi], op.dest[bi]
+    P, W, S, M, D = op.pts[bi], op.w[bi], op.side[bi], op.mask[bi], op.dest[bi]
+    Ns = op.side_normal
     αmax, βmax = maximum(abs, α), maximum(abs, β)
     o = _origin_coords(f)
     acc = zero(T)
@@ -913,7 +926,7 @@ end
         _beyond(fv, αmax, βmax, suv) && continue
         m = T === Float64 ? M[q] : _live_directions(fv, α, β, M[q], suv)
         m == 0 && continue
-        val = W[q] * _cone_intensity(f, ds, α, β, κ, m, _cone_coords(f, o, x, suv), Nr[q], η)
+        val = W[q] * _cone_intensity(f, ds, α, β, κ, m, _cone_coords(f, o, x, suv), Ns[S[q]], η)
         sink(D[q], val)
         acc += val
     end
@@ -988,7 +1001,7 @@ end
 # partials that every point shares (`_vr_coords(f, x, uvs)`).
 function _sum_points_visrad(sink::F, op::DepositionOperator, bi, f::_VRFrame, fv::_VRFrame{Float64},
                             r, ::Type{T}, η = nothing) where {F,T}
-    P, W, Nr, D = op.pts[bi], op.w[bi], op.normal[bi], op.dest[bi]
+    P, W, S, D, Ns = op.pts[bi], op.w[bi], op.side[bi], op.dest[bi], op.side_normal
     tiles = op.plan.tiles[bi]
     k = f.k
     acc = zero(T)
@@ -999,7 +1012,7 @@ function _sum_points_visrad(sink::F, op::DepositionOperator, bi, f::_VRFrame, fv
             x = P[q]
             uvs = _vr_coords(fv, x)
             _vr_far(fv, uvs...) && continue
-            val = W[q] * _vr_intensity(f, _vr_coords(f, x, uvs)...) * _absorbed(η, abs(dot(Nr[q], k)))
+            val = W[q] * _vr_intensity(f, _vr_coords(f, x, uvs)...) * _absorbed(η, abs(dot(Ns[S[q]], k)))
             sink(D[q], val)
             acc += val
         end

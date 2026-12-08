@@ -723,8 +723,8 @@ const _OPT_TAPER = 1.0
 function _tapered(op::DepositionOperator)
     prof = op.profile
     (prof === nothing || prof.taper > 0) && return nothing
-    return DepositionOperator(op.target, op.ports, op.dirs, op.pts, op.w, op.normal, op.mask, op.dest,
-                              op.plan, VisRadProfile(prof.envelope, _OPT_TAPER), op.envelope)
+    return DepositionOperator(op.target, op.ports, op.dirs, op.pts, op.w, op.side, op.side_normal, op.mask,
+                              op.dest, op.plan, VisRadProfile(prof.envelope, _OPT_TAPER), op.envelope)
 end
 
 _tapered(::_AbstractScenario) = nothing

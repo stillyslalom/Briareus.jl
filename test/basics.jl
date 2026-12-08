@@ -295,8 +295,8 @@ end
     opc = DepositionOperator(tc, qc)
     small = Briareus._deposit_plan(nelements(tc), opc.dest, opc.pts; unit = 64)
     @test size(small.boff, 1) > 10 && length(small.back) > length(qc)
-    fine = DepositionOperator(tc, opc.ports, opc.dirs, opc.pts, opc.w, opc.normal, opc.mask,
-                              opc.dest, small)
+    fine = DepositionOperator(tc, opc.ports, opc.dirs, opc.pts, opc.w, opc.side, opc.side_normal,
+                              opc.mask, opc.dest, small)
     serial(o, bs) = (E = zeros(nelements(tc)); L = zeros(length(tc.components));
                      pb = [Briareus._deposit_beam!(E, L, o, bi, Briareus.BeamFrame(bs[bi]))
                            for bi in eachindex(bs)]; (E, L, pb))
