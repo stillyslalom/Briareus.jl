@@ -53,6 +53,82 @@ end
 const CH_IONS = [(0.5, 6.0, 12.011), (0.5, 1.0, 1.008)]
 
 """
+    RayBypass(; profile = VisRadProfile(), cell = 0.1, normalize = :group, nsteps = 5,
+              rtol = 1e-4)
+
+The exchange of a [`CBET`](@ref) zone resolved across the crossing plane (ray bypass),
+set with `CBET(...; bypass)` or [`ray_bypass`](@ref). The reduced model lets every pair of
+beams at an LEH exchange power as if the two beams overlapped fully, at the peak intensity
+of each. At the LEH the beams of one hemisphere are about 1 mm wide, and their axes cross
+the plane up to about 1 mm from the hohlraum axis, so most pairs overlap only in part, and
+a repointed quad changes its overlap with the others. Here the plane of the zone is divided
+into square cells of side `cell` (mm), and the power of each beam is spread over the cells
+by its profile on the plane: `profile` is a [`VisRadProfile`](@ref) or `nothing` for the
+f-cone model of [`intensity`](@ref). The coupled exchange of the reduced model then runs
+in every cell, on the power of the beams in that cell and at their local intensities, so
+that the ion-wave clamp acts on the local intensity. A beam has no exchange in the cells
+that a partner misses, and its power there passes the crossing unchanged. A beam can
+therefore lose no more than its power in the overlap. Where a weak ray crosses the core of
+a strong beam, the local beat wave stays below the clamp and the weak ray grows at the
+linear gain, many times the clamped gain of the reduced model. The exchange of a cell is
+therefore integrated with RK4 steps of at most 1/`nsteps` and shorter where the local
+rates are large.
+
+The cost is that of a reduced exchange per cell and per solution of step 2 below: about
+1–3 s per call (both zones) for 192 NIF beams on 8 threads at `cell = 0.1`, and half that
+at `cell = 0.15`, which changes beam powers by less than 10⁻³.
+
+The pair coefficients (gain, interaction length, ion-wave amplitude) are those of the
+reduced model, scaled so that two identical, coincident beams of uniform intensity
+exchange as in the reduced model. Calibrations such as
+[`hybride_cbet`](@ref Briareus.Benchmarks.hybride_cbet) fix the total transfer between the
+cones, which the partial overlaps would change. With `normalize = :group`, the gains are
+therefore renormalized at every call, for the powers, plasma and pointing of that call:
+
+1. Each pair of beam groups (`Beam.group`, the cones) takes a factor on its gains and one
+   on its ion-wave amplitude. These give it the exchange of the reduced model at low gain,
+   where the exchange of a pair is the gain times the overlap integral of the two
+   intensities, and in the clamped limit, where it scales with the overlap of the square
+   roots of the two intensities (the Bhattacharyya coefficient of the two profiles).
+2. A further gain factor on each pair of different groups is then solved for (jointly,
+   since the pairs share donors) until the power that each pair exchanges, summed over
+   the cells, equals the exchange of the reduced model between the two groups to `rtol`.
+   Pairs whose reduced exchange is below 10⁻⁹ of the total power, or has another sign
+   than the first bypass solution, keep the factor of step 1. The factor is limited to
+   [0.01, 100]; where the overlaps cannot carry the exchange of the reduced model even
+   then, as when it moves most of a cone's power, the pair exchanges less.
+
+The power of each group therefore leaves a zone as in the reduced model, for the beams
+that enter it. The 3D content is the distribution of each group pair's exchange over the
+beams of the two groups, by their overlaps and local intensities, and the bypass of the
+rays that miss a partner. In a [`TwoZoneCBET`](@ref) the inside zone receives beams whose
+powers the outside zone has redistributed, so the group totals after both zones can depart
+slightly from the reduced model's (by 10⁻⁵ of the exchange for the NIF quads of the tests
+under `hybride_cbet`). With `normalize = :none` the overlaps act unscaled, and a
+calibrated model is no longer calibrated.
+
+Sums are taken in a fixed order, so the result is the same for every thread count.
+"""
+struct RayBypass
+    profile::Union{Nothing,VisRadProfile}
+    cell::Float64
+    normalize::Symbol
+    nsteps::Int
+    rtol::Float64
+    function RayBypass(profile, cell, normalize, nsteps, rtol)
+        cell > 0 || throw(ArgumentError("cell must be positive (got $cell)"))
+        normalize in (:group, :none) ||
+            throw(ArgumentError("normalize must be :group or :none (got $normalize)"))
+        nsteps >= 1 || throw(ArgumentError("nsteps must be at least 1 (got $nsteps)"))
+        rtol > 0 || throw(ArgumentError("rtol must be positive (got $rtol)"))
+        return new(profile, Float64(cell), normalize, Int(nsteps), Float64(rtol))
+    end
+end
+
+RayBypass(; profile = VisRadProfile(), cell::Real = 0.1, normalize::Symbol = :group,
+          nsteps::Integer = 5, rtol::Real = 1e-4) = RayBypass(profile, cell, normalize, nsteps, rtol)
+
+"""
     CBET(; leh_z, ne_nc = 0.06, Te = 5000, Ti = 1500, ions = CH_IONS, mach = 1.0,
          flow = nothing, length = 1.5, polarization = :smoothed, multiplier = 1.0,
          nsteps = 20)
@@ -90,6 +166,11 @@ as a laser–plasma model (`apply_lpi`, `Scenario(...; lpi)`).
   i.e. a factor `min(1, clamp/δn)`, as in HYDRA's inline model, so its clamp values carry
   over one to one. At δn = clamp the smooth factor is √2 lower.
 
+- `bypass` — `nothing` (default) for the reduced model, in which every pair of beams
+  overlaps fully, or a [`RayBypass`](@ref) for the exchange resolved across the crossing
+  plane, where the rays of a beam that miss a partner keep their power
+  ([`ray_bypass`](@ref)).
+
 Any plasma parameter and `multiplier` may be a number, a function of time (ns), or a
 `(times, values)` table. The exchange of each pair uses the geometric-mean beam area at
 the LEH, so total power is conserved. The coupled exchange is integrated with `nsteps` RK4
@@ -113,6 +194,7 @@ Base.@kwdef struct CBET <: LaserPlasmaModel
     clamp::Any = 0.002
     saturation::Symbol = :smooth
     nsteps::Int = 20
+    bypass::Union{Nothing,RayBypass} = nothing
 end
 
 "Plasma parameters of `m` at time `t` as a NamedTuple (SI densities, eV, m/s flow)."
@@ -234,7 +316,15 @@ function _apply_cbet(m::CBET, beams::AbstractVector{<:Beam}, time, threaded::Boo
     _cbet_couplings!(Ks, Ds, _cbet_state(m, time), m.length, beams, idxs, geos, tasks, threaded)
     Pls = [P[idx] for idx in idxs]
     Aeffs = [[g[2] for g in geo] for geo in geos]
-    _cbet_exchanges!(Pls, Ks, Ds, Aeffs, sat, m.nsteps, threaded)
+    if m.bypass === nothing
+        _cbet_exchanges!(Pls, Ks, Ds, Aeffs, sat, m.nsteps, threaded)
+    else
+        for (l, idx) in enumerate(idxs)
+            bl = beams[idx]
+            _bypass_exchange!(Pls[l], Ks[l], Ds[l], Aeffs[l], bl, first(bl).port[3] > 0 ? zL : -zL,
+                              m.bypass, sat, m.nsteps, threaded)
+        end
+    end
     for (idx, Pl) in zip(idxs, Pls)
         P[idx] = Pl
     end
@@ -381,6 +471,306 @@ end
 
 apply_lpi(m::TwoZoneCBET, beams::AbstractVector{<:Beam}, time = 0.0) =
     apply_lpi(m.inside, apply_lpi(m.outside, beams, time), time)
+
+"""
+    ray_bypass(m::CBET, bypass = RayBypass()) -> CBET
+    ray_bypass(m::TwoZoneCBET, bypass = RayBypass()) -> TwoZoneCBET
+
+`m` with the exchange resolved across the crossing plane ([`RayBypass`](@ref)) in every
+zone, e.g. `ray_bypass(hybride_cbet())`. `bypass = nothing` restores the reduced model.
+"""
+ray_bypass(m::CBET, bypass::Union{Nothing,RayBypass} = RayBypass()) =
+    _cbet_with(m, Dict{Symbol,Any}(:bypass => bypass))
+ray_bypass(m::TwoZoneCBET, bypass::Union{Nothing,RayBypass} = RayBypass()) =
+    TwoZoneCBET(ray_bypass(m.outside, bypass), ray_bypass(m.inside, bypass))
+
+# The ray-bypass exchange (`RayBypass`) of the beams `bs` of one LEH, whose plane is z = zL,
+# in place on their powers `x`. K, D and Aeff are the reduced model's pair coefficients
+# (K = g ℓ / Ā) and effective areas.
+function _bypass_exchange!(x::AbstractVector, K::AbstractMatrix{Tk}, D, Aeff, bs, zL, rb::RayBypass,
+                           sat, nsteps, threaded::Bool) where {Tk}
+    n = length(bs)
+    pts, a = _bypass_grid(bs, zL, rb.cell)
+    kz = [abs(direction(b)[3]) for b in bs]
+    W = _bypass_weights(Tk, bs, pts, rb.profile, threaded)
+    Ab = [sqrt(Aeff[p] * Aeff[q]) for p in 1:n, q in 1:n]
+    groups = unique(b.group for b in bs)
+    gi = [findfirst(==(b.group), groups) for b in bs]
+    ng = length(groups)
+    ρK, ρD = _bypass_norm(x, K, Ab, W, kz, a, gi, ng, rb.normalize)
+    # in-cell coefficients: K_c = ρK g ℓ / √(A_p A_q) with the normal areas A = |k_z| a of
+    # the cell, so that identical, coincident flat beams reproduce the reduced model
+    K0 = [p == q ? zero(Tk) : ρK[p, q] * K[p, q] * Ab[p, q] / (a * sqrt(kz[p] * kz[q])) for p in 1:n, q in 1:n]
+    Dn = [ρD[p, q] * D[p, q] for p in 1:n, q in 1:n]
+    thr = [1e-6 * maximum(ForwardDiff.value, view(W, :, p)) for p in 1:n]
+    ncell = size(W, 1)
+    acts = [[p for p in 1:n if ForwardDiff.value(W[c, p]) > thr[p]] for c in 1:ncell]
+    xT = Tk.(x)
+    Pc = Matrix{Tk}(undef, ncell, n)
+    Ecs = [zeros(Tk, ng, ng) for _ in 1:ncell]
+    # all cells at the group-pair gain factors λ; returns the group-pair exchange (power
+    # gained by group i from group j) summed over the cells in cell order
+    function run!(λ)
+        Kn = [K0[p, q] * λ[gi[p], gi[q]] for p in 1:n, q in 1:n]
+        function cell!(c)
+            act = acts[c]
+            for p in 1:n
+                Pc[c, p] = xT[p] * W[c, p]
+            end
+            fill!(Ecs[c], zero(Tk))
+            length(act) < 2 && return nothing
+            xc = Tk[Pc[c, p] for p in act]
+            _bypass_cell!(xc, Kn[act, act], Dn[act, act], kz[act] .* a, sat, rb.nsteps, gi[act], Ecs[c])
+            for (i, p) in enumerate(act)
+                Pc[c, p] = xc[i]
+            end
+            return nothing
+        end
+        if threaded
+            Threads.@threads for c in 1:ncell
+                cell!(c)
+            end
+        else
+            foreach(cell!, 1:ncell)
+        end
+        return reduce(+, Ecs)
+    end
+    λ = ones(Tk, ng, ng)
+    E = run!(λ)
+    if rb.normalize === :group
+        # the reduced model's group-pair exchange, the target of each inter-group factor
+        E1 = zeros(Tk, ng, ng)
+        on = findall(v -> ForwardDiff.value(v) > 0, xT)
+        length(on) > 1 && _bypass_cell!(xT[on], K[on, on], D[on, on], Aeff[on], sat, nsteps, gi[on], E1)
+        _bypass_match!(run!, λ, E, E1, sum(ForwardDiff.value, xT), rb.rtol)
+    end
+    for p in 1:n
+        # a beam that misses the grid entirely (no weight) passes unchanged
+        x[p] = iszero(sum(view(W, :, p))) ? x[p] : sum(view(Pc, :, p))
+    end
+    return x
+end
+
+# Solves for the gain factors λ_ij of the pairs of groups (i < j) at which the bypass
+# exchange E_ij equals the reduced model's E1_ij to rtol of it, jointly: the pairs share
+# donors, so raising one factor lowers the exchange of the others. Broyden's method on
+# y = ln λ against f = ln(E/E1), from the Jacobian I (exchange proportional to the gain),
+# with steps of at most 0.7 in y and halved while a ratio E/E1 is not positive. The
+# iteration stops when no halving keeps every sign, or when the largest |f| has not fallen
+# by 1% in four iterations (the overlaps cannot carry the exchange), and returns the best
+# factors, at which the cells are left. Pairs whose target is below 10⁻⁹ of the total
+# power, or of the other sign than the first run, keep λ = 1. The factors are kept in
+# [0.01, 100].
+function _bypass_match!(run!, λ, E, E1, Ptot, rtol; maxiter = 30)
+    ng = size(λ, 1)
+    val = ForwardDiff.value
+    pairs = [(i, j) for i in 1:ng for j in i+1:ng
+             if abs(val(E1[i, j])) > 1e-9 * Ptot && sign(val(E1[i, j])) == sign(val(E[i, j]))]
+    isempty(pairs) && return λ
+    T = eltype(λ)
+    npair = length(pairs)
+    resid(E) = [E[i, j] / E1[i, j] for (i, j) in pairs]
+    y = zeros(T, npair)
+    f = log.(resid(E))
+    J = Matrix{T}(LinearAlgebra.I, npair, npair)
+    setλ(y) = (l = ones(T, ng, ng); for (k, (i, j)) in enumerate(pairs); l[i, j] = l[j, i] = exp(y[k]); end; l)
+    lo, hi = log(0.01), log(100.0)
+    norm∞(f) = maximum(v -> abs(val(v)), f)
+    ybest, fbest, stall = y, norm∞(f), 0
+    ycells = y                               # the factors of the last run
+    for _ in 1:maxiter
+        norm∞(f) <= rtol && break
+        dy = -(J \ f)
+        dy .*= min(1.0, 0.7 / norm∞(dy))
+        local ynew, r
+        for _ in 1:6
+            ynew = clamp.(y .+ dy, lo, hi)
+            ycells = ynew
+            r = resid(run!(setλ(ynew)))
+            all(v -> val(v) > 0, r) && break
+            dy ./= 2
+        end
+        all(v -> val(v) > 0, r) || break     # no step keeps every sign
+        fnew = log.(r)
+        s = ynew .- y
+        ss = sum(abs2, s)
+        val(ss) > 0 && (J .+= ((fnew .- f) .- J * s) * s' ./ ss)
+        y, f = ynew, fnew
+        # where the overlaps cannot carry the exchange, the residual stops falling
+        if norm∞(f) < 0.99 * fbest
+            ybest, fbest, stall = y, norm∞(f), 0
+        else
+            (stall += 1) >= 4 && break
+        end
+    end
+    # the cells end at the best solution
+    norm∞(f) > fbest && (y = ybest)
+    ycells == y || run!(setλ(y))
+    return setλ(y)
+end
+
+# The exchange of one cell, dP_p/dτ = P_p Σ_q K_pq S_pq P_q over τ ∈ [0, 1] as in
+# `_cbet_exchange!`, with the exchange between beams of different groups accumulated into
+# E (E[i, j]: power gained by group i from group j). Local gains can be many times those of
+# the reduced model: where a weak ray crosses the core of a strong beam, δn is below the
+# clamp and the weak ray grows exponentially until it reaches it. Each RK4 step is
+# therefore at most 1/nsteps and at most 0.5 over the largest rate |d ln P/dτ| at its
+# start. The step count is not bounded. The power change of each beam is the RK4
+# combination of its pair exchanges, so the total of the cell is conserved and the power
+# change of every group equals the exchange accumulated into E, both to rounding. The
+# clamp takes √I of each beam once per stage.
+const _BYPASS_HR = 0.5
+
+function _bypass_cell!(x::AbstractVector{T}, K, D, Aeff, sat, nsteps, gi, E) where {T}
+    r1, r2, r3, r4, k1, k2, k3, k4, y, s = (similar(x) for _ in 1:10)
+    F = [zeros(T, size(E)) for _ in 1:4]
+    val = ForwardDiff.value
+    τ = 0.0
+    while τ < 1 - 1e-12
+        _bypass_rate!(r1, x, K, D, Aeff, sat, s, gi, F[1])
+        rmax = maximum(v -> abs(val(v)), r1)
+        h = min(1 / nsteps, 1 - τ, rmax > 0 ? _BYPASS_HR / rmax : Inf)
+        k1 .= x .* r1
+        y .= x .+ (h / 2) .* k1
+        _bypass_rate!(r2, y, K, D, Aeff, sat, s, gi, F[2])
+        k2 .= y .* r2
+        y .= x .+ (h / 2) .* k2
+        _bypass_rate!(r3, y, K, D, Aeff, sat, s, gi, F[3])
+        k3 .= y .* r3
+        y .= x .+ h .* k3
+        _bypass_rate!(r4, y, K, D, Aeff, sat, s, gi, F[4])
+        k4 .= y .* r4
+        x .+= (h / 6) .* (k1 .+ 2 .* k2 .+ 2 .* k3 .+ k4)
+        E .+= (h / 6) .* (F[1] .+ 2 .* F[2] .+ 2 .* F[3] .+ F[4])
+        τ += h
+    end
+    return x
+end
+
+# Returns d(ln P_p)/dτ = Σ_q K_pq S_pq P_q in `out`, and the exchange rates between groups in F.
+function _bypass_rate!(out, x, K, D, Aeff, sat, s, gi, F)
+    n = length(x)
+    fill!(F, zero(eltype(F)))
+    if sat !== nothing
+        for p in 1:n
+            I = x[p] / Aeff[p]
+            s[p] = I > 0 ? sqrt(I) : zero(I)
+        end
+    end
+    for p in 1:n
+        acc = zero(eltype(out))
+        for q in 1:n
+            q == p && continue
+            f = K[p, q] * x[q]
+            if sat !== nothing
+                clampv, hard = sat
+                δn = D[p, q] * s[p] * s[q]
+                f *= hard ? (δn <= clampv ? one(δn) : clampv / δn) : 1 / sqrt(1 + (δn / clampv)^2)
+            end
+            acc += f
+            gi[p] == gi[q] || (F[gi[p], gi[q]] += x[p] * f)
+        end
+        out[p] = acc
+    end
+    return out
+end
+
+# Cell centers (on a lattice of spacing h anchored at the axis, so that the cells do not
+# move with the beams) and the cell area, covering the footprint of every beam on the plane.
+function _bypass_grid(bs, zL, h)
+    xlo, xhi, ylo, yhi = Inf, -Inf, Inf, -Inf
+    for b in bs
+        k = direction(b)
+        aim = ForwardDiff.value.(b.aim)
+        τ = (zL - aim[3]) / k[3]
+        c = aim + τ * k
+        R = _bypass_reach(b, τ - ForwardDiff.value(b.defocus)) / abs(k[3])
+        xlo, xhi = min(xlo, c[1] - R), max(xhi, c[1] + R)
+        ylo, yhi = min(ylo, c[2] - R), max(yhi, c[2] + R)
+    end
+    is = floor(Int, xlo / h):ceil(Int, xhi / h) - 1
+    js = floor(Int, ylo / h):ceil(Int, yhi / h) - 1
+    pts = [Vec3((i + 0.5) * h, (j + 0.5) * h, zL) for j in js for i in is]
+    return pts, h^2
+end
+
+# Radius (mm, normal to the beam) beyond which the profile of `b` is below 10⁻⁶ of its
+# peak, a distance s from best focus, under the wider of the two defocus laws (VisRad's
+# a(z)² = a² + z²/(2F²)) plus the geometric f-cone radius, with 10% margin.
+function _bypass_reach(b::Beam, s)
+    sp = b.spot
+    a = max(ForwardDiff.value(sp.a), ForwardDiff.value(sp.b))
+    r = log(1e6)^(1 / sp.order) * a
+    sp.halo > 0 && (r = max(r, log(1e6)^(1 / sp.halo_order) * sp.halo_scale * a))
+    F = b.fnumber
+    return 1.1 * (sqrt(r^2 + s^2 / (2F^2)) + abs(s) / (2F))
+end
+
+# Fraction of the power of each beam (column) in each cell (row): the intensity on the plane
+# times |k_z|, normalized over the cells. A beam of zero power has a zero column.
+function _bypass_weights(::Type{Tk}, bs, pts, prof, threaded::Bool) where {Tk}
+    W = zeros(Tk, length(pts), length(bs))
+    function col!(p)
+        b = bs[p]
+        iszero(b.power) && return nothing
+        u = remake(b; power = one(b.power))
+        if prof === nothing
+            f = BeamFrame(u)
+            for (c, x) in enumerate(pts)
+                W[c, p] = intensity(f, x)
+            end
+        else
+            f = _VRFrame(BeamFrame(u), _vr_envelope(prof, u), prof.taper)
+            for (c, x) in enumerate(pts)
+                W[c, p] = _vr_intensity(f, x)
+            end
+        end
+        s = sum(view(W, :, p))
+        iszero(s) || (W[:, p] ./= s)
+        return nothing
+    end
+    if threaded && length(bs) > 1
+        Threads.@threads for p in eachindex(bs)
+            col!(p)
+        end
+    else
+        foreach(col!, eachindex(bs))
+    end
+    return W
+end
+
+# Per-pair scale factors (ρK on the gain, ρD on the ion-wave amplitude) that give each
+# pair of groups the total exchange of the reduced model at low gain and in the clamped
+# limit (`RayBypass`). Linear: Σ|K| P_p P_q over Σ|K| Ā P_p P_q Ω_pq, with
+# Ω_pq = Σ_c w_cp w_cq / (a √(k_zp k_zq)) the overlap of the two intensities. Clamped,
+# where the exchange of a pair is g ℓ clamp/D √(P_p P_q) times the Bhattacharyya
+# coefficient B_pq = Σ_c √(w_cp w_cq) in cells: ρD = ρK Σ|K| Ā √(P_p P_q) B_pq over Σ|K| Ā √(P_p P_q).
+function _bypass_norm(x, K::AbstractMatrix{Tk}, Ab, W, kz, a, gi, ng, mode::Symbol) where {Tk}
+    n = length(x)
+    mode === :none && return ones(Tk, n, n), ones(Tk, n, n)
+    sq(v) = v > 0 ? sqrt(v) : zero(v)
+    W1 = W ./ sqrt.(a .* kz')
+    Ω = W1' * W1
+    W2 = sq.(W)
+    B = W2' * W2
+    nl, dl, nc, dc = (zeros(Tk, ng, ng) for _ in 1:4)
+    for p in 1:n, q in p+1:n
+        iszero(K[p, q]) && continue
+        i, j = minmax(gi[p], gi[q])
+        k = abs(K[p, q])
+        xx = x[p] * x[q]
+        nl[i, j] += k * xx
+        dl[i, j] += k * Ab[p, q] * xx * Ω[p, q]
+        r = k * Ab[p, q] * sq(xx)
+        nc[i, j] += r
+        dc[i, j] += r * B[p, q]
+    end
+    ρKg = [dl[i, j] > 0 ? nl[i, j] / dl[i, j] : one(Tk) for i in 1:ng, j in 1:ng]
+    ρDg = [ρKg[i, j] * (nc[i, j] > 0 ? dc[i, j] / nc[i, j] : one(Tk)) for i in 1:ng, j in 1:ng]
+    ρK = [ρKg[minmax(gi[p], gi[q])...] for p in 1:n, q in 1:n]
+    ρD = [ρDg[minmax(gi[p], gi[q])...] for p in 1:n, q in 1:n]
+    return ρK, ρD
+end
 
 """
     pulse_rise(pulse; lookback = 1.0, delta = 0.15) -> t

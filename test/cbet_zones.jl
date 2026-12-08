@@ -125,6 +125,69 @@ end
     @test isnan(cbet_null(two, q, 0.0; receivers = inner, lo = 0.0, hi = d0 / 2))
 end
 
+@testset "ray-bypass CBET" begin
+    inner = (:inner23, :inner30)
+    groups = (:inner23, :inner30, :outer44, :outer50)
+    q = [remake(b; aim = (0.0, 0.0, sign(b.port[3]) * (b.group in inner ? 3.3 : 5.0)),
+                dlambda = b.group in inner ? 0.5 : 0.0) for b in nif_quads()]
+    totals(bs) = [sum(b.power for b in bs if b.group === g) for g in groups]
+    @test_throws ArgumentError RayBypass(cell = 0)
+    @test_throws ArgumentError RayBypass(normalize = :cone)
+    @test_throws ArgumentError RayBypass(nsteps = 0)
+    @test_throws ArgumentError RayBypass(rtol = 0)
+    hard = CBET(leh_z = 5.05, clamp = 3e-4, saturation = :min)
+    hb = ray_bypass(hard)
+    @test hard.bypass === nothing && hb.bypass == RayBypass() && ray_bypass(hb, nothing).bypass === nothing
+    two = ray_bypass(TwoZoneCBET(leh_z = 5.05, outside = (multiplier = 0.1, clamp = 3e-4, saturation = :min),
+                                 inside = (clamp = 3e-4, saturation = :min)))
+    @test two.outside.bypass isa RayBypass && two.inside.bypass isa RayBypass
+    # Power is conserved, and each cone gains or loses what it does in the reduced model,
+    # with a hard clamp and with linear gain. In two zones the inside zone receives beams
+    # that the outside zone redistributed, so the totals depart from the reduced model's
+    # by a small amount.
+    for m in (hard, CBET(leh_z = 5.05, clamp = nothing, multiplier = 0.3))
+        r1, rb = apply_lpi(m, q, 0.0), apply_lpi(ray_bypass(m), q, 0.0)
+        Δ1, Δb = totals(r1) .- totals(q), totals(rb) .- totals(q)
+        @test sum(b.power for b in rb) ≈ sum(b.power for b in q) rtol = 1e-12
+        @test maximum(abs.(Δb .- Δ1)) < 1e-4 * maximum(abs.(Δ1))
+    end
+    t1, tb = totals(apply_lpi(ray_bypass(two, nothing), q, 0.0)), totals(apply_lpi(two, q, 0.0))
+    @test maximum(abs.(tb .- t1)) < 0.01 * maximum(abs.(t1 .- totals(q)))
+    # where the overlaps cannot carry the reduced model's exchange (most of a cone's power
+    # moves), the cones exchange less, and unscaled overlaps less still
+    smooth = CBET(leh_z = 5.05)
+    Δ1 = totals(apply_lpi(smooth, q, 0.0)) .- totals(q)
+    Δb = totals(apply_lpi(ray_bypass(smooth), q, 0.0)) .- totals(q)
+    Δn = totals(apply_lpi(ray_bypass(smooth, RayBypass(normalize = :none)), q, 0.0)) .- totals(q)
+    @test abs(Δn[4]) < abs(Δb[4]) < abs(Δ1[4])
+    # the same powers for every thread count
+    @test [b.power for b in Briareus._apply_cbet(hb, q, 0.0, true)] == [b.power for b in Briareus._apply_cbet(hb, q, 0.0, false)]
+    # The reduced model gives every quad of a cone the same exchange. A 23.5° quad aimed 1 mm
+    # to the side overlaps the outer beams less at the LEH, and keeps more of its power.
+    i = findfirst(b -> b.group === :inner23 && b.port[3] > 0, q)
+    moved = [j == i ? remake(b; aim = b.aim .+ (1.0, 0.0, 0.0)) : b for (j, b) in enumerate(q)]
+    cone(r) = [b.power for b in r if b.group === :inner23 && b.port[3] > 0]
+    p1, pb = cone(apply_lpi(hard, moved, 0.0)), cone(apply_lpi(hb, moved, 0.0))
+    @test (maximum(p1) - minimum(p1)) / sum(p1) < 1e-3
+    @test pb[1] > 1.2 * maximum(pb[2:end])
+    # a finer grid and the f-cone profile give nearly the same powers
+    pf = cone(apply_lpi(ray_bypass(hard, RayBypass(cell = 0.05)), moved, 0.0))
+    pc = cone(apply_lpi(ray_bypass(hard, RayBypass(profile = nothing)), moved, 0.0))
+    @test pf ≈ pb rtol = 2e-3
+    @test pc ≈ pb rtol = 2e-2
+    # A donor cannot lose the power of its rays that miss the receiver: at a gain that
+    # empties it in the reduced model, it keeps most of its power.
+    pair = [q[findfirst(b -> b.group === :outer50 && b.port[3] > 0, q)], moved[i]]
+    strong = CBET(leh_z = 5.05, clamp = nothing, multiplier = 50.0)
+    @test apply_lpi(strong, pair, 0.0)[2].power < 1e-3 * pair[2].power
+    @test apply_lpi(ray_bypass(strong, RayBypass(normalize = :none)), pair, 0.0)[2].power > 0.5 * pair[2].power
+    # forward-mode derivative through the matched exchange, against central differences
+    f(c) = sum(b.power for b in apply_lpi(ray_bypass(CBET(leh_z = 5.05, clamp = c, saturation = :min),
+                                                    RayBypass(rtol = 1e-10)), moved, 0.0) if b.group === :inner23)
+    h = 1e-9
+    @test ForwardDiff.derivative(f, 3e-4) ≈ (f(3e-4 + h) - f(3e-4 - h)) / 2h rtol = 1e-6
+end
+
 @testset "N221204 CBET calibration (PRE 109 Fig. 9)" begin
     fig9 = n221204_fig9()
     @test fig9.t[1] ≈ 0.7 && fig9.t[end] ≈ 9.0 && length(fig9.t) == 84

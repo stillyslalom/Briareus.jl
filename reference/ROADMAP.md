@@ -217,6 +217,19 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     - Ruof 2026's asymmetric rise cone-fraction response (the reduced CBET amplifies
       cuts and raises alike, 1.2–1.5×) remains open.
     - Te is at the 5.5 keV fit bound at 8 ns; a laser-power Te prior is not run.
+    - Ray-bypass CBET (2026-12-07). The reduced CBET lets every pair of beams at an LEH
+      exchange as if they overlapped fully, so every quad of a cone gets the same exchange
+      whatever its pointing. `RayBypass` (`ray_bypass(m)`) spreads each beam over cells of
+      the crossing plane by its profile (VisRad's by default), runs the clamped exchange per
+      cell at the local intensities, so that rays missing a partner keep their power, and
+      renormalizes the gain of each pair of cones at every call to the reduced model's
+      exchange between them (a joint Broyden solve, 3–8 cell solutions). The calibrations
+      therefore carry over, and the 3D content is the distribution over the quads of each
+      cone. A 23.5° quad aimed 1 mm to the side keeps 24% more power than its cone in the
+      tests. Where the reduced exchange moves most of a cone's power, the overlaps cannot
+      carry it and the cones exchange less (13% less on the tests' uncalibrated smooth
+      clamp). *Remains:* the plasma of each cell (one state per zone, as in the reduced
+      model), and a check against 3D ray-traced CBET.
     - Plasma-state tables as inputs, an inner-quad SBS proxy and the 23.5°/30° split
       remain. *Data:* N230729
     transfer curves; per-shot plasma states. Haines et al., Phys. Plasmas 33, 112712
