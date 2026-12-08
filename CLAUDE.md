@@ -10,12 +10,12 @@ notes section before changing a default or a calibrated number.
 ## Commands
 
 ```bash
-julia --project=. -t auto -e 'using Pkg; Pkg.test()'    # full suite (~15 min on 4 threads)
-BRIAREUS_TEST_SHARD=2 julia --project=. -t auto -e 'using Pkg; Pkg.test()'  # a third (1|2|3)
+julia --project=. -t 8 -e 'using Pkg; Pkg.test()'       # full suite (~15 min on 4 threads)
+BRIAREUS_TEST_SHARD=2 julia --project=. -t 8 -e 'using Pkg; Pkg.test()'     # a third (1|2|3)
 julia --project=. test/docrefs.jl                        # docs guard, ~3 s
 julia --project=docs -t auto docs/make.jl                # docs; runs every tutorial
 julia --project=docs -t auto docs/literate/<name>.jl     # one tutorial as a script
-julia --project=BriareusGUI -t auto -e 'using Pkg; Pkg.test(; julia_args = ["--heap-size-hint=2G"])'  # GUI (~7 min)
+julia --project=BriareusGUI -t 8 -e 'using Pkg; Pkg.test(; julia_args = ["--heap-size-hint=2G"])'     # GUI (~7 min)
 julia --project=dev/window -t auto -e 'using BriareusGUI; briareus()'   # the Qt window from the checkout
 julia dev/prose/lint.jl [--fix] [files]                  # prose lint; --fix: spelling, %
 cd BriareusGUI/frontend && npm run build && npm test     # frontend: types, bundle, unit tests
@@ -23,6 +23,11 @@ cd BriareusGUI/frontend && npm run dev                   # session server + page
 cd BriareusGUI/frontend && npm run window                # the Tauri window (needs Rust); window:build for release
 cd BriareusGUI/frontend/src-tauri && cargo test          # the window shell's unit tests
 ```
+
+Run the tests with `-t 8` (the development machine's performance cores), not `-t auto`.
+On Windows, every Julia thread commits stack memory, and each thread that calls BLAS also
+commits a 128 MB OpenBLAS buffer: at 24 threads a GUI test process committed 10.3 GB
+against 6.6 GB at 4 threads, for a 14% shorter run.
 
 `BRIAREUS_NO_WORKLOAD=true` skips the precompile workload (end of `src/Briareus.jl`) for
 quick rebuilds; caches don't key on it, and Julia 1.13 rebuilds on file content, not
