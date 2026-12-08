@@ -53,7 +53,7 @@ spot carried along its `ncone` f-cone directions, as in the deposition. `T_b` us
 exponent p = `depth_exponent` of the depth. The absorbed power is conducted to the wall
 under the outer footprint (Ralph et al. 2018). It is shared equally by the `footprint`
 beams in the hemisphere of the inner beam, those whose port is on the same side, so it
-is deposited where those beams land. Beam powers are conserved, since the model moves
+is deposited where those beams land (or by azimuth, below). Beam powers are conserved, since the model moves
 power between beams and loses none. The fraction of the footprint beams that misses the
 wall, a few 1e-4 through the entrance holes, applies to the moved power as well.
 
@@ -70,6 +70,34 @@ is deposited as usual. Power is conserved, and the ridge power is booked to the
 `lpi_deposit`: in [`drive_history`](@ref), in `Scenario` evaluations, in the beam-error
 sensitivities ([`mode_sensitivity`](@ref) and the rest of `uncertainty.jl`) and in
 [`influence_matrix`](@ref).
+
+**Azimuthal localization.** By default (`azimuthal_width = Inf`) the bubble is
+axisymmetric: one depth, the absorbed power shared equally by the footprint beams of the
+hemisphere, and a ridge band around the whole wall. With a finite `azimuthal_width`
+``σ_φ`` (degrees), each footprint beam has a Gaussian kernel of rms ``σ_φ`` in the azimuth
+φ about the hohlraum axis, centered where its axis reaches the wall, and the three steps
+follow φ:
+- The depth: the local picket ratio is E e(φ), with e(φ) the power-weighted sum of the
+  kernels of the footprint beams of the hemisphere over its mean in φ. The tip is at
+  ``v_b e(φ)^{0.2} \\max(0, t - t_L)`` before the stagnation, and ``T_b`` follows the local
+  depth. A sector without footprint beams, such as the gap of a set of missing outer quads,
+  grows a shallower bubble.
+- The clipping: each spot point of an inner beam is clipped by the bubble at its azimuth
+  and loses 1 − ``T_b`` there.
+- The transfer: the power absorbed at φ goes to the footprint beams of the hemisphere in
+  proportion to their kernels at φ.
+- The ridge band is also Gaussian in φ, of rms ``σ_φ``, about the azimuth where the beam
+  axis crosses the ridge radius.
+The powers of the footprint beams at the time of the call stand in for their picket
+powers in e(φ). That is exact for quads missing at all times and approximate for quads
+whose pulses differ. The localization adds no fitted parameter: no 3D bubble data
+constrain ``σ_φ``, so it is meant as a bracket (quad-local at 15°, laterally spread at
+45°) and not as a fit. As ``σ_φ`` grows the model tends to the axisymmetric one. On a
+symmetric NIF pointing with both outer cones in the footprint, ``σ_φ`` = 15° changes the
+mean absorbed
+fraction of the inner beams by less than 10⁻³, so the calibration of `opacity` carries
+over. The depth, the clipping radius and ``T_b`` are tabulated on 1° bins of φ and
+interpolated linearly.
 
 The edge of the bubble is smoothed over `edge` (mm, a logistic step), which keeps `f`
 smooth in time, in the bubble depth and in the pointing of the beams. Everything is
@@ -100,6 +128,7 @@ first, and the bubble then takes its share of the power in the inner beams.
 - Ridge sub-model: `collision` ``t_c`` (derived from the other keywords, below;
   `collision = Inf` turns the ridge stop off), `ridge` (0.73), `ridge_width` (0.5 mm),
   `ridge_rise` (0.2 ns), `ridge_components` (`(:wall,)`).
+- Localization: `azimuthal_width` ``σ_φ`` (Inf, degrees; above).
 - Numerics: `edge` (0.05 mm); spot points, `nr` (12) equal-power radii by `nangle` (24)
   angles per f-cone direction, over `ncone` (13) directions.
 
@@ -167,6 +196,7 @@ struct BubbleAbsorption{S<:Real} <: LaserPlasmaModel
     nr::Int
     nangle::Int
     ncone::Int
+    azimuthal_width::Float64
 end
 
 # Returns the ablator–wall collision time (Izumi 2018), 5.5 ns after the outer turn-on for
@@ -189,7 +219,7 @@ function BubbleAbsorption(; radius::Real, turn_on::Real = 0.0, delay::Real = _BU
                           ridge_components = (:wall,),
                           wall::Union{Nothing,WallMotion} = nothing, footprint_z = nothing,
                           edge::Real = 0.05, nr::Integer = 12, nangle::Integer = 24,
-                          ncone::Integer = 13)
+                          ncone::Integer = 13, azimuthal_width::Real = Inf)
     radius > 0 || throw(ArgumentError("radius must be positive"))
     fill > 0 && picket_ratio > 0 || throw(ArgumentError("fill and picket_ratio must be positive"))
     edge > 0 || throw(ArgumentError("edge must be positive"))
@@ -198,6 +228,8 @@ function BubbleAbsorption(; radius::Real, turn_on::Real = 0.0, delay::Real = _BU
     0 < ridge < 1 && ridge_width > 0 && ridge_rise > 0 ||
         throw(ArgumentError("need 0 < ridge < 1, ridge_width > 0, ridge_rise > 0"))
     nr >= 1 && nangle >= 1 && 1 <= ncone <= 16 || throw(ArgumentError("bad sampling counts"))
+    azimuthal_width > 0 ||
+        throw(ArgumentError("azimuthal_width must be positive (Inf for the axisymmetric bubble)"))
     s, τ, xs, tc, E = promote(speed, opacity, stagnation, collision, picket_ratio)
     return BubbleAbsorption(Float64(radius), Float64(turn_on), Float64(turn_on + delay), s, τ,
                             Float64(fill), E, Float64(density_exponent), Float64(depth_exponent),
@@ -205,16 +237,17 @@ function BubbleAbsorption(; radius::Real, turn_on::Real = 0.0, delay::Real = _BU
                             Float64(ridge_width), Float64(ridge_rise), Symbol[inner...],
                             Symbol[footprint...], Symbol[ridge_components...], wall,
                             footprint_z === nothing ? nothing : Float64(abs(footprint_z)),
-                            Float64(edge), Int(nr), Int(nangle), Int(ncone))
+                            Float64(edge), Int(nr), Int(nangle), Int(ncone), Float64(azimuthal_width))
 end
 
 """
     remake(m::BubbleAbsorption; speed = m.speed, opacity = m.opacity,
-           stagnation = m.stagnation, collision, picket_ratio = m.picket_ratio)
+           stagnation = m.stagnation, collision, picket_ratio = m.picket_ratio,
+           azimuthal_width = m.azimuthal_width)
 
-The model with new calibration parameters (e.g. ForwardDiff duals in a fit), or a new
+The model with new calibration parameters (e.g. ForwardDiff duals in a fit), a new
 picket fluence ratio E (`picket_ratio`, e.g. from [`picket_ratio`](@ref) for a
-re-pointed design). With a new E, the picket dependence of the model enters the ridge
+re-pointed design), or a new azimuthal localization (`azimuthal_width`, degrees). With a new E, the picket dependence of the model enters the ridge
 stop as in the constructor, with ``t_c`` − `turn_on` ∝ E^-0.16. `collision` defaults
 to `turn_on + (m.collision − turn_on)·(E/m.picket_ratio)^-0.16`. That is the stored
 value when E is unchanged, whether the constructor derived it or it was given, and
@@ -223,12 +256,16 @@ ForwardDiff dual.
 """
 function remake(m::BubbleAbsorption; speed = m.speed, opacity = m.opacity,
                 stagnation = m.stagnation, picket_ratio = m.picket_ratio,
-                collision = _rescaled_collision(m, picket_ratio))
+                collision = _rescaled_collision(m, picket_ratio),
+                azimuthal_width::Real = m.azimuthal_width)
+    azimuthal_width > 0 ||
+        throw(ArgumentError("azimuthal_width must be positive (Inf for the axisymmetric bubble)"))
     s, τ, xs, tc, E = promote(speed, opacity, stagnation, collision, picket_ratio)
     return BubbleAbsorption(m.radius, m.turn_on, m.launch, s, τ, m.fill, E, m.density_exponent,
                             m.depth_exponent, m.x_ref, xs, m.stagnation_width, tc, m.ridge,
                             m.ridge_width, m.ridge_rise, m.inner, m.footprint, m.ridge_components,
-                            m.wall, m.footprint_z, m.edge, m.nr, m.nangle, m.ncone)
+                            m.wall, m.footprint_z, m.edge, m.nr, m.nangle, m.ncone,
+                            Float64(azimuthal_width))
 end
 
 # Returns the collision time at picket ratio E, scaled from the stored time
@@ -245,6 +282,7 @@ function Base.show(io::IO, m::BubbleAbsorption)
             m.radius, ForwardDiff.value(bubble_speed(m)), m.launch, ForwardDiff.value(m.opacity),
             ForwardDiff.value(m.stagnation), ForwardDiff.value(m.collision),
             join(m.inner, "/"), join(m.footprint, "/"))
+    isfinite(m.azimuthal_width) && @printf(io, " [σ_φ = %.3g°]", m.azimuthal_width)
 end
 
 "Bubble tip speed (mm/ns): `speed · picket_ratio^0.2 · (fill/0.3)^-0.2`."
@@ -282,8 +320,10 @@ end
 Transmission of the bubble for the inner-beam light it clips, at time `t` (ns); see
 [`BubbleAbsorption`](@ref). 1 before the launch, 0 once the tip reaches the axis.
 """
-function bubble_transmission(m::BubbleAbsorption, t)
-    x = bubble_depth(m, t)
+bubble_transmission(m::BubbleAbsorption, t) = _transmission(m, bubble_depth(m, t))
+
+# Returns the transmission of the bubble at the depth x (mm).
+function _transmission(m::BubbleAbsorption, x)
     x <= 0 && return one(x)
     R = m.radius
     x >= R && return zero(x)
@@ -294,16 +334,111 @@ end
 # Hemisphere of a beam: +1 for ports above the equator.
 _hemisphere(b::Beam) = b.port[3] >= 0 ? 1 : -1
 
-# Returns the height at which the axis of a beam reaches the cylinder of radius R, at the
-# far crossing.
-function _axis_wall_z(b::Beam, R)
+# Returns the point at which the axis of a beam reaches the cylinder of radius R, at the
+# far crossing, and its height.
+function _axis_wall_point(b::Beam, R)
     k = direction(b)
     a = b.aim
     kk = k[1]^2 + k[2]^2
     ak = a[1] * k[1] + a[2] * k[2]
     aa = a[1]^2 + a[2]^2
     s = (-ak + sqrt(max(ak^2 - kk * (aa - R^2), zero(ak)))) / kk
-    return a[3] + s * k[3]
+    return a + s * k
+end
+_axis_wall_z(b::Beam, R) = _axis_wall_point(b, R)[3]
+
+# Returns the angle d wrapped to [-π, π].
+_wrap_angle(d) = d - 2π * round(_fvalue(d) / 2π)
+
+# Bins of azimuth of the azimuthal bubble, φ_k = 2π (k − 1)/n.
+const _AZIMUTH_BINS = 360
+
+# Returns the azimuthal bubble of the hemisphere of the footprint beams `rec` at time t,
+# on the bins of azimuth: the depth x(φ), the inner radius R − x(φ), the absorbed fraction
+# 1 − T_b(x(φ)) of the clipped light, and the share W[k, j] of the light absorbed in bin k
+# that goes to the footprint beam rec[j]. The kernel of a footprint beam is a Gaussian of
+# rms `azimuthal_width` in the azimuth from where its axis reaches the wall. The local
+# picket ratio is E e(φ), with e(φ) the power-weighted kernel sum over its azimuthal mean.
+function _azimuthal_bubble(m::BubbleAbsorption, beams, rec, t)
+    σ = deg2rad(m.azimuthal_width)
+    n = _AZIMUTH_BINS
+    φr = [(p = _axis_wall_point(beams[j], m.radius); atan(p[2], p[1])) for j in rec]
+    K = [exp(-_wrap_angle(2π * (k - 1) / n - φ)^2 / (2σ^2)) for k in 1:n, φ in φr]
+    F = K * [beams[j].power for j in rec]
+    Fm = sum(F) / n
+    v = bubble_speed(m) * max(zero(t), t - m.launch)
+    x = [_stagnate(v * (Fm > 0 ? f / Fm : one(f))^0.2, m.stagnation, m.stagnation_width) for f in F]
+    return (; depth = x, rho = m.radius .- x, absorb = [1 - _transmission(m, xk) for xk in x],
+            W = K ./ sum(K; dims = 2))
+end
+
+# Returns the clipped fraction of beam b in the plane z of the azimuthal bubble `az`, as
+# `iris_fraction` with the bubble radius at the azimuth of each spot point, and adds the
+# fraction of its power absorbed in each bin of azimuth to A.
+function _iris_azimuthal!(A, b::Beam, z, az, m::BubbleAbsorption)
+    k = direction(b)
+    e1, e2 = spot_axes(b)
+    focus = b.aim + b.defocus * k
+    ds, wd = cone_directions(b, m.ncone)
+    sp = b.spot
+    cs = [cos(2π * (j - 0.5) / m.nangle) for j in 1:m.nangle]
+    sn = [sin(2π * (j - 0.5) / m.nangle) for j in 1:m.nangle]
+    f = _iris_azimuthal_component!(A, focus, e1, e2, ds, wd, sp.a, sp.b,
+                                   _equal_power_radii(sp.order, m.nr), cs, sn, z, az, m.edge, 1 - sp.halo)
+    if sp.halo > 0
+        sc = sp.halo_scale
+        f += _iris_azimuthal_component!(A, focus, e1, e2, ds, wd, sc * sp.a, sc * sp.b,
+                                        _equal_power_radii(sp.halo_order, m.nr), cs, sn, z, az, m.edge,
+                                        sp.halo)
+    end
+    return f
+end
+
+function _iris_azimuthal_component!(A, focus, e1, e2, ds, wd, a, b, radii, cs, sn, z, az, edge, scale)
+    n = length(az.rho)
+    f = zero(eltype(A))
+    w = scale / (length(radii) * length(cs))
+    for (d, wj) in zip(ds, wd), r in radii, j in eachindex(cs)
+        p = focus + (a * r * cs[j]) * e1 + (b * r * sn[j]) * e2
+        s = (z - p[3]) / d[3]
+        qx, qy = p[1] + s * d[1], p[2] + s * d[2]
+        u = atan(qy, qx) * (n / 2π)          # linear in the bins, periodic
+        _fvalue(u) < 0 && (u += n)
+        i = floor(Int, _fvalue(u))
+        α = u - i
+        i0, i1 = mod(i, n) + 1, mod(i + 1, n) + 1
+        c = wj * w * _logistic((sqrt(qx^2 + qy^2) - ((1 - α) * az.rho[i0] + α * az.rho[i1])) / edge)
+        ab = c * ((1 - α) * az.absorb[i0] + α * az.absorb[i1])
+        f += c
+        A[i0] += (1 - α) * ab
+        A[i1] += α * ab
+    end
+    return f
+end
+
+# Returns the bubble localized in azimuth at time t: per beam the clipped and absorbed
+# fractions, the matrix M of the fraction M[i, j] of the power of beam i that moves to
+# beam j, and the depth x(φ) of each hemisphere (`nothing` without footprint beams).
+function _azimuthal_fractions(m::BubbleAbsorption, beams::AbstractVector{<:Beam}, t, ::Type{Tf}) where {Tf}
+    nb = length(beams)
+    clipped, absorbed, M = zeros(Tf, nb), zeros(Tf, nb), zeros(Tf, nb, nb)
+    depth = Union{Nothing,Vector{Tf}}[nothing, nothing]
+    A = zeros(Tf, _AZIMUTH_BINS)
+    for (hi, h) in enumerate((1, -1))
+        z = _footprint_z(m, beams, h, t)
+        rec = [j for (j, b) in enumerate(beams) if b.group in m.footprint && _hemisphere(b) == h]
+        (z === nothing || isempty(rec)) && continue
+        az = _azimuthal_bubble(m, beams, rec, t)
+        depth[hi] = Vector{Tf}(az.depth)
+        for (i, b) in enumerate(beams)
+            b.group in m.inner && _hemisphere(b) == h || continue
+            fill!(A, zero(Tf))
+            clipped[i] = _iris_azimuthal!(A, b, z, az, m)
+            absorbed[i] = sum(A)
+            M[i, rec] .= vec(A' * az.W)
+        end
+    end
+    return (; clipped, absorbed, M, depth = (depth[1], depth[2]))
 end
 
 # Returns the footprint plane height in hemisphere h (signed), or nothing without
@@ -375,7 +510,12 @@ The bubble at time `t` (ns) and its effect on `beams`. The fields are `depth` ``
 `nothing` where there are no footprint beams), `ridge` (the [`ridge_fraction`](@ref) g),
 and per beam `clipped` (f, zero for beams that are not inner) and `absorbed`
 (``f (1 - T_b)``). Of the power of an inner beam, `absorbed` goes to the footprint beams,
-and g(1 − absorbed) stops at the ridge.
+and g(1 − absorbed) stops at the ridge. `azimuthal` is `(nothing, nothing)` for the
+axisymmetric bubble. With a finite `azimuthal_width` it holds the depth x(φ) (mm) of the
+upper and lower hemispheres on 1° bins of φ from 0 (`nothing` for a hemisphere without
+footprint beams, or before the launch); `depth` and `transmission` are then those of the
+mean picket ratio E, and `absorbed` is integrated over the spot of each beam with the
+local ``T_b``.
 """
 function bubble_fractions(m::BubbleAbsorption, beams::AbstractVector{Beam{S}}, t) where {S<:Real}
     x = bubble_depth(m, t)
@@ -383,6 +523,16 @@ function bubble_fractions(m::BubbleAbsorption, beams::AbstractVector{Beam{S}}, t
     zb = (_footprint_z(m, beams, 1, t), _footprint_z(m, beams, -1, t))
     ρ = m.radius - x
     Tf = promote_type(typeof(x), typeof(T), S)
+    if isfinite(m.azimuthal_width)
+        if x > 0
+            loc = _azimuthal_fractions(m, beams, t, Tf)
+            return (depth = x, transmission = T, footprint_z = zb, ridge = ridge_fraction(m, t),
+                    clipped = loc.clipped, absorbed = loc.absorbed, azimuthal = loc.depth)
+        end
+        z0 = zeros(Tf, length(beams))
+        return (depth = x, transmission = T, footprint_z = zb, ridge = ridge_fraction(m, t),
+                clipped = z0, absorbed = copy(z0), azimuthal = (nothing, nothing))
+    end
     clipped = zeros(Tf, length(beams))
     if x > 0
         for (i, b) in enumerate(beams)
@@ -394,7 +544,7 @@ function bubble_fractions(m::BubbleAbsorption, beams::AbstractVector{Beam{S}}, t
         end
     end
     return (depth = x, transmission = T, footprint_z = zb, ridge = ridge_fraction(m, t),
-            clipped = clipped, absorbed = clipped .* (1 - T))
+            clipped = clipped, absorbed = clipped .* (1 - T), azimuthal = (nothing, nothing))
 end
 # Beams of mixed number types are first converted to one type, which the quantities of
 # the bubble then carry.
@@ -402,6 +552,7 @@ bubble_fractions(m::BubbleAbsorption, beams::AbstractVector{<:Beam}, t) =
     bubble_fractions(m, _common_type(beams), t)
 
 function apply_lpi(m::BubbleAbsorption, beams::AbstractVector{Beam{S}}, time = 0.0) where {S<:Real}
+    isfinite(m.azimuthal_width) && return _apply_azimuthal(m, beams, time)
     # (The named tuple of the fractions is not concrete, since `footprint_z` may be
     # `nothing`, so the closures below capture only its concrete field.)
     absorbed = bubble_fractions(m, beams, time).absorbed
@@ -425,6 +576,19 @@ function apply_lpi(m::BubbleAbsorption, beams::AbstractVector{Beam{S}}, time = 0
 end
 apply_lpi(m::BubbleAbsorption, beams::AbstractVector{<:Beam}, time = 0.0) =
     apply_lpi(m, _common_type(beams), time)
+
+# The bubble localized in azimuth: each inner beam loses its absorbed power, and the
+# power absorbed at each azimuth goes to the footprint beams of its hemisphere by their
+# kernels there.
+function _apply_azimuthal(m::BubbleAbsorption, beams::AbstractVector{Beam{S}}, time) where {S<:Real}
+    x = bubble_depth(m, time)
+    Tf = promote_type(typeof(x), typeof(bubble_transmission(m, time)), S)
+    P0 = [b.power * one(Tf) for b in beams]
+    x > 0 || return [remake(b; power = P0[i]) for (i, b) in enumerate(beams)]
+    loc = _azimuthal_fractions(m, beams, time, Tf)
+    P = P0 .* (1 .- loc.absorbed) .+ transpose(loc.M) * P0
+    return [remake(b; power = P[i]) for (i, b) in enumerate(beams)]
+end
 
 _deposits(::BubbleAbsorption) = true
 
@@ -465,8 +629,16 @@ end
 
 # Returns the weights (sum 1) of the ridge band of beam b over the ridge elements `es`.
 function _ridge_weights(m::BubbleAbsorption, t, es, b::Beam)
-    zr = _axis_wall_z(b, m.ridge * m.radius)
-    w = [t.elem_area[e] * exp(-((t.elem_centroid[e][3] - zr) / m.ridge_width)^2 / 2) for e in es]
+    p = _axis_wall_point(b, m.ridge * m.radius)
+    zr, φr = p[3], atan(p[2], p[1])
+    w = if isfinite(m.azimuthal_width)          # localized about the azimuth of the crossing
+        σ = deg2rad(m.azimuthal_width)
+        [t.elem_area[e] * exp(-((t.elem_centroid[e][3] - zr) / m.ridge_width)^2 / 2 -
+                              _wrap_angle(atan(t.elem_centroid[e][2], t.elem_centroid[e][1]) - φr)^2 / (2σ^2))
+         for e in es]
+    else
+        [t.elem_area[e] * exp(-((t.elem_centroid[e][3] - zr) / m.ridge_width)^2 / 2) for e in es]
+    end
     W = sum(w)
     W > 0 || throw(ArgumentError("ridge band of $(b.name) misses the ridge components"))
     return w ./ W

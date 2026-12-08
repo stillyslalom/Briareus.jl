@@ -201,4 +201,77 @@
         @test gq[i] ≈ (ridge_moment((q .+ δ)...) - ridge_moment((q .- δ)...)) / 2e-5 rtol = 1e-4
     end
     @test all(gq .!= 0)
+
+    # Azimuthal localization. Wide kernels give the axisymmetric bubble, and 15° keeps the
+    # mean absorbed fraction of the symmetric pointing with both outer cones in the
+    # footprint.
+    fp = (:outer44, :outer50)
+    ma = BubbleAbsorption(radius = 2.875, footprint = fp)
+    mwide = BubbleAbsorption(radius = 2.875, footprint = fp, azimuthal_width = 1e4)
+    m15 = BubbleAbsorption(radius = 2.875, footprint = fp, azimuthal_width = 15.0)
+    m45 = BubbleAbsorption(radius = 2.875, footprint = fp, azimuthal_width = 45.0)
+    @test_throws ArgumentError BubbleAbsorption(radius = 2.875, azimuthal_width = 0.0)
+    @test remake(m15; speed = 0.3).azimuthal_width == 15.0
+    @test occursin("σ_φ = 15°", sprint(show, m15))
+    pa(mm, bs, τ) = [x.power for x in apply_lpi(mm, bs, τ)]
+    @test pa(remake(ma; azimuthal_width = 15), quads, 6.0) == pa(m15, quads, 6.0)
+    @test_throws ArgumentError remake(ma; azimuthal_width = -1)
+    @test pa(mwide, quads, 6.0) ≈ pa(ma, quads, 6.0) rtol = 1e-3
+    @test bubble_fractions(mwide, quads, 6.0).absorbed ≈ bubble_fractions(ma, quads, 6.0).absorbed rtol = 1e-6
+    fa, f15 = bubble_fractions(ma, quads, 6.0), bubble_fractions(m15, quads, 6.0)
+    @test abs(sum(f15.absorbed) / sum(fa.absorbed) - 1) < 1e-3
+    @test all(f15.absorbed .<= f15.clipped)
+    @test fa.azimuthal == (nothing, nothing) && length(f15.azimuthal[1]) == 360
+    @test bubble_fractions(m15, quads, 0.1).azimuthal == (nothing, nothing)
+    @test pa(m15, quads, 0.1) == [x.power for x in quads]
+    e15 = @inferred apply_lpi(m15, quads, 6.0)
+    hemi(bs, h) = sum(x.power for x in bs if (x.port[3] > 0) == (h > 0))
+    @test hemi(e15, 1) ≈ hemi(quads, 1) rtol = 1e-13
+    @test hemi(e15, -1) ≈ hemi(quads, -1) rtol = 1e-13
+
+    # The power absorbed from one inner beam goes mostly to the footprint beams near it.
+    one_on = [x.group in (:inner23, :inner30) && x.name != quads[ri[1]].name ? remake(x; power = 0.0) : x for x in quads]
+    gain(mm) = pa(mm, one_on, 6.0) .- [x.power for x in one_on]
+    g15, ga = gain(m15), gain(ma)
+    rec = [i for (i, x) in enumerate(quads) if x.group in fp]
+    @test maximum(g15[rec]) / sum(g15[rec]) > 3 * maximum(ga[rec]) / sum(ga[rec])
+
+    # A gap of a missing outer quad grows a shallower bubble at its azimuth, and the inner
+    # beam that loses least is the one facing it, more so at 15° than at 45°.
+    up44 = [x for x in quads if x.group === :outer44 && x.port[3] > 0]
+    gap = up44[1]
+    pg = Briareus._axis_wall_point(gap, 2.875)
+    φg = atand(pg[2], pg[1])
+    qv = [x for x in quads if x.name != gap.name]
+    dv = bubble_fractions(m15, qv, 6.0).azimuthal[1]
+    @test abs(rem(argmin(dv) - 1 - φg, 360, RoundNearest)) < 20
+    up = [i for (i, x) in enumerate(qv) if x.group in (:inner23, :inner30) && x.port[3] > 0]
+    av(mm) = bubble_fractions(mm, qv, 6.0).absorbed[up]
+    a15, a45, aa = av(m15), av(m45), av(ma)
+    k = argmin(a15 .- aa)
+    @test a15[k] < a45[k] < aa[k] - 0.02
+
+    # The ridge band follows the azimuth of the crossing.
+    b1 = eff[ri[1]]
+    pr = Briareus._axis_wall_point(b1, 0.73 * 2.875)
+    cosφ(mm) = (w = Briareus._ridge_weights(mm, t, we, b1);
+                sum(w[n] * cos(atan(t.elem_centroid[e][2], t.elem_centroid[e][1]) - atan(pr[2], pr[1]))
+                    for (n, e) in enumerate(we)))
+    @test cosφ(m15) > 0.9 && abs(cosφ(ma)) < 0.1
+    d15 = lpi_deposit(m15, op, e15, tr)
+    @test d15.delivered ≈ sum(x.power for x in quads) rtol = 1e-14
+    @test sum(d15.element) + sum(d15.backside) ≈ sum(d15.per_beam) rtol = 1e-12
+
+    # differentiable in the calibration and the pointing
+    function moved15(v, dz)
+        bs = [x.group === :inner23 ? remake(x; aim = x.aim .+ (0, 0, sign(x.port[3]) * dz)) : x for x in qv]
+        return sum(x.power for x in apply_lpi(remake(m15; speed = v), bs, 5.5) if x.group in fp)
+    end
+    p15 = [0.36, 0.0]
+    g = ForwardDiff.gradient(q -> moved15(q...), p15)
+    for i in 1:2
+        δ = zeros(2)
+        δ[i] = 1e-5
+        @test g[i] ≈ (moved15((p15 .+ δ)...) - moved15((p15 .- δ)...)) / 2e-5 rtol = 1e-5
+    end
 end

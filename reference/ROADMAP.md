@@ -199,6 +199,18 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     inner-spot histories (thin-wall or G-LEH), a HYBRID-E LEH-radius history, the 2DConA
     in-flight shell P2, the HYDRA multipliers behind Fig. 10, N221204's shell thickness at
     5–7 ns and per-cone backscatter history; a tip position during the trough.
+
+    Azimuthal localization (2026-12-07). `BubbleAbsorption(; azimuthal_width)` (also
+    through `remake`) gives each footprint beam a Gaussian kernel in azimuth. The depth then
+    follows the local outer power (E e(φ), so a gap of missing outer quads grows a
+    shallower bubble), each inner spot point is clipped and absorbed at the azimuth where it crosses,
+    the absorbed power goes to the outer beams nearby, and the ridge band is localized
+    about the crossing. It adds no fitted parameter and is meant as a bracket (15° and
+    45°), since no 3D bubble data constrain the width. On the symmetric NIF pointing with
+    both outer cones in the footprint, 15° moves the mean absorbed fraction by < 10⁻³; a
+    missing 44.5° quad lowers the absorption of the inner quad facing it from 0.81 to 0.67
+    at 6 ns (0.75 at 45°). The default stays axisymmetric. *Data:* 3D bubble or inner-spot
+    images with missing or repointed outer quads.
 11. **Shot-data calibration (CBET and effective parameters).** *State:* `n221204_cbet()`,
     `hybride_cbet()` and `hybride_cbet_iraum()` share one builder since d72ed90 ("Joint
     multi-shot CBET calibration"; "CBET without new data: the Δλ slope and the Te
