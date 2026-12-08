@@ -114,6 +114,23 @@ function _show_diagnostics_figure!(sh::BriareusShell)
     return
 end
 
+# `QML.@deferredcall f()`: calls `f` now on the root task, else queues it for the event
+# loop. The macro sets the flag with `global _called_update = true`, which Julia 1.10
+# binds in the calling module instead of QML, so off the root task the macro reads a
+# global that this module does not define. Here the flag is read and set in QML.
+function _deferred_call(f)
+    if Base.current_task() === Base.roottask
+        f()
+    else
+        put!(QML._deferred_calls, f)
+        @lock QML._queue_lock if !QML._called_update
+            QML.queue_process_eventloop_updates()
+            Core.eval(QML, :(_called_update = true))
+        end
+    end
+    return nothing
+end
+
 # Update an item model and the vector `rows` that it wraps to the rows `new`. The model
 # re-sends only changed rows. When the row count changes, the model inserts or removes
 # rows after the common leading rows, which `_common_lead` matches on the first field
@@ -130,7 +147,7 @@ function _sync_model!(rows::Vector{R}, model::JuliaItemModel, new::AbstractVecto
             for k in 1:m-n
                 insert!(rows, p + k, new[p+k])
             end
-            QML.@deferredcall QML.end_insert_rows(model)
+            _deferred_call(() -> QML.end_insert_rows(model))
         else
             QML.remove_rows!(model, p + 1, n - m)
         end
