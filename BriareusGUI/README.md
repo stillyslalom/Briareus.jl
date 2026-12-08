@@ -292,7 +292,9 @@ the time cursor, and clicking the sweep chart selects the nearest step.
 The 1ω slice, the keep-out map, and the port map are SVG drawings. The server publishes
 their geometry and formatted labels as presenter properties, and `drawings.ts` converts
 that data to pixel coordinates. Clicking a mark on the port map toggles that port or quad
-in the hypothetical outage.
+in the hypothetical outage. A table under the map scores the picked units together
+against every criterion of the scan, with the criterion that sets the outage's tier in
+bold.
 
 Every plot pane has the same bar (`PlotChrome.tsx`). The File menu saves the plot as a
 PNG or SVG image, copies the image, and exports the plot data through `br_export_plot`.

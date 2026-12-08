@@ -43,6 +43,17 @@ export interface PortMark {
   text: string;
 }
 
+/** One criterion's score for the units picked on the port map (`roeOutageRows`). The texts come formatted from the server. */
+export interface OutageRow {
+  criterion: string;
+  score: string;
+  green: string;
+  amber: string;
+  tier: string;
+  /** Whether this criterion sets the outage's tier. */
+  binding: boolean;
+}
+
 /** The fill color for each keep-out class, from class 1 to class 6. */
 export const CORRIDOR_COLORS = ["#0072B2", "#D55E00", "#CC79A7", "#F0E442", "#B7E3D4", "#BBBBBB"] as const;
 

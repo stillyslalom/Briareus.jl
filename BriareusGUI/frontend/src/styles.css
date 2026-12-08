@@ -344,6 +344,11 @@ input {
   flex-wrap: wrap;
 }
 
+/* a range input has no text baseline, so a slider row centers its label instead */
+.row:has(> .row-value > .cut-slider) {
+  align-items: center;
+}
+
 .cut-slider input[type="range"] {
   flex: 1 1 auto;
   min-width: 60px;
@@ -1892,4 +1897,16 @@ button.info:hover {
 
 .port-mark {
   cursor: pointer;
+}
+
+/* the picked units' scores under the port map */
+.outage-scores {
+  flex: none;
+  max-height: 40%;
+  overflow: auto;
+  padding: 0 10px 8px;
+}
+
+.outage-scores tr.binding td {
+  font-weight: 600;
 }

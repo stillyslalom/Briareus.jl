@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useProperty, useSession } from "../session/session";
 import type { PlotView } from "./catalog";
-import { CORRIDOR_COLORS, corridorLayout, parseDrawing, portLayout, sliceLayout, type CorridorDrawing, type PortMark, type SliceDrawing } from "./drawings";
+import { CORRIDOR_COLORS, corridorLayout, parseDrawing, portLayout, sliceLayout, tierColor, type CorridorDrawing, type OutageRow, type PortMark, type SliceDrawing } from "./drawings";
 import { DRAWING_INK, svgOfElement } from "./exports";
 import type { PlotActions, PlotStatus } from "./PlotChrome";
 
@@ -171,6 +171,7 @@ export function PortMapPlot({ actions, report, empty }: PlotBodyProps) {
   const marks = parseDrawing<PortMark[]>(useProperty("roePorts"));
   const text = useProperty("roeText") ?? "";
   const outage = useProperty("roeOutageText") ?? "";
+  const scores = parseDrawing<OutageRow[]>(useProperty("roeOutageRows")) ?? [];
   const [box, size] = useSize<HTMLDivElement>();
   const svg = useRef<SVGSVGElement | null>(null);
   const [hover, setHover] = useState("");
@@ -222,6 +223,32 @@ export function PortMapPlot({ actions, report, empty }: PlotBodyProps) {
         </Frame>
       </div>
       {marks !== null && <div className="plot-note">{hover !== "" ? hover : outage !== "" ? outage : "Click a mark to add it to a hypothetical outage, or to remove it."}</div>}
+      {marks !== null && scores.length > 0 && (
+        <div className="outage-scores" title="The picked units' scores against every criterion of the scan; bold: the criterion that sets the tier">
+          <table className="result-table">
+            <thead>
+              <tr>
+                <th>Criterion</th>
+                <th>Score</th>
+                <th>Green ≤</th>
+                <th>Amber ≤</th>
+                <th>Tier</th>
+              </tr>
+            </thead>
+            <tbody>
+              {scores.map((row) => (
+                <tr key={row.criterion} className={row.binding ? "binding" : undefined}>
+                  <td>{row.criterion}</td>
+                  <td>{row.score}</td>
+                  <td className="muted">{row.green}</td>
+                  <td className="muted">{row.amber}</td>
+                  <td style={{ color: tierColor(row.tier) }}>{row.tier}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
