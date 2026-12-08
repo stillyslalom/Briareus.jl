@@ -606,7 +606,7 @@ apply_lpi(m::BubbleAbsorption, beams::AbstractVector{<:Beam}, time = 0.0) =
 function _apply_azimuthal(m::BubbleAbsorption, beams::AbstractVector{Beam{S}}, time) where {S<:Real}
     x = bubble_depth(m, time)
     Tf = promote_type(typeof(x), typeof(bubble_transmission(m, time)), S)
-    P0 = [b.power * one(Tf) for b in beams]
+    P0 = Vector{Tf}([b.power for b in beams])          # (a closure over Tf infers as DataType on Julia 1.10)
     x > 0 || return [remake(b; power = P0[i]) for (i, b) in enumerate(beams)]
     loc = _azimuthal_fractions(m, beams, time, Tf)
     P = P0 .* (1 .- loc.absorbed) .+ transpose(loc.M) * P0
