@@ -16,6 +16,47 @@ export type ShellAction = Pane | "focus";
 /** The panels that every layout holds. A saved layout without one of them is discarded. */
 export const FIXED_PANELS = ["view3d", "tree", "properties", "beams"] as const;
 
+/**
+ * The results panes, in their order after the beam table. The panel id is also the key
+ * that the presenter's `resultsRequest` names and the panel's component name.
+ */
+export const RESULT_PANELS = [
+  { id: "drive", title: "Drive" },
+  { id: "optimize", title: "Optimization" },
+  { id: "clearance", title: "Clearance" },
+  { id: "sweep", title: "Sweep" },
+  { id: "talis", title: "TaLIS" },
+] as const;
+
+/** The panels without a close button: the fixed panels and the results panes. */
+export const UNCLOSABLE_PANELS: readonly string[] = [...FIXED_PANELS, ...RESULT_PANELS.map((panel) => panel.id)];
+
+/**
+ * Add each missing results pane beside the beam table. A layout saved before a pane
+ * existed thereby gains it.
+ */
+export function addResultPanels(api: DockviewApi): void {
+  const beams = api.getPanel("beams");
+  for (const panel of RESULT_PANELS) {
+    if (api.getPanel(panel.id) !== undefined) continue;
+    api.addPanel({
+      id: panel.id,
+      component: panel.id,
+      title: panel.title,
+      inactive: true,
+      position: beams === undefined ? undefined : { referencePanel: beams.id, direction: "within" },
+    });
+  }
+}
+
+/** Show a results pane: open the bottom pane if it is collapsed, and activate the results tab. */
+export function showResults(api: DockviewApi, id: string): void {
+  const panel = api.getPanel(id);
+  if (panel === undefined) return;
+  setCollapsed(api, "bottom", false);
+  panel.api.setActive();
+}
+
 export interface KeyStroke {
   key: string;
   ctrlKey: boolean;
@@ -79,6 +120,8 @@ export function buildDefaultLayout(api: DockviewApi): void {
   api.addPanel({ id: "properties", component: "properties", title: "Properties", position: { referenceGroup: right.id } });
   const bottom = api.addEdgeGroup("bottom", { id: "bottom", initialSize: 240, minimumSize: 120, collapsed: true });
   api.addPanel({ id: "beams", component: "beams", title: "Beams", position: { referenceGroup: bottom.id } });
+  addResultPanels(api);
+  api.getPanel("beams")?.api.setActive();
   for (const pane of PANES) placeHeader(api, pane);
   api.getPanel("view3d")?.api.setActive();
 }
@@ -105,7 +148,10 @@ export function restoreLayout(api: DockviewApi, text: string | null): boolean {
   try {
     api.fromJSON(JSON.parse(text));
     const complete = FIXED_PANELS.every((id) => api.getPanel(id) !== undefined) && PANES.every((pane) => api.getEdgeGroup(pane) !== undefined);
-    if (complete) return true;
+    if (complete) {
+      addResultPanels(api);
+      return true;
+    }
   } catch {
     // An unreadable layout is discarded like an incomplete one.
   }

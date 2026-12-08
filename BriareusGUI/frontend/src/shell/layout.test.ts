@@ -1,6 +1,6 @@
 import type { DockviewApi } from "dockview-react";
 import { describe, expect, it } from "vitest";
-import { isCollapsed, placeHeader, shortcutAction, toggleFocus, togglePane, type KeyStroke, type Pane } from "./layout";
+import { RESULT_PANELS, UNCLOSABLE_PANELS, addResultPanels, isCollapsed, placeHeader, shortcutAction, showResults, toggleFocus, togglePane, type KeyStroke, type Pane } from "./layout";
 
 function stroke(key: string, modifiers: Partial<KeyStroke> = {}): KeyStroke {
   return { key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...modifiers };
@@ -17,8 +17,16 @@ function fakeDock(collapsed: Record<Pane, boolean>) {
     getHeaderPosition: () => header[pane],
     setHeaderPosition: (position: string) => void (header[pane] = position),
   });
-  const api = { getEdgeGroup: (pane: Pane) => group(pane) } as unknown as DockviewApi;
-  return { api, collapsed, header };
+  // The panels by id, each with the arguments it was added with, and the active panel.
+  const panels = new Map<string, { options: Record<string, unknown> }>();
+  const state = { active: "" };
+  const panel = (id: string) => ({ id, api: { setActive: () => void (state.active = id) } });
+  const api = {
+    getEdgeGroup: (pane: Pane) => group(pane),
+    getPanel: (id: string) => (panels.has(id) ? panel(id) : undefined),
+    addPanel: (options: { id: string } & Record<string, unknown>) => void panels.set(options.id, { options }),
+  } as unknown as DockviewApi;
+  return { api, collapsed, header, panels, state };
 }
 
 describe("shell shortcuts", () => {
@@ -67,5 +75,35 @@ describe("panes", () => {
     dock.collapsed.left = false;
     placeHeader(dock.api, "left");
     expect(dock.header.left).toBe("top");
+  });
+});
+
+describe("results panes", () => {
+  it("adds each missing results pane beside the beam table, without activating it", () => {
+    const dock = fakeDock({ left: false, right: false, bottom: true });
+    dock.panels.set("beams", { options: {} });
+    dock.panels.set("sweep", { options: {} });
+    addResultPanels(dock.api);
+    const added = RESULT_PANELS.map((panel) => panel.id).filter((id) => id !== "sweep");
+    expect(added.every((id) => dock.panels.get(id)?.options.inactive === true)).toBe(true);
+    expect(dock.panels.get("drive")?.options).toMatchObject({ component: "drive", title: "Drive", position: { referencePanel: "beams", direction: "within" } });
+    expect(dock.panels.get("sweep")?.options).toEqual({});
+  });
+
+  it("opens the bottom pane and activates the requested results pane", () => {
+    const dock = fakeDock({ left: false, right: false, bottom: true });
+    dock.panels.set("sweep", { options: {} });
+    showResults(dock.api, "sweep");
+    expect(dock.collapsed.bottom).toBe(false);
+    expect(dock.state.active).toBe("sweep");
+    // A request for a pane that does not exist changes nothing.
+    dock.collapsed.bottom = true;
+    showResults(dock.api, "outages");
+    expect(dock.collapsed.bottom).toBe(true);
+  });
+
+  it("gives the results panes no close button", () => {
+    expect(RESULT_PANELS.every((panel) => UNCLOSABLE_PANELS.includes(panel.id))).toBe(true);
+    expect(UNCLOSABLE_PANELS).toContain("beams");
   });
 });

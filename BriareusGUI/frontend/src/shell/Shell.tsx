@@ -24,7 +24,25 @@ import { TransformPanel } from "../inspector/TransformPanel";
 import { PLOTS, isPlotId, panelPlot, plotSpec, type PlotView } from "../plots/catalog";
 import { onDockRequest } from "../plots/channel";
 import { PlotPane, hasPlotPane } from "../plots/PlotPane";
-import { FIXED_PANELS, HELP_PANEL, PANES, PLOT_COMPONENT, TRANSFORM_PANEL, buildDefaultLayout, openPlot, openPlots, placeHeader, restoreLayout, shortcutAction, showFloatingPanel, toggleFocus, togglePane, type Pane } from "./layout";
+import { ClearanceResults, DriveResults, OptimizeResults, SweepResults, TalisResults } from "../results/ResultPanes";
+import {
+  HELP_PANEL,
+  PANES,
+  PLOT_COMPONENT,
+  TRANSFORM_PANEL,
+  UNCLOSABLE_PANELS,
+  buildDefaultLayout,
+  openPlot,
+  openPlots,
+  placeHeader,
+  restoreLayout,
+  shortcutAction,
+  showFloatingPanel,
+  showResults,
+  toggleFocus,
+  togglePane,
+  type Pane,
+} from "./layout";
 import { useOverlays } from "./overlays";
 
 const COMPONENTS = {
@@ -36,6 +54,11 @@ const COMPONENTS = {
     </div>
   ),
   beams: () => <BeamTable />,
+  drive: ({ containerApi }: IDockviewPanelProps) => <DriveResults dock={containerApi} />,
+  optimize: () => <OptimizeResults />,
+  clearance: ({ containerApi }: IDockviewPanelProps) => <ClearanceResults dock={containerApi} />,
+  sweep: ({ containerApi }: IDockviewPanelProps) => <SweepResults dock={containerApi} />,
+  talis: ({ containerApi }: IDockviewPanelProps) => <TalisResults dock={containerApi} />,
   help: () => <HelpPanel />,
   transform: () => (
     <div className="pane-scroll">
@@ -57,9 +80,9 @@ function DockedPlot({ api, params }: IDockviewPanelProps<{ plot?: string; view?:
   return <PlotPane id={id} view={view} setView={(next) => api.updateParameters({ plot: id, view: next })} placement="docked" move={popOut} />;
 }
 
-// The panels that every layout holds have no close button.
+// The panels that every layout holds and the results panes have no close button.
 function Tab(props: IDockviewPanelHeaderProps) {
-  return <DockviewDefaultTab {...props} hideClose={(FIXED_PANELS as readonly string[]).includes(props.api.id)} />;
+  return <DockviewDefaultTab {...props} hideClose={UNCLOSABLE_PANELS.includes(props.api.id)} />;
 }
 
 const PANE_NAMES: Record<Pane, string> = { left: "left pane", right: "right pane", bottom: "bottom pane" };
@@ -190,6 +213,10 @@ export function Shell() {
       if (dock.current !== null && hasPlotPane(request.id)) openPlot(dock.current, request.id, request.view);
     });
   }, [port]);
+  // A command that starts an analysis can request the analysis's results pane.
+  useRequest("resultsRequest", (key) => {
+    if (dock.current !== null && key !== "") showResults(dock.current, key);
+  });
   // The presenter asks for a dialog by its name.
   useRequest("popupRequest", (name) => {
     if (name === "transform" && dock.current !== null) showFloatingPanel(dock.current, TRANSFORM_PANEL);

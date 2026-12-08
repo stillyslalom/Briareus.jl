@@ -231,6 +231,14 @@ the target row or onto an assembly row moves the selected parts there with
 the same menu, which `nodeMenu.ts` builds from the node's `br_node_menu` flags. A right
 click on the empty view opens the view's menu.
 
+`src/results/` holds the results panes, which sit beside the beam table in the bottom
+group: Drive, Optimization, Clearance, Sweep, and TaLIS. Each pane shows the tables from
+its analysis's latest result, and its buttons open the matching plot tab or export a CSV
+file. A command that starts an analysis sets the presenter's `resultsRequest`, and the
+shell then opens the bottom group and activates that analysis's pane. A click on a sweep
+step selects it, and a double click applies it. A click on a TaLIS check selects that
+check for the 1ω slice and the daylight and grazing views.
+
 `src/inspector/` holds the Properties pane. `Inspector.tsx` selects one page for the
 selected node: the target, a part, a piece, a window, an assembly, a frame, a beam row,
 or an analysis. Each page groups its fields into collapsible sections, and the browser's

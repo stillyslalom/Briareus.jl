@@ -7,6 +7,7 @@ import { useHost } from "../host";
 import { PLOT_FORMATS, type PlotName } from "../protocol";
 import { useSession } from "../session/session";
 import { trimSeparators, useOverlays, type MenuItem } from "../shell/overlays";
+import { useSaveFile } from "../shell/saveFile";
 import { copyPicture, svgBlob, svgToPng } from "./exports";
 
 /** The actions that a plot body provides to the bar. The bar reads them each time a menu opens. */
@@ -45,6 +46,7 @@ export function PlotChrome({ fileName, status, actions, placement, move }: PlotC
   const session = useSession();
   const host = useHost();
   const overlays = useOverlays();
+  const saveFile = useSaveFile();
 
   const picture = useCallback(async (): Promise<Blob | null> => {
     const current = actions.current;
@@ -58,15 +60,8 @@ export function PlotChrome({ fileName, status, actions, placement, move }: PlotC
     if (exported === null || exported === undefined) return;
     const extension = PLOT_FORMATS[exported.name];
     const write = (path: string) => void session.client.call("br_export_plot", exported.name, path, exported.key ?? "", exported.frame ?? 0).catch(() => undefined);
-    const request = { title: "Export the plot's data", name: `${fileName}.${extension}`, filters: [{ name: FILE_TYPES[extension], extensions: [extension] }] };
-    if (host.saveFile !== undefined) {
-      void host.saveFile(request).then((path) => {
-        if (path !== null) write(path);
-      });
-    } else {
-      overlays.askText({ title: request.title, label: "File path on this computer", placeholder: request.name, accept: write });
-    }
-  }, [actions, fileName, host, overlays, session]);
+    saveFile({ title: "Export the plot's data", name: `${fileName}.${extension}`, filters: [{ name: FILE_TYPES[extension], extensions: [extension] }] }, write);
+  }, [actions, fileName, saveFile, session]);
 
   const openFile = (event: MouseEvent<HTMLButtonElement>) => {
     const current = actions.current;
