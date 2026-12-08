@@ -180,6 +180,7 @@ export const HELP_PANEL: FloatingPanel = { id: "help", title: "Help", width: 620
 export const TRANSFORM_PANEL: FloatingPanel = { id: "transform", title: "Coordinate transform", width: 400, height: 330 };
 export const RETUNE_PANEL: FloatingPanel = { id: "retune", title: "Retune to a reference drive", width: 520, height: 520 };
 export const CAD_PREP_PANEL: FloatingPanel = { id: "cadprep", title: "Prepare CAD target", width: 640, height: 460 };
+export const CUT_PANEL: FloatingPanel = { id: "cut", title: "Cut settings", width: 440, height: 520 };
 
 /**
  * Show a floating panel. The first request opens it near the window's top right corner,

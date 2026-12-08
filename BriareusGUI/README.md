@@ -350,6 +350,14 @@ plane's offset and normal. A plane cut also shows an arrow along the plane's nor
 a drag along that arrow moves the plane. During the drag the shader follows the pointer,
 and `br_cut_offset` then updates the cut's edge segments.
 
+*Cut settings…*, in the cutaway menu and in the View menu, opens a floating panel with
+every cut setting. The panel adds sliders for the sector's azimuth and width, the plane's
+offset, and the rotation about a line of sight. It also accepts the plane's normal as
+port angles θ and φ and the plane's point as coordinates. Under *Line of sight*, the
+panel cuts with the plane that contains the line from the chamber center or from the
+selected component toward a direction, which a beam port can supply. A slider sends only
+its newest value while the server handles the previous one.
+
 The 3D view needs depth precision from sub-millimeter target features to beams drawn to
 the 5 m chamber radius. `preferredDepthMode` selects a reversed floating-point depth
 buffer where the browser has the `EXT_clip_control` extension, and a logarithmic depth

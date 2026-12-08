@@ -804,6 +804,7 @@ export interface Commands {
   br_cut_through_selected: [];
   br_cut_line: [theta: CommandArg, phi: CommandArg, from_selected: CommandArg, rotation: CommandArg];
   br_cut_rotation: [a: CommandArg];
+  br_open_cut_settings: [];
   br_set_display: [id: CommandArg, mode: CommandArg];
   br_beam_dot: [id: CommandArg, row: CommandArg, h: CommandArg, on: CommandArg];
   br_standard_view: [name: CommandArg];

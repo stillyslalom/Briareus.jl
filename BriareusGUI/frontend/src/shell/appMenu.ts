@@ -41,7 +41,7 @@ export type SaveKind = keyof typeof SAVE_FILES;
 export type FolderKind = keyof typeof SAVE_FOLDERS;
 
 /** The floating panels that a menu command opens. */
-export type MenuPanel = "transform" | "retune" | "cadprep";
+export type MenuPanel = "transform" | "retune" | "cadprep" | "cut";
 
 /** What the menu commands do. `MenuBar.tsx` supplies these. */
 export interface MenuActions {
@@ -306,6 +306,7 @@ export function appMenus(properties: Partial<Properties>, a: MenuActions): AppMe
         { text: "Orthographic projection", checked: properties.ortho === true, run: () => a.call("br_projection", properties.ortho !== true) },
         { text: "Turntable rotation", checked: properties.turntable === true, run: () => a.call("br_turntable", properties.turntable !== true) },
         { text: "Cutaway", checked: properties.cutaway === true, run: () => a.call("br_set_cutaway", properties.cutaway !== true) },
+        { text: "Cut settings…", run: () => a.showPanel("cut") },
         null,
         {
           text: "Beams",

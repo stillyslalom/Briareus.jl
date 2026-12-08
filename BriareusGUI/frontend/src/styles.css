@@ -328,6 +328,40 @@ input {
   white-space: pre;
 }
 
+/* the cut settings: sliders with their values, and rows of short fields or buttons */
+
+.cut-slider,
+.cut-fields,
+.cut-buttons {
+  display: flex;
+  flex: 1 1 140px;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cut-buttons {
+  flex-wrap: wrap;
+}
+
+.cut-slider input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 60px;
+}
+
+.cut-slider-value {
+  flex: 0 0 auto;
+  min-width: 64px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cut-fields input {
+  flex: 1 1 0;
+  min-width: 40px;
+  width: 0;
+}
+
 .dialog-text {
   max-width: 460px;
   margin: 0 0 8px;

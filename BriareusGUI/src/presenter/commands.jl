@@ -80,9 +80,10 @@ end
 """
     request_cut_settings(path = "")
 
-Open the cutaway's Cut settings popup of the open window, as the Cutaway button's
-context menu does, and with a `path` save an image of the popup there (PNG, written
-asynchronously, as by [`request_grab`](@ref)).
+Open the cut settings in the open window: the Cut settings popup in the Qt window, or the
+Cut settings panel in the web frontend. With a `path`, the Qt window also saves an image
+of the popup to that file. It writes the PNG file asynchronously, as
+[`request_grab`](@ref) does.
 """
 function request_cut_settings(path::AbstractString = "")
     sh = current_presenter()
@@ -1732,6 +1733,8 @@ function br_cut_component(name, on)
         Controllers._assign!(v.cutaway, true)
     end
 end
+# Open the cut settings in the window.
+br_open_cut_settings() = request_cut_settings()
 # Camera actions bring the 3D view back to the canvas (unless the map sits beside it).
 _show_scene!(sh) = sh.sess.drive.side[] || set_view!(sh.sess.drive, :scene)
 br_standard_view(name) = _with_shell(sh -> (_show_scene!(sh); view_command!(sh.view, :standard_view, _sym(name))))
@@ -1888,7 +1891,7 @@ begin
     @commands br_cut_width br_cut_azimuth br_cut_toward_view br_cut_component
     @commands br_cut_kind br_cut_axis br_cut_range br_cut_plane br_cut_offset
     @commands br_cut_angles br_cut_normal br_cut_point br_cut_through_selected br_cut_line
-    @commands br_cut_rotation
+    @commands br_cut_rotation br_open_cut_settings
     @commands br_set_display br_beam_dot
     @commands br_standard_view br_fit_all br_fit_selection br_look_along_beam
     @commands br_look_from_port br_port_angles

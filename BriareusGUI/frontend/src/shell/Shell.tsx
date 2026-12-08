@@ -27,8 +27,10 @@ import { PlotPane, hasPlotPane } from "../plots/PlotPane";
 import { ClearanceResults, DriveResults, OptimizeResults, SweepResults, TalisResults } from "../results/ResultPanes";
 import { DiagnosticsResults, TimeResults } from "../results/TimePanes";
 import { CadPrepPanel, RetunePanel } from "../inspector/ToolPanels";
+import { CutPanel } from "../viewport/CutPanel";
 import {
   CAD_PREP_PANEL,
+  CUT_PANEL,
   editingText,
   HELP_PANEL,
   RETUNE_PANEL,
@@ -80,6 +82,11 @@ const COMPONENTS = {
   cadprep: () => (
     <div className="pane-scroll">
       <CadPrepPanel />
+    </div>
+  ),
+  cut: () => (
+    <div className="pane-scroll">
+      <CutPanel />
     </div>
   ),
   [PLOT_COMPONENT]: DockedPlot,
@@ -236,6 +243,10 @@ export function Shell({ onDock }: { onDock?: (api: DockviewApi) => void }) {
     if (name === "transform") showFloatingPanel(dock.current, TRANSFORM_PANEL);
     else if (name === "retune") showFloatingPanel(dock.current, RETUNE_PANEL);
     else if (name.startsWith("cadprep")) showFloatingPanel(dock.current, CAD_PREP_PANEL);
+  });
+  // The HUD's cutaway menu and `request_cut_settings` open the cut settings.
+  useRequest("cutSettingsRequest", (on) => {
+    if (on === true && dock.current !== null) showFloatingPanel(dock.current, CUT_PANEL);
   });
 
   useEffect(() => {

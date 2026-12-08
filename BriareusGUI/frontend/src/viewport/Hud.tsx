@@ -175,6 +175,8 @@ export function Hud({ onPicture }: { onPicture: () => void }) {
         const cut = cutSet.includes(name);
         return { text: `Cut ${cutLabels[k] ?? name}`, checked: cut, run: () => void client.call("br_cut_component", name, !cut) };
       }),
+      null,
+      { text: "Cut settings…", run: () => void client.call("br_open_cut_settings") },
     ];
   };
 

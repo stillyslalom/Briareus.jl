@@ -10,10 +10,10 @@ import { useProperty, useSession } from "../session/session";
 import { viewPicture } from "../viewport/picture";
 import { MENU_TITLES, OPEN_FILES, SAVE_FILES, SAVE_FOLDERS, appMenus, menuShortcut, runShortcut, type MenuActions, type MenuPanel } from "./appMenu";
 import { useOpenFile, useOpenFolder, useSaveFile } from "./files";
-import { CAD_PREP_PANEL, RETUNE_PANEL, TRANSFORM_PANEL, editingText, showFloatingPanel, showResults, type FloatingPanel } from "./layout";
+import { CAD_PREP_PANEL, CUT_PANEL, RETUNE_PANEL, TRANSFORM_PANEL, editingText, showFloatingPanel, showResults, type FloatingPanel } from "./layout";
 import { useOverlays } from "./overlays";
 
-const PANELS: Record<MenuPanel, FloatingPanel> = { transform: TRANSFORM_PANEL, retune: RETUNE_PANEL, cadprep: CAD_PREP_PANEL };
+const PANELS: Record<MenuPanel, FloatingPanel> = { transform: TRANSFORM_PANEL, retune: RETUNE_PANEL, cadprep: CAD_PREP_PANEL, cut: CUT_PANEL };
 
 /** The commands of the application menu, for the main window's dock. */
 function useMenuActions(dock: DockviewApi | null): MenuActions {

@@ -80,6 +80,18 @@ describe("application menu", () => {
     expect(done).toEqual([["call", "br_projection", false]]);
   });
 
+  it("opens the floating panels", () => {
+    const { done, actions } = recorder();
+    line({}, actions, "View", ["Cut settings…"]).run?.();
+    line({}, actions, "Target", ["Prepare CAD target…"]).run?.();
+    line({}, actions, "Tools", ["Coordinate transform…"]).run?.();
+    expect(done).toEqual([
+      ["showPanel", "cut"],
+      ["showPanel", "cadprep"],
+      ["showPanel", "transform"],
+    ]);
+  });
+
   it("offers Quit only where the page can close its window", () => {
     expect(appMenus({}, recorder().actions)[0].items.some((item) => item?.text === "Quit")).toBe(false);
     expect(appMenus({}, recorder(true).actions)[0].items.some((item) => item?.text === "Quit")).toBe(true);
