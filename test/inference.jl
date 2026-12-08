@@ -512,6 +512,14 @@ end
 
     if _INF_JET
         @testset "JET" begin
+            # The operator build has no runtime dispatch. JET follows the serial branch of
+            # `_tforeach_slot` into the per-unit sampling (`_operator_points`), the back
+            # sides and the join of the units (from 1.11, as the deposition below).
+            if VERSION >= v"1.11"
+                @test _inf_jet_clean(JET.report_opt, DepositionOperator, t, quads)
+                @test _inf_jet_clean(JET.report_opt, (t, q) -> DepositionOperator(t, q; profile = VisRadProfile()),
+                                     t, quads)
+            end
             dep = deposit(s.deposition, quads)
             for x in (x0, _inf_duals(x0))
                 beams, ev = apply(p, x), evaluate(s, x)

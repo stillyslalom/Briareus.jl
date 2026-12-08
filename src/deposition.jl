@@ -220,13 +220,13 @@ function DepositionOperator(t::Target, beams::AbstractVector{<:Beam}; level::Int
                             backside_resolution = 1.0, edge_resolution = 0.01,
                             profile::Union{Nothing,VisRadProfile} = nothing)
     1 <= ncone <= 16 || throw(ArgumentError("ncone must be in 1:16"))
-    profile === nothing || (ncone = 1)               # VisRad's model: the beam axis only
+    ndir = profile === nothing ? Int(ncone) : 1     # VisRad's model: the beam axis only
     maxlv = max(maxlevel, level)
     nb = length(beams)
     # Build the sub-triangle quadratures in barycentric form, shared by all triangles.
     rules = [_bary_quadrature(l) for l in 0:maxlv]
     ε = _ray_eps(t)
-    geo = [_operator_beam(b, ncone, profile) for b in beams]
+    geo = [_operator_beam(b, ndir, profile) for b in beams]
     flags, rimdist = _open_boundary(t)
     back = (; resolution, coarse = backside_resolution, edge = edge_resolution, flags, rimdist)
     # Work units are pairs of a beam and a triangle range. Beams differ in cost, and the
