@@ -410,6 +410,12 @@ end
     end
     @test s.drive.image[] !== im
     @test maximum(filter(isfinite, s.drive.image[].values)) ≈ 2peak rtol = 1e-6
+    # the image as a plot, and in the exported results
+    px = plot_payload(s, :xray_image)
+    @test px["title"] == s.drive.image[].title && px["unit"] == "W/cm²/sr" && length(px["values"]) == 64
+    dir = mktempdir()
+    @test length(readlines(export_plot(s, :xray_image, joinpath(dir, "xray.csv")))) == 66
+    @test "image.csv" in basename.(export_results(s, dir))
     set_view!(s.drive, :scene)
     @test s.drive.view[] === :scene
     @test_throws ArgumentError xray_image!(s; direction = (0, 0, 0), width = 1.0)

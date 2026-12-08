@@ -6,6 +6,7 @@ import {
   type DockviewReadyEvent,
   type IDockviewHeaderActionsProps,
   type IDockviewPanelHeaderProps,
+  type IDockviewPanelProps,
 } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
 import { useEffect, useRef, useState } from "react";
@@ -20,7 +21,11 @@ import { stepHistory } from "../timebar/TimeBar";
 import { escapeTriad, stopTriad, toggleTriad } from "../viewport/triadStore";
 import { Viewport } from "../viewport/Viewport";
 import { TransformPanel } from "../inspector/TransformPanel";
-import { FIXED_PANELS, HELP_PANEL, PANES, TRANSFORM_PANEL, buildDefaultLayout, placeHeader, restoreLayout, shortcutAction, showFloatingPanel, toggleFocus, togglePane, type Pane } from "./layout";
+import { PLOTS, isPlotId, panelPlot, plotSpec, type PlotView } from "../plots/catalog";
+import { onDockRequest } from "../plots/channel";
+import { PlotPane, hasPlotPane } from "../plots/PlotPane";
+import { FIXED_PANELS, HELP_PANEL, PANES, PLOT_COMPONENT, TRANSFORM_PANEL, buildDefaultLayout, openPlot, openPlots, placeHeader, restoreLayout, shortcutAction, showFloatingPanel, toggleFocus, togglePane, type Pane } from "./layout";
+import { useOverlays } from "./overlays";
 
 const COMPONENTS = {
   viewport: () => <Viewport />,
@@ -37,7 +42,20 @@ const COMPONENTS = {
       <TransformPanel />
     </div>
   ),
+  [PLOT_COMPONENT]: DockedPlot,
 };
+
+// A plot in a dock panel. The panel parameters store the plot and its view state, so the
+// saved layout restores both.
+function DockedPlot({ api, params }: IDockviewPanelProps<{ plot?: string; view?: PlotView }>) {
+  const host = useHost();
+  const id = params.plot !== undefined && isPlotId(params.plot) && hasPlotPane(params.plot) ? params.plot : null;
+  if (id === null) return null;
+  const view = params.view ?? {};
+  // Move the plot to a separate window, and close the panel only if the window opened.
+  const popOut = () => void host.openPlotWindow(id, view, plotSpec(id).title).then((opened) => opened && api.close());
+  return <PlotPane id={id} view={view} setView={(next) => api.updateParameters({ plot: id, view: next })} placement="docked" move={popOut} />;
+}
 
 // The panels that every layout holds have no close button.
 function Tab(props: IDockviewPanelHeaderProps) {
@@ -49,14 +67,36 @@ const PANE_KEYS: Record<Pane, string> = { left: "Ctrl+B", right: "Ctrl+I", botto
 // The chevron points the way the pane moves: toward its edge to collapse, away to open.
 const CHEVRON_TURN: Record<Pane, number> = { left: 0, right: 180, bottom: 270 };
 
-// The button in an edge pane's header that collapses the pane to its strip or opens it.
-function PaneActions({ api, location }: IDockviewHeaderActionsProps) {
+// The plot menu button beside the 3D View tab. Selecting a plot opens it as a tab in that
+// group, or activates its panel if the plot is already open.
+function PlotMenu({ dock }: { dock: DockviewApi }) {
+  const overlays = useOverlays();
+  return (
+    <button
+      className="pane-toggle plot-add"
+      title="Open a plot as a tab beside the 3D view"
+      onClick={(event) => {
+        const box = event.currentTarget.getBoundingClientRect();
+        const open = openPlots(dock);
+        const items = PLOTS.filter((plot) => hasPlotPane(plot.id)).map((plot) => ({ text: plot.title, checked: open.includes(plot.id), run: () => openPlot(dock, plot.id) }));
+        overlays.openMenu(box.left, box.bottom + 2, items);
+      }}
+    >
+      + Plot
+    </button>
+  );
+}
+
+// The buttons to the right of a group's tabs. The 3D view's group has the plot menu, and
+// an edge pane has the button that collapses the pane to its strip or expands it.
+function PaneActions({ api, containerApi, panels, location }: IDockviewHeaderActionsProps) {
   const [collapsed, setCollapsed] = useState(api.isCollapsed());
   useEffect(() => {
     setCollapsed(api.isCollapsed());
     const listener = api.onDidCollapsedChange((event) => setCollapsed(event.isCollapsed));
     return () => listener.dispose();
   }, [api]);
+  if (panels.some((panel) => panel.id === "view3d")) return <PlotMenu dock={containerApi} />;
   if (location?.type !== "edge" || location.position === "top") return null;
   const pane = location.position;
   const turn = CHEVRON_TURN[pane] + (collapsed ? 180 : 0);
@@ -103,6 +143,12 @@ export function Shell() {
       // The default replaces a stored layout that was discarded.
       save();
     }
+    // A layout saved by another version can contain a plot panel that this version does not support.
+    for (const panel of [...api.panels]) {
+      if (panel.api.component !== PLOT_COMPONENT) continue;
+      const plot = panelPlot(panel.id);
+      if (plot === null || !hasPlotPane(plot)) panel.api.close();
+    }
     api.onDidLayoutChange(save);
     for (const pane of PANES) {
       placeHeader(api, pane);
@@ -123,6 +169,27 @@ export function Shell() {
       }),
     [],
   );
+  // Open the flux map or the x-ray image as a tab when a command switches `driveView` to
+  // it, so the plot never replaces the 3D view. The `driveView` value received at
+  // connection is skipped, so reconnecting to a session does not open a tab.
+  useEffect(
+    () =>
+      session.store.subscribe((state, before) => {
+        const view = state.properties.driveView;
+        if (before.connection !== "open" || view === before.properties.driveView || dock.current === null) return;
+        if (view === "map") openPlot(dock.current, "flux_map");
+        else if (view === "image") openPlot(dock.current, "xray_image");
+      }),
+    [session],
+  );
+  // Dock a plot when its plot window sends a dock request.
+  const port = useHost().endpoint?.port;
+  useEffect(() => {
+    if (port === undefined) return;
+    return onDockRequest(port, (request) => {
+      if (dock.current !== null && hasPlotPane(request.id)) openPlot(dock.current, request.id, request.view);
+    });
+  }, [port]);
   // The presenter asks for a dialog by its name.
   useRequest("popupRequest", (name) => {
     if (name === "transform" && dock.current !== null) showFloatingPanel(dock.current, TRANSFORM_PANEL);

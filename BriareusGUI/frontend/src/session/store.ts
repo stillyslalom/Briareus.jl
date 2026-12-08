@@ -5,6 +5,7 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type {
   ChangesMessage,
+  Domain,
   DomainChanges,
   ModelName,
   Properties,
@@ -33,6 +34,12 @@ export interface SessionState {
    * the value of the first, so the count tells them apart.
    */
   requests: Partial<Record<PropertyKey, number>>;
+  /**
+   * The number of `changes` messages received for each dirty domain. The server sends plot
+   * data only on request, so a plot pane requests its data again when the count for one of
+   * its domains increases.
+   */
+  ticks: Partial<Record<Domain, number>>;
 }
 
 export const initialState: SessionState = {
@@ -43,6 +50,7 @@ export const initialState: SessionState = {
   layers: {},
   reshow: 0,
   requests: {},
+  ticks: {},
 };
 
 /** Whether the presenter sets the property `key` to ask the window for an action. */
@@ -67,6 +75,8 @@ export function applyChanges(state: SessionState, message: ChangesMessage): Sess
   let properties = state.properties;
   let rows = state.rows;
   let requests = state.requests;
+  let ticks = state.ticks;
+  for (const domain of Object.keys(message.domains) as Domain[]) ticks = { ...ticks, [domain]: (ticks[domain] ?? 0) + 1 };
   for (const changes of Object.values(message.domains) as DomainChanges[]) {
     const keys = Object.keys(changes.properties) as PropertyKey[];
     if (keys.length > 0) properties = { ...properties, ...changes.properties };
@@ -77,7 +87,7 @@ export function applyChanges(state: SessionState, message: ChangesMessage): Sess
   }
   const layers = Object.keys(message.layers).length > 0 ? { ...state.layers, ...message.layers } : state.layers;
   const reshow = message.reshow.length > 0 ? state.reshow + 1 : state.reshow;
-  return { ...state, properties, rows, layers, reshow, requests };
+  return { ...state, properties, rows, layers, reshow, requests, ticks };
 }
 
 export type SessionStore = StoreApi<SessionState>;

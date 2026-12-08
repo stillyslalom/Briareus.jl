@@ -407,13 +407,19 @@ hardware point (`Briareus.omega1_slice`), with lengths in mm. `window` holds the
 region as `p0, p1, q0, q1`. `nominal` and `worst` hold the two footprint squares, each as
 the center `p`, `q` and the half side. `hardware` holds the hardware cross-section, four
 numbers per segment, and `caliper` holds the two ends of the shortest distance, whose
-length is `distance`. `caption` is [`slice_text`](@ref).
+length is `distance` and whose label is `distance_text`. `bar` is the length of a scale
+bar that fits in a quarter of the region, 1, 2, or 5 times a power of ten, and `bar_text`
+is its label. `caption` is [`slice_text`](@ref).
 """
 function slice_drawing(sl)
     sq(s) = Float64[s.center..., s.half]
+    span = (sl.window[2] - sl.window[1]) / 4
+    bar = exp10(floor(log10(span)))
+    bar = 5bar <= span ? 5bar : 2bar <= span ? 2bar : bar
     return (; window = collect(Float64, sl.window), nominal = sq(sl.nominal), worst = sq(sl.worst),
             hardware = Float64[x for (u, v) in sl.hardware for x in (u..., v...)],
             caliper = Float64[sl.caliper[1]..., sl.caliper[2]...], distance = Float64(sl.distance),
+            distance_text = @sprintf("%.3f mm", sl.distance), bar, bar_text = @sprintf("%g mm", bar),
             caption = slice_text(sl))
 end
 

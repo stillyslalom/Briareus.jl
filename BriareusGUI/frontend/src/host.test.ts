@@ -4,18 +4,24 @@ import { browserHost, desktopHost, type DesktopApi } from "./host";
 /** A shell that records each call and answers from a table. */
 function fakeShell(answers: Record<string, unknown>) {
   const calls: Array<[string, unknown]> = [];
+  const headers: Array<Record<string, string> | undefined> = [];
   const titles: string[] = [];
+  let closed = 0;
   const api: DesktopApi = {
-    invoke(command, args) {
+    invoke(command, args, options) {
       calls.push([command, args]);
+      headers.push(options?.headers);
       const answer = answers[command];
       return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
     },
     async setTitle(title) {
       titles.push(title);
     },
+    async close() {
+      closed += 1;
+    },
   };
-  return { api, calls, titles };
+  return { api, calls, headers, titles, closed: () => closed };
 }
 
 describe("the browser host", () => {
@@ -73,5 +79,33 @@ describe("the desktop host", () => {
     const [command, bytes] = shell.calls.at(-1)!;
     expect(command).toBe("save_picture");
     expect(Array.from(bytes as Uint8Array)).toEqual([137, 80, 78, 71]);
+    // the suggested name travels in a header, and a plot's picture has the plot's name
+    expect(shell.headers.at(-1)).toEqual({ "file-name": "briareus-view.png" });
+    await host.savePicture(new Blob(["<svg/>"]), "briareus-slice.svg");
+    expect(shell.headers.at(-1)).toEqual({ "file-name": "briareus-slice.svg" });
+  });
+
+  it("asks the shell where the server writes a file", async () => {
+    const request = { title: "Export the plot's data", name: "briareus-slice.svg", filters: [{ name: "SVG drawing", extensions: ["svg"] }] };
+    const shell = fakeShell({ session_endpoint: { port: 1, token: "t" }, load_layout: null, pick_save_file: "C:/out/slice.svg" });
+    const host = await desktopHost(shell.api);
+    expect(await host.saveFile?.(request)).toBe("C:/out/slice.svg");
+    expect(shell.calls.at(-1)).toEqual(["pick_save_file", request]);
+    expect(browserHost("?port=1&token=t").saveFile).toBeUndefined();
+  });
+
+  it("opens a plot window through the shell, with the plot and its view state in the address", async () => {
+    const shell = fakeShell({ session_endpoint: { port: 1, token: "t" }, load_layout: null, open_plot_window: null });
+    const host = await desktopHost(shell.api);
+    expect(await host.openPlotWindow("slice", { hidden: ["worst"] }, "1ω Slice")).toBe(true);
+    const [command, args] = shell.calls.at(-1)!;
+    expect(command).toBe("open_plot_window");
+    expect(args).toMatchObject({ plot: "slice", title: "1ω Slice" });
+    expect(new URLSearchParams((args as { query: string }).query).get("view")).toBe('{"hidden":["worst"]}');
+    // a shell that cannot open the window leaves the plot docked
+    const failing = fakeShell({ session_endpoint: { port: 1, token: "t" }, load_layout: null, open_plot_window: new Error("no window") });
+    expect(await (await desktopHost(failing.api)).openPlotWindow("slice", {}, "1ω Slice")).toBe(false);
+    host.closeWindow();
+    expect(shell.closed()).toBe(1);
   });
 });

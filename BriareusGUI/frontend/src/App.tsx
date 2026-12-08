@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { useStore } from "zustand";
 import { browserHost, desktopHost, HostContext, inDesktopWindow, suppressPageMenu, tauriApi, useHost, type Host } from "./host";
+import { plotSpec, plotWindowRequest, type PlotId, type PlotView } from "./plots/catalog";
+import { requestDock } from "./plots/channel";
+import { PlotPane, hasPlotPane } from "./plots/PlotPane";
 import { Session, SessionContext, useProperty, useSession } from "./session/session";
 import { OverlayProvider } from "./shell/overlays";
 import { Shell } from "./shell/Shell";
@@ -46,6 +49,27 @@ function Workspace() {
   );
 }
 
+// A window that shows a single plot. The plot updates with the session exactly as a docked
+// pane does, and *Dock back* returns it to the main window with its view state.
+function PlotWindow({ id, view: first }: { id: PlotId; view: PlotView }) {
+  const session = useSession();
+  const host = useHost();
+  const connection = useStore(session.store, (s) => s.connection);
+  const [view, setView] = useState(first);
+  useEffect(() => host.setTitle(`${plotSpec(id).title}, Briareus`), [host, id]);
+  if (connection === "connecting") return <p className="notice">Connecting to the session server…</p>;
+  const dockBack = () => {
+    if (host.endpoint !== null) requestDock(host.endpoint.port, { id, view });
+    host.closeWindow();
+  };
+  return (
+    <div className="plot-window">
+      {connection === "closed" && <div className="banner">The session ended. This plot shows its last state.</div>}
+      <PlotPane id={id} view={view} setView={setView} placement="window" move={dockBack} />
+    </div>
+  );
+}
+
 /** The page once its host is known: the session and the workspace, or why there is none. */
 function Hosted({ host }: { host: Host }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -65,12 +89,12 @@ function Hosted({ host }: { host: Host }) {
     );
   }
   if (session === null) return null;
+  // A plot window is identified by the `plot` parameter in its address.
+  const plot = plotWindowRequest(window.location.search);
   return (
     <HostContext.Provider value={host}>
       <SessionContext.Provider value={session}>
-        <OverlayProvider>
-          <Workspace />
-        </OverlayProvider>
+        <OverlayProvider>{plot !== null && hasPlotPane(plot.id) ? <PlotWindow id={plot.id} view={plot.view} /> : <Workspace />}</OverlayProvider>
       </SessionContext.Provider>
     </HostContext.Provider>
   );

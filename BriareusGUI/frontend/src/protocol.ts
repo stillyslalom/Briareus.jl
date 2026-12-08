@@ -10,7 +10,7 @@ export type Domain = (typeof DIRTY_DOMAINS)[number] | "shell";
 export const SCENE_LAYERS = ["frames", "ghost", "body", "cut", "coloring", "beams", "unconverted", "selected_beams", "windows", "highlight", "sweep", "focus", "corridor", "comparison", "sight"] as const;
 export type SceneLayerName = (typeof SCENE_LAYERS)[number];
 
-export const PLOT_FORMATS = { flux_map: "csv", time_chart: "csv", sweep_chart: "csv", diagnostic_image: "csv", slice: "svg", corridor: "svg", roe_ports: "svg" } as const;
+export const PLOT_FORMATS = { flux_map: "csv", xray_image: "csv", time_chart: "csv", sweep_chart: "csv", diagnostic_image: "csv", slice: "svg", corridor: "svg", roe_ports: "svg" } as const;
 export type PlotName = keyof typeof PLOT_FORMATS;
 
 export const SERVER_METHODS = ["plot", "pick", "camera", "bounds", "shutdown"] as const;

@@ -136,14 +136,16 @@ unit disk of its hemisphere, and `upper` tells whether that hemisphere is the up
 `tier` is the mark's tier, `beam` is the tier of its single beams, and `picked` tells
 whether the mark belongs to the hypothetical outage. `role` is the mark's role and `badge`
 is the role's badge (`Briareus.role_badges`), which is empty when every mark has the same
-role.
+role. `text` is the line that a pointer over the mark shows.
 """
 function roe_port_drawing(rs::ROEState)
     ms = roe_marks(rs)
     isempty(ms) && return nothing
+    text(m) = string(m.name, ": ", m.tier, m.beam in (:none, m.tier) ? "" : ", one of its beams $(m.beam)",
+                     ", role ", m.role)
     return (; marks = [(; name = String(m.name), x = m.x, y = m.y, upper = m.hemisphere === :upper,
                         tier = String(m.tier), beam = String(m.beam), picked = m.picked,
-                        badge = String(m.badge), role = String(m.role)) for m in ms])
+                        badge = String(m.badge), role = String(m.role), text = text(m)) for m in ms])
 end
 
 """

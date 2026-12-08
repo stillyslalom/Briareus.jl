@@ -18,12 +18,13 @@
 
     # a session without results: the charts have a message, and the other plots have no content
     sess = DesignSession(resolution = :coarse)
-    @test keys(PLOT_FORMATS) == (:flux_map, :time_chart, :sweep_chart, :diagnostic_image, :slice, :corridor, :roe_ports)
+    @test keys(PLOT_FORMATS) == (:flux_map, :xray_image, :time_chart, :sweep_chart, :diagnostic_image, :slice, :corridor,
+                                 :roe_ports)
     tc = plot_payload(sess, :time_chart; chart = :pulses)
     @test tc["chart"] == "pulses" && tc["cursor"] === nothing && tc["right"] === nothing && !isempty(tc["empty"]) &&
           isempty(tc["left"]["series"])
     @test plot_payload(sess, :sweep_chart)["chart"] == "sweep"
-    @test all(n -> plot_payload(sess, n) === nothing, (:flux_map, :diagnostic_image, :slice, :corridor, :roe_ports))
+    @test all(n -> plot_payload(sess, n) === nothing, (:flux_map, :xray_image, :diagnostic_image, :slice, :corridor, :roe_ports))
     @test_throws ArgumentError plot_payload(sess, :nowhere)
     @test_throws ArgumentError plot_payload(sess, :time_chart; chart = :nowhere)
     # nothing to export: each plot reports what to do first, and no file is written

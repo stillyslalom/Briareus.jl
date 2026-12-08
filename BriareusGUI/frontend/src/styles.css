@@ -1388,3 +1388,174 @@ button.info:hover {
   gap: 4px;
   margin-left: 22px;
 }
+
+/* the plot panes */
+
+/* the plot menu button beside the 3D View tab */
+.pane-toggle.plot-add {
+  width: auto;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.plot-pane {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: #fff;
+}
+
+/* a plot in a separate window fills the window */
+.plot-window {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.plot-window .plot-pane {
+  flex: 1;
+}
+
+/* the plot bar: menus, title, out-of-date badge, and move button */
+.plot-chrome {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  min-height: 26px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.plot-chrome button {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.plot-chrome button:hover {
+  background: #e0e4ea;
+}
+
+.plot-title {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plot-stale {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #fdf0d0;
+  color: #7a5200;
+  font-size: 11px;
+}
+
+/* a plot body with a drawing above its legend or note */
+.plot-column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* a Plotly figure, which fills the pane below the plot bar */
+.plot-figure {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* the selector row above a figure: the chart buttons, or the waveform and image buttons */
+.plot-choices {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 6px 0;
+}
+
+.plot-choices button {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.plot-choices button.chosen {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+/* the container that determines the drawing size */
+.plot-drawing {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 8px;
+  overflow: hidden;
+}
+
+.plot-drawing svg {
+  flex: none;
+  font-family: inherit;
+}
+
+.plot-empty {
+  align-self: center;
+  max-width: 32rem;
+  margin: 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.plot-legend,
+.plot-note {
+  flex: none;
+  padding: 4px 10px 8px;
+}
+
+.plot-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.plot-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plot-legend i {
+  width: 12px;
+  height: 12px;
+  border: 0.5px solid #000;
+}
+
+.plot-note {
+  min-height: 1.35em;
+  color: var(--muted);
+}
+
+.port-mark {
+  cursor: pointer;
+}

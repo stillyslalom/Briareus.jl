@@ -183,6 +183,10 @@ end
     @test sd.nominal == [sl.nominal.center..., sl.nominal.half] && sd.worst == [sl.worst.center..., sl.worst.half]
     @test length(sd.hardware) == 4 * length(sl.hardware) && sd.hardware[1:4] == [sl.hardware[1][1]..., sl.hardware[1][2]...]
     @test sd.caliper == [sl.caliper[1]..., sl.caliper[2]...] && sd.caption == slice_text(sl)
+    # the texts of the drawing: the caliper's label, and a scale bar within a quarter of the region
+    width = sl.window[2] - sl.window[1]
+    @test endswith(sd.distance_text, " mm") && isapprox(parse(Float64, sd.distance_text[1:end-3]), sl.distance; atol = 5e-4)
+    @test width / 10 < sd.bar <= width / 4 && sd.bar_text == string(isinteger(sd.bar) ? Int(sd.bar) : sd.bar, " mm")
     # the slice of a session's row under inspection, as a payload and as the core drawing
     q = DesignSession(resolution = :coarse)
     q.talis.focus[] = tl.focus[]
@@ -329,6 +333,10 @@ end
     @test (dm.surface, dm.nu, dm.nv, dm.extent) == ("sphere", nθ, nφ, 0.0) && dm.fills == join(vec(fl))
     dp = corridor_drawing(mp)
     @test (dp.surface, dp.nu, dp.nv, dp.extent) == ("plane", 5, 5, 5.0) && length(dp.fills) == 25
+    # the legend explains the shadowed class only on a map with shadows, and each panel has a note
+    @test length(dm.notes) == 2 && dp.notes == ["±5 mm about the point"]
+    @test [l.class for l in dp.legend] == (occursin('6', dp.fills) ? collect(1:6) : collect(1:5)) &&
+          dp.legend[1].label == "3ω light"
     clear_corridor!(cs)
     @test cs.map[] === nothing && cs.status[] == "" && !corridor_stale(cs, rv, tl, [b], sl)
 
@@ -474,6 +482,9 @@ end
           [(p.x, p.y, p.upper) for p in pd] == [(m.x, m.y, m.hemisphere === :upper) for m in ms]
     # one role (every quad drives the hohlraum): no badges
     @test length(unique(m.role for m in ms)) == 1 && all(m -> m.badge == "", ms) && all(p -> p.badge == "", pd)
+    # the line under the pointer: the name, the tier, a differing beam tier, and the role
+    @test all(p -> startswith(p.text, p.name * ": red") && endswith(p.text, ", role " * p.role) &&
+                   occursin("one of its beams", p.text) == (p.beam ∉ ("none", "red")), pd)
     # the map as a payload, and exported as the core drawing of the report
     @test [p["name"] for p in plot_payload(sess, :roe_ports)["marks"]] == [m.name for m in ms]
     svg = read(export_plot(sess, :roe_ports, joinpath(mktempdir(), "ports.svg")), String)

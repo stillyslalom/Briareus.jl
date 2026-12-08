@@ -1,5 +1,5 @@
-// The placement triad as Three.js objects. The 3D view draws the gizmo in a pass of its
-// own after it clears the depth buffer, so no part and no beam volume hides a handle. The
+// The placement triad as Three.js objects. The 3D view draws the gizmo in a separate
+// pass after it clears the depth buffer, so no part and no beam volume hides a handle. The
 // preview of a drag shows the moved components at the place that the session returns.
 
 import * as THREE from "three";
@@ -43,7 +43,7 @@ interface Part {
 }
 
 export class TriadGizmo {
-  /** The gizmo, in a scene of its own. */
+  /** The gizmo, in a separate scene. */
   readonly scene = new THREE.Scene();
   private readonly root = new THREE.Group();
   private readonly parts: Part[] = [];

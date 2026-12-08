@@ -4,6 +4,7 @@
 // file.
 
 import type { DockviewApi } from "dockview-react";
+import { panelPlot, plotPanelId, plotSpec, type PlotId, type PlotView } from "../plots/catalog";
 
 /** The collapsible panes at the window's edges. */
 export type Pane = "left" | "right" | "bottom";
@@ -143,6 +144,36 @@ export function showFloatingPanel(api: DockviewApi, panel: FloatingPanel): void 
     title: panel.title,
     floating: { width, height, x: Math.max(20, api.width - width - 40), y: 40 },
   });
+}
+
+/** The component name for plot dock panels. */
+export const PLOT_COMPONENT = "plot";
+
+/**
+ * Open a plot as a tab in the 3D view's group, so the plot never replaces the 3D view. If
+ * the plot is already open, its panel is activated in its current location. The panel
+ * retains its view state unless `view` is passed.
+ */
+export function openPlot(api: DockviewApi, id: PlotId, view?: PlotView): void {
+  const open = api.getPanel(plotPanelId(id));
+  if (open !== undefined) {
+    if (view !== undefined) open.api.updateParameters({ plot: id, view });
+    open.api.setActive();
+    return;
+  }
+  const home = api.getPanel("view3d");
+  api.addPanel({
+    id: plotPanelId(id),
+    component: PLOT_COMPONENT,
+    title: plotSpec(id).title,
+    params: { plot: id, view: view ?? {} },
+    position: home === undefined ? undefined : { referencePanel: home.id, direction: "within" },
+  });
+}
+
+/** The plots that currently have a dock panel. */
+export function openPlots(api: DockviewApi): PlotId[] {
+  return api.panels.map((panel) => panelPlot(panel.id)).filter((id): id is PlotId => id !== null);
 }
 
 /** Whether a pane is collapsed to its strip. A layout without the pane counts as collapsed. */

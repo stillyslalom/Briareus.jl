@@ -202,17 +202,25 @@ corridor_extent(m::CorridorMap) =
     corridor_drawing(map; tight = 1.0) -> NamedTuple
 
 Return the data that the Clearance tab draws for a keep-out map, as `(; surface, nu, nv,
-extent, fills)`. `surface` is `"sphere"` or `"plane"`. `nu` and `nv` count the samples
-along the polar angle and the azimuth on a sphere, or along the two axes of a plane.
-`extent` is the half-width of a plane in mm, and 0 for a sphere. `fills` is a string with
-one digit per sample, the sample's drawing class (`Briareus.corridor_fills`), with the
-first index varying fastest.
+extent, fills, legend, notes)`. `surface` is `"sphere"` or `"plane"`. `nu` and `nv` count
+the samples along the polar angle and the azimuth on a sphere, or along the two axes of a
+plane. `extent` is the half-width of a plane in mm, and 0 for a sphere. `fills` is a string
+with one digit per sample, the sample's drawing class (`Briareus.corridor_fills`), with
+the first index varying fastest. `legend` lists the classes to explain, each as `(; class,
+label)`, and includes the shadowed class only when a sample has it. `notes` holds the text
+under each panel: one text per hemisphere, or one for a plane.
 
 A sphere is drawn as the two hemispheres about its axis, each with the polar angle as the
 distance from the center of a disk, as `Briareus.corridor_map_svg` draws it.
 """
 function corridor_drawing(m::CorridorMap; tight::Real = 1.0)
     cls = corridor_fills(m; tight)
-    return (; surface = String(m.surface), nu = length(m.u), nv = length(m.v),
-            extent = m.surface === :plane ? Float64(m.u[end]) : 0.0, fills = join(cls))
+    extent = m.surface === :plane ? Float64(m.u[end]) : 0.0
+    legend = [(; class = k, label) for (k, label) in enumerate(_CORRIDOR_CLASSES) if k < 6 || any(==(6), cls)]
+    notes = m.surface === :plane ? [@sprintf("±%g mm about the point", extent)] :
+            ["θ < 90° (φ = 0 to the right)", "θ > 90°"]
+    return (; surface = String(m.surface), nu = length(m.u), nv = length(m.v), extent, fills = join(cls), legend, notes)
 end
+
+# The drawing classes of a keep-out map (`Briareus.corridor_fills`), in order.
+const _CORRIDOR_CLASSES = ("3ω light", "1ω light", "line of sight", "open, tight", "open", "shadowed by hardware")

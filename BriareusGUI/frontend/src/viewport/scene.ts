@@ -1,5 +1,5 @@
 // The Three.js scene of the 3D view. `SceneView` draws the scene layers that the server
-// sends (`Controllers.scene_layers`): it holds no scene content of its own, and it
+// sends (`Controllers.scene_layers`): it holds no other scene content, and it
 // rebuilds the objects of a layer when that layer arrives at a new revision.
 
 import * as THREE from "three";
@@ -194,7 +194,7 @@ export class SceneView {
   private readonly handleShaft = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 12), handleMaterial());
   private readonly handleHead = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20), handleMaterial());
   private frame = 0;
-  // The placement triad, drawn in a pass of its own over the scene.
+  // The placement triad, drawn in a separate pass over the scene.
   private readonly gizmo = new TriadGizmo();
   private triad: TriadFrame | null = null;
   /** Runs when the coloring changes, with the scale to show or `null` for none. */

@@ -253,6 +253,33 @@ then updates the 3D coloring, the time charts' cursor, and the diagnostics toget
 While a reply is pending, the bar keeps only the newest requested step and sends it when
 the reply arrives, so a slow step builds no queue.
 
+`src/plots/` contains the eight plot panes. The *+ Plot* button beside the 3D View tab
+lists the plots, and each plot opens as a tab in the 3D view's tab group, so opening a
+plot never replaces the 3D view. A plot tab docks and splits like any other pane. A
+command that switches the drive view to the flux map or the x-ray image opens the
+corresponding tab.
+
+Plotly draws the flux map, the x-ray image, the time charts, the diagnostics, and the
+placement sweep. `figures.ts` converts each plot payload to Plotly traces and a layout.
+`usePlot.ts` requests a payload again whenever one of the plot's dirty domains changes, so
+an open plot updates during a time scrub and after an edit. Clicking a time chart moves
+the time cursor, and clicking the sweep chart selects the nearest step.
+
+The 1ω slice, the keep-out map, and the port map are SVG drawings. The server publishes
+their geometry and formatted labels as presenter properties, and `drawings.ts` converts
+that data to pixel coordinates. Clicking a mark on the port map toggles that port or quad
+in the hypothetical outage.
+
+Every plot pane has the same bar (`PlotChrome.tsx`). The File menu saves the plot as a
+PNG or SVG image, copies the image, and exports the plot data through `br_export_plot`.
+The View menu lists the plot's options, such as a logarithmic scale, a locked color
+range, and *Reset zoom*. *Pop out* moves the plot to a separate window that connects to
+the same session and updates with it, and *Dock back* returns the plot to the main
+window with its view state. In the desktop window, the shell saves each plot window's
+bounds and reopens the plot windows at the next start. A window whose saved title bar
+lies on no attached monitor, for example after a second monitor is detached, reopens at
+the center of the primary monitor.
+
 The placement triad is a mode of the 3D view. The G key, the node menu's *Move with
 triad* line, or the button in a part's Placement section starts the mode for one part,
 and Esc or *Done* ends it. `viewport/triad.ts` holds the handle geometry and the drag

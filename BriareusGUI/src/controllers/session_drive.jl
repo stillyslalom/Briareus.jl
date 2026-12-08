@@ -757,8 +757,7 @@ function export_results(sess::DesignSession, dir::AbstractString)
     with_history = h !== nothing && !history_stale(sess)
     with_history && append!(files, export_history(sess, dir))
     img = dr.image[]
-    img === nothing || push!(files, write_image_csv(joinpath(dir, "image.csv"),
-                                                    (; img.x, img.y, img.values, img.title, img.unit)))
+    img === nothing || push!(files, write_image_csv(joinpath(dir, "image.csv"), img))
     push!(files, save_session(joinpath(dir, "session.briar.toml"), sess))
     sess.status[] = "exported the results to $(basename(normpath(dir)))" *
                     (with_history ? ", with the drive history" :
