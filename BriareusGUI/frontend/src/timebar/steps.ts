@@ -32,6 +32,27 @@ export function neighborStep(step: number, steps: number, direction: 1 | -1): nu
   return Math.min(steps, Math.max(1, step + direction));
 }
 
+/**
+ * The target of the `[` and `]` keys and the step buttons. A press that arrives before the
+ * session has shown the previous press's step starts from that step, not from the step on
+ * the screen, so quick presses add up.
+ */
+export class StepTarget {
+  private pending: number | null = null;
+
+  /** The step to request for a press, given the step that the session shows. */
+  next(shown: number, steps: number, direction: 1 | -1): number {
+    const step = neighborStep(this.pending ?? shown, steps, direction);
+    this.pending = step;
+    return step;
+  }
+
+  /** The request for `step` has finished; a later press starts from the step on the screen. */
+  settle(step: number): void {
+    if (this.pending === step) this.pending = null;
+  }
+}
+
 /** The step that playback shows after `step`, or `null` at the end of a history that does not loop. */
 export function playStep(step: number, steps: number, loop: boolean): number | null {
   if (steps < 1) return null;

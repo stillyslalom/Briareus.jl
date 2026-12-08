@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { neighborStep, playStep, sparklinePath, stepAt, stepFraction } from "./steps";
+import { StepTarget, neighborStep, playStep, sparklinePath, stepAt, stepFraction } from "./steps";
 
 // Steps that are not evenly spaced in time, as a history with a prepulse window has.
 const TIMES = [0, 0.5, 1, 3, 4];
@@ -33,6 +33,18 @@ describe("stepping", () => {
     expect(neighborStep(0, 5, 1)).toBe(1);
     expect(neighborStep(0, 5, -1)).toBe(5);
     expect(neighborStep(0, 0, 1)).toBe(0);
+  });
+
+  it("adds up presses that come before the session shows the previous one", () => {
+    const target = new StepTarget();
+    // The screen shows step 32 for all three presses, because no answer has arrived.
+    expect([target.next(32, 49, -1), target.next(32, 49, -1), target.next(32, 49, -1)]).toEqual([31, 30, 29]);
+    // An earlier request that finishes does not reset a newer target.
+    target.settle(31);
+    expect(target.next(31, 49, 1)).toBe(30);
+    // Once the newest request finishes, a press starts from the step on the screen.
+    target.settle(30);
+    expect(target.next(30, 49, 1)).toBe(31);
   });
 
   it("plays to the end, and again from the start only with the loop", () => {

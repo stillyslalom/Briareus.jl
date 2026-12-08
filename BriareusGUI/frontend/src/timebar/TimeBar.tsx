@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent } from "rea
 import { EditBox } from "../panels/EditBox";
 import { useFlag } from "../prefs";
 import { useProperty, useSession, type Session } from "../session/session";
-import { neighborStep, playStep, sparklinePath, stepAt, stepFraction } from "./steps";
+import { StepTarget, playStep, sparklinePath, stepAt, stepFraction } from "./steps";
 
 /** How long (ms) playback rests on a step after the session has shown it. */
 const PLAY_REST = 110;
@@ -39,11 +39,22 @@ function useStepSender(session: Session): (step: number) => Promise<void> {
   );
 }
 
-/** Step the history by one step for the `[` and `]` keys. Returns whether there is a history to step. */
+const stepTargets = new WeakMap<Session, StepTarget>();
+
+/** Step the history by one step for the `[` and `]` keys and the step buttons. Returns whether there is a history to step. */
 export function stepHistory(session: Session, direction: 1 | -1): boolean {
   const p = session.store.getState().properties;
   if (p.timeHasHistory !== true || p.timeStale === true) return false;
-  void session.client.call("br_time_step", neighborStep(p.timeStep ?? 0, p.timeSteps ?? 0, direction)).catch(() => undefined);
+  let target = stepTargets.get(session);
+  if (target === undefined) {
+    target = new StepTarget();
+    stepTargets.set(session, target);
+  }
+  const step = target.next(p.timeStep ?? 0, p.timeSteps ?? 0, direction);
+  void session.client
+    .call("br_time_step", step)
+    .catch(() => undefined)
+    .finally(() => target.settle(step));
   return true;
 }
 
