@@ -201,9 +201,9 @@ end
     tw = hohlraum(; kw..., wall, windows = [WallWindow(phi = 0, diameter = 2.0, gap = 0.05, material = foil()),
                                              WallWindow(phi = 180, diameter = 2.0, material = foil(burnthrough = 3.5))])
     mw = RadiationModel(tw; closed = true)
+    op = DepositionOperator(tw, q)
     # The checks compare the march with re-solves on the same time grid, so they hold for
-    # any deposition and any step: each beam deposits along its axis, at 0.25 ns steps.
-    op = DepositionOperator(tw, q; ncone = 1)
+    # any step.
     times = 0.25:0.25:5.0
     # each step's albedo iteration starts from the previous step's temperatures; iterated
     # tightly, the march and the cold re-solves below reach the same fixed point (the

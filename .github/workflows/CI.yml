@@ -123,6 +123,10 @@ jobs:
         working-directory: BriareusGUI/frontend
         env:
           JULIA_NUM_THREADS: '4'
+          # The server compiles its package images as it loads them (Pkg.test built them
+          # with bounds checking). On Julia 1.10, images that loading compiles for the
+          # fixed CPU target above fail to load, and every package is then compiled again.
+          JULIA_CPU_TARGET: 'native'
         run: |
           npm ci
           npm run test:server
