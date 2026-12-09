@@ -66,7 +66,7 @@ export LaserPlasmaModel, apply_lpi, Backscatter, CalibratedTransfer, linear_tran
 export PicketFluence, picket_fluence, picket_ratio, callahan_p2_metric
 export picket_irradiance, picket_ceiling, PicketLinkedBubble, linked_bubble, bubble_prediction
 export picket_hot_elements
-export CBET, TwoZoneCBET, RayBypass, ray_bypass, pulse_rise, cbet_clamp_schedule, cbet_null, CH_IONS, ion_wave_amplitude, receiver_ratio, calibrate_cbet, cbet_gain, cbet_coupling, cbet_plasma, plasma_dispersion
+export CBET, TwoZoneCBET, RayBypass, ray_bypass, GaussianOverlap, with_overlap, cbet_overlap, pulse_rise, cbet_clamp_schedule, cbet_null, CH_IONS, ion_wave_amplitude, receiver_ratio, calibrate_cbet, cbet_gain, cbet_coupling, cbet_plasma, plasma_dispersion
 export UnconvertedColor, nif_unconverted, omega1_contour, UnconvertedRow, UnconvertedReport, unconverted_light_check,
        unconverted_deposition, IrradianceHistory, unconverted_history, irradiance_history,
        threshold_crossing, specular_check, preplasma_check

@@ -188,6 +188,79 @@ end
     @test ForwardDiff.derivative(f, 3e-4) ≈ (f(3e-4 + h) - f(3e-4 - h)) / 2h rtol = 1e-6
 end
 
+@testset "Gaussian-overlap CBET" begin
+    inner = (:inner23, :inner30)
+    groups = (:inner23, :inner30, :outer44, :outer50)
+    zl = 5.05
+    # every beam axis through the center of its LEH plane
+    q = [remake(b; aim = (0.0, 0.0, sign(b.port[3]) * zl), dlambda = b.group in inner ? 0.5 : 0.0) for b in nif_quads()]
+    pw(bs) = [b.power for b in bs]
+    totals(bs) = [sum(b.power for b in bs if b.group === g) for g in groups]
+    @test_throws ArgumentError GaussianOverlap(planes = 0)
+    @test_throws ArgumentError GaussianOverlap(depth = -1)
+    hard = CBET(leh_z = zl, clamp = 3e-4, saturation = :min)
+    lin = CBET(leh_z = zl, clamp = nothing, multiplier = 0.3)
+    one = GaussianOverlap(planes = 1)
+    @test with_overlap(hard).overlap == GaussianOverlap() && with_overlap(with_overlap(hard), nothing).overlap === nothing
+    two = with_overlap(TwoZoneCBET(leh_z = zl), one)
+    @test two.outside.overlap == one && two.inside.overlap == one
+    @test_throws ArgumentError apply_lpi(ray_bypass(with_overlap(hard)), q, 0.0)
+    # Axes that meet on the plane couple as in the reduced model (one plane), as does a
+    # reference that is the pointing itself. Power is conserved.
+    for m in (hard, lin)
+        r = pw(apply_lpi(m, q, 0.0))
+        @test pw(apply_lpi(with_overlap(m, one), q, 0.0)) ≈ r rtol = 1e-12
+        @test pw(apply_lpi(with_overlap(m, GaussianOverlap(reference = q, planes = 1)), q, 0.0)) ≈ r rtol = 1e-12
+        @test sum(pw(apply_lpi(with_overlap(m), q, 0.0))) ≈ sum(pw(q)) rtol = 1e-12
+    end
+    # A 23.5° quad aimed aside overlaps the other cones less on the plane and exchanges
+    # less; 10 mm aside it exchanges nothing. The reduced model does not see the aim.
+    i = findfirst(b -> b.group === :inner23 && b.port[3] > 0, q)
+    aside(d) = [j == i ? remake(b; aim = b.aim .+ (d, 0.0, 0.0)) : b for (j, b) in enumerate(q)]
+    ex(m, bs) = apply_lpi(m, bs, 0.0)[i].power - bs[i].power
+    @test ex(hard, aside(1.0)) ≈ ex(hard, q) rtol = 1e-12
+    @test abs(ex(with_overlap(hard), aside(1.0))) < 0.6 * abs(ex(with_overlap(hard), q))
+    @test abs(ex(with_overlap(hard), aside(10.0))) < 1e-12 * q[i].power
+    # the same powers for every thread count
+    ov = with_overlap(hard)
+    @test pw(Briareus._apply_cbet(ov, aside(0.4), 0.0, true)) == pw(Briareus._apply_cbet(ov, aside(0.4), 0.0, false))
+    # forward-mode derivative in the aim, against central differences
+    f(x) = apply_lpi(ov, aside(x), 0.0)[i].power
+    h = 1e-6
+    @test abs(ForwardDiff.derivative(f, 0.4)) > 0.1
+    @test ForwardDiff.derivative(f, 0.4) ≈ (f(0.4 + h) - f(0.4 - h)) / 2h rtol = 1e-6
+    # The plane Gaussian carries the moments of `intensity` on the plane, and the closed
+    # forms are its overlap integrals relative to the centered pair.
+    b, c = aside(0.3)[i], q[findfirst(x -> x.group === :outer50 && x.port[3] > 0, q)]
+    gb, gc = Briareus._plane_gaussian(b, zl), Briareus._plane_gaussian(c, zl)
+    hx = 0.01
+    xs, ys = range(-3.0, 3.0; step = hx), range(-3.0, 3.0; step = hx)
+    W = [intensity(b, Briareus.Vec3(x, y, zl)) for x in xs, y in ys]
+    mx = sum(W[k, l] * xs[k] for k in axes(W, 1), l in axes(W, 2)) / sum(W)
+    vx = sum(W[k, l] * (xs[k] - mx)^2 for k in axes(W, 1), l in axes(W, 2)) / sum(W)
+    @test mx ≈ gb[1] rtol = 1e-3
+    @test vx ≈ gb[3] rtol = 1e-3
+    N(g, x, y) = (d = g[3] * g[5] - g[4]^2; dx = x - g[1]; dy = y - g[2];
+                  exp(-(g[5] * dx^2 - 2g[4] * dx * dy + g[3] * dy^2) / 2d) / (2π * sqrt(d)))
+    gc0 = (gb[1], gb[2], gc[3], gc[4], gc[5])          # c centered on b
+    ∫(f) = sum(f(x, y) for x in xs, y in ys) * hx^2
+    o, s = Briareus._gauss_overlap(gb, gc)
+    @test o ≈ ∫((x, y) -> N(gb, x, y) * N(gc, x, y)) / ∫((x, y) -> N(gb, x, y) * N(gc0, x, y)) rtol = 1e-6
+    @test s ≈ ∫((x, y) -> sqrt(N(gb, x, y) * N(gc, x, y))) / ∫((x, y) -> sqrt(N(gb, x, y) * N(gc0, x, y))) rtol = 1e-6
+    # With a reference, the factors average 1 over each pair of cones at the reference
+    # pointing (here with unit gains), and the moved quad's factors fall.
+    top = [k for (k, x) in enumerate(q) if x.port[3] > 0]
+    bs = q[top]
+    fK, _ = Briareus._overlap_factors(ones(length(bs), length(bs)), bs, GaussianOverlap(reference = bs), zl)
+    pairs(g1, g2) = [(p, r) for p in eachindex(bs), r in eachindex(bs) if p < r && minmax(bs[p].group, bs[r].group) == minmax(g1, g2)]
+    @test sum(fK[p, r] for (p, r) in pairs(:inner23, :outer50)) / length(pairs(:inner23, :outer50)) ≈ 1 rtol = 1e-12
+    co = cbet_overlap(with_overlap(hard, GaussianOverlap(reference = q)), aside(0.5), 0.0)
+    o50 = findfirst(x -> x.group === :outer50 && x.port[3] > 0, q)
+    @test co.linear[i, o50] < co.clamped[i, o50] < 1
+    @test co.linear[i, findfirst(x -> x.port[3] < 0, q)] == 0
+    @test cbet_overlap(two, q, 0.0).inside.linear ≈ cbet_overlap(two.inside, q, 0.0).linear rtol = 1e-14
+end
+
 @testset "N221204 CBET calibration (PRE 109 Fig. 9)" begin
     fig9 = n221204_fig9()
     @test fig9.t[1] ≈ 0.7 && fig9.t[end] ≈ 9.0 && length(fig9.t) == 84

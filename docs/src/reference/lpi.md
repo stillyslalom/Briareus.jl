@@ -18,8 +18,15 @@ in order. The package provides the following models:
   HYBRID-E shots.
 - [`BubbleAbsorption`](@ref), inner-beam absorption in the gold bubble.
 
-The CBET model assumes a uniform LEH plasma and full pairwise beam overlap. Its
-unsaturated coupling overpredicts transfer, so calibrate it against shot data or
+The CBET model assumes a uniform LEH plasma, and by default full pairwise beam overlap,
+so that re-pointing at fixed powers barely changes the transfer.
+[`GaussianOverlap`](@ref) ([`with_overlap`](@ref)) weights each pair's coupling by the
+overlap of the two beams on the crossing plane in closed form, so the transfer follows
+the pointing at the cost of the reduced model and with its gradients;
+[`cbet_overlap`](@ref) reports the factors. [`RayBypass`](@ref) ([`ray_bypass`](@ref))
+resolves the exchange cell by cell on the beam profiles instead, at about a second per
+call, and keeps the transfer between the cones at the reduced model's. The
+unsaturated coupling of the CBET model overpredicts transfer, so calibrate it against shot data or
 reference transfer points before relying on quantitative transfer magnitudes.
 [`calibrate_cbet`](@ref) fits the multiplier, flow, and clamp of the CBET model to such
 transfer data.

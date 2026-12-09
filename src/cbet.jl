@@ -130,6 +130,69 @@ RayBypass(; profile = VisRadProfile(), cell::Real = 0.1, normalize::Symbol = :gr
           nsteps::Integer = 5, rtol::Real = 1e-4) = RayBypass(profile, cell, normalize, nsteps, rtol)
 
 """
+    GaussianOverlap(; reference = nothing, planes = 3, depth = 0.5)
+
+Pair couplings of a [`CBET`](@ref) zone weighted by the overlap of the two beams on the
+crossing plane, set with `CBET(...; overlap)` or [`with_overlap`](@ref). The reduced model
+couples every pair of beams at an LEH at full strength wherever the beams cross, so a
+pointing change at fixed powers changes the transfer only through the beam widths at the
+plane. Here each beam is a Gaussian on the plane, with the second moments of its defocused
+core (the moments of [`intensity`](@ref)'s super-Gaussian, projected along the beam onto
+the plane), centered where its axis crosses it. For beams p and q with centers ``μ`` and
+covariances ``Σ`` on the plane, and ``Δ = μ_p - μ_q``, ``S = Σ_p + Σ_q``,
+
+- the overlap of the two intensities, ``∫ I_p I_q dA``, relative to that of the same
+  beams centered on one point, is ``O_{pq} = \\exp(-Δᵀ S^{-1} Δ / 2)``, which scales the
+  exchange of the pair at low gain;
+- the overlap of their square roots, ``∫ \\sqrt{I_p I_q} dA``, the Bhattacharyya
+  coefficient of the two profiles, relative to the centered one, is
+  ``B_{pq} = \\exp(-Δᵀ S^{-1} Δ / 4)``, which scales the clamped exchange.
+
+The gain of the pair (K, `g ℓ / Ā`) is multiplied by ``O_{pq}`` and its ion-wave amplitude
+coefficient (D) by ``O_{pq} / B_{pq}``, so the clamped exchange, ``∝ K / D``, scales with
+``B_{pq}``, as when the clamp acts point by point on the local intensities. The factors are
+averaged over `planes` planes spread over `depth` (mm, in z) about the plane of the zone,
+since a pair can cross above or below it. Both are closed forms, smooth in the aims and
+generic in the number type. The cost is a few 2 × 2 solves per pair.
+
+Without a `reference`, beams whose axes meet on the plane (one plane) couple as in the
+reduced model, and beams that cross away from it couple less. A calibrated model
+([`hybride_cbet`](@ref Briareus.Benchmarks.hybride_cbet)) fixes the transfer between cones
+at the pointing of its shots, where the beams cross the LEH plane up to 1 mm apart. With
+`reference`, a vector of beams that holds every beam by name (the pointing of the
+calibration), the factors are normalized per pair of beam groups (`Beam.group`, the
+cones): each group pair's factors are divided by their mean over its pairs at the
+reference pointing, weighted by the pair gains ``|K|``, for both the gain and the clamped
+exchange. At the reference pointing each pair of cones then exchanges as in the reduced
+model, at low gain and in the clamped limit, to the spread of the gains within it, and
+departures from that pointing change both the total of each pair of cones and its split
+among the beams. The reference powers do not enter.
+
+Nothing calibrates the pointing response itself: it is the geometry of Gaussian spots,
+not checked against a ray-based inline calculation. [`RayBypass`](@ref) resolves the
+overlaps cell by cell on the profiles; with its `normalize = :group` it keeps the
+transfer between cones at that of the reduced model at every pointing.
+"""
+struct GaussianOverlap
+    reference::Union{Nothing,Dict{String,Beam{Float64}}}
+    planes::Int
+    depth::Float64
+    function GaussianOverlap(reference, planes, depth)
+        planes >= 1 || throw(ArgumentError("planes must be at least 1 (got $planes)"))
+        depth >= 0 || throw(ArgumentError("depth must be nonnegative (got $depth)"))
+        ref = reference === nothing ? nothing :
+              Dict{String,Beam{Float64}}(b.name => _value_beam(b) for b in reference)
+        return new(ref, Int(planes), Float64(depth))
+    end
+end
+
+GaussianOverlap(; reference = nothing, planes::Integer = 3, depth::Real = 0.5) =
+    GaussianOverlap(reference, planes, depth)
+
+Base.:(==)(a::GaussianOverlap, b::GaussianOverlap) =
+    a.reference == b.reference && a.planes == b.planes && a.depth == b.depth
+
+"""
     CBET(; leh_z, ne_nc = 0.06, Te = 5000, Ti = 1500, ions = CH_IONS, mach = 1.0,
          flow = nothing, length = 1.5, polarization = :smoothed, multiplier = 1.0,
          nsteps = 20)
@@ -171,6 +234,9 @@ as a laser–plasma model (`apply_lpi`, `Scenario(...; lpi)`).
   overlaps fully, or a [`RayBypass`](@ref) for the exchange resolved across the crossing
   plane, where the rays of a beam that miss a partner keep their power
   ([`ray_bypass`](@ref)).
+- `overlap` — `nothing` (default) or a [`GaussianOverlap`](@ref), which weights each
+  pair's coupling by the overlap of the two beams on the crossing plane, so the transfer
+  follows the pointing ([`with_overlap`](@ref)). It excludes `bypass`.
 
 Any plasma parameter and `multiplier` may be a number, a function of time (ns), or a
 `(times, values)` table. The exchange of each pair uses the geometric-mean beam area at
@@ -196,6 +262,7 @@ Base.@kwdef struct CBET <: LaserPlasmaModel
     saturation::Symbol = :smooth
     nsteps::Int = 20
     bypass::Union{Nothing,RayBypass} = nothing
+    overlap::Union{Nothing,GaussianOverlap} = nothing
 end
 
 "Plasma parameters of `m` at time `t` as a NamedTuple (SI densities, eV, m/s flow)."
@@ -277,6 +344,94 @@ function _beam_at_plane(b::Beam, zL)
     return 2 * sqrt(a * bb), _sg_norm(sp.order) * a * bb
 end
 
+# The Gaussian of beam b on the plane z (`GaussianOverlap`): the center (x, y) where its
+# axis crosses the plane and the covariance (xx, xy, yy) of its defocused core, the
+# moments of `_beam_at_plane`'s spot along the spot axes, projected along the beam.
+function _plane_gaussian(b::Beam, z)
+    k = direction(b)
+    τ = (z - b.aim[3]) / k[3]
+    s = τ - b.defocus
+    sp = b.spot
+    m2 = _sg_moment(sp.order)
+    c = (1 / (2b.fnumber))^2 / 4
+    va, vb = sp.a^2 * m2 + c * s^2, sp.b^2 * m2 + c * s^2
+    e1, e2 = spot_axes(b)
+    u1x, u1y = e1[1] - e1[3] * k[1] / k[3], e1[2] - e1[3] * k[2] / k[3]
+    u2x, u2y = e2[1] - e2[3] * k[1] / k[3], e2[2] - e2[3] * k[2] / k[3]
+    return (b.aim[1] + τ * k[1], b.aim[2] + τ * k[2],
+            va * u1x^2 + vb * u2x^2, va * u1x * u1y + vb * u2x * u2y, va * u1y^2 + vb * u2y^2)
+end
+
+# The overlap of two plane Gaussians relative to the same two centered on one point: of
+# the intensities (exp(−q/2)) and of their square roots (exp(−q/4)), q = Δᵀ S⁻¹ Δ.
+function _gauss_overlap(gp, gq)
+    dx, dy = gp[1] - gq[1], gp[2] - gq[2]
+    a, b, c = gp[3] + gq[3], gp[4] + gq[4], gp[5] + gq[5]
+    q = (c * dx^2 - 2b * dx * dy + a * dy^2) / (a * c - b^2)
+    return exp(-q / 2), exp(-q / 4)
+end
+
+_overlap_planes(ov::GaussianOverlap, zl) =
+    ov.planes == 1 ? [zl] : [zl + ov.depth * ((j - 1) / (ov.planes - 1) - 0.5) for j in 1:ov.planes]
+
+# Returns the overlaps (intensity, square root) of every pair of the beams `bs` averaged
+# over the planes of `ov` about z = zl, as two symmetric matrices (ones on the diagonal).
+function _pair_overlaps(::Type{Tk}, bs, ov::GaussianOverlap, zl) where {Tk}
+    n = length(bs)
+    zs = _overlap_planes(ov, zl)
+    G = [[_plane_gaussian(b, z) for z in zs] for b in bs]
+    O, B = ones(Tk, n, n), ones(Tk, n, n)
+    for p in 1:n, q in p+1:n
+        o, s = zero(Tk), zero(Tk)
+        for j in eachindex(zs)
+            oj, sj = _gauss_overlap(G[p][j], G[q][j])
+            o += oj
+            s += sj
+        end
+        O[p, q] = O[q, p] = o / length(zs)
+        B[p, q] = B[q, p] = s / length(zs)
+    end
+    return O, B
+end
+
+# Returns the factors on the gains (fK) and on the ion-wave amplitude coefficients (fD) of
+# the pairs of the beams `bs` of one LEH (plane zl) under `ov`, from their exchange
+# coefficients K (whose |K| weights the reference normalization).
+function _overlap_factors(K::AbstractMatrix{Tk}, bs, ov::GaussianOverlap, zl) where {Tk}
+    n = length(bs)
+    O, B = _pair_overlaps(Tk, bs, ov, zl)
+    ρK, ρD = ones(Tk, n, n), ones(Tk, n, n)
+    if ov.reference !== nothing
+        rb = map(bs) do b
+            r = get(ov.reference, b.name, nothing)
+            r === nothing && throw(ArgumentError("the overlap reference has no beam $(b.name)"))
+            r
+        end
+        Or, Br = _pair_overlaps(Float64, rb, ov, zl)
+        groups = unique(b.group for b in bs)
+        gi = [findfirst(==(b.group), groups) for b in bs]
+        ng = length(groups)
+        sw, so, sb = (zeros(Tk, ng, ng) for _ in 1:3)
+        for p in 1:n, q in p+1:n
+            i, j = minmax(gi[p], gi[q])
+            w = abs(K[p, q])
+            sw[i, j] += w
+            so[i, j] += w * Or[p, q]
+            sb[i, j] += w * Br[p, q]
+        end
+        for p in 1:n, q in p+1:n
+            i, j = minmax(gi[p], gi[q])
+            rk = so[i, j] > 0 ? sw[i, j] / so[i, j] : one(Tk)
+            rc = sb[i, j] > 0 ? sw[i, j] / sb[i, j] : one(Tk)
+            ρK[p, q] = ρK[q, p] = rk
+            ρD[p, q] = ρD[q, p] = rk / rc       # the clamped exchange scales as ρK / ρD = rc
+        end
+    end
+    fK = ρK .* O
+    fD = [B[p, q] > 0 ? ρD[p, q] * O[p, q] / B[p, q] : zero(Tk) for p in 1:n, q in 1:n]
+    return fK, fD
+end
+
 apply_lpi(m::CBET, beams::AbstractVector{<:Beam}, time = 0.0) =
     _apply_cbet(m, beams, time, Threads.nthreads() > 1)
 
@@ -315,6 +470,14 @@ function _apply_cbet(m::CBET, beams::AbstractVector{<:Beam}, time, threaded::Boo
     tasks = [(l, p, q) for l in eachindex(idxs) for p in eachindex(idxs[l])
              for q in p+1:length(idxs[l])]
     _cbet_couplings!(Ks, Ds, _cbet_state(m, time), m.length, beams, idxs, geos, tasks, threaded)
+    if m.overlap !== nothing
+        m.bypass === nothing || throw(ArgumentError("a CBET zone takes a bypass or an overlap, not both"))
+        for (l, idx) in enumerate(idxs)
+            fK, fD = _overlap_factors(Ks[l], beams[idx], m.overlap, beams[idx[1]].port[3] > 0 ? zL : -zL)
+            Ks[l] .*= fK
+            Ds[l] .*= fD
+        end
+    end
     Pls = [P[idx] for idx in idxs]
     Aeffs = [[g[2] for g in geo] for geo in geos]
     if m.bypass === nothing
@@ -484,6 +647,63 @@ ray_bypass(m::CBET, bypass::Union{Nothing,RayBypass} = RayBypass()) =
     _cbet_with(m, Dict{Symbol,Any}(:bypass => bypass))
 ray_bypass(m::TwoZoneCBET, bypass::Union{Nothing,RayBypass} = RayBypass()) =
     TwoZoneCBET(ray_bypass(m.outside, bypass), ray_bypass(m.inside, bypass))
+
+"""
+    with_overlap(m::CBET, overlap = GaussianOverlap()) -> CBET
+    with_overlap(m::TwoZoneCBET, overlap = GaussianOverlap()) -> TwoZoneCBET
+
+`m` with its pair couplings weighted by the overlap of the beams on the crossing plane
+([`GaussianOverlap`](@ref)) in every zone, e.g.
+`with_overlap(hybride_cbet(), GaussianOverlap(reference = beams))` for the beams of its
+calibration shots. `overlap = nothing` restores the reduced model.
+"""
+with_overlap(m::CBET, overlap::Union{Nothing,GaussianOverlap} = GaussianOverlap()) =
+    _cbet_with(m, Dict{Symbol,Any}(:overlap => overlap))
+with_overlap(m::TwoZoneCBET, overlap::Union{Nothing,GaussianOverlap} = GaussianOverlap()) =
+    TwoZoneCBET(with_overlap(m.outside, overlap), with_overlap(m.inside, overlap))
+
+"""
+    cbet_overlap(m::CBET, beams, time = 0.0; overlap = m.overlap) -> (; linear, clamped)
+    cbet_overlap(m::TwoZoneCBET, beams, time = 0.0; ...) -> (; outside, inside)
+
+The factors of [`GaussianOverlap`](@ref) on the exchange of every pair of `beams` in a
+zone, as two symmetric matrices in the order of `beams`: `linear` on the exchange at low
+gain (the gain factor) and `clamped` on the exchange in the clamped limit. Pairs at
+different LEHs are 0, and the diagonal is 1. `overlap` defaults to that of the zone, or
+`GaussianOverlap()` without one. A factor below 1 marks a pair that couples less than in
+the reduced model; with a `reference`, the factors of the reference beams average 1 over
+each pair of cones (weighted by the gains).
+"""
+function cbet_overlap(m::CBET, beams::AbstractVector{<:Beam}, time = 0.0;
+                      overlap::GaussianOverlap = m.overlap === nothing ? GaussianOverlap() : m.overlap)
+    base = _cbet_with(m, Dict{Symbol,Any}(:overlap => nothing, :bypass => nothing))
+    st = _cbet_state(base, time)
+    zL = _tvalue(m.leh_z, time)
+    n = length(beams)
+    T = promote_type(mapreduce(b -> typeof(b.power), promote_type, beams), mapreduce(b -> eltype(b.aim), promote_type, beams),
+                     Float64)
+    L, C = zeros(T, n, n), zeros(T, n, n)
+    for top in (true, false)
+        idx = [i for (i, b) in enumerate(beams) if (b.port[3] > 0) == top]
+        isempty(idx) && continue
+        bs = beams[idx]
+        zl = top ? zL : -zL
+        geo = [_beam_at_plane(b, zl) for b in bs]
+        K = zeros(T, length(idx), length(idx))
+        for p in eachindex(bs), q in p+1:length(bs)
+            cosθ = clamp(dot(direction(bs[p]), direction(bs[q])), -1.0, 1.0)
+            ℓ = min(m.length, (geo[p][1] + geo[q][1]) / 2 / sqrt(max(1 - cosθ^2, 1e-12)))
+            K[p, q] = _cbet_pair(st, bs[p], bs[q])[1] * ℓ / sqrt(geo[p][2] * geo[q][2])
+            K[q, p] = -K[p, q]
+        end
+        fK, fD = _overlap_factors(K, bs, overlap, zl)
+        L[idx, idx] = fK
+        C[idx, idx] = [fD[p, q] > 0 ? fK[p, q] / fD[p, q] : zero(T) for p in eachindex(bs), q in eachindex(bs)]
+    end
+    return (; linear = L, clamped = C)
+end
+cbet_overlap(m::TwoZoneCBET, beams::AbstractVector{<:Beam}, time = 0.0; kwargs...) =
+    (; outside = cbet_overlap(m.outside, beams, time; kwargs...), inside = cbet_overlap(m.inside, beams, time; kwargs...))
 
 # The ray-bypass exchange (`RayBypass`) of the beams `bs` of one LEH, whose plane is z = zL,
 # in place on their powers `x`. K, D and Aeff are the reduced model's pair coefficients
