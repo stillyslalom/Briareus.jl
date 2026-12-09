@@ -250,6 +250,7 @@ _axis_envelope(ef::_BeamConeFrame{Float64}, aim::Vec3) = BeamEnvelope(ef.focus, 
 
 function _hardware_clearance(k::HardwareKeepOut, b::Beam)
     ef, ρ, aim = _envelope_frame(k, b)
+    ρ > 0 || return _no_clearance(b)                # no light above the contour
     s_stop, hit = _landing_hit(k.target, _axis_envelope(ef, aim), k.others; miss = k.through ? Inf : nothing)
     hit in k.parts && return _no_clearance(b)
     return _envelope_clearance(k, b, ef, ρ, aim, k.clusters, s_stop)
@@ -640,6 +641,7 @@ const _NO_TOLERANCE = _TaLISTol(0.0, :tcc, zero(Vec3))
 
 function _capture_margin(k::CaptureKeepIn, b::Beam)
     ef, ρ, aim = _envelope_frame(k, b)
+    ρ > 0 || return _no_clearance(b)                # no light above the contour
     _, hit = _landing_hit(k.target, _axis_envelope(ef, aim), k.comps; miss = Inf)
     hit > 0 && return _envelope_clearance(k, b, ef, ρ, aim, k.clusters[k.part_of[hit]], Inf)
     # When the axis misses, find the part whose outline lies nearest the axis. The

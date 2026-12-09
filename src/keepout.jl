@@ -300,6 +300,7 @@ end
 _no_clearance(::Beam{T}) where {T} = T(Inf)
 
 function _aperture_clearance(k::ApertureKeepOut, b::Beam, ρ::Float64)
+    ρ > 0 || return _no_clearance(b)                # no light above the contour
     j, side = 0, 0.0
     for (i, c) in enumerate(k.centers)
         s = dot(c, b.port)
@@ -369,7 +370,8 @@ function _rim_terms(k::ApertureKeepOut, rim::Vector{_RimPiece}, rs::_RimSamples,
         x0, d0, S0, s0, t0, w0 = x1, d1, S1, s1, t1, w1
     end
     _drop_above!(terms, lo + reach)
-    # a NaN distance, from an envelope of zero size, passes into the result
+    # A NaN distance passes into the result. (A beam without an envelope, ρ = 0, returns
+    # before the search.)
     isempty(terms) && push!(terms, (NaN, rs.x[1]))
     imin = 1
     for i in eachindex(terms)
@@ -778,6 +780,7 @@ sphere_clearance(k::SphereKeepOut, beams::AbstractVector{<:Beam}) =
 
 function _sphere_clearance(k::SphereKeepOut, b::Beam)
     ρ = envelope_radius(b.spot, b.power; intensity = k.intensity, peak_fraction = k.peak_fraction)
+    ρ > 0 || return _no_clearance(b)                # no light above the contour
     A, B = ρ * b.spot.a, ρ * b.spot.b
     kv = direction(b)
     e1, e2 = spot_axes(b)
@@ -805,7 +808,8 @@ its penalty holds at or above the `minimum` of the keep-out. It is
 [`aperture_clearance`](@ref) for an [`ApertureKeepOut`](@ref),
 [`sphere_clearance`](@ref) for a [`SphereKeepOut`](@ref) and
 [`hardware_clearance`](@ref) for a [`HardwareKeepOut`](@ref), and `Inf` for a beam to
-which the keep-out does not apply. It is a pure function of the beams, or of the setup
+which the keep-out does not apply. A keep-out does not apply to a beam without light
+above its contour, such as a beam at zero power. It is a pure function of the beams, or of the setup
 `beams` of an `Evaluation`, in their number type. A constraint
 `keepout_clearance(keepout, ev) .≥ minimum` can therefore be handed to an optimizer as
 it stands.

@@ -419,3 +419,17 @@ end
     end
     @test err < 1e-8
 end
+
+@testset "design rules: keep-outs skip a beam without light" begin
+    # A beam at zero power has no envelope, so no keep-out applies to it: its clearance is
+    # Inf, and a penalty or constraint passes it. An optimizer step that drives a power to
+    # its lower bound of zero reaches this case.
+    t = DR_TARGET
+    beams = apply(GroupPointing(nif_quads(); fields = (:z, :r)), DR_X)
+    dark = [remake(b; power = 0.0) for b in beams]
+    ks = (ApertureKeepOut(t), SphereKeepOut(t), HardwareKeepOut(t, (:shield, :stalk); targets = (:wall, :capsule)),
+          CaptureKeepIn(t, :shield))
+    @test all(k -> any(isfinite, keepout_clearance(k, beams)), ks)
+    @test all(k -> all(==(Inf), keepout_clearance(k, dark)), ks)
+    @test keepout_penalty(ApertureKeepOut(t; minimum = 0.3) => 1.0, dark) == 0
+end
