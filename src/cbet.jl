@@ -53,8 +53,8 @@ end
 const CH_IONS = [(0.5, 6.0, 12.011), (0.5, 1.0, 1.008)]
 
 """
-    RayBypass(; profile = VisRadProfile(), cell = 0.1, normalize = :group, nsteps = 5,
-              rtol = 1e-4)
+    RayBypass(; profile = VisRadProfile(), cell = 0.1, reference = nothing,
+              normalize = reference === nothing ? :group : :reference, nsteps = 5, rtol = 1e-4)
 
 The exchange of a [`CBET`](@ref) zone resolved across the crossing plane (ray bypass),
 set with `CBET(...; bypass)` or [`ray_bypass`](@ref). The reduced model lets every pair of
@@ -105,8 +105,26 @@ beams of the two groups, by their overlaps and local intensities, and the bypass
 rays that miss a partner. In a [`TwoZoneCBET`](@ref) the inside zone receives beams whose
 powers the outside zone has redistributed, so the group totals after both zones can depart
 slightly from the reduced model's (by 10⁻⁵ of the exchange for the NIF quads of the tests
-under `hybride_cbet`). With `normalize = :none` the overlaps act unscaled, and a
+under `hybride_cbet`). The factors of a pair of groups apply to all its beam pairs at the
+LEH, so moving one beam away from its partners raises the factors, and thus the exchange,
+of the other beam pairs of the two groups, wherever they are.
+
+With `normalize = :reference` (set by passing `reference`, a vector of beams that holds
+every beam by name), both steps run with the beams at the aims of the reference pointing
+(the pointing of a calibration, or a symmetric design) and the powers, Δλ and plasma of
+the call, and the factors then apply to the beams at their own aims. At the reference
+pointing the exchange of each pair of groups is that of the reduced model; away from it,
+the overlaps change the total exchange between the groups as well as its distribution
+over their beams, and the factors of a pair of groups do not depend on the pointing.
+Only the aims of the reference beams are used; a beam of the call missing from the
+reference is an error. With `normalize = :none` the overlaps act unscaled, and a
 calibrated model is no longer calibrated.
+
+The factors of step 2 are found on the values of the inputs. With ForwardDiff duals, they
+take the derivatives of the solution itself (implicit function theorem), so derivatives
+are those of the matched exchange to the accuracy of `rtol`, not of the iteration. Pairs
+left at a bound of the factor, or whose exchange the overlaps cannot carry, keep
+derivatives at a fixed factor.
 
 Sums are taken in a fixed order, so the result is the same for every thread count.
 """
@@ -116,18 +134,27 @@ struct RayBypass
     normalize::Symbol
     nsteps::Int
     rtol::Float64
-    function RayBypass(profile, cell, normalize, nsteps, rtol)
+    reference::Union{Nothing,Dict{String,Beam{Float64}}}
+    function RayBypass(profile, cell, normalize, nsteps, rtol, reference = nothing)
         cell > 0 || throw(ArgumentError("cell must be positive (got $cell)"))
-        normalize in (:group, :none) ||
-            throw(ArgumentError("normalize must be :group or :none (got $normalize)"))
+        normalize in (:group, :reference, :none) ||
+            throw(ArgumentError("normalize must be :group, :reference or :none (got $normalize)"))
+        (normalize === :reference) == (reference !== nothing) ||
+            throw(ArgumentError("normalize = :reference takes a reference pointing, and only it"))
         nsteps >= 1 || throw(ArgumentError("nsteps must be at least 1 (got $nsteps)"))
         rtol > 0 || throw(ArgumentError("rtol must be positive (got $rtol)"))
-        return new(profile, Float64(cell), normalize, Int(nsteps), Float64(rtol))
+        ref = reference === nothing ? nothing :
+              Dict{String,Beam{Float64}}(b.name => _value_beam(b) for b in reference)
+        return new(profile, Float64(cell), normalize, Int(nsteps), Float64(rtol), ref)
     end
 end
 
-RayBypass(; profile = VisRadProfile(), cell::Real = 0.1, normalize::Symbol = :group,
-          nsteps::Integer = 5, rtol::Real = 1e-4) = RayBypass(profile, cell, normalize, nsteps, rtol)
+RayBypass(; profile = VisRadProfile(), cell::Real = 0.1, reference = nothing,
+          normalize::Symbol = reference === nothing ? :group : :reference,
+          nsteps::Integer = 5, rtol::Real = 1e-4) = RayBypass(profile, cell, normalize, nsteps, rtol, reference)
+
+Base.:(==)(a::RayBypass, b::RayBypass) =
+    all(getfield(a, f) == getfield(b, f) for f in fieldnames(RayBypass))
 
 """
     GaussianOverlap(; reference = nothing, planes = 3, depth = 0.5)
@@ -483,16 +510,39 @@ function _apply_cbet(m::CBET, beams::AbstractVector{<:Beam}, time, threaded::Boo
     if m.bypass === nothing
         _cbet_exchanges!(Pls, Ks, Ds, Aeffs, sat, m.nsteps, threaded)
     else
+        refs = m.bypass.normalize === :reference ?
+               _bypass_references(Ks, m, beams, idxs, tasks, zL, time, threaded) : nothing
         for (l, idx) in enumerate(idxs)
             bl = beams[idx]
             _bypass_exchange!(Pls[l], Ks[l], Ds[l], Aeffs[l], bl, first(bl).port[3] > 0 ? zL : -zL,
-                              m.bypass, sat, m.nsteps, threaded)
+                              m.bypass, sat, m.nsteps, threaded, refs === nothing ? nothing : refs[l])
         end
     end
     for (idx, Pl) in zip(idxs, Pls)
         P[idx] = Pl
     end
     return [remake(b; power = P[i]) for (i, b) in enumerate(beams)]
+end
+
+# The reference of `normalize = :reference` at every LEH of `idxs`: the beams at the aims of
+# the bypass reference, with their pair coefficients and effective areas, as (; K, D, Aeff, bs).
+function _bypass_references(Ks::Vector{Matrix{Tk}}, m::CBET, beams, idxs, tasks, zL, time,
+                            threaded::Bool) where {Tk}
+    ref = m.bypass.reference
+    atleh = falses(length(beams))
+    atleh[reduce(vcat, idxs)] .= true
+    rbeams = map(enumerate(beams)) do (i, b)
+        atleh[i] || return b
+        r = get(ref, b.name, nothing)
+        r === nothing && throw(ArgumentError("the bypass reference has no beam $(b.name)"))
+        remake(b; aim = eltype(b.aim).(r.aim))
+    end
+    geos = [[_beam_at_plane(rbeams[i], rbeams[i].port[3] > 0 ? zL : -zL) for i in idx] for idx in idxs]
+    Kr = [zeros(Tk, length(idx), length(idx)) for idx in idxs]
+    Dr = [zeros(Tk, length(idx), length(idx)) for idx in idxs]
+    _cbet_couplings!(Kr, Dr, _cbet_state(m, time), m.length, rbeams, idxs, geos, tasks, threaded)
+    return [(; K = Kr[l], D = Dr[l], Aeff = [g[2] for g in geos[l]], bs = rbeams[idx])
+            for (l, idx) in enumerate(idxs)]
 end
 
 # This function is a barrier: the coefficient eltype is a type parameter of this method,
@@ -707,69 +757,130 @@ cbet_overlap(m::TwoZoneCBET, beams::AbstractVector{<:Beam}, time = 0.0; kwargs..
 
 # The ray-bypass exchange (`RayBypass`) of the beams `bs` of one LEH, whose plane is z = zL,
 # in place on their powers `x`. K, D and Aeff are the reduced model's pair coefficients
-# (K = g ℓ / Ā) and effective areas.
+# (K = g ℓ / Ā) and effective areas. `ref` is `nothing` or, for `normalize = :reference`,
+# the same for the beams at the reference aims, as (; K, D, Aeff, bs).
 function _bypass_exchange!(x::AbstractVector, K::AbstractMatrix{Tk}, D, Aeff, bs, zL, rb::RayBypass,
-                           sat, nsteps, threaded::Bool) where {Tk}
+                           sat, nsteps, threaded::Bool, ref = nothing) where {Tk}
     n = length(bs)
-    pts, a = _bypass_grid(bs, zL, rb.cell)
-    kz = [abs(direction(b)[3]) for b in bs]
-    W = _bypass_weights(Tk, bs, pts, rb.profile, threaded)
-    Ab = [sqrt(Aeff[p] * Aeff[q]) for p in 1:n, q in 1:n]
     groups = unique(b.group for b in bs)
     gi = [findfirst(==(b.group), groups) for b in bs]
     ng = length(groups)
-    ρK, ρD = _bypass_norm(x, K, Ab, W, kz, a, gi, ng, rb.normalize)
+    xT = Tk.(x)
+    S = _bypass_setup(Tk, bs, zL, rb, threaded)
+    Ab = [sqrt(Aeff[p] * Aeff[q]) for p in 1:n, q in 1:n]
+    # The normalization runs on the cells of the beams at the reference aims, or at their own.
+    Sr, Kr, Dr, Aeffr = rb.normalize === :reference ?
+        (_bypass_setup(Tk, ref.bs, zL, rb, threaded), ref.K, ref.D, ref.Aeff) : (S, K, D, Aeff)
+    Abr = Sr === S ? Ab : [sqrt(Aeffr[p] * Aeffr[q]) for p in 1:n, q in 1:n]
+    ρK, ρD = _bypass_norm(xT, Kr, Abr, Sr.W, Sr.kz, Sr.a, gi, ng, rb.normalize === :none ? :none : :group)
     # in-cell coefficients: K_c = ρK g ℓ / √(A_p A_q) with the normal areas A = |k_z| a of
     # the cell, so that identical, coincident flat beams reproduce the reduced model
-    K0 = [p == q ? zero(Tk) : ρK[p, q] * K[p, q] * Ab[p, q] / (a * sqrt(kz[p] * kz[q])) for p in 1:n, q in 1:n]
-    Dn = [ρD[p, q] * D[p, q] for p in 1:n, q in 1:n]
-    thr = [1e-6 * maximum(ForwardDiff.value, view(W, :, p)) for p in 1:n]
-    ncell = size(W, 1)
-    acts = [[p for p in 1:n if ForwardDiff.value(W[c, p]) > thr[p]] for c in 1:ncell]
-    xT = Tk.(x)
-    Pc = Matrix{Tk}(undef, ncell, n)
-    Ecs = [zeros(Tk, ng, ng) for _ in 1:ncell]
-    # all cells at the group-pair gain factors λ; returns the group-pair exchange (power
-    # gained by group i from group j) summed over the cells in cell order
-    function run!(λ)
-        Kn = [K0[p, q] * λ[gi[p], gi[q]] for p in 1:n, q in 1:n]
-        function cell!(c)
-            act = acts[c]
-            for p in 1:n
-                Pc[c, p] = xT[p] * W[c, p]
-            end
-            fill!(Ecs[c], zero(Tk))
-            length(act) < 2 && return nothing
-            xc = Tk[Pc[c, p] for p in act]
-            _bypass_cell!(xc, Kn[act, act], Dn[act, act], kz[act] .* a, sat, rb.nsteps, gi[act], Ecs[c])
-            for (i, p) in enumerate(act)
-                Pc[c, p] = xc[i]
-            end
-            return nothing
-        end
-        if threaded
-            Threads.@threads for c in 1:ncell
-                cell!(c)
-            end
-        else
-            foreach(cell!, 1:ncell)
-        end
-        return reduce(+, Ecs)
-    end
-    λ = ones(Tk, ng, ng)
-    E = run!(λ)
-    if rb.normalize === :group
-        # the reduced model's group-pair exchange, the target of each inter-group factor
-        E1 = zeros(Tk, ng, ng)
-        on = findall(v -> ForwardDiff.value(v) > 0, xT)
-        length(on) > 1 && _bypass_cell!(xT[on], K[on, on], D[on, on], Aeff[on], sat, nsteps, gi[on], E1)
-        _bypass_match!(run!, λ, E, E1, sum(ForwardDiff.value, xT), rb.rtol)
-    end
+    cellK(S, K, Ab) = [p == q ? zero(Tk) : ρK[p, q] * K[p, q] * Ab[p, q] / (S.a * sqrt(S.kz[p] * S.kz[q]))
+                       for p in 1:n, q in 1:n]
+    K0, Dn = cellK(S, K, Ab), ρD .* D
+    λ, Pc = rb.normalize === :none ? (ones(Tk, ng, ng), nothing) :
+        _bypass_factors(Sr, xT, Sr === S ? K0 : cellK(Sr, Kr, Abr), ρD .* Dr,
+                        _reduced_exchange(xT, Kr, Dr, Aeffr, sat, nsteps, gi, ng), gi, ng, sat, rb, threaded)
+    # the last run of the solve, in values on these cells, is the exchange itself
+    (Sr === S && Pc !== nothing) || (Pc = _bypass_run(S, xT, K0, Dn, λ, gi, ng, sat, rb.nsteps, threaded)[2])
     for p in 1:n
         # a beam that misses the grid entirely (no weight) passes unchanged
-        x[p] = iszero(sum(view(W, :, p))) ? x[p] : sum(view(Pc, :, p))
+        x[p] = iszero(sum(view(S.W, :, p))) ? x[p] : sum(view(Pc, :, p))
     end
     return x
+end
+
+# The cells of the bypass exchange of the beams `bs` on the plane z = zL: the cell area a,
+# |k_z| of each beam, the weights W (`_bypass_weights`) and the beams present in each cell.
+function _bypass_setup(::Type{Tk}, bs, zL, rb::RayBypass, threaded::Bool) where {Tk}
+    pts, a = _bypass_grid(bs, zL, rb.cell)
+    kz = [abs(direction(b)[3]) for b in bs]
+    W = _bypass_weights(Tk, bs, pts, rb.profile, threaded)
+    n = length(bs)
+    thr = [1e-6 * maximum(ForwardDiff.value, view(W, :, p)) for p in 1:n]
+    acts = [[p for p in 1:n if ForwardDiff.value(W[c, p]) > thr[p]] for c in axes(W, 1)]
+    return (; a, kz, W, acts)
+end
+
+# The reduced model's exchange between the groups (E[i, j]: power gained by group i from
+# group j), the target of the bypass factors.
+function _reduced_exchange(x, K, D, Aeff, sat, nsteps, gi, ng)
+    E1 = zeros(eltype(x), ng, ng)
+    on = findall(v -> ForwardDiff.value(v) > 0, x)
+    length(on) > 1 && _bypass_cell!(x[on], K[on, on], D[on, on], Aeff[on], sat, nsteps, gi[on], E1)
+    return E1
+end
+
+# Runs the exchange of every cell of S at the group-pair gain factors λ. Returns the
+# group-pair exchange (power gained by group i from group j) summed over the cells in cell
+# order, and the power of every beam (column) in every cell (row). The number type is that
+# of the inputs, so that the same run serves values, duals and the Jacobian in λ.
+function _bypass_run(S, x, K0, Dn, λ, gi, ng, sat, nsteps, threaded::Bool)
+    T = promote_type(eltype(x), eltype(K0), eltype(Dn), eltype(λ), eltype(S.W))
+    n = length(x)
+    Kn = T[K0[p, q] * λ[gi[p], gi[q]] for p in 1:n, q in 1:n]
+    Pc = Matrix{T}(undef, size(S.W, 1), n)
+    Ecs = [zeros(T, ng, ng) for _ in axes(S.W, 1)]
+    _bypass_cells!(Pc, Ecs, S, x, Kn, Dn, gi, sat, nsteps, threaded)
+    return reduce(+, Ecs), Pc
+end
+
+function _bypass_cells!(Pc::Matrix{T}, Ecs, S, x, Kn, Dn, gi, sat, nsteps, threaded::Bool) where {T}
+    W, acts, a, kz = S.W, S.acts, S.a, S.kz
+    function cell!(c)
+        act = acts[c]
+        for p in axes(Pc, 2)
+            Pc[c, p] = x[p] * W[c, p]
+        end
+        length(act) < 2 && return nothing
+        xc = T[Pc[c, p] for p in act]
+        _bypass_cell!(xc, Kn[act, act], Dn[act, act], kz[act] .* a, sat, nsteps, gi[act], Ecs[c])
+        for (i, p) in enumerate(act)
+            Pc[c, p] = xc[i]
+        end
+        return nothing
+    end
+    if threaded
+        Threads.@threads for c in axes(Pc, 1)
+            cell!(c)
+        end
+    else
+        foreach(cell!, axes(Pc, 1))
+    end
+    return nothing
+end
+
+# The gain factors λ_ij of the pairs of groups at which the bypass exchange on the cells S
+# equals the target E1 (`_bypass_solve`). The solve runs on the values of the inputs. With
+# ForwardDiff duals the factors then take the derivatives of the solution by the implicit
+# function theorem, ∂y/∂u = −(∂f/∂y)⁻¹ ∂f/∂u for f = ln(E/E1) and y = ln λ, with ∂f/∂y from
+# one run in duals of y and ∂f/∂u from one run at the solved factors. Pairs at a bound of
+# λ, or whose |f| is above 10 rtol (the overlaps cannot carry the exchange), keep the
+# derivatives of a fixed factor.
+function _bypass_factors(S, x::AbstractVector{Tk}, K0, Dn, E1, gi, ng, sat, rb::RayBypass,
+                         threaded::Bool) where {Tk}
+    val = ForwardDiff.value
+    Sv = (; S.a, S.kz, W = val.(S.W), S.acts)
+    xv, K0v, Dnv, E1v = val.(x), val.(K0), val.(Dn), val.(E1)
+    satv = sat === nothing ? nothing : (val(sat[1]), sat[2])
+    last = Ref{Any}(nothing)                 # the factors and cells of the last value run
+    runv(λ) = (r = _bypass_run(Sv, xv, K0v, Dnv, λ, gi, ng, satv, rb.nsteps, threaded); last[] = (λ, r[2]); r[1])
+    pairs, y = _bypass_solve(runv, E1v, sum(xv), rb.rtol)
+    setλ(y) = (l = ones(eltype(y), ng, ng); for (k, (i, j)) in enumerate(pairs); l[i, j] = l[j, i] = exp(y[k]); end; l)
+    λv = setλ(y)
+    if eltype(xv) === Tk
+        return λv, last[] !== nothing && last[][1] == λv ? last[][2] : nothing
+    end
+    isempty(pairs) && return Tk.(λv), nothing
+    fpair(E, E1) = [log(E[i, j] / E1[i, j]) for (i, j) in pairs]
+    Jy = ForwardDiff.jacobian(yy -> fpair(runv(setλ(yy)), E1v), y)
+    fd = fpair(_bypass_run(S, x, K0, Dn, Tk.(λv), gi, ng, sat, rb.nsteps, threaded)[1], E1)
+    fv = val.(fd)
+    lo, hi = log(0.01), log(100.0)
+    free = [k for k in eachindex(y) if lo < y[k] < hi && abs(fv[k]) <= 10 * rb.rtol]
+    yT = Tk.(y)
+    isempty(free) || (yT[free] .-= inv(Jy[free, free]) * (fd[free] .- fv[free]))
+    return setλ(yT), nothing
 end
 
 # Solves for the gain factors λ_ij of the pairs of groups (i < j) at which the bypass
@@ -779,16 +890,18 @@ end
 # with steps of at most 0.7 in y and halved while a ratio E/E1 is not positive. The
 # iteration stops when no halving keeps every sign, or when the largest |f| has not fallen
 # by 1% in four iterations (the overlaps cannot carry the exchange), and returns the best
-# factors, at which the cells are left. Pairs whose target is below 10⁻⁹ of the total
+# factors. Pairs whose target is below 10⁻⁹ of the total
 # power, or of the other sign than the first run, keep λ = 1. The factors are kept in
-# [0.01, 100].
-function _bypass_match!(run!, λ, E, E1, Ptot, rtol; maxiter = 30)
-    ng = size(λ, 1)
+# [0.01, 100]. `run` maps the factors to the exchange. Returns the pairs solved for and
+# y = ln λ of each.
+function _bypass_solve(run, E1, Ptot, rtol; maxiter = 30)
+    ng = size(E1, 1)
+    T = eltype(E1)
     val = ForwardDiff.value
+    E = run(ones(T, ng, ng))
     pairs = [(i, j) for i in 1:ng for j in i+1:ng
              if abs(val(E1[i, j])) > 1e-9 * Ptot && sign(val(E1[i, j])) == sign(val(E[i, j]))]
-    isempty(pairs) && return λ
-    T = eltype(λ)
+    isempty(pairs) && return pairs, T[]
     npair = length(pairs)
     resid(E) = [E[i, j] / E1[i, j] for (i, j) in pairs]
     y = zeros(T, npair)
@@ -798,7 +911,6 @@ function _bypass_match!(run!, λ, E, E1, Ptot, rtol; maxiter = 30)
     lo, hi = log(0.01), log(100.0)
     norm∞(f) = maximum(v -> abs(val(v)), f)
     ybest, fbest, stall = y, norm∞(f), 0
-    ycells = y                               # the factors of the last run
     for _ in 1:maxiter
         norm∞(f) <= rtol && break
         dy = -(J \ f)
@@ -806,8 +918,7 @@ function _bypass_match!(run!, λ, E, E1, Ptot, rtol; maxiter = 30)
         local ynew, r
         for _ in 1:6
             ynew = clamp.(y .+ dy, lo, hi)
-            ycells = ynew
-            r = resid(run!(setλ(ynew)))
+            r = resid(run(setλ(ynew)))
             all(v -> val(v) > 0, r) && break
             dy ./= 2
         end
@@ -824,10 +935,8 @@ function _bypass_match!(run!, λ, E, E1, Ptot, rtol; maxiter = 30)
             (stall += 1) >= 4 && break
         end
     end
-    # the cells end at the best solution
     norm∞(f) > fbest && (y = ybest)
-    ycells == y || run!(setλ(y))
-    return setλ(y)
+    return pairs, y
 end
 
 # The exchange of one cell, dP_p/dτ = P_p Σ_q K_pq S_pq P_q over τ ∈ [0, 1] as in

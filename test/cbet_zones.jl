@@ -186,6 +186,29 @@ end
                                                     RayBypass(rtol = 1e-10)), moved, 0.0) if b.group === :inner23)
     h = 1e-9
     @test ForwardDiff.derivative(f, 3e-4) ≈ (f(3e-4 + h) - f(3e-4 - h)) / 2h rtol = 1e-6
+    # The factors take the derivatives of the solution, not of the iteration: at the
+    # default rtol the derivative agrees with central differences to the accuracy of rtol.
+    fd(c) = sum(b.power for b in apply_lpi(ray_bypass(CBET(leh_z = 5.05, clamp = c, saturation = :min)), moved, 0.0)
+                if b.group === :inner23)
+    @test ForwardDiff.derivative(fd, 3e-4) ≈ (fd(3e-4 * (1 + 1e-7)) - fd(3e-4 * (1 - 1e-7))) / 6e-11 rtol = 1e-4
+    # Reference normalization: the factors are those of the reference pointing, so that at
+    # it the powers are those of `:group`, and a moved quad changes the cone totals too.
+    @test_throws ArgumentError RayBypass(normalize = :reference)
+    @test_throws ArgumentError RayBypass(reference = q, normalize = :group)
+    rr = RayBypass(reference = q)
+    @test rr.normalize === :reference && rr == RayBypass(reference = q) && rr != RayBypass()
+    hr = ray_bypass(hard, rr)
+    @test [b.power for b in apply_lpi(hr, q, 0.0)] ≈ [b.power for b in apply_lpi(hb, q, 0.0)] rtol = 1e-12
+    t1 = totals(apply_lpi(hard, moved, 0.0))
+    @test maximum(abs.(totals(apply_lpi(hb, moved, 0.0)) .- t1)) < 1e-4
+    @test totals(apply_lpi(hr, moved, 0.0))[1] - t1[1] > 0.5
+    @test_throws ArgumentError apply_lpi(ray_bypass(hard, RayBypass(reference = q[2:end])), q, 0.0)
+    # The derivative of a cone total in an aim: zero under `:group`, and under `:reference`
+    # that of central differences to the accuracy of rtol.
+    shift(x) = [remake(b; aim = b.aim .+ Briareus.SVector(j == i ? x : zero(x), zero(x), zero(x))) for (j, b) in enumerate(q)]
+    ga(m, x) = sum(b.power for b in apply_lpi(m, shift(x), 0.0) if b.group === :inner23)
+    @test abs(ForwardDiff.derivative(x -> ga(hb, x), 0.7)) < 1e-12
+    @test ForwardDiff.derivative(x -> ga(hr, x), 0.7) ≈ (ga(hr, 0.7 + 1e-5) - ga(hr, 0.7 - 1e-5)) / 2e-5 rtol = 1e-4
 end
 
 @testset "Gaussian-overlap CBET" begin
