@@ -1,0 +1,6 @@
+[briareus_page]
+git-tree-sha1 = "f4ebf16c7c385699a187575d523f2ef9ca48d078"
+
+    [[briareus_page.download]]
+    sha256 = "84e0bb5df98add95853871053c33ef59c5340310e3cbf0283448b09b86cb926d"
+    url = "https://github.com/stillyslalom/Briareus.jl/releases/download/BriareusGUI-page-v0.4.1/briareus-page.tar.gz"
