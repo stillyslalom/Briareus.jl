@@ -4,7 +4,7 @@
     VolumeCBET(zones::TwoZoneCBET; outside = 1.5, inside = 1.5, cell = 0.1, dz = 0.1,
                profile = VisRadProfile(), throat = 0.0, reference = nothing,
                normalize = reference === nothing ? :none : :reference, nsteps = 5,
-               rtol = 1e-4)
+               rtol = 1e-4, polarization = nothing)
 
 Cross-beam energy transfer resolved in the volume of each LEH region, a reference for the
 reduced models ([`TwoZoneCBET`](@ref), [`RayBypass`](@ref), [`GaussianOverlap`](@ref)).
@@ -48,6 +48,14 @@ with a throat, for example, the outer cones of equal Δλ exchange in the inside
 where the flow reaches and the stagnant inside zone has no exchange to match. Each cell's exchange takes at most `1 / nsteps` of the layer per
 RK4 step.
 
+`polarization` is `nothing` (the zones' polarization, smoothed by default: the average
+``(1 + \\cos^2\\theta)/4`` of two beams of random linear polarizations at angle ``\\theta``)
+or a function of a beam that returns its linear polarization direction, a 3-vector
+(projected normal to the beam and normalized). A pair then couples with
+``(\\hat e_p \\cdot \\hat e_q)^2`` on the gain and its square root on the ion-wave amplitude,
+so that beams of one quad with orthogonal polarizations, split apart by their pointing,
+couple to each partner by the polarizations they carry, not by the quad average.
+
 [`volume_cbet`](@ref) returns the beams with the gains of each beam, the shift of each
 beam's centroid on the exit layer, the exchange of each group by depth and the factors.
 `apply_lpi` returns the beams only.
@@ -64,7 +72,9 @@ struct VolumeCBET <: LaserPlasmaModel
     reference::Union{Nothing,Dict{String,Beam{Float64}}}
     nsteps::Int
     rtol::Float64
-    function VolumeCBET(zones, outside, inside, cell, dz, profile, throat, normalize, reference, nsteps, rtol)
+    polarization::Union{Nothing,Function}
+    function VolumeCBET(zones, outside, inside, cell, dz, profile, throat, normalize, reference, nsteps, rtol,
+                        polarization = nothing)
         (outside >= 0 && inside >= 0 && outside + inside > 0) ||
             throw(ArgumentError("outside and inside must be ≥ 0, one of them > 0"))
         (cell > 0 && dz > 0) || throw(ArgumentError("cell and dz must be positive"))
@@ -79,15 +89,15 @@ struct VolumeCBET <: LaserPlasmaModel
         ref = reference === nothing ? nothing :
               Dict{String,Beam{Float64}}(b.name => _value_beam(b) for b in reference)
         return new(TwoZoneCBET(strip(zones.outside), strip(zones.inside)), outside, inside, cell, dz,
-                   profile, throat, normalize, ref, nsteps, rtol)
+                   profile, throat, normalize, ref, nsteps, rtol, polarization)
     end
 end
 
 VolumeCBET(zones::TwoZoneCBET; outside::Real = 1.5, inside::Real = 1.5, cell::Real = 0.1, dz::Real = 0.1,
            profile = VisRadProfile(), throat::Real = 0.0, reference = nothing,
            normalize::Symbol = reference === nothing ? :none : :reference, nsteps::Integer = 5,
-           rtol::Real = 1e-4) =
-    VolumeCBET(zones, outside, inside, cell, dz, profile, throat, normalize, reference, nsteps, rtol)
+           rtol::Real = 1e-4, polarization = nothing) =
+    VolumeCBET(zones, outside, inside, cell, dz, profile, throat, normalize, reference, nsteps, rtol, polarization)
 
 apply_lpi(m::VolumeCBET, beams::AbstractVector{<:Beam}, time = 0.0) = volume_cbet(m, beams, time).beams
 
@@ -231,10 +241,22 @@ function _volume_setup(m::VolumeCBET, bl, gr, σ, zL, depth, dz, t)
     # pair coefficients: g dz / (a kz_p kz_q) and D, per region, or per layer with a throat
     zo, zi = m.zones.outside, m.zones.inside
     so, si = _cbet_state(zo, t), _cbet_state(zi, t)
+    # linear polarizations: the pair factor (e_p · e_q)² in place of the zones' polarization
+    ev = m.polarization === nothing ? nothing : map(zip(bl, kd)) do (b, k)
+        e = SVector{3,Float64}(m.polarization(b))
+        e = e - dot(e, k) * k
+        norm(e) > 1e-9 || throw(ArgumentError("the polarization of beam $(b.name) is along the beam"))
+        e / norm(e)
+    end
     function coeffs(st)
         K, D = zeros(n, n), zeros(n, n)
+        stp = ev === nothing ? st : merge(st, (; polarization = :parallel))
         for p in 1:n, q in p+1:n
-            g, d = _cbet_pair(st, bl[p], bl[q])
+            g, d = _cbet_pair(stp, bl[p], bl[q])
+            if ev !== nothing
+                f = dot(ev[p], ev[q])^2
+                g, d = g * f, d * sqrt(f)
+            end
             K[p, q] = g * dz / (h^2 * kz[p] * kz[q])
             K[q, p] = -K[p, q]
             D[p, q] = D[q, p] = d

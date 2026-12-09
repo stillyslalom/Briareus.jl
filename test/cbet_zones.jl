@@ -262,6 +262,19 @@ end
     tt, t1 = totals(apply_lpi(vt, q, 0.0)), totals(apply_lpi(two, q, 0.0))
     @test abs(tt[1] + tt[2] - t1[1] - t1[2]) < 1e-3 * maximum(abs.(Δ1))
     @test abs(tt[4] - t1[4]) > 1e-3 * maximum(abs.(Δ1))
+    # Linear polarizations (inside region only, where the inner beam gains): a pair polarized
+    # normal to both beams couples at the factor 1, more than the smoothed average
+    # (1 + cos²θ)/4 ≤ 1/2, and a pair with orthogonal polarizations does not couple.
+    a = findfirst(b -> b.group === :inner23 && b.port[3] > 0, q)
+    c = findfirst(b -> b.group === :outer50 && b.port[3] > 0, q)
+    pair = [q[a], q[c]]
+    n12 = normalize(cross(direction(q[a]), direction(q[c])))
+    gain(pol) = volume_cbet(VolumeCBET(two; outside = 0, cell = 0.15, dz = 0.1, polarization = pol), pair, 0.0).gain[1]
+    g0, gpar = gain(nothing), gain(b -> n12)
+    gperp = gain(b -> b.name == q[a].name ? n12 : cross(direction(b), n12))
+    @test gpar - 1 > 1.2 * (g0 - 1) > 0      # √ of the gain ratio where the clamp binds, the ratio where not
+    @test gperp == 1
+    @test_throws ArgumentError gain(b -> direction(b))
 end
 
 @testset "Gaussian-overlap CBET" begin
