@@ -2,7 +2,8 @@
 # holding Briareus, the controllers, the headless commands, and the session server, and a
 # launcher `bin/briareus` (`bin/briareus.exe` on Windows) that needs no Julia installation
 # on the machine that runs it. The built window page (BriareusGUI/frontend/dist, from `npm
-# run build`) is copied to `share/briareus/page`, where `briareus` serves it. The desktop
+# run build`) is copied to `share/briareus/page`, where `briareus` serves it, and the
+# package's data files to `share/briareus/data`. The desktop
 # installers bundle this folder (README.md in this folder).
 #
 #     julia --project=dev/release -e 'using Pkg; Pkg.instantiate()'
@@ -35,7 +36,10 @@ isfile(joinpath(PAGE, "index.html")) ||
 project = joinpath(GUI, "Project.toml")
 saved = read(project, String)
 try
-    run(`$(Base.julia_cmd()) --project=$GUI -e "using Pkg; Pkg.develop(PackageSpec(path = raw\"$ROOT\")); Pkg.instantiate()"`)
+    # PackageCompiler precompiles every package again with the flags of the system image,
+    # so a precompile here would only add time (seven minutes on a CI runner).
+    run(addenv(`$(Base.julia_cmd()) --project=$GUI -e "using Pkg; Pkg.develop(PackageSpec(path = raw\"$ROOT\")); Pkg.instantiate()"`,
+               "JULIA_PKG_PRECOMPILE_AUTO" => "0"))
     cpu = [a[length("--cpu-target=")+1:end] for a in ARGS if startswith(a, "--cpu-target=")]
     kw = isempty(cpu) ? (;) : (; cpu_target = only(cpu))
     "--incremental" in ARGS && (kw = (; kw..., incremental = true))
@@ -46,9 +50,12 @@ try
                             precompile_execution_file = joinpath(@__DIR__, "precompile.jl"),
                             include_lazy_artifacts = true,
                             force = true)
-    page = joinpath(OUT, "share", "briareus", "page")
-    mkpath(dirname(page))
-    cp(PAGE, page; force = true)
+    # The application reads the window page and the package's data files from share/,
+    # since it has no package folder (`Briareus._datadir`).
+    share = joinpath(OUT, "share", "briareus")
+    mkpath(share)
+    cp(PAGE, joinpath(share, "page"); force = true)
+    cp(joinpath(ROOT, "data"), joinpath(share, "data"); force = true)
     println("built ", OUT, " in ", round(t / 60; digits = 1), " min")
 finally
     write(project, saved)

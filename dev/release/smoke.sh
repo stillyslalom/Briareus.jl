@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Smoke test of a built `briareus` (build.jl) as a user without Julia would run it: the
-# launcher alone, with no Julia on PATH and an empty depot. It writes a starter design
+# launcher alone, with no Julia on PATH and an empty depot. It checks that the package's
+# data files load from the application (data_check.jl), writes a starter design
 # with `briareus run`, runs the headless commands on it and checks their files, and
 # prints the wall time of each command.
 #
@@ -16,6 +17,7 @@ export JULIA_DEPOT_PATH="$work/depot"
 export PATH="$app/bin:/usr/bin:/bin"
 timed() { local t0=$SECONDS s=0; "$@" || s=$?; echo "  $(( SECONDS - t0 )) s: ${*:2}"; return $s; }
 timed "$exe" --help > /dev/null
+timed "$exe" run "$here/data_check.jl"
 timed "$exe" run "$here/fixture.jl" "$work/design.briar"
 timed "$exe" talis "$work/design.briar" --out "$work/talis.csv" || [ $? -eq 2 ]
 timed "$exe" review-1w "$work/design.briar" --out "$work/review"

@@ -59,7 +59,7 @@ function _henke(el::Symbol)
     lock(_HENKE_LOCK) do
         get!(_HENKE_CACHE, el) do
             E, f1, f2 = Float64[], Float64[], Float64[]
-            for line in eachline(joinpath(@__DIR__, "..", "data", "henke", lowercase(String(el)) * ".nff"))
+            for line in eachline(_datafile("henke", lowercase(String(el)) * ".nff"))
                 w = split(line)
                 length(w) == 3 || continue
                 v = tryparse.(Float64, w)

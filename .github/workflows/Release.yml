@@ -5,8 +5,9 @@
 # image with Briareus.app on macOS. Linux ships the backend archive, whose bare
 # `briareus` serves the window in a browser. Signing runs only where its secrets are set.
 # The workflow keeps the files as workflow artifacts, and a maintainer drafts the GitHub
-# release from them. The 7 GB macOS arm64 runner has not been measured against the
-# compile's peak memory.
+# release from them. On arm64, PackageCompiler compiles for one generic CPU target, so the
+# compile on the 7 GB macOS runner should peak near the 8.5 GB of a one-target x64 build
+# and swap rather than fail. No macOS build has run yet.
 name: Release
 on:
   push:
@@ -27,7 +28,7 @@ jobs:
           - os: windows-latest
             name: windows-x64
             bundles: nsis
-          - os: macos-14
+          - os: macos-15
             name: macos-arm64
             bundles: app,dmg
           - os: ubuntu-latest

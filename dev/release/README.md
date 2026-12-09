@@ -6,6 +6,9 @@ Briareus, the controllers, the headless commands, and the session server, plus t
 runtime, every artifact, and a launcher `bin/briareus` (`bin/briareus.exe` on Windows)
 that needs no Julia installation. `build.jl` also copies the built window page to
 `share/briareus/page`, so a bare `briareus` from the folder serves the window in a browser.
+It copies the package's `data/` folder to `share/briareus/data`, because a path that the
+package builds from its source folder would name the build machine inside the
+application.
 The installers wrap the backend and the Tauri window (`BriareusGUI/frontend/src-tauri/`),
 which starts the bundled `briareus serve` and shows the page.
 
@@ -20,10 +23,13 @@ cd BriareusGUI/frontend && npm run installer -- --bundles nsis   # Windows; app,
 `build.jl` develops the core package of this checkout into the GUI environment and
 restores `BriareusGUI/Project.toml` afterward, since that step writes a `[sources]` entry
 that CI rejects. A build that stops before it finishes leaves the entry in place, so
-remove it by hand. `precompile.jl` runs every headless command on a starter design and a
-session server with one client, so a first call compiles nothing. `smoke.sh` writes a
-design with `briareus run fixture.jl` and runs `talis`, `review-1w`, `roe`, and `serve`
-on it. It then checks their files and the page, and it prints the time of each command.
+remove it by hand. That step skips precompilation, since PackageCompiler precompiles
+every package again with the system image flags. `precompile.jl` runs every headless
+command on a starter design and a session server with one client, so a first call
+compiles nothing. `smoke.sh` first runs `data_check.jl`, which reads each kind of data
+file and fails if the data folder lies outside the application. It then writes a design
+with `briareus run fixture.jl` and runs `talis`, `review-1w`, `roe`, and `serve` on it.
+Finally it checks their files and the page, and it prints the time of each command.
 
 `npm run installer` runs `tauri build` with `src-tauri/tauri.bundle.conf.json`, which
 turns bundling on and copies `build/Briareus` into the application's resources as
@@ -99,6 +105,12 @@ normals, and component ids in 13 to 22 ms. A request for the coloring layer retu
 2.5 MB in 2 to 3 ms. Both figures include the HTTP client in the same process.
 
 The installers have not been measured. The 270 MB archive suggests that an installer
-built for the default CPU targets exceeds the 150 to 200 MB target. The 13 GB peak also
-exceeds a 7 GB macOS runner, unless the arm64 build peaks lower because it compiles for
-fewer CPU targets.
+built for the default CPU targets exceeds the 150 to 200 MB target. On arm64,
+PackageCompiler compiles for the single target `generic`, so the macOS build should peak
+near the 8.5 GB of the native x64 build. That peak exceeds the 7 GB of the macOS runner,
+where the compile swaps. No macOS build has run yet.
+
+On the Windows runner, the backend build takes about 46 minutes. The compiler system image
+takes 18 minutes, the package precompile 4 minutes, the precompile run 3 minutes, and the
+final system image 26 minutes. These times come from the BriareusGUI v0.4.0 workflow run,
+less the 7 minutes of a precompile in the develop step that `build.jl` skips.

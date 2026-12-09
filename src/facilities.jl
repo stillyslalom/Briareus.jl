@@ -346,7 +346,7 @@ for the 1ω footprint model, not a facility design-rule constant.
 const NIF_LENS_DISTANCE = 7700.0
 
 function _nif_beam_table()
-    _, rows = read_csv(joinpath(@__DIR__, "..", "data", "nif_beams.csv"))
+    _, rows = read_csv(_datafile("nif_beams.csv"))
     return [(beam = r[1], bundle = r[2], hemisphere = r[3], theta = parse(Float64, r[5]),
              phi = parse(Float64, r[6])) for r in rows]
 end

@@ -14,7 +14,7 @@ exported and can change with any release.
   `nif_beam_table`, `omega1_beamlets`, `omega1_square`.
 - Drive and unconverted light: `has_radiation`, `observed_flux`, `UnconvertedLight`,
   `unconverted_at!`, `part_series`.
-- Diagnostics and files: `BUILTIN_DIAGNOSTICS`, `read_definitions`,
+- Diagnostics and files: `builtin_diagnostics`, `read_definitions`,
   `checked_definitions`, `definitions`, `resolve_definition`, `saved_paths`,
   `imager_view`, `map_csv!`.
 """
@@ -28,7 +28,7 @@ using ..Briareus: _step_refs as step_references, _step_axis as step_axis, _relat
                   _radiative as has_radiation, _observed_flux as observed_flux,
                   _UnconvertedLight as UnconvertedLight, _unconverted_at! as unconverted_at!,
                   _part_series as part_series,
-                  _BUILTIN_DIAGNOSTICS as BUILTIN_DIAGNOSTICS, _read_all as read_definitions,
+                  _builtin_diagnostics as builtin_diagnostics, _read_all as read_definitions,
                   _checked as checked_definitions, _definitions as definitions, _resolve as resolve_definition,
                   _saved_paths as saved_paths, _imager_view as imager_view, _map_csv! as map_csv!
 

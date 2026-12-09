@@ -13,7 +13,7 @@ key of every definition file).
 """
 const DIAGNOSTIC_SCHEMA = 1
 
-const _BUILTIN_DIAGNOSTICS = joinpath(@__DIR__, "..", "data", "diagnostics")
+_builtin_diagnostics() = _datafile("diagnostics")
 
 # ---- schema ------------------------------------------------------------------------------
 
@@ -377,7 +377,7 @@ added for this Julia session ([`add_diagnostic_path`](@ref) with `save = false`)
 function diagnostic_paths(; builtin::Bool = true)
     env = filter(!isempty, split(get(ENV, "BRIAREUS_DIAGNOSTICS", ""), Sys.iswindows() ? ';' : ':'))
     p = String[]
-    builtin && push!(p, normpath(_BUILTIN_DIAGNOSTICS))
+    builtin && push!(p, _builtin_diagnostics())
     append!(p, _saved_paths())
     append!(p, String.(env))
     lock(() -> append!(p, _SESSION_PATHS), _PATHS_LOCK)
@@ -939,7 +939,7 @@ register_diagnostic_kind(:xray_power, _XRAY_POWER_SPEC, _build_xray_power)
 _builtin_diagnostic(id; kwargs...) = diagnostic(_builtin_definition(id); kwargs...)
 function _builtin_definition(id)
     issues = DiagnosticIssue[]
-    raws = _read_all([normpath(_BUILTIN_DIAGNOSTICS)], issues)
+    raws = _read_all([_builtin_diagnostics()], issues)
     defs = _checked(raws, issues)
     haskey(defs, id) && return defs[id]
     # A built-in may lack values that are not public, such as the channels of nif_dante2,

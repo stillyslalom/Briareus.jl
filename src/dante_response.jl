@@ -14,7 +14,7 @@ const _RUBERY_LOCK = ReentrantLock()
 function _rubery_dante()
     lock(_RUBERY_LOCK) do
         _RUBERY_DANTE[] === nothing || return _RUBERY_DANTE[]
-        h, rows = read_csv(joinpath(@__DIR__, "..", "data", "rubery2023_dante.csv"))
+        h, rows = read_csv(_datafile("rubery2023_dante.csv"))
         d = Dict{String,Tuple{Vector{Float64},Vector{Float64}}}()
         for r in rows
             E, v = get!(() -> (Float64[], Float64[]), d, r[1])

@@ -8,7 +8,7 @@
 const _DIAGNOSTIC_COLORS = ("#D55E00", "#CC79A7", "#E69F00", "#56B4E9", "#F0E442", "#000000")
 _diagnostic_color(j) = _DIAGNOSTIC_COLORS[mod1(j, length(_DIAGNOSTIC_COLORS))]
 
-_builtin_file(f) = startswith(normpath(f), normpath(Briareus.GUIAPI.BUILTIN_DIAGNOSTICS))
+_builtin_file(f) = startswith(normpath(f), Briareus.GUIAPI.builtin_diagnostics())
 
 """
     refresh_diagnostics!(sess::DesignSession) -> Vector{NamedTuple}

@@ -22,10 +22,20 @@ function read_csv(path::AbstractString; comment = '#')
     return header, rows
 end
 
+# Returns the folder that holds the package's data files. The application that
+# dev/release/build.jl compiles has no package folder: there a path built from @__DIR__
+# names the build machine, so the build copies data/ to share/briareus/data beside the
+# launcher, and that copy comes first. Every reader of data/ goes through `_datafile`.
+function _datadir()
+    app = normpath(Sys.BINDIR, "..", "share", "briareus", "data")
+    return isdir(app) ? app : normpath(@__DIR__, "..", "data")
+end
+_datafile(parts...) = joinpath(_datadir(), parts...)
+
 # Reads a table in data/ as a NamedTuple of columns. A column is Float64, with blank cells
 # NaN, when every cell is a number or blank, and strings otherwise.
 function _data_table(file)
-    h, rows = read_csv(joinpath(@__DIR__, "..", "data", file))
+    h, rows = read_csv(_datafile(file))
     num(s) = isempty(strip(s)) || tryparse(Float64, s) !== nothing
     val(s) = isempty(strip(s)) ? NaN : parse(Float64, s)
     col(i) = all(r -> num(r[i]), rows) ? [val(r[i]) for r in rows] : [String(strip(r[i])) for r in rows]
