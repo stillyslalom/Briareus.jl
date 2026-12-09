@@ -5,9 +5,7 @@
 # image with Briareus.app on macOS. Linux ships the backend archive, whose bare
 # `briareus` serves the window in a browser. Signing runs only where its secrets are set.
 # The workflow keeps the files as workflow artifacts, and a maintainer drafts the GitHub
-# release from them. On arm64, PackageCompiler compiles for one generic CPU target, so the
-# compile on the 7 GB macOS runner should peak near the 8.5 GB of a one-target x64 build
-# and swap rather than fail. No macOS build has run yet.
+# release from them. Without a macOS certificate, the app is signed ad hoc.
 name: Release
 on:
   push:
@@ -99,12 +97,16 @@ jobs:
         if: matrix.bundles != ''
         working-directory: BriareusGUI/frontend
         env:
-          # read by the Tauri bundler on macOS: the app's signature and the notarization
-          APPLE_SIGNING_IDENTITY: ${{ env.HAS_MACOS_CERTIFICATE == 'true' && secrets.MACOS_IDENTITY || '' }}
+          # read by the Tauri bundler on macOS: the app's signature and the notarization.
+          # Without a certificate, the identity `-` signs the app ad hoc, which Apple
+          # silicon requires; Gatekeeper then warns on first launch.
+          APPLE_SIGNING_IDENTITY: ${{ env.HAS_MACOS_CERTIFICATE == 'true' && secrets.MACOS_IDENTITY || '-' }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          # the bundler takes an empty variable for a value, so unset the empty ones
+          for v in APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do [ -n "${!v}" ] || unset "$v"; done
           version=$(julia -e 'import TOML; print(TOML.parsefile("../Project.toml")["version"])')
           npm run installer -- --bundles ${{ matrix.bundles }} --config "{\"version\":\"$version\"}"
           mkdir -p ../../installer

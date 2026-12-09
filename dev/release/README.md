@@ -104,13 +104,23 @@ into 157,000 triangles, a request for the body layer returns 12.7 MB of position
 normals, and component ids in 13 to 22 ms. A request for the coloring layer returns
 2.5 MB in 2 to 3 ms. Both figures include the HTTP client in the same process.
 
-The installers have not been measured. The 270 MB archive suggests that an installer
-built for the default CPU targets exceeds the 150 to 200 MB target. On arm64,
-PackageCompiler compiles for the single target `generic`, so the macOS build should peak
-near the 8.5 GB of the native x64 build. That peak exceeds the 7 GB of the macOS runner,
-where the compile swaps. No macOS build has run yet.
+The workflow run on December 9, 2026 built the backends with the release settings. Each
+backend passed `smoke.sh`, including the data check, with at most 6 s per command.
 
-On the Windows runner, the backend build takes about 46 minutes. The compiler system image
-takes 18 minutes, the package precompile 4 minutes, the precompile run 3 minutes, and the
-final system image 26 minutes. These times come from the BriareusGUI v0.4.0 workflow run,
-less the 7 minutes of a precompile in the develop step that `build.jl` skips.
+| Runner | Backend build | Archive | Installer |
+|---|---|---|---|
+| Windows x64 | 53 min | 251 MB `.zip` | 163 MB NSIS setup program |
+| Linux x64 | 42 min | 246 MB `.tar.gz` | none |
+| macOS arm64 (macos-15) | 26 min | not recorded | not built (failed signing) |
+
+The Windows setup program falls within the 150 to 200 MB target. The cold launch of the
+installed window has not been measured. On arm64, PackageCompiler compiles for the single
+CPU target `generic`, and the 7 GB macOS runner completed the compile. That run passed
+an empty signing identity to the Tauri bundler, which failed to sign the app. Without a
+certificate, the workflow now passes the ad hoc identity `-`, and no build has tested it
+yet.
+
+On the Windows runner, the compiler system image takes 19 minutes, the package precompile
+4 minutes, the precompile run 3 minutes, and the final system image 27 minutes. The
+develop step takes 1 minute, since it skips the precompile that PackageCompiler repeats
+with the system image flags.
