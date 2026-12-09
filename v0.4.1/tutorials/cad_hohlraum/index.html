@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Radiation in an imported CAD hohlraum · Briareus.jl</title><meta name="title" content="Radiation in an imported CAD hohlraum · Briareus.jl"/><meta property="og:title" content="Radiation in an imported CAD hohlraum · Briareus.jl"/><meta property="twitter:title" content="Radiation in an imported CAD hohlraum · Briareus.jl"/><meta name="description" content="Documentation for Briareus.jl."/><meta property="og:description" content="Documentation for Briareus.jl."/><meta property="twitter:description" content="Documentation for Briareus.jl."/><meta property="og:url" content="https://stillyslalom.github.io/Briareus.jl/stable/tutorials/cad_hohlraum/"/><meta property="twitter:url" content="https://stillyslalom.github.io/Briareus.jl/stable/tutorials/cad_hohlraum/"/><link rel="canonical" href="https://stillyslalom.github.io/Briareus.jl/stable/tutorials/cad_hohlraum/"/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script><link href="../../assets/favicon.ico" rel="icon" type="image/x-icon"/></head><body><div id="documenter"><nav class="docs-sidebar"><a class="docs-logo" href="../../"><img src="../../assets/logo.svg" alt="Briareus.jl logo"/></a><div class="docs-package-name"><span class="docs-autofit"><a href="../../">Briareus.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><a class="tocitem" href="../../gui/">Desktop application</a></li><li><span class="tocitem">Tutorials</span><ul><li><input class="collapse-toggle" id="menuitem-3-1" type="checkbox"/><label class="tocitem" for="menuitem-3-1"><span class="docs-label">Fundamentals</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../laser_spot/">Laser spot on a foil</a></li><li><a class="tocitem" href="../integrating_sphere/">Integrating sphere</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-2" type="checkbox" checked/><label class="tocitem" for="menuitem-3-2"><span class="docs-label">Indirect drive</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../pointing_design/">Designing a hohlraum pointing</a></li><li><a class="tocitem" href="../frustum_pointing/">Pointing a frustraum from a cylinder pointing</a></li><li><a class="tocitem" href="../leh_power_balance/">Entrance-hole size and the power balance</a></li><li class="is-active"><a class="tocitem" href>Radiation in an imported CAD hohlraum</a><ul class="internal"><li><a class="tocitem" href="#A-CAD-like-assembly"><span>A CAD-like assembly</span></a></li><li><a class="tocitem" href="#The-cavity"><span>The cavity</span></a></li><li><a class="tocitem" href="#Elements"><span>Elements</span></a></li><li><a class="tocitem" href="#Curved-surfaces"><span>Curved surfaces</span></a></li><li><a class="tocitem" href="#In-one-call"><span>In one call</span></a></li><li><a class="tocitem" href="#Openings-and-references"><span>Openings and references</span></a></li><li><a class="tocitem" href="#Radiation-from-a-prescribed-wall-source"><span>Radiation from a prescribed wall source</span></a></li><li><a class="tocitem" href="#What-this-checks"><span>What this checks</span></a></li></ul></li><li><a class="tocitem" href="../diagnostic_windows/">Diagnostic windows in the hohlraum wall</a></li><li><a class="tocitem" href="../retune/">Retuning a drive to a reference shot</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-3" type="checkbox"/><label class="tocitem" for="menuitem-3-3"><span class="docs-label">Direct drive</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../omega_direct_drive/">Direct-drive illumination uniformity on OMEGA</a></li><li><a class="tocitem" href="../polar_direct_drive/">Polar direct drive: a published NIF pointing</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-4" type="checkbox"/><label class="tocitem" for="menuitem-3-4"><span class="docs-label">Backlighters and diagnostics</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../backlighter_sweep/">Backlighter placement sweep</a></li><li><a class="tocitem" href="../synthetic_dante/">Radiation temperature and a synthetic Dante</a></li></ul></li><li><input class="collapse-toggle" id="menuitem-3-5" type="checkbox"/><label class="tocitem" for="menuitem-3-5"><span class="docs-label">Uncertainty and implosion response</span><i class="docs-chevron"></i></label><ul class="collapsed"><li><a class="tocitem" href="../beam_errors/">Pointing and power errors</a></li><li><a class="tocitem" href="../implosion_metrics/">From drive asymmetry to implosion metrics</a></li></ul></li></ul></li><li><span class="tocitem">Explanation</span><ul><li><a class="tocitem" href="../../explanation/background/">Physics background</a></li><li><a class="tocitem" href="../../explanation/visrad/">For VisRad users</a></li><li><a class="tocitem" href="../../explanation/verification-validation/">Verification and validation</a></li><li><a class="tocitem" href="../../llms/">Scripting reference for language models</a></li></ul></li><li><span class="tocitem">Reference</span><ul><li><a class="tocitem" href="../../reference/geometry/">Geometry and targets</a></li><li><a class="tocitem" href="../../reference/materials/">Material defaults</a></li><li><a class="tocitem" href="../../reference/beams/">Beams and facilities</a></li><li><a class="tocitem" href="../../reference/deposition/">Laser deposition</a></li><li><a class="tocitem" href="../../reference/radiation/">Radiation</a></li><li><a class="tocitem" href="../../reference/analysis/">Mode analysis</a></li><li><a class="tocitem" href="../../reference/optimization/">Optimization</a></li><li><a class="tocitem" href="../../reference/frames/">Frames and placement</a></li><li><a class="tocitem" href="../../reference/implosion/">Implosion metrics</a></li><li><a class="tocitem" href="../../reference/lpi/">Laser–plasma models</a></li><li><a class="tocitem" href="../../reference/review/">Shot review</a></li><li><a class="tocitem" href="../../reference/outages/">Outages and review packets</a></li><li><a class="tocitem" href="../../reference/diagnostics/">Diagnostic definitions</a></li><li><a class="tocitem" href="../../reference/io/">Input and output</a></li><li><a class="tocitem" href="../../reference/visrad/">VisRad interchange</a></li><li><a class="tocitem" href="../../reference/benchmarks/">Published data</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Tutorials</a></li><li><a class="is-disabled">Indirect drive</a></li><li class="is-active"><a href>Radiation in an imported CAD hohlraum</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Radiation in an imported CAD hohlraum</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/stillyslalom/Briareus.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/stillyslalom/Briareus.jl/blob/main/docs/literate/cad_hohlraum.jl" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Radiation-in-an-imported-CAD-hohlraum"><a class="docs-heading-anchor" href="#Radiation-in-an-imported-CAD-hohlraum">Radiation in an imported CAD hohlraum</a><a id="Radiation-in-an-imported-CAD-hohlraum-1"></a><a class="docs-heading-anchor-permalink" href="#Radiation-in-an-imported-CAD-hohlraum" title="Permalink"></a></h1><p>Target designers draw hohlraums in CAD, and the assembly that reaches a view-factor code is a set of tessellated solids. A typical assembly contains two thick-walled hohlraum halves, entrance-hole washers, the capsule, the tent films that hold the capsule, and the structure that mounts the target. As a radiation model, such an assembly has three problems. First, every part is a closed solid, so most of its surface never exchanges radiation with the cavity. The outer walls, back faces, and mount still add elements, and the view-factor cost grows with the square of the element count.</p><p>Second, the tessellation serves drawing rather than radiosity. CAD exports a cylindrical wall as strips that run its full length and a flat ring as radial slivers, and the facet windings, which define the front side of each facet, are mixed. Third, the curved walls are polygons. Flat facets that represent a cylinder or a sphere misstate the exchange between nearby elements, as the <a href="../integrating_sphere/#Integrating-sphere">Integrating sphere</a> tutorial shows.</p><p>This tutorial builds such an assembly with the flaws of real exports, writes it as a multi-solid STL file, and carries it through a radiation calculation. The following functions perform the steps:</p><ul><li><a href="../../reference/geometry/#Briareus.orient_mesh-Tuple{Mesh}"><code>orient_mesh</code></a> repairs the windings.</li><li><a href="../../reference/radiation/#Briareus.enclosure"><code>enclosure</code></a> selects the surfaces that bound the cavity around the capsule.</li><li><a href="../../reference/geometry/#Briareus.remesh_mesh-Tuple{Mesh}"><code>remesh_mesh</code></a> divides those surfaces into compact elements.</li><li><a href="../../reference/geometry/#Briareus.fit_surfaces-Tuple{Mesh}"><code>fit_surfaces</code></a> and <a href="../../reference/geometry/#Briareus.curved_components-Tuple{Component}"><code>curved_components</code></a> find the cylinders and spheres and attach their exact surfaces.</li><li><a href="../../reference/radiation/#Briareus.cad_target-Tuple{Any}"><code>cad_target</code></a> performs all of these steps in a single call.</li></ul><p>The tutorial checks the radiosity solution against the same hohlraum built from Briareus primitives and against closed-form results.</p><pre><code class="language-julia hljs">using Briareus
+using CairoMakie
+using LinearAlgebra
+using Printf
+using Random
+using Briareus: Vec3                     # Makie exports a Vec3 too
+CairoMakie.activate!(type = &quot;png&quot;, px_per_unit = 2)
+include(joinpath(pkgdir(Briareus), &quot;docs&quot;, &quot;literate&quot;, &quot;_plotting.jl&quot;))   # figure helpers</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">cutaway! (generic function with 1 method)</code></pre><h2 id="A-CAD-like-assembly"><a class="docs-heading-anchor" href="#A-CAD-like-assembly">A CAD-like assembly</a><a id="A-CAD-like-assembly-1"></a><a class="docs-heading-anchor-permalink" href="#A-CAD-like-assembly" title="Permalink"></a></h2><p>The hohlraum cavity has a radius of 2.875 mm, a length of 9.4 mm, and 1.55 mm laser entrance holes (LEHs), which match the defaults for the primitive <a href="../../reference/geometry/#Briareus.hohlraum-Tuple{}"><code>hohlraum</code></a>. In CAD, the hohlraum consists of two halves with 50 µm walls that meet at the waist across a 20 µm gap. Each end wall is 50 µm thick, and a 50 µm washer on each end wall extends the LEH, so the holes are bores 0.1 mm deep. The capsule has a radius of 0.9 mm. Its tent is a 15 µm film, 30 µm off the capsule surface, made of two cups that meet at the equator. A mounting block sits beside the waist, and all lengths are in millimeters.</p><pre><code class="language-julia hljs">R, Rout, Rleh, h = 2.875, 2.925, 1.55, 4.7   # cavity and outer radius, LEH radius, half length
+te, tw, Rw = 0.05, 0.05, 2.4                 # end wall and washer thickness, washer radius
+g2 = 0.01                                    # half the waist gap
+rc, ri, ro = 0.9, 0.93, 0.945                # capsule, tent film inside and outside
+zL = h + te + tw                             # the outer end of the LEH bores</code></pre><p>Every part except the mount is a solid of revolution, tessellated the way CAD exports cylinders. Each azimuthal step and profile segment produces one facet pair, whatever the segment length. A wall segment therefore becomes strips that run its full length, a flat ring becomes radial slivers, and a sphere becomes latitude bands with fans of slivers at the poles. The <code>revolve</code> function below turns a closed profile of <span>$(r, z)$</span> points into such facets, and <code>arc</code> samples a circular profile. The <code>mirror</code> function reflects each top-half part to give the bottom half, and <code>block</code> tessellates the rectangular mount.</p><pre><code class="language-julia hljs">pt(r, φ, z) = Vec3(r * cos(φ), r * sin(φ), z)
+function revolve(profile; nphi)
+    facets = NTuple{3,Vec3}[]
+    φs = range(0, 2π; length = nphi + 1)
+    for (i, (r1, z1)) in enumerate(profile)
+        r2, z2 = profile[mod1(i + 1, length(profile))]
+        r1 == r2 == 0 &amp;&amp; continue                               # along the axis
+        for j in 1:nphi
+            a, b = pt(r1, φs[j], z1), pt(r1, φs[j+1], z1)
+            c, d = pt(r2, φs[j+1], z2), pt(r2, φs[j], z2)
+            r1 == 0 ? push!(facets, (a, c, d)) :                # fans at the poles
+            r2 == 0 ? push!(facets, (a, b, c)) : push!(facets, (a, b, c), (a, c, d))
+        end
+    end
+    return facets
+end
+arc(r, a, b, n) = [(r * sinpi(x), r * cospi(x)) for x in range(a, b; length = n + 1)]  # polar angles in units of π
+mirror(facets) = [map(v -&gt; v .* Vec3(1, 1, -1), f) for f in facets]
+function block(lo, hi)
+    c = [Vec3(x, y, z) for x in (lo[1], hi[1]), y in (lo[2], hi[2]), z in (lo[3], hi[3])]
+    quads = ((1, 3, 7, 5), (2, 6, 8, 4), (1, 5, 6, 2), (3, 4, 8, 7), (1, 2, 4, 3), (5, 7, 8, 6))
+    return [f for q in quads for f in ((c[q[1]], c[q[2]], c[q[3]]), (c[q[1]], c[q[3]], c[q[4]]))]
+end
+
+half = revolve([(R, g2), (Rout, g2), (Rout, h + te), (Rleh, h + te), (Rleh, h), (R, h)]; nphi = 120)
+washer = revolve([(Rleh, h + te), (Rw, h + te), (Rw, zL), (Rleh, zL)]; nphi = 120)
+capsule = revolve(arc(rc, 0, 1, 40); nphi = 80)
+cup = revolve([arc(ro, 0, 1 / 2, 20); reverse(arc(ri, 0, 1 / 2, 20))]; nphi = 80)
+assembly = [&quot;hohlraum_top&quot; =&gt; half, &quot;hohlraum_bottom&quot; =&gt; mirror(half),
+         &quot;washer_top&quot; =&gt; washer, &quot;washer_bottom&quot; =&gt; mirror(washer),
+         &quot;capsule&quot; =&gt; capsule, &quot;tent_top&quot; =&gt; cup, &quot;tent_bottom&quot; =&gt; mirror(cup),
+         &quot;mount&quot; =&gt; block((Rout + 0.3, -1.0, -1.5), (Rout + 2.3, 1.0, 1.5))]</code></pre><p>CAD exports stitch faces with either orientation. Here, 30% of the facets, chosen at random, are wound the other way, and the facet order is shuffled. <a href="../../reference/io/#Briareus.write_stl-Tuple{AbstractString, Any}"><code>write_stl</code></a> with <code>binary = false</code> writes one <code>solid … endsolid</code> block per part, as CAD exporters write assemblies, and <a href="../../reference/io/#Briareus.read_stl_solids-Tuple{AbstractString}"><code>read_stl_solids</code></a> loads the blocks back as named meshes. STL lists three separate vertices for every facet, so the file does not record which facets are neighbors.</p><pre><code class="language-julia hljs">rng = Xoshiro(2026)
+function cad_mesh(facets)
+    m = Briareus.Mesh()
+    for (a, b, c) in shuffle(rng, facets)
+        add_polygon!(m, rand(rng) &lt; 0.3 ? [a, c, b] : [a, b, c])
+    end
+    return m
+end
+path = joinpath(mktempdir(), &quot;assembly.stl&quot;)
+write_stl(path, [name =&gt; cad_mesh(f) for (name, f) in assembly]; binary = false)
+solids = read_stl_solids(path)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">8-element Vector{Pair{String, Mesh}}:
+    &quot;hohlraum_top&quot; =&gt; Mesh(1440 patches, 1440 triangles)
+ &quot;hohlraum_bottom&quot; =&gt; Mesh(1440 patches, 1440 triangles)
+      &quot;washer_top&quot; =&gt; Mesh(960 patches, 960 triangles)
+   &quot;washer_bottom&quot; =&gt; Mesh(960 patches, 960 triangles)
+         &quot;capsule&quot; =&gt; Mesh(6240 patches, 6240 triangles)
+        &quot;tent_top&quot; =&gt; Mesh(6400 patches, 6400 triangles)
+     &quot;tent_bottom&quot; =&gt; Mesh(6400 patches, 6400 triangles)
+           &quot;mount&quot; =&gt; Mesh(12 patches, 12 triangles)</code></pre><p>The table below lists the facet shapes and signed volume of each part before and after <a href="../../reference/geometry/#Briareus.orient_mesh-Tuple{Mesh}"><code>orient_mesh</code></a>. The facet aspect ratio is the longest edge divided by the height across it, which is 1.15 for an equilateral triangle. The signed volume, <span>$\sum a\cdot(b\times c)/6$</span> over the facets, equals the material volume for a closed solid whose facets face out of the material.</p><pre><code class="language-julia hljs">function aspect(m, k)
+    a, b, c = (m.vertices[i] for i in m.triangles[k])
+    L = maximum(norm, (b - a, c - b, a - c))
+    return L^2 / norm(cross(b - a, c - a))
+end
+signed_volume(m) = sum(dot(m.vertices[a], cross(m.vertices[b], m.vertices[c])) for (a, b, c) in m.triangles) / 6
+volume(name) = name == &quot;capsule&quot; ? 4π / 3 * rc^3 : startswith(name, &quot;hohlraum&quot;) ?
+               π * (Rout^2 - R^2) * (h - g2) + π * (Rout^2 - Rleh^2) * te :
+               startswith(name, &quot;washer&quot;) ? π * (Rw^2 - Rleh^2) * tw :
+               startswith(name, &quot;tent&quot;) ? 2π / 3 * (ro^3 - ri^3) : 2 * 2 * 3
+oriented = [name =&gt; orient_mesh(m) for (name, m) in solids]
+println(&quot;part              facets  aspect: median   max    volume (mm³): as read  oriented   exact&quot;)
+for ((name, m), (_, o)) in zip(solids, oriented)
+    as = sort([aspect(m, k) for k in eachindex(m.triangles)])
+    @printf(&quot;%-16s %7d %13.1f %7.0f %19.4f %9.4f %8.4f\n&quot;, name, length(m.triangles), as[end ÷ 2],
+            as[end], signed_volume(m), signed_volume(o), volume(name))
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">part              facets  aspect: median   max    volume (mm³): as read  oriented   exact
+hohlraum_top        1440           9.0      31              9.1329    5.2370   5.2394
+hohlraum_bottom     1440           9.0      31             -6.5550    5.2370   5.2394
+washer_top           960           2.9      11             -1.2464    0.5272   0.5274
+washer_bottom        960           2.9      11              1.6148    0.5272   0.5274
+capsule             6240           2.1      13             -1.2071    3.0458   3.0536
+tent_top            6400           2.1      13             -0.0509    0.0826   0.0828
+tent_bottom         6400           2.1      13              0.0405    0.0826   0.0828
+mount                 12           2.2       2             14.9000   12.0000  12.0000</code></pre><p>The wall strips are 4.7 mm long and 0.15 mm wide. As read, the signed volumes are meaningless. <a href="../../reference/geometry/#Briareus.orient_mesh-Tuple{Mesh}"><code>orient_mesh</code></a> welds vertices by position, makes the windings consistent across every shared edge, and orients each closed surface to face out of the volume that it encloses. Every part here is closed, so its oriented volume equals the exact solid volume less the faceting deficit. A 120-gon has <span>$1 - (2\pi/120)^2/6$</span> times the area of its circle, which is 0.05% less. The inner wall of a hohlraum half belongs to the same closed surface as the outer wall, so it now faces the axis, on the cavity side.</p><p>Because <code>orient_mesh</code> orients each closed surface as a whole, a hollow part whose inner surface is a separate closed surface also gets an inner surface that faces into the material. A shell modeled together with its gas volume is an example. None of these parts has such a surface, because each tent cup and each washer is a single closed surface.</p><h2 id="The-cavity"><a class="docs-heading-anchor" href="#The-cavity">The cavity</a><a id="The-cavity-1"></a><a class="docs-heading-anchor-permalink" href="#The-cavity" title="Permalink"></a></h2><p>The radiation problem is the free space around the capsule, and <a href="../../reference/radiation/#Briareus.enclosure"><code>enclosure</code></a> finds the element sides that bound it. Each element casts 64 diffuse rays and gathers the flux that an isotropic source at a given point would deposit on it, both directly and after re-emission. <code>enclosure</code> keeps the elements that receive at least 5% of the typical flux in the cavity. Here the point is the capsule center. Lines of sight from that point pass through surfaces seen from behind, such as the capsule surface itself.</p><pre><code class="language-julia hljs">part_target(ps) = Target([Component(Symbol(n), m, n == &quot;capsule&quot; ? ablator() : gold()) for (n, m) in ps])
+with_tent = enclosure(part_target(oriented))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Enclosure of (0.0, 0.0, 0.0): 12480 of 23852 elements (12480 selected), 3 of 8 components
+  escape 0.0000 of the rays from the point; open area 0 mm², leak area 0 mm² (returning 0 mm²), back sides 0 mm² (64 rays per element)
+  hohlraum_top                0 / 1440     elements  area          0 / 210.9      mm²
+  hohlraum_bottom             0 / 1440     elements  area          0 / 210.9      mm²
+  washer_top                  0 / 960      elements  area          0 / 22.33      mm²
+  washer_bottom               0 / 960      elements  area          0 / 22.33      mm²
+  capsule                  6240 / 6240     elements  area      10.17 / 10.17      mm²
+  tent_top                 3120 / 6400     elements  area      5.427 / 11.12      mm²
+  tent_bottom              3120 / 6400     elements  area      5.427 / 11.12      mm²
+  mount                       0 / 12       elements  area          0 / 32         mm²
+</code></pre><p>The two tent cups are closed solids, and their inner faces enclose the capsule completely. Seen from the center, the free space is the 30 µm pocket between the capsule and the film, and no radiation escapes it. CAD gives the film a thickness to make it a solid, but the real tent is a polymer film thin enough for the drive x rays to cross. The code below therefore leaves the tent out of the radiation model, as it would leave out an entrance-hole window. Removing the tent opens the cavity.</p><pre><code class="language-julia hljs">no_tent = filter(p -&gt; !startswith(p[1], &quot;tent&quot;), oriented)
+cavity = enclosure(part_target(no_tent))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Enclosure of (0.0, 0.0, 0.0): 8640 of 11052 elements (8640 selected), 5 of 6 components
+  escape 0.0513 of the rays from the point; open area 14.99 mm², leak area 0.03588 mm² (returning 7.67e-05 mm²), back sides 0 mm² (64 rays per element)
+  hohlraum_top              960 / 1440     elements  area      104.5 / 210.9      mm²
+  hohlraum_bottom           960 / 1440     elements  area      104.5 / 210.9      mm²
+  washer_top                240 / 960      elements  area     0.4869 / 22.33      mm²
+  washer_bottom             240 / 960      elements  area     0.4869 / 22.33      mm²
+  capsule                  6240 / 6240     elements  area      10.17 / 10.17      mm²
+  mount                       0 / 12       elements  area          0 / 32         mm²
+</code></pre><p>For the open cavity, <code>enclosure</code> keeps the inner wall and end cap of each half, the end-wall and washer bores, and the two faces of the waist gap. It drops the outer walls, the washer faces, and the mount. By reciprocity, the rays that escape estimate the open cavity area. This area consists of the two LEHs, which are 120-gons with radius 1.55 mm, and the outer end of the waist gap, <span>$2\pi r g$</span>. Rays that leave the gap and strike the mount end on dropped elements, and <code>enclosure</code> sums them separately as <code>leak_area</code>.</p><p>The open-area estimate is a Monte Carlo sum with a spread of about 2% at 64 rays per element and 0.4% at 512. The output below compares the estimate at both ray counts with the expected open area, the LEH and gap-exit areas less <code>leak_area</code>. It also counts the elements that the selection at 512 rays classifies differently.</p><pre><code class="language-julia hljs">leh_area = 2 * 60 * Rleh^2 * sin(2π / 120)
+gap_exit = 2π * Rout * 2g2
+@printf(&quot;LEHs %.3f mm² + gap exit %.3f mm² - leak to the mount %.3f mm² = %.3f mm²\n&quot;,
+        leh_area, gap_exit, cavity.leak_area, leh_area + gap_exit - cavity.leak_area)
+for rays in (64, 512)
+    e = rays == 64 ? cavity : enclosure(part_target(no_tent); rays)
+    @printf(&quot;%3d rays per element: open area %.3f mm² (%+.1f%%), %d elements chosen otherwise\n&quot;, rays,
+            e.open_area, 100 * (e.open_area / (leh_area + gap_exit - cavity.leak_area) - 1),
+            count(e.kept .!= cavity.kept))
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">LEHs 15.088 mm² + gap exit 0.368 mm² - leak to the mount 0.036 mm² = 15.420 mm²
+ 64 rays per element: open area 14.988 mm² (-2.8%), 0 elements chosen otherwise
+512 rays per element: open area 15.328 mm² (-0.6%), 0 elements chosen otherwise</code></pre><p>The cutaways below show the far half of the assembly, viewed from the front and slightly above. Each panel draws the elements that its selection keeps in color and the dropped elements in gray. The left panel shows the pocket close up, with the upper half of the capsule removed to reveal the inner face of the tent behind it. The right panel shows the cavity with the tent left out.</p><pre><code class="language-julia hljs">colors = Dict{String,Any}(zip(first.(assembly), Makie.wong_colors()[[1, 1, 3, 3, 6, 4, 4, 2]]))
+function cutaway_panel(pos, enc, title; limits, show = (name, poly) -&gt; true)
+    ax = Axis(pos; title, aspect = DataAspect(), limits)
+    hidedecorations!(ax); hidespines!(ax)
+    t = enc.source
+    polys, cols = Vector{Vec3}[], Any[]
+    for (i, c) in enumerate(t.components), (p, e) in zip(eachindex(c.mesh.patches), t.comp_elems[i])
+        poly = patch_outline(c.mesh, p)
+        show(c.name, poly) || continue
+        push!(polys, poly)
+        push!(cols, enc.kept[e] ? colors[String(c.name)] : :gray88)
+    end
+    cutaway!(ax, polys, cols; strokewidth = 0.1)
+    return ax
+end
+far_half(name, poly) = name in (:capsule, :mount) || sum(v[2] for v in poly) &gt; 0
+lower_capsule(name, poly) = name === :capsule ? sum(v[3] for v in poly) &lt; 0 : far_half(name, poly)
+fig = Figure(size = (800, 500))
+cutaway_panel(fig[1, 1], with_tent, &quot;with the tent: a pocket&quot;;
+              limits = ((-1.6, 1.6), (-1.2, 1.6)), show = lower_capsule)
+cutaway_panel(fig[1, 2], cavity, &quot;tent left out: the cavity&quot;; limits = ((-3.3, 5.4), (-5.0, 5.7)),
+              show = far_half)
+colsize!(fig.layout, 1, Relative(0.42))
+fig</code></pre><img src="b1f64c80.png" alt="Example block output" width="800" height="500"/><h2 id="Elements"><a class="docs-heading-anchor" href="#Elements">Elements</a><a id="Elements-1"></a><a class="docs-heading-anchor-permalink" href="#Elements" title="Permalink"></a></h2><p>The kept facets are still the CAD facets, 960 per half, and a quarter of them are wall strips. Radiosity elements must be compact, because the radiosity is constant over each element and the view factor between two elements is integrated over both. <a href="../../reference/geometry/#Briareus.coarsen_mesh-Tuple{Mesh}"><code>coarsen_mesh</code></a> only groups whole facets into elements, so it cannot shorten a strip. <a href="../../reference/geometry/#Briareus.remesh_mesh-Tuple{Mesh}"><code>remesh_mesh</code></a> instead divides the surface itself into near-planar elements of about the given size. The table below measures element shape as the element diameter divided by the square root of its area, which is 1.4 for a square and grows with elongation.</p><pre><code class="language-julia hljs">kept = cavity.target.components
+facets = Dict(c.name =&gt; c.mesh for c in kept)
+size_of(name) = name === :capsule ? 0.15 : 0.5
+function shape(m)
+    d = map(m.patches) do r
+        vs = unique(v for k in r for v in m.triangles[k])
+        A = sum(norm(cross(m.vertices[b] - m.vertices[a], m.vertices[c] - m.vertices[a])) / 2 for (a, b, c) in m.triangles[r])
+        maximum(norm(m.vertices[u] - m.vertices[v]) for u in vs, v in vs) / sqrt(A)
+    end
+    sort!(d)
+    return d[end ÷ 2], d[end]
+end
+println(&quot;part              facets   size | remesh_mesh  diam/√A: median  max | coarsen_mesh  median   max&quot;)
+for c in kept
+    s = size_of(c.name)
+    rm, cm = remesh_mesh(c.mesh; size = s), coarsen_mesh(c.mesh; size = s)
+    @printf(&quot;%-16s %7d %6.2f | %8d %20.2f %5.1f | %9d %10.2f %5.1f\n&quot;, c.name, npatches(c.mesh), s,
+            npatches(rm), shape(rm)..., npatches(cm), shape(cm)...)
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">part              facets   size | remesh_mesh  diam/√A: median  max | coarsen_mesh  median   max
+hohlraum_top         960   0.50 |      457                 1.44   4.7 |       594       5.74   7.9
+hohlraum_bottom      960   0.50 |      465                 1.44   4.7 |       594       5.74   7.9
+washer_top           240   0.50 |       21                 2.86   3.4 |        35       2.25   2.9
+washer_bottom        240   0.50 |       22                 2.86   3.4 |        35       2.25   2.9
+capsule             6240   0.15 |      406                 1.39   1.6 |      2234       1.42   2.7</code></pre><p>On the walls and the capsule, the remeshed elements are as compact as squares, with about one element per size². For example, the 104.5 mm² cavity side of a half becomes about 470 elements at 0.5 mm. Faces narrower than the element size, namely the 50 µm bores and gap faces, give equally narrow elements, because the geometry sets that scale. Coarsening leaves the strips whole and produces five times as many capsule elements as remeshing. The <code>size_of</code> function sets 0.15 mm on the capsule, finer than the 0.5 mm on the walls, as the primitive hohlraum also does.</p><p>The code below then repeats the selection on the elements, since an element that straddles the edge of the lit region averages its flux over its whole area. Selecting on the facets first and remeshing only the kept facets avoids remeshing the mount and the outer surfaces. The remeshed surface has the same area as the kept facets within round-off.</p><pre><code class="language-julia hljs">remesh_cavity(wall, capsule) =
+    enclosure([Component(c.name, remesh_mesh(c.mesh; size = c.name === :capsule ? capsule : wall), c.material)
+               for c in kept])
+remeshed = remesh_cavity(0.5, 0.15)
+@printf(&quot;%d elements, %.2f mm² (the kept facets: %.2f mm²), all kept: %s\n&quot;, nelements(remeshed.target),
+        sum(remeshed.target.elem_area), sum(cavity.target.elem_area), all(remeshed.kept))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">1371 elements, 220.18 mm² (the kept facets: 220.18 mm²), all kept: true</code></pre><h2 id="Curved-surfaces"><a class="docs-heading-anchor" href="#Curved-surfaces">Curved surfaces</a><a id="Curved-surfaces-1"></a><a class="docs-heading-anchor-permalink" href="#Curved-surfaces" title="Permalink"></a></h2><p><a href="../../reference/geometry/#Briareus.fit_surfaces-Tuple{Mesh}"><code>fit_surfaces</code></a> finds the planes, cylinders, and spheres in a mesh by region growing with least-squares fits. Remeshing adds new points inside the CAD facets, and on a curved wall these points lie inside the true surface by up to the facet sagitta. The fits therefore use the CAD facets, passed as <code>reference</code>, and transfer the regions to the elements. The output below lists the regions for the top half.</p><pre><code class="language-julia hljs">regions = Dict(c.name =&gt; fit_surfaces(c.mesh; reference = facets[c.name]) for c in remeshed.target.components)
+foreach(println, regions[:hohlraum_top])</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">SurfaceRegion(:cylinder, radius 2.875 mm, axis (-7.539e-34, 9.233e-34, 1) through (-1.419e-16, -8.486e-17, 2.355), 334 patches, 84.71 mm², rms 0.00036 mm, max 0.00098 mm, facing in)
+SurfaceRegion(:plane, normal (-0, -0, -1), 78 patches, 18.41 mm², rms 1.3e-14 mm, max 1.3e-14 mm)
+SurfaceRegion(:plane, normal (-0, -0, -1), 25 patches, 0.9106 mm², rms 6.9e-18 mm, max 6.9e-18 mm)
+SurfaceRegion(:cylinder, radius 1.55 mm, axis (-4.312e-32, -7.225e-32, 1) through (5.817e-17, 4.194e-18, 4.725), 20 patches, 0.4869 mm², rms 7e-17 mm, max 2.2e-16 mm, facing in)</code></pre><p>For the top half, <code>fit_surfaces</code> finds the inward-facing inner wall with radius 2.875 mm, the LEH bore in the end wall with radius 1.55 mm, and two planes for the end cap and the gap face. The CAD vertices lie on the true surfaces, so the fitted radii are exact. The residuals measure the faceting instead, because the facet midpoints lie inside the wall by up to the sagitta, <span>$2.875 (2\pi/120)^2/8$</span> = 0.98 µm.</p><p><a href="../../reference/geometry/#Briareus.curved_components-Tuple{Component}"><code>curved_components</code></a> splits each part into its curved regions and the rest, and each curved region carries the fitted <code>CylinderSurface</code> or <code>SphereSurface</code>. Planar faces stay flat elements, which are exact there. Curved regions smaller than 10⁻³ of the part area, the <code>minfraction</code> default, also stay flat. In real CAD, such regions are fillet pieces, small holes, and edge faces, and each would otherwise become a separate component. The bore here covers about 5×10⁻³ of the kept area of its half, so <code>curved_components</code> fits it.</p><pre><code class="language-julia hljs">fitted = reduce(vcat, [curved_components(c; regions = regions[c.name]) for c in remeshed.target.components])</code></pre><p>The loop below lists the element count of each fitted component, together with the radius and axis of each cylinder, the radius and center of the sphere, or <code>flat</code> for the rest.</p><pre><code class="language-julia hljs">for c in fitted
+    @printf(&quot;%-22s %4d elements  %s\n&quot;, c.name, npatches(c.mesh),
+            c.surface isa CylinderSurface ? @sprintf(&quot;cylinder r = %.9f mm, axis %s&quot;, c.surface.radius, round.(c.surface.axis; digits = 9)) :
+            c.surface isa SphereSurface ? @sprintf(&quot;sphere r = %.9f mm at %s&quot;, c.surface.radius, round.(c.surface.center; digits = 9)) : &quot;flat&quot;)
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">hohlraum_top/cyl1       334 elements  cylinder r = 2.875000000 mm, axis [-0.0, 0.0, 1.0]
+hohlraum_top/cyl2        20 elements  cylinder r = 1.550000000 mm, axis [-0.0, -0.0, 1.0]
+hohlraum_top/rest       103 elements  flat
+hohlraum_bottom/cyl1    337 elements  cylinder r = 2.875000000 mm, axis [-0.0, 0.0, 1.0]
+hohlraum_bottom/cyl2     22 elements  cylinder r = 1.550000000 mm, axis [0.0, 0.0, 1.0]
+hohlraum_bottom/rest    106 elements  flat
+washer_top               21 elements  cylinder r = 1.550000000 mm, axis [0.0, -0.0, 1.0]
+washer_bottom            22 elements  cylinder r = 1.550000000 mm, axis [-0.0, -0.0, 1.0]
+capsule                 406 elements  sphere r = 0.900000000 mm at [0.0, -0.0, -0.0]</code></pre><p>The figure below cuts away the top half as before and shows three stages. The left panel shows the CAD facets as read, drawn dark where a facet front faces away from the viewer, which reveals the mixed windings. The middle panel shows the remeshed elements. The right panel colors the fitted components by kind, with the large and small cylinders and the sphere in separate colors and the flat elements in gray.</p><pre><code class="language-julia hljs">function stage_panel(pos, meshes, colorof, title; strokewidth = 0.25)
+    ax = Axis(pos; title, aspect = DataAspect(), limits = ((-3.1, 3.1), (-0.4, 5.6)))
+    hidedecorations!(ax); hidespines!(ax)
+    polys, cols = Vector{Vec3}[], Any[]
+    for (key, m) in meshes, p in eachindex(m.patches)
+        poly = patch_outline(m, p)
+        (key === :capsule || sum(v[2] for v in poly) &gt; 0) &amp;&amp; sum(v[3] for v in poly) &gt; 0 || continue
+        push!(polys, poly)
+        push!(cols, colorof(key, m, p))
+    end
+    cutaway!(ax, polys, cols; strokewidth)
+end
+function facing(m, p)
+    a, b, c = (m.vertices[i] for i in m.triangles[first(m.patches[p])])
+    return dot(cross(b - a, c - a), Vec3(0, 1, -0.3)) &lt; 0          # toward the viewer
+end
+top = (:hohlraum_top, :washer_top, :capsule)
+raw = [Symbol(n) =&gt; m for (n, m) in solids if Symbol(n) in top]
+fig = Figure(size = (820, 330))
+stage_panel(fig[1, 1], raw, (k, m, p) -&gt; facing(m, p) ? colors[String(k)] : :gray20, &quot;CAD facets as read&quot;;
+            strokewidth = 0.05)
+stage_panel(fig[1, 2], [c.name =&gt; c.mesh for c in remeshed.target.components if c.name in top],
+            (k, m, p) -&gt; colors[String(k)], &quot;remeshed elements&quot;)
+kind_color(c) = c.surface isa CylinderSurface ? Makie.wong_colors()[c.surface.radius &gt; 2 ? 1 : 3] :
+                c.surface isa SphereSurface ? Makie.wong_colors()[6] : :gray70
+fitted_top = [c for c in fitted if c.part in top]      # the pieces record their part
+stage_panel(fig[1, 3], [c.name =&gt; c.mesh for c in fitted_top],
+            (k, m, p) -&gt; kind_color(fitted_top[findfirst(c -&gt; c.name === k, fitted_top)]),
+            &quot;fitted: cylinders, sphere, flat&quot;)
+fig</code></pre><img src="4d3bc265.png" alt="Example block output" width="820" height="330"/><h2 id="In-one-call"><a class="docs-heading-anchor" href="#In-one-call">In one call</a><a id="In-one-call-1"></a><a class="docs-heading-anchor-permalink" href="#In-one-call" title="Permalink"></a></h2><p><a href="../../reference/radiation/#Briareus.cad_target-Tuple{Any}"><code>cad_target</code></a> takes the parts as read and runs the same steps. It orients each part, selects the cavity around the point <code>inside</code> on the facets, remeshes the kept facets, and repeats the selection on the elements. Because it remeshes, it also fits the curved surfaces on the kept facets, and <code>fit = false</code> keeps flat elements instead. Pass element sizes and materials per part as functions of the part name, as the call below does.</p><p><code>visrad_target</code> makes the same call for the CAD that a VisRad workspace bundles. Components built in other ways, such as primitives, can be passed along with the parts, and they enter the selection unchanged. The output below compares the target from <code>cad_target</code> with the target built by hand above.</p><pre><code class="language-julia hljs">one_call = cad_target(filter(p -&gt; !startswith(p[1], &quot;tent&quot;), solids); inside = (0, 0, 0),
+                      remesh = size_of, material = n -&gt; n === :capsule ? ablator() : gold())
+by_hand = Target(fitted)
+@printf(&quot;%d elements in %d components (by hand: %d in %d); same names, areas and normals: %s\n&quot;,
+        nelements(one_call), length(one_call.components), nelements(by_hand), length(by_hand.components),
+        [c.name for c in one_call.components] == [c.name for c in by_hand.components] &amp;&amp;
+        one_call.elem_area == by_hand.elem_area &amp;&amp; one_call.elem_normal == by_hand.elem_normal)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">1371 elements in 9 components (by hand: 1371 in 9); same names, areas and normals: true</code></pre><p>The split into curved pieces is computational only. Each piece records its part, so <a href="../../reference/geometry/#Briareus.parts-Tuple{Target}"><code>parts</code></a>, <code>elements(target, :hohlraum_top)</code>, the keep-outs, and the clearance checks accept the part names as read. The reports from <code>energy_balance</code>, <code>component_power</code>, and <code>write_results</code> also list results by part, and each piece remains reachable by name. A part that is one surface, such as the capsule, keeps its name, as the output below shows.</p><pre><code class="language-julia hljs">println(parts(one_call))
+one_call</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">Target with 5 parts (9 components), 1371 elements, 21070 triangles
+  hohlraum_top   surface  Au           457 elements  area  104.5296 mm²  (3 pieces)
+  hohlraum_bottom surface  Au           465 elements  area  104.5296 mm²  (3 pieces)
+  washer_top     surface  Au            21 elements  area    0.4869 mm²
+  washer_bottom  surface  Au            22 elements  area    0.4869 mm²
+  capsule        surface  ablator      406 elements  area   10.1788 mm²
+</code></pre><h2 id="Openings-and-references"><a class="docs-heading-anchor" href="#Openings-and-references">Openings and references</a><a id="Openings-and-references-1"></a><a class="docs-heading-anchor-permalink" href="#Openings-and-references" title="Permalink"></a></h2><p>Apertures close the cavity where radiation leaves it, with one LEH aperture at the outer end of each bore and one aperture at the outer end of the waist gap. Apertures are transparent and record the flux through them. With the apertures in place, the view factors from each element should sum to one, so Sinkhorn scaling can balance them.</p><pre><code class="language-julia hljs">openings = [aperture(:leh_top, disk_mesh(Rleh, zL; nr = 3, nphi = 24, up = false); surface = DiskSurface(center = (0, 0, zL))),
+            aperture(:leh_bottom, disk_mesh(Rleh, -zL; nr = 3, nphi = 24, up = true); surface = DiskSurface(center = (0, 0, -zL))),
+            aperture(:gap, cylinder_mesh(Rout, -g2, g2; nz = 1, nphi = 180, inward = true); surface = CylinderSurface(Rout))]
+flat = Target([remeshed.target.components; openings])
+curved = Target([fitted; openings])</code></pre><p>A second CAD model repeats the same steps at half the element size on the walls, 0.25 mm, and at 0.1 mm on the capsule.</p><pre><code class="language-julia hljs">fine = remesh_cavity(0.25, 0.1).target
+curved_fine = Target([reduce(vcat, [curved_components(c; reference = facets[c.name]) for c in fine.components]);
+                      openings])
+@printf(&quot;%d elements\n&quot;, nelements(curved_fine))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">4725 elements</code></pre><p>The reference model is the same cavity built from Briareus primitives on structured grids, with every piece on its exact surface. It contains the walls of the two halves, the end caps, the bores, the two waist-gap faces, and the capsule. The primitive <a href="../../reference/geometry/#Briareus.hohlraum-Tuple{}"><code>hohlraum</code></a> with the same dimensions is the thin-walled idealization of this cavity, with flush LEHs and no gap. The <code>models</code> list collects every target that the comparison below uses.</p><pre><code class="language-julia hljs">function primitives(; hw, hc)
+    nphi = 8 * ceil(Int, 2π * R / hw / 8)
+    nz, nr = ceil(Int, (h - g2) / hw), ceil(Int, (R - Rleh) / hw)
+    (; capsule_ntheta, capsule_nphi) = capsule_counts(rc, hc)
+    au = gold()
+    wall(z0, z1) = cylinder_mesh(R, z0, z1; nz, nphi, inward = true)
+    disk(z) = DiskSurface(center = (0, 0, z))
+    parts = [Component(:wall_top, wall(g2, h), au; surface = CylinderSurface(R)),
+             Component(:wall_bottom, wall(-h, -g2), au; surface = CylinderSurface(R)),
+             Component(:cap_top, annulus_mesh(Rleh, R, h; nr, nphi, up = false), au; surface = disk(h)),
+             Component(:cap_bottom, annulus_mesh(Rleh, R, -h; nr, nphi, up = true), au; surface = disk(-h)),
+             Component(:bore_top, cylinder_mesh(Rleh, h, zL; nz = 1, nphi = nphi ÷ 2), au; surface = CylinderSurface(Rleh)),
+             Component(:bore_bottom, cylinder_mesh(Rleh, -zL, -h; nz = 1, nphi = nphi ÷ 2), au; surface = CylinderSurface(Rleh)),
+             Component(:gap_top, annulus_mesh(R, Rout, g2; nr = 1, nphi, up = false), au; surface = disk(g2)),
+             Component(:gap_bottom, annulus_mesh(R, Rout, -g2; nr = 1, nphi, up = true), au; surface = disk(-g2)),
+             Component(:capsule, sphere_mesh(rc; ntheta = capsule_ntheta, nphi = capsule_nphi), ablator();
+                       surface = SphereSurface(rc))]
+    return Target([parts; openings])
+end
+models = [&quot;flat 0.5&quot; =&gt; flat, &quot;fitted 0.5&quot; =&gt; curved, &quot;prim. 0.5&quot; =&gt; primitives(hw = 0.5, hc = 0.15),
+          &quot;fitted 0.25&quot; =&gt; curved_fine, &quot;prim. 0.25&quot; =&gt; primitives(hw = 0.25, hc = 0.05),
+          &quot;hohlraum()&quot; =&gt; hohlraum(; length = 2h, radius = R, leh_radius = Rleh, capsule_radius = rc,
+                                   h = 0.25, capsule_h = 0.05)]</code></pre><h2 id="Radiation-from-a-prescribed-wall-source"><a class="docs-heading-anchor" href="#Radiation-from-a-prescribed-wall-source">Radiation from a prescribed wall source</a><a id="Radiation-from-a-prescribed-wall-source-1"></a><a class="docs-heading-anchor-permalink" href="#Radiation-from-a-prescribed-wall-source" title="Permalink"></a></h2><p>A diffusely emitting sphere irradiates every surface that sees the whole sphere as a point source at its center would. The capsule view factors to the LEHs, bores, caps, and wall therefore equal the solid angles that these surfaces subtend from the center, divided by 4π. For the LEH at each end, this fraction is <span>$(1 - \cos\theta_L)/2$</span>, with <span>$\cos\theta_L = z_L/\sqrt{z_L^2 + r_L^2}$</span>. Differences of such cosines give the fractions for the bore, the cap, and the wall.</p><p>The identity does not hold for the waist-gap faces and exit, which see the capsule through a 20 µm slot and are partly hidden from it. The <code>group</code> function below sorts elements by location, so that the comparison treats the CAD components and the primitive components in the same way.</p><pre><code class="language-julia hljs">function group(t, e)
+    c = t.components[t.elem_comp[e]]
+    c.kind === :aperture &amp;&amp; return startswith(String(c.name), &quot;leh&quot;) ? :leh : :gap_exit
+    startswith(String(c.name), &quot;capsule&quot;) &amp;&amp; return :capsule
+    p, n = t.elem_centroid[e], t.elem_normal[e]
+    abs(n[3]) &gt; 0.5 &amp;&amp; return abs(p[3]) &gt; h - 0.01 ? :cap : :gap_faces
+    return hypot(p[1], p[2]) &lt; (Rleh + R) / 2 ? :bore : :wall
+end
+cosine(z, r) = z / hypot(z, r)
+solid_angle_fraction = Dict(:leh =&gt; 1 - cosine(zL, Rleh), :bore =&gt; cosine(zL, Rleh) - cosine(h, Rleh),
+                            :cap =&gt; cosine(h, Rleh) - cosine(h, R), :wall =&gt; cosine(h, R) - cosine(g2, R))</code></pre><p>In place of the laser, a prescribed source heats the inner wall with two Gaussian rings per half, at <span>$|z| = 3.9$</span> mm and 2.2 mm. These rings represent the outer-cone and inner-cone spots. The <code>drive</code> function integrates the source over each wall element by quadrature, so every model receives the same power wherever its elements lie. The gold converts 90% of that power into x rays. A laser drive works the same way, with <a href="../../reference/deposition/#Briareus.DepositionOperator"><code>DepositionOperator</code></a> tracing the beams onto the CAD elements, including the washers and bores.</p><pre><code class="language-julia hljs">source(z) = exp(-((abs(z) - 3.9) / 0.8)^2) + 0.6 * exp(-((abs(z) - 2.2) / 0.8)^2)   # TW/mm²
+function drive(t)
+    P = zeros(nelements(t))
+    for e in 1:nelements(t)
+        group(t, e) === :wall || continue
+        points, weights, _ = element_quadrature(t, e, 2)
+        P[e] = sum(w * source(p[3]) for (p, w) in zip(points, weights))
+    end
+    return P
+end</code></pre><p>The table below compares the models. Its first rows describe the geometry and the view factors before balancing:</p><ul><li>the element count and the time to compute the view factors;</li><li>the largest row-sum error, separately for the wall, caps, and capsule and for the bores, gap faces, and LEHs;</li><li>the largest relative error in the capsule view factors to the LEHs, bores, caps, and wall, measured against the solid angles;</li><li>the capsule area relative to <span>$4\pi r^2$</span>.</li></ul><p>After Sinkhorn balancing, the remaining rows give the radiosity solution. They list the mean incident flux on the capsule and its deviation from the primitives at 0.25 mm. <a href="../../reference/analysis/#Briareus.legendre_moments-Tuple{AbstractVector, Target, AbstractVector{&lt;:Integer}}"><code>legendre_moments</code></a> gives the capsule moments <span>$a_2/a_0$</span> and <span>$a_4/a_0$</span>, and <a href="../../reference/radiation/#Briareus.energy_balance-Tuple{RadiationSolution}"><code>energy_balance</code></a> returns the fractions of the x-ray source lost through the LEHs and the gap.</p><pre><code class="language-julia hljs">function analyze(t)
+    seconds = @elapsed F = view_factors(t)
+    groups = [group(t, e) for e in 1:nelements(t)]
+    ce = closure_error(F)
+    closure(gs) = maximum(abs(ce[e]) for e in eachindex(ce) if groups[e] in gs)
+    cap = findall(==(:capsule), groups)
+    A = t.elem_area
+    row(g) = sum(A[i] * F[i, j] for i in cap for j in findall(==(g), groups); init = 0.0) / sum(A[cap])
+    rows = :bore in groups ? maximum(abs(row(g) / f - 1) for (g, f) in solid_angle_fraction) : NaN
+    enforce_closure!(F, A)
+    sol = solve(RadiationModel(t; F), drive(t))
+    a = legendre_moments(sol.H, t, cap; lmax = 4)
+    b = energy_balance(sol)
+    lost(prefix) = sum((v for (k, v) in b.escaped if startswith(String(k), prefix)); init = 0.0) / b.source
+    return (; N = nelements(t), seconds, closure = closure((:wall, :cap, :capsule)),
+            closure_narrow = closure((:bore, :gap_faces, :leh)), rows, area = sum(A[cap]) / (4π * rc^2) - 1,
+            H = sum(sol.H[cap] .* A[cap]) / sum(A[cap]), P2 = a[3] / a[1], P4 = a[5] / a[1],
+            leh = lost(&quot;leh&quot;), gap = lost(&quot;gap&quot;), sol, cap, t)
+end
+results = [name =&gt; analyze(t) for (name, t) in models]
+let ref = results[5][2]
+    function rowfmt(label, f, fmt)
+        print(rpad(label, 34))
+        foreach(r -&gt; print(lpad(Printf.format(Printf.Format(fmt), f(r[2])), 12)), results)
+        println()
+    end
+    print(rpad(&quot;&quot;, 34)); foreach(r -&gt; print(lpad(r[1], 12)), results); println()
+    rowfmt(&quot;elements&quot;, r -&gt; r.N, &quot;%d&quot;)
+    rowfmt(&quot;view factors (s)&quot;, r -&gt; r.seconds, &quot;%.1f&quot;)
+    rowfmt(&quot;|row sum - 1|: wall, caps, capsule&quot;, r -&gt; r.closure, &quot;%.1e&quot;)
+    rowfmt(&quot;  bores, gap faces, LEHs&quot;, r -&gt; r.closure_narrow, &quot;%.1e&quot;)
+    rowfmt(&quot;capsule rows / solid angles - 1&quot;, r -&gt; r.rows, &quot;%.1e&quot;)
+    rowfmt(&quot;capsule area / 4πr² - 1&quot;, r -&gt; r.area, &quot;%.1e&quot;)
+    rowfmt(&quot;capsule flux H (TW/mm²)&quot;, r -&gt; r.H, &quot;%.5f&quot;)
+    rowfmt(&quot;H / H(prim. 0.25) - 1&quot;, r -&gt; r.H / ref.H - 1, &quot;%+.1e&quot;)
+    rowfmt(&quot;a₂/a₀ (%)&quot;, r -&gt; 100r.P2, &quot;%+.3f&quot;)
+    rowfmt(&quot;a₄/a₀ (%)&quot;, r -&gt; 100r.P4, &quot;%+.3f&quot;)
+    rowfmt(&quot;LEH loss / source&quot;, r -&gt; r.leh, &quot;%.5f&quot;)
+    rowfmt(&quot;gap loss / source&quot;, r -&gt; r.gap, &quot;%.5f&quot;)
+end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">                                      flat 0.5  fitted 0.5   prim. 0.5 fitted 0.25  prim. 0.25  hohlraum()
+elements                                  1695        1695        2244        4725       11176       13120
+view factors (s)                           3.3         3.7         1.1        10.0        11.6        15.3
+|row sum - 1|: wall, caps, capsule     8.6e-03     8.6e-03     9.8e-03     9.6e-03     9.0e-03     1.3e-03
+  bores, gap faces, LEHs               7.0e-02     6.9e-02     6.0e-02     6.8e-02     6.1e-02     2.5e-04
+capsule rows / solid angles - 1        1.2e-03     1.0e-03     3.7e-04     8.2e-04     4.3e-04         NaN
+capsule area / 4πr² - 1               -1.3e-03    -2.2e-16     0.0e+00     4.4e-16    -2.2e-16    -2.2e-16
+capsule flux H (TW/mm²)                1.01714     1.01731     1.01776     1.01607     1.01639     1.01457
+H / H(prim. 0.25) - 1                 +7.3e-04    +9.1e-04    +1.3e-03    -3.2e-04    +0.0e+00    -1.8e-03
+a₂/a₀ (%)                              +10.574     +10.447     +10.541     +10.825     +10.880     +10.115
+a₄/a₀ (%)                               -0.781      -0.793      -1.006      -0.807      -0.822      -0.631
+LEH loss / source                      0.25304     0.25288     0.25316     0.25396     0.25389     0.26235
+gap loss / source                      0.00207     0.00207     0.00159     0.00175     0.00161     0.00000</code></pre><p>The first three columns compare the flat CAD model, the fitted CAD model, and the primitives, all at 0.5 mm on the walls and 0.15 mm on the capsule. The next two columns repeat the fitted CAD model and the primitives at 0.25 mm on the walls, with 0.1 mm and 0.05 mm on their capsules. The thin-walled <a href="../../reference/geometry/#Briareus.hohlraum-Tuple{}"><code>hohlraum</code></a> at 0.25 mm fills the last column.</p><ul><li>The capsule view factors match the solid angles within 1.2e-3 in every CAD and primitive model. Before balancing, the wall, cap, and capsule row sums miss one by up to 1%, in the primitives as in the CAD models, compared with 0.14% in <code>hohlraum()</code>. The rows for the narrow faces and the LEHs miss by up to 7%. These elements see other elements only partly, past the rim of a bore or into the gap, where a single line of sight determines visibility. Balancing restores the row sums.</li><li>At the same element size, the CAD models and the primitives agree on the capsule flux within 0.06%, on <span>$a_2/a_0$</span> within 0.1 percentage points, and on the LEH loss within 0.11%. At 0.25 mm, the corresponding differences are 0.03%, 0.05 points, and 0.03%. Both kinds of model change by more than these margins between 0.5 mm and 0.25 mm, where <span>$a_2/a_0$</span> rises by 0.35 points. The primitives at 0.2 mm give 10.92%, so <span>$a_2/a_0$</span> has not yet converged at 0.25 mm.</li><li>The capsule mesh sets <span>$a_4/a_0$</span>. The remeshed CAD capsule, with compact elements, gives −0.78% to −0.81% at both sizes tried, 0.15 mm and 0.1 mm. The primitives&#39; latitude-longitude capsule gives −1.01% at 0.15 mm and −0.82% at 0.05 mm.</li><li>The flat and fitted CAD models agree on these integrated quantities within the same margins, although the flat capsule falls 0.13% short of the true capsule area. Flat facets misstate the exchange between neighboring elements, but that error sums out over a cavity, as the <a href="../integrating_sphere/#Integrating-sphere">Integrating sphere</a> tutorial shows. The view factors cost about the same in both models. Neighboring flat elements, folded across the wall strips, exchange through the exact double contour integral over their outlines, which average 14 edges. Curved elements exchange point to point on the fitted surface.</li><li>The thin-walled <code>hohlraum()</code> loses 3.3% more through its flush LEHs, and its <span>$a_2/a_0$</span> is 0.77 points lower. The 0.1 mm bores and the waist gap matter at this level, and the CAD model retains them.</li></ul><p>The figure below plots the incident flux on the capsule, normalized by its mean, against the cosine of the polar angle. The CAD models appear as one point per element. The primitive capsule is divided into latitude bands, and the flux on each band is the same at every azimuth. Straight lines through the band means form the reference curves for the primitives, dashed at 0.5 mm and solid at 0.25 mm. The right panel shows the difference between each model and the curve for the primitives at 0.25 mm.</p><pre><code class="language-julia hljs">function band_curve(r)
+    μ = [round(normalize(r.t.elem_centroid[e])[3]; digits = 6) for e in r.cap]
+    bands = sort(unique(μ))
+    mean_H = [sum(r.sol.H[r.cap][μ .== b]) / count(==(b), μ) / r.H for b in bands]
+    return function (x)
+        bands[1] &lt;= x &lt;= bands[end] || return NaN                 # beyond the polar bands
+        k = min(searchsortedlast(bands, x), length(bands) - 1)
+        w = (x - bands[k]) / (bands[k+1] - bands[k])
+        return (1 - w) * mean_H[k] + w * mean_H[k+1]
+    end
+end
+reference = band_curve(results[5][2])
+fig = Figure(size = (820, 380))
+ax = Axis(fig[1, 1], xlabel = &quot;cos θ on the capsule&quot;, ylabel = &quot;H / ⟨H⟩&quot;, title = &quot;Incident flux on the capsule&quot;)
+dx = Axis(fig[1, 2], xlabel = &quot;cos θ on the capsule&quot;, ylabel = &quot;difference (%)&quot;,
+          title = &quot;Difference from prim. 0.25&quot;)
+for (name, marker, markersize) in ((&quot;flat 0.5&quot;, :rect, 5), (&quot;fitted 0.5&quot;, :circle, 5), (&quot;fitted 0.25&quot;, :circle, 3))
+    r = Dict(results)[name]
+    μ = [normalize(r.t.elem_centroid[e])[3] for e in r.cap]
+    y = r.sol.H[r.cap] ./ r.H
+    scatter!(ax, μ, y; marker, markersize, label = &quot;CAD, $name&quot;)
+    scatter!(dx, μ, 100 .* (y .- reference.(μ)); marker, markersize)
+end
+μs = range(-1, 1; length = 401)
+for (k, linestyle) in ((3, :dash), (5, :solid))
+    name, r = results[k]
+    curve = band_curve(r)
+    lines!(ax, μs, curve.(μs); color = :black, linestyle, label = name)
+    lines!(dx, μs, 100 .* (curve.(μs) .- reference.(μs)); color = :black, linestyle)
+end
+axislegend(ax; position = :ct)
+fig</code></pre><img src="33919af6.png" alt="Example block output" width="820" height="380"/><p>Element by element, the CAD model at 0.25 mm tracks the primitives at 0.25 mm within a few hundredths of a percent of the mean flux. At 0.5 mm, the CAD models and the primitives depart from that curve by similar amounts, up to 0.3% toward the poles. This departure comes from the wall resolution, which the CAD models share with the primitives. The flat and fitted elements differ from each other by less than the departure.</p><h2 id="What-this-checks"><a class="docs-heading-anchor" href="#What-this-checks">What this checks</a><a id="What-this-checks-1"></a><a class="docs-heading-anchor-permalink" href="#What-this-checks" title="Permalink"></a></h2><ul><li><a href="../../reference/geometry/#Briareus.orient_mesh-Tuple{Mesh}"><code>orient_mesh</code></a> repairs the windings. Every part, loaded with 30% of its facets reversed, becomes a closed solid whose signed volume falls short of its exact volume only by the faceting deficit. The deficit is 5e-4 for the 120-gon walls and washers and about 3e-3 for the coarser capsule and tent spheres.</li><li>The cavity selection passes two checks. From the capsule center, the tent cups seal a pocket with no open area. Without the tent, <a href="../../reference/radiation/#Briareus.enclosure"><code>enclosure</code></a> keeps exactly the cavity surfaces, namely the inner walls, caps, bores, gap faces, and capsule. Its open-area estimate at 512 rays per element matches the LEH area plus the gap-exit area, less the part that the mount intercepts, within 0.6%. This deviation is consistent with the sampling spread.</li><li><a href="../../reference/geometry/#Briareus.remesh_mesh-Tuple{Mesh}"><code>remesh_mesh</code></a> turns 4.7 mm strips into elements as compact as squares, which <a href="../../reference/geometry/#Briareus.coarsen_mesh-Tuple{Mesh}"><code>coarsen_mesh</code></a> cannot do, and conserves the area within round-off.</li><li><a href="../../reference/geometry/#Briareus.fit_surfaces-Tuple{Mesh}"><code>fit_surfaces</code></a> recovers the 2.875 mm wall radius, the 1.55 mm bore radius, and the 0.9 mm capsule radius to nine digits from the CAD facets. The fitted capsule area equals 4πr² within round-off.</li><li><a href="../../reference/radiation/#Briareus.cad_target-Tuple{Any}"><code>cad_target</code></a>, applied to the parts as read, reproduces the target built by hand in a single call, with exactly the same component names, element areas, and normals. Its <a href="../../reference/geometry/#Briareus.parts-Tuple{Target}"><code>parts</code></a> are the parts as read, in their original order.</li><li>In the radiation solution, the capsule view factors to the LEHs, bores, caps, and wall match the solid angles that these surfaces subtend from the capsule center within 1.2e-3. For the flat and fitted CAD models, the capsule flux, its <span>$a_2/a_0$</span> and <span>$a_4/a_0$</span>, and the LEH and gap losses match the same cavity built from Briareus primitives at the same element size. The differences are smaller than the change that halving the element size makes, and the flat and fitted view factors cost about the same.</li><li>The thin-walled <a href="../../reference/geometry/#Briareus.hohlraum-Tuple{}"><code>hohlraum</code></a> differs from both the CAD models and the primitives by more. Its LEH loss is 3.3% larger, and its <span>$a_2/a_0$</span> is 0.8 points lower.</li></ul><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../leh_power_balance/">« Entrance-hole size and the power balance</a><a class="docs-footer-nextpage" href="../diagnostic_windows/">Diagnostic windows in the hohlraum wall »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 9 December 2026 06:54">Wednesday 9 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
