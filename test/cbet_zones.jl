@@ -211,6 +211,72 @@ end
     @test ForwardDiff.derivative(x -> ga(hr, x), 0.7) ≈ (ga(hr, 0.7 + 1e-5) - ga(hr, 0.7 - 1e-5)) / 2e-5 rtol = 1e-4
 end
 
+@testset "volume CBET" begin
+    inner = (:inner23, :inner30)
+    groups = (:inner23, :inner30, :outer44, :outer50)
+    q = [remake(b; aim = (0.0, 0.0, sign(b.port[3]) * (b.group in inner ? 3.3 : 5.0)), power = 1.0,
+                dlambda = b.group in inner ? 1.0 : 0.0) for b in nif_quads()]
+    totals(bs) = [sum(b.power for b in bs if b.group === g) for g in groups]
+    two = TwoZoneCBET(leh_z = 5.05, outside = (mach = 1.5, multiplier = 0.15, clamp = 5e-4, saturation = :min),
+                      inside = (mach = 0.0, multiplier = 0.7, clamp = 5e-4, saturation = :min))
+    @test_throws ArgumentError VolumeCBET(two; cell = 0)
+    @test_throws ArgumentError VolumeCBET(two; outside = 0, inside = 0)
+    @test_throws ArgumentError VolumeCBET(two; throat = -1)
+    @test_throws ArgumentError VolumeCBET(two; normalize = :reference)
+    @test_throws ArgumentError VolumeCBET(two; reference = q, normalize = :none)
+    @test_throws ArgumentError VolumeCBET(two; normalize = :group)
+    vn = VolumeCBET(two; cell = 0.15, dz = 0.1)
+    @test_throws ArgumentError apply_lpi(vn, [remake(b; power = ForwardDiff.Dual(1.0, 1.0)) for b in q], 0.0)
+    # Unscaled gains: the power is conserved, the inner cones gain and the 44.5° cone loses as
+    # in the reduced model (the 50° cone, a weak donor here, can go either way), and the
+    # exchange by depth sums to the change of each group.
+    r = volume_cbet(vn, q, 0.0)
+    Δ1, Δn = totals(apply_lpi(two, q, 0.0)) .- totals(q), totals(r.beams) .- totals(q)
+    @test sum(b.power for b in r.beams) ≈ sum(b.power for b in q) rtol = 1e-12
+    @test sign.(Δn[1:3]) == sign.(Δ1[1:3])
+    @test length(r.exchange) == 2 && size(r.exchange[1]) == (length(r.depth), 4)
+    top = [b.port[3] > 0 for b in q]
+    Δtop = [sum(b.power - c.power for (b, c, t) in zip(r.beams, q, top) if t && b.group === g) for g in r.groups[1]]
+    @test vec(sum(r.exchange[1]; dims = 1)) ≈ Δtop rtol = 1e-10
+    @test abs(r.transport) < 0.01
+    # At the reference pointing, each cone exchanges as in the reduced model.
+    vr = VolumeCBET(two; cell = 0.15, dz = 0.1, reference = q)
+    @test maximum(abs.(totals(apply_lpi(vr, q, 0.0)) .- totals(apply_lpi(two, q, 0.0)))) < 1e-3 * maximum(abs.(Δ1))
+    # The reduced model gives every quad of a cone the same exchange. A 23.5° quad aimed 1 mm
+    # to the side overlaps the outer beams less in the volume and gains less than the
+    # aligned quads, and the cone gains less in total.
+    i = findfirst(b -> b.group === :inner23 && b.port[3] > 0, q)
+    moved = [j == i ? remake(b; aim = b.aim .+ (1.0, 0.0, 0.0)) : b for (j, b) in enumerate(q)]
+    rm = volume_cbet(vr, moved, 0.0)
+    others = [rm.gain[j] for (j, b) in enumerate(q) if b.group === :inner23 && b.port[3] > 0 && j != i]
+    @test minimum(others) > 1.05 && rm.gain[i] - 1 < 0.5 * (minimum(others) - 1)
+    @test totals(rm.beams)[1] < totals(apply_lpi(vr, q, 0.0))[1]
+    # A beam alone at its LEH passes unchanged.
+    lone = [q[i]; [b for b in q if b.port[3] < 0]]
+    rl = volume_cbet(vn, lone, 0.0)
+    @test rl.gain[1] == 1 && rl.shift[1] == Briareus.SVector(0.0, 0.0) && length(rl.exchange) == 1
+    # With a throat between the two plasmas, the inner cones keep the reference calibration.
+    # The outer cones (equal Δλ) also exchange inside the LEH plane, where the flow now
+    # reaches and where the stagnant zone of the reduced model gives them no exchange to match.
+    vt = VolumeCBET(two; cell = 0.15, dz = 0.1, throat = 0.3, reference = q)
+    tt, t1 = totals(apply_lpi(vt, q, 0.0)), totals(apply_lpi(two, q, 0.0))
+    @test abs(tt[1] + tt[2] - t1[1] - t1[2]) < 1e-3 * maximum(abs.(Δ1))
+    @test abs(tt[4] - t1[4]) > 1e-3 * maximum(abs.(Δ1))
+    # Linear polarizations (inside region only, where the inner beam gains): a pair polarized
+    # normal to both beams couples at the factor 1, more than the smoothed average
+    # (1 + cos²θ)/4 ≤ 1/2, and a pair with orthogonal polarizations does not couple.
+    a = findfirst(b -> b.group === :inner23 && b.port[3] > 0, q)
+    c = findfirst(b -> b.group === :outer50 && b.port[3] > 0, q)
+    pair = [q[a], q[c]]
+    n12 = normalize(cross(direction(q[a]), direction(q[c])))
+    gain(pol) = volume_cbet(VolumeCBET(two; outside = 0, cell = 0.15, dz = 0.1, polarization = pol), pair, 0.0).gain[1]
+    g0, gpar = gain(nothing), gain(b -> n12)
+    gperp = gain(b -> b.name == q[a].name ? n12 : cross(direction(b), n12))
+    @test gpar - 1 > 1.2 * (g0 - 1) > 0      # √ of the gain ratio where the clamp binds, the ratio where not
+    @test gperp == 1
+    @test_throws ArgumentError gain(b -> direction(b))
+end
+
 @testset "Gaussian-overlap CBET" begin
     inner = (:inner23, :inner30)
     groups = (:inner23, :inner30, :outer44, :outer50)

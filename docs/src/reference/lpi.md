@@ -25,7 +25,11 @@ overlap of the two beams on the crossing plane in closed form, so the transfer f
 the pointing at the cost of the reduced model and with its gradients;
 [`cbet_overlap`](@ref) reports the factors. [`RayBypass`](@ref) ([`ray_bypass`](@ref))
 resolves the exchange cell by cell on the beam profiles instead, at about a second per
-call, and keeps the transfer between the cones at the reduced model's. The
+call, and keeps the transfer between the cones at the reduced model's.
+[`VolumeCBET`](@ref) ([`volume_cbet`](@ref)) marches the exchange through the volume of
+each LEH region in layers, with each beam carrying its amplification along the beam
+direction: a reference for the reduced models, evaluated on values only, without
+derivatives. The
 unsaturated coupling of the CBET model overpredicts transfer, so calibrate it against shot data or
 reference transfer points before relying on quantitative transfer magnitudes.
 [`calibrate_cbet`](@ref) fits the multiplier, flow, and clamp of the CBET model to such
@@ -48,6 +52,6 @@ published bubble scalings, or the mean near the inner-beam centerlines.
 
 ```@autodocs
 Modules = [Briareus]
-Pages = ["src/lpi.jl", "src/bubble.jl", "src/picket_fluence.jl", "src/cbet.jl"]
+Pages = ["src/lpi.jl", "src/bubble.jl", "src/picket_fluence.jl", "src/cbet.jl", "src/cbet_volume.jl"]
 Private = false
 ```
