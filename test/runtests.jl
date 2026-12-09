@@ -25,7 +25,12 @@ merge!(SHARDS, Dict(f => 3 for f in ("windows.jl", "halfraum.jl", "profiles.jl",
                                      "uncertainty.jl", "implosion.jl", "rocket.jl", "energetics.jl", "spectral.jl", "large_models.jl",
                                      "direct_drive.jl", "corona.jl", "frames.jl", "aqua.jl")))
 in_shard(file) = SHARD == "" || get(SHARDS, file, 1) == parse(Int, SHARD)
-shard_include(file) = in_shard(file) && include(file)
+# Each file prints its wall time (compilation included), so a CI log shows the slow ones.
+function shard_include(file)
+    in_shard(file) || return
+    t = @elapsed include(file)
+    println(rpad(file, 28), round(t; digits = 1), " s")
+end
 
 # Testsets go in included files. The body of this block is one top-level expression, which
 # would keep the locals of every testset written in it alive until the suite ends.

@@ -13,6 +13,11 @@ concurrency:
   # Cancel intermediate builds: only if it is a pull request build.
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+env:
+  # Package images compiled for the runner's own CPU (the default `native`) are rejected
+  # on a runner with another CPU, so a restored cache was often rebuilt in full. A fixed
+  # target that every runner supports makes the cached images load on any of them.
+  JULIA_CPU_TARGET: 'x86-64-v3'
 jobs:
   test:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.threads }} threads${{ matrix.shard && format(' - shard {0}', matrix.shard) || '' }}
@@ -95,8 +100,11 @@ jobs:
         # the installed tree but holds no package (BriareusGUI/README.md, Development)
         run: "! grep -q '^\\[sources' BriareusGUI/Project.toml"
       - name: Develop the core package into the GUI environment
-        # BriareusGUI has no [sources] (above)
+        # BriareusGUI has no [sources] (above). Pkg.test precompiles with its own flags
+        # (bounds checking on the LTS), so a precompile here would be repeated.
         shell: julia --project=BriareusGUI --color=yes {0}
+        env:
+          JULIA_PKG_PRECOMPILE_AUTO: '0'
         run: |
           using Pkg
           Pkg.develop(PackageSpec(path=pwd()))
