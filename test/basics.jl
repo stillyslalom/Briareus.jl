@@ -358,8 +358,9 @@ end
         α = f * ((abs(u) / ΔL)^M + (abs(v) / ΔL)^M) + (1 - f) * ((u / a)^2 + (v / bb)^2)^(n * (1 + 0.2z / zA) / 2)
         return α < log(1000) ? α : Inf
     end
+    # The law is even in u and v, so the midpoint sum runs over one quadrant.
     function plane(s; ρ = ρd, h = 0.004, R = 3.0)
-        sum(exp(-αref(u, v, s; ρ)) for u in -R+h/2:h:R, v in -R+h/2:h:R) * h^2
+        4 * sum(exp(-αref(u, v, s; ρ)) for u in h/2:h:R, v in h/2:h:R) * h^2
     end
     e1, e2 = spot_axes(b)
     k = direction(b)

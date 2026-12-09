@@ -13,6 +13,13 @@
 
 @testset "constraints" begin
     geom = (; length = 10.1, radius = 2.875, leh_radius = 1.55, capsule_radius = 0.9)
+    # The references below take their numbers from the scenario they test, through its
+    # influence matrix, the powers alone, or roots of its quantities, so they hold for any
+    # deposition. `axis_only` deposits each beam along its axis, which evaluates about 7
+    # times faster than the default f-cone sum. `axis_coarse` also samples the wall on a
+    # coarse grid and evaluates about 15 times faster than the default.
+    axis_only = (; ncone = 1)
+    axis_coarse = (; ncone = 1, level = 0, resolution = 1.0, reach = 0.5)
 
     @testset "quantities" begin
         @test_throws ArgumentError Constraint(:a, identity)
@@ -50,7 +57,7 @@
         t = hohlraum(; geom..., h = 0.8, capsule_h = 0.9)
         quads = nif_quads(power = 8.0)
         s = Scenario(t, GroupPointing(quads; by = :quad, fields = (:power,)); observe = :capsule,
-                     viewfactor_kw = (; closed = true))
+                     viewfactor_kw = (; closed = true), deposition_kw = axis_only)
         P0 = initial_parameters(s.param)
         M = influence_matrix(s, quads; lmax = 2)
         b = 1.1 .* (M * P0)
@@ -256,27 +263,30 @@
         @test sum(plain.x) > cap
         @test isempty(plain.bound_sensitivity) && isempty(plain.bound_gradient) && isnan(plain.stationarity)
 
-        # bound sensitivities against central differences of the optimum in the bound (the
-        # optimal value of a quadratic program with a fixed active set is quadratic in the
-        # bound, so the difference is exact up to the runs' convergence): one power's upper
-        # bound below its optimum, without and with the constraints
+        # Bound sensitivities for one power's upper bound below its optimum, without and with
+        # the constraints. The closed form adds the bound as an active row, and then
+        # ∂f*/∂u = -ν_u. With constraints, the reported sensitivity comes from the
+        # multipliers, so it is held to their tolerance of 1e-3.
+        function kkt(A, lim)
+            z = [H A'; A zeros(size(A, 1), size(A, 1))] \ [rhs; lim]
+            return z[1:48], z[49:end]
+        end
         i = argmax(plain.x)
-        δ = 0.05
-        for (c, xref, fz) in (((), plain.x, 1e-12), (cs2, res.x, 1e-8))
+        ei = Float64.(1:48 .== i)'
+        for (c, xref, fz, tol) in (((), plain.x, 1e-12, 1e-4), (cs2, res.x, 1e-8, 1e-3))
             u = xref[i] - 0.5
-            opt(u) = optimize_pointing(s, f; x0 = P0, lower = lo, upper = [k == i ? u : 20.0 for k in 1:48],
-                                       constraints = c, feasibility = fz)
-            r0 = opt(u)
+            Pu, νu = isempty(c) ? kkt(ei, [u]) : kkt([o'; ei], [cap, u])
+            r0 = optimize_pointing(s, f; x0 = P0, lower = lo, upper = [k == i ? u : 20.0 for k in 1:48],
+                                   constraints = c, feasibility = fz)
             j = findfirst(==(r0.names[i]), r0.at_bounds)
-            @test r0.outcome === :box && r0.at_bounds == [r0.names[i]]
-            fd = (opt(u + δ).value - opt(u - δ).value) / 2δ
+            @test r0.outcome === :box && r0.at_bounds == [r0.names[i]] && norm(r0.x - Pu) / norm(Pu) < 1e-4
             @test r0.bound_sensitivity[j] < 0
-            @test r0.bound_sensitivity[j] ≈ fd rtol = 1e-4
+            @test r0.bound_sensitivity[j] ≈ -νu[end] rtol = tol
             # the derivative of the objective, against its central difference at the result
             fx(h) = f(evaluate(s, r0.x .+ h .* (1:48 .== i)))
             @test r0.bound_gradient[j] ≈ (fx(1e-4) - fx(-1e-4)) / 2e-4 rtol = 1e-6
             @test isempty(c) ? r0.bound_gradient == r0.bound_sensitivity :
-                  abs(r0.bound_gradient[j] - r0.bound_sensitivity[j]) > 1e-3 * abs(fd)
+                  abs(r0.bound_gradient[j] - r0.bound_sensitivity[j]) > 1e-3 * νu[end]
             @test occursin("d objective/d bound", sprint(show, MIME"text/plain"(), r0))
         end
 
@@ -320,7 +330,7 @@
     @testset "multipliers from the converged active set" begin
         t = hohlraum(; geom..., nz = 8, nphi = 16, capsule_ntheta = 6, capsule_nphi = 8)
         quads = nif_quads(power = 8.0)
-        s = Scenario(t, GroupPointing(quads; by = :quad, fields = (:power,)))
+        s = Scenario(t, GroupPointing(quads; by = :quad, fields = (:power,)); deposition_kw = axis_coarse)
         P0 = initial_parameters(s.param)
         n = length(P0)
         inner = [q.group in (:inner23, :inner30) for q in quads]
@@ -444,7 +454,9 @@
     # The dropped-bundle tutorial's design on a coarser wall mesh: bundle 11 freed, the
     # other 46 quads re-pointed within ±0.3 mm for the largest drive with each mode's
     # departure from the 48-quad shape within the spread of 50 µm pointing errors, under
-    # the 48-quad pointing's wall irradiance.
+    # the 48-quad pointing's wall irradiance. The scenario deposits each beam along its
+    # axis, which cuts the run time to about a fourth. Every limit comes from the same
+    # scenario's reference evaluation, so the checks hold for either deposition.
     @testset "dropped bundle: gates under a ceiling in one call" begin
         t = hohlraum(; geom..., wall = gold(albedo = 0.85, conversion = 0.8), h = 0.45)
         aims = Dict(:outer50 => (0.0, 5.01), :outer44 => (0.0, 5.20), :inner30 => (0.60, 3.63),
@@ -455,7 +467,7 @@
             remake(q; aim = (-r * cosd(φ), -r * sind(φ), sign(q.port[3]) * z))
         end
         s = Scenario(t, GroupPointing(quads; by = :quad, fields = (:power,)); observe = :capsule,
-                     deposition_kw = (; resolution = 0.6, reach = 0.5, level = 0))
+                     deposition_kw = (; axis_only..., resolution = 0.6, reach = 0.5, level = 0))
         ref = evaluate(s, quads)
         c48 = flux_ylm(ref; lmax = 4)
         keep = setdiff(eachindex(quads), nif_bundles(quads)["11"])
@@ -502,10 +514,10 @@
         # stand-in is lowered until the peak over the elements is within `feasibility` of
         # the limit. The stand-in by itself (`exact = false`) does not bound the peak to a
         # fixed margin. Designs with the same gates differ in the peak by several percent.
-        # From this start, the peaks are 0.997 and 1.030 of the limit, with the norm at
-        # 0.974 and at the limit, under two roundings (research notes). Under
-        # `--check-bounds=yes` the run reaches another design of the same flat family, so
-        # the test checks only what every admissible design meets.
+        # With the f-cone deposition, the peaks from this start are 0.997 and 1.030 of the
+        # limit, with the norm at 0.974 and at the limit, under two roundings (research
+        # notes). Under `--check-bounds=yes` the run reaches another design of the same flat
+        # family, so the test checks only what every admissible design meets.
         plain = irradiance_ceiling(ref, :wall; exact = false)
         @test ceiling.f.exact && !plain.f.exact
         res = optimize_pointing(rp, drive_objective(; drive = mean_flux(ref)); x0, lower, upper,
@@ -546,7 +558,7 @@
             remake(q; aim = (-r * cosd(φ), -r * sind(φ), sign(q.port[3]) * z))
         end
         p = GroupPointing(quads; fields = (:z, :phi))
-        s = Scenario(t, p; observe = :capsule)
+        s = Scenario(t, p; observe = :capsule, deposition_kw = axis_only)
         xp = initial_parameters(p)
         ref = evaluate(s, xp)
         caps = (:cap_top, :cap_bottom)
@@ -611,9 +623,11 @@
         @test only(z0) ≈ 5.01 rtol = 1e-12
         pull(ev) = sum(b.aim[3]^2 for b in ev.beams if b.group === :outer50) / 25
         at(z) = evaluate(sh, [z])
-        function root(g, a, b)              # bisection for g = 0, g(a) < 0 < g(b)
+        # bisection for g = 0, g(a) < 0 < g(b); 24 halvings take the 1 mm bracket to 6e-8 mm,
+        # below the 1e-5 mm the runs are held to
+        function root(g, a, b)
             @assert g(a) < 0 < g(b)
-            for _ in 1:60
+            for _ in 1:24
                 m = (a + b) / 2
                 g(m) < 0 ? (a = m) : (b = m)
             end

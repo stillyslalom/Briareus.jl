@@ -298,30 +298,37 @@ end
     # picket ceiling stops it where the constrained quantity reaches the limit (a root
     # found by bisection on the quantity itself; each is monotone over the bracket)
     @testset "constrained runs end on the picket ceiling" begin
+        # This scenario deposits each beam along its axis only, which makes an evaluation
+        # several times cheaper than the f-cone sum. The ceilings and the roots come from
+        # this scenario, so the checks do not depend on the deposition.
         h = HeldParameters(p, n -> n != "outer50.z")
-        sh = remake(s; parameterization = h)
+        sh = Scenario(t, h; deposition_kw = (; ncone = 1))
+        ref = evaluate(sh, initial_parameters(h))
         pull(ev) = sum(b.aim[3]^2 for b in ev.beams if b.group === :outer50) / 25
         at(z) = evaluate(sh, [z])
-        function root(g, a, b)              # bisection for g = 0 with g(a) > 0 > g(b)
+        # Bisection for g = 0 with g(a) > 0 > g(b). Each bracket spans at most 0.4 mm, and
+        # 22 halvings narrow it to 1e-7 mm, well inside the 1e-5 mm tolerance of the runs.
+        function root(g, a, b)
             @assert g(a) > 0 > g(b)
-            for _ in 1:40
+            for _ in 1:22
                 m = (a + b) / 2
                 g(m) > 0 ? (a = m) : (b = m)
             end
             return (a + b) / 2
         end
-        # the energy-weighted mean rises as the 50° spots move onto the 44° ones (over
-        # 4.75–5.1 mm; the box keeps the run there)
+        # The energy-weighted mean rises as the 50° spots move onto the 44° spots. It peaks
+        # near 4.8 mm and falls monotonically over 4.85–5.1 mm, and the box keeps the run in
+        # that range.
         mean_at(z) = picket_irradiance(at(z), :wall; kw..., measure = :weighted)
         cm = picket_ceiling(ref, :wall; kw..., measure = :weighted, limit = mean_at(4.9))
-        zm = root(z -> mean_at(z) - only(cm.limit), 4.8, 5.01)
-        rm = optimize_pointing(sh, pull; x0 = [5.01], lower = [4.76], upper = [5.1], constraints = (cm,),
+        zm = root(z -> mean_at(z) - only(cm.limit), 4.85, 5.01)
+        rm = optimize_pointing(sh, pull; x0 = [5.01], lower = [4.85], upper = [5.1], constraints = (cm,),
                                feasibility = 1e-6)
         @test rm.outcome === :interior && abs(only(rm.x) - zm) < 1e-5
         @test only(rm.constraints).status === :active && only(rm.constraints).multiplier > 0
         # The hottest element of the peak rises over 4.8–4.6 mm as the 50° spots cross the
         # 44° spots. The stand-in (exact = false) ends active at its root. The exact peak
-        # ends at or below the limit, 0.4% below it in this run, and no lower than the root
+        # ends at or below the limit, within 1% of it, and no lower than the root
         # of the peak. The stand-in runs above the peak near this limit, and the working
         # limit is only lowered.
         peak_at(z) = picket_irradiance(at(z), :wall; kw...)
@@ -373,8 +380,10 @@ end
         # picket fluence against the reference's, as `remake` by hand
         design = [b.group in (:outer44, :outer50) ? remake(b; aim = b.aim - sign(b.port[3]) * 0.3 * Vec3(0, 0, 1)) : b
                   for b in quads]
-        hand(bs) = picket_fluence(DepositionOperator(t, bs), bs, pulses, w)
-        E = picket_ratio(hand(design), hand(quads); at = 1.1)
+        # The scenario's operator serves every aim, so it gives both fluences.
+        hand(bs) = picket_fluence(s.deposition, bs, pulses, w)
+        fdes, fref = hand(design), hand(quads)
+        E = picket_ratio(fdes, fref; at = 1.1)
         @test abs(E - 1.1) > 1e-3
         ld = linked_bubble(linked, design)
         @test ld.picket_ratio ≈ E rtol = 1e-12
@@ -390,7 +399,7 @@ end
               evaluate(st, design).deposition.element
         bundle = nif_bundles(quads)["11"]
         keep = setdiff(eachindex(quads), bundle)
-        opq = DepositionOperator(t, quads)
+        opq = s.deposition
         at2(bs) = [remake(b; power = 2.0) for b in bs]     # the window's mean power
         Ek = picket_ratio(picket_fluence(opq, [i in bundle ? remake(b; power = 0.0) : b for (i, b) in enumerate(at2(quads))]),
                           picket_fluence(opq, at2(quads)); at = 1.1)
@@ -422,9 +431,8 @@ end
         @test hl.moments == run(design, ld).moments
         # the prediction for the design against the reference: the picket and the bubble
         pr = bubble_prediction(linked, design, quads)
-        fd_, fr_ = hand(design), hand(quads)
-        @test pr.fluence_ratio ≈ fd_.mean / fr_.mean rtol = 1e-12
-        @test pr.peak_ratio ≈ fd_.peak / fr_.peak rtol = 1e-12
+        @test pr.fluence_ratio ≈ fdes.mean / fref.mean rtol = 1e-12
+        @test pr.peak_ratio ≈ fdes.peak / fref.peak rtol = 1e-12
         @test pr.picket_ratio == ld.picket_ratio && pr.reference_picket_ratio === 1.1
         @test pr.speed_ratio ≈ pr.fluence_ratio^0.2 rtol = 1e-12
         @test pr.collision == ld.collision && pr.reference_collision === bubble.collision && pr.history === nothing
