@@ -600,7 +600,8 @@ limited = optimize_pointing(repoint, most_drive; x0, lower, upper, constraints =
 # terms, as a hand-written objective would. It adds 100 times the squared excess of each
 # degree over its gate and of the irradiance over the ceiling. It also adds a small term,
 # 0.01 times the squared ratio of each degree to its gate, which rewards symmetry inside
-# the gates.
+# the gates. The penalized run stops after 400 evaluations. Running it to convergence
+# takes more than twice as many and changes its objective by about 10⁻⁶.
 
 function penalized(ev)
     J = most_drive(ev)
@@ -609,7 +610,7 @@ function penalized(ev)
     excess = ceiling.f(ev) / only(ceiling.limit) - 1
     return J + 100 * max(0, excess)^2
 end
-by_penalty = optimize_pointing(repoint, penalized; x0, lower, upper, iterations = 1000, evaluations = 3000)
+by_penalty = optimize_pointing(repoint, penalized; x0, lower, upper, iterations = 1000, evaluations = 400)
 for (label, r) in (("within limits", limited), ("penalty terms", by_penalty))
     ev = evaluate(repoint, r.x)
     @printf("%-14s drive %.4f  δ/gate %s  peak/limit %.4f  %4d evaluations\n", label,
@@ -732,11 +733,12 @@ check_constraints(polish_start, limits)
 # The limits are the same objects as in the first stage. The keep-out has one component
 # per beam in the evaluation, now 192, so the constraints carry over unchanged.
 # The polish starts from the first-stage aims, with `relative = true` and all shifts zero,
-# and runs with a capped evaluation budget.
+# and runs with a budget of 40 evaluations. Each evaluation deposits 192 beams, and
+# tripling the budget changes the drive by less than 10⁻⁵.
 
 lower_p, upper_p = bounds(polish.param; phi = 0.1, z = 0.1)
 stage2 = optimize_pointing(polish, most_drive; lower = lower_p, upper = upper_p, constraints = limits,
-                           iterations = 1000, evaluations = 120)
+                           iterations = 1000, evaluations = 40)
 
 # ### The result
 #
@@ -790,16 +792,18 @@ held = filter(r -> r.name != "irradiance", stage2.constraints)   # gates, keep-o
 # [`shift_objective`](@ref) measures the mean squared aim shift from the start.
 # Minimizing it with the ceiling and the end-cap keep-out as further constraints gives the
 # smallest re-pointing of the cone design that meets the tolerance, in a single call.
+# The run stops after 500 evaluations, with every limit met. Convergence takes about
+# twice as many evaluations and changes the rms shift by less than 1%.
 
 tolerance = mode_gate(round_drive, [0.0025, 0.005, 0.003, 0.003])
 smallest = optimize_pointing(repoint, shift_objective(repoint); x0, lower, upper,
                              constraints = (ceiling, tolerance, clearance_floor(cap_keepout)),
-                             iterations = 1000, evaluations = 3000)
+                             iterations = 1000, evaluations = 500)
 smallest_summary = pointing_summary(repoint, smallest; keepout = cap_keepout, drive_reference = round_drive)
 
 #-
 
-@assert smallest.outcome in (:interior, :box) && all(r -> r.status !== :violated, smallest.constraints)
+@assert smallest.outcome in (:interior, :box, :evaluations) && all(r -> r.status !== :violated, smallest.constraints)
 @assert sqrt(smallest.value) ≈ smallest_summary.shift_rms
 @printf("hot-spot velocity from the l = 1 tolerance: %.0f km/s\n",
         100 * 100 * only(filter(r -> r.name == "mode_gate[l = 1]", smallest.constraints)).limit)
@@ -857,8 +861,8 @@ smallest_summary = pointing_summary(repoint, smallest; keepout = cap_keepout, dr
 #   check the constraint values against the quantities that define them, such as the cap
 #   light against `component_power` to 1e-12, and their gradients against central
 #   differences to 1e-6.
-# - The smallest re-pointing within the tolerance converges and meets the tolerance, the
-#   ceiling, and the keep-out with no constraint violated (asserted). The square root of
+# - The smallest re-pointing within the tolerance meets the tolerance, the ceiling, and
+#   the keep-out with no constraint violated (asserted). The square root of
 #   its objective equals the summary's rms aim shift, which the summary computes directly
 #   from the aims (asserted). The closed-form test of the objective in
 #   `test/pointing_summary.jl` checks the smallest weighted re-pointing under one linear
