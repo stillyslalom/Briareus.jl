@@ -43,10 +43,10 @@ constrained runs that stall at their bounds and force staged tolerances (item 36
 ## Release
 
 2. **Desktop launch.**
-   - The Tauri installers (`dev/release/README.md`): the Windows setup program builds on
-     CI at 163 MB, and the macOS runner compiles the backend. The macOS disk image (ad hoc
-     signing), the cold launch of an installed window, and the signing and notarization
-     path with real certificates remain unchecked.
+   - The Tauri installers (`dev/release/README.md`) build on CI: a 163 MB Windows setup
+     program and a 221 MB macOS disk image, signed ad hoc. The cold launch of an installed
+     window and the signing and notarization path with real certificates remain
+     unchecked, and the disk image exceeds the 200 MB target.
    - The precompile workload changes the default drive at the round-off level (P0 is
      5e-17 with it against 7e-17 built without it). The change is harmless and
      unexplained.

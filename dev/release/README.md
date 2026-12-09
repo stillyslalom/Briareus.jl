@@ -104,21 +104,21 @@ into 157,000 triangles, a request for the body layer returns 12.7 MB of position
 normals, and component ids in 13 to 22 ms. A request for the coloring layer returns
 2.5 MB in 2 to 3 ms. Both figures include the HTTP client in the same process.
 
-The workflow run on December 9, 2026 built the backends with the release settings. Each
-backend passed `smoke.sh`, including the data check, with at most 6 s per command.
+Two workflow runs on December 9, 2026 built every platform with the release settings.
+Each backend passed `smoke.sh`, including the data check, with at most 6 s per command.
+The build times below span both runs.
 
 | Runner | Backend build | Archive | Installer |
 |---|---|---|---|
-| Windows x64 | 53 min | 251 MB `.zip` | 163 MB NSIS setup program |
-| Linux x64 | 42 min | 246 MB `.tar.gz` | none |
-| macOS arm64 (macos-15) | 26 min | not recorded | not built (failed signing) |
+| Windows x64 | 30 to 53 min | 251 MB `.zip` | 163 MB NSIS setup program |
+| Linux x64 | 31 to 42 min | 246 MB `.tar.gz` | none |
+| macOS arm64 (macos-15) | 20 to 26 min | about 165 MB `.tar.gz` | 221 MB disk image (817 MB app) |
 
-The Windows setup program falls within the 150 to 200 MB target. The cold launch of the
-installed window has not been measured. On arm64, PackageCompiler compiles for the single
-CPU target `generic`, and the 7 GB macOS runner completed the compile. That run passed
-an empty signing identity to the Tauri bundler, which failed to sign the app. Without a
-certificate, the workflow now passes the ad hoc identity `-`, and no build has tested it
-yet.
+The Windows setup program falls within the 150 to 200 MB target, and the macOS disk image
+exceeds it by 21 MB. The cold launch of an installed window has not been measured. On
+arm64, PackageCompiler compiles for the single CPU target `generic`, and the 7 GB macOS
+runner completes the compile. Without a certificate, the Tauri bundler signs Briareus.app
+ad hoc (identity `-`), so Gatekeeper warns on first launch.
 
 On the Windows runner, the compiler system image takes 19 minutes, the package precompile
 4 minutes, the precompile run 3 minutes, and the final system image 27 minutes. The
