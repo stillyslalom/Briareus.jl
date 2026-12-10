@@ -2,7 +2,12 @@
 
 This guide applies to all user-facing documentation: `README.md`, `BriareusGUI/README.md`,
 Documenter pages in `docs/src/`, Literate tutorials in `docs/literate/*.jl`, and public
-docstrings in `src/`.
+docstrings in `src/`. Sections 2, 3, and 6–10 also apply to all other text in the
+repository, including code comments, test names, GUI labels, tooltips, Help topics, error
+messages, research notes, and commit messages.
+
+Much of the older text in the repository breaks these rules. Write new text to this guide
+from the start, and do not imitate the sentences around an edit.
 
 ## Target voice
 
@@ -35,7 +40,9 @@ When writing lists:
 ### 2. One main idea per sentence, with natural cadence
 If a sentence has more than two clauses, a chain of semicolons, or more than one
 parenthetical aside, split it into separate sentences. Avoid tucking caveats, formulas,
-and cross-references into stacked parentheses; promote real caveats to their own sentence.
+and cross-references into stacked parentheses; promote real caveats to a separate
+sentence. Never put a colon or a list inside parentheses ("(`triad_moves`: the component
+names and a matrix ...)"): write it as a sentence after the main one.
 Vary sentence length naturally so a paragraph does not turn into a staccato sequence of
 identical short Subject–Verb–Object sentences.
 
@@ -43,6 +50,16 @@ identical short Subject–Verb–Object sentences.
 Start sections and paragraphs with complete sentences, not verbless fragments. Keep the
 verb in parallel clauses rather than gapping it out, unless the ellipsis is short and
 effortless to parse.
+
+- **No fragment-plus-colon openings.** A docstring or comment does not open with a noun
+  phrase and a colon ("Where the triad is drawn: at the part origin, ..."). Write "Return
+  the frame where the triad is drawn" or "The triad is drawn at the part origin".
+- **No dropped nouns after a possessive.** Write "a user frame's name or a part's name",
+  not "a user frame's or a part's name", and "the port's axis", not "its port's".
+- **No gapped verbs.** Write "Parts use `PART_COLORS`, and beam groups use
+  `GROUP_COLORS`", not "Parts use `PART_COLORS`, beam groups `GROUP_COLORS`".
+- **No "else" as a conjunction.** Write "the chosen frame if the design has it, or the
+  chamber otherwise", not "the chosen one while the design has it, else the chamber's".
 
 ### 4. Make the actor clear without using "we" or "you"
 Keep user-facing prose free of first- and second-person pronouns ("we", "us", "our", "you",
@@ -58,7 +75,7 @@ whether the user or the software performs the step.
   factors are cached per target and port layout").
 
 ### 5. Keep user docs self-contained and current
-User-facing documentation must stand on its own on the published docs site and GitHub.
+User-facing documentation must be self-contained on the published docs site and GitHub.
 
 - **No pointers to unpublished research notes or internal files.** Do not cite
   `reference/notes/`, `reference/research-notes.md`, `reference/ROADMAP.md`,
@@ -90,6 +107,12 @@ compounding the noun is clearer.
 ### 7. Use standard technical verbs
 - **No mind or body verbs for software.** Software does not ask, say, decide, think, want,
   care, refuse, believe, or swallow.
+- **No actions for things that cannot act.** A file, layer, list, table, history, or
+  power does not hold, name, show, keep, take, or land ("this file holds the rest", "the
+  layer names the mode that it shows", "the power lands on the wall"). Write a plain state
+  ("is stored in", "contains", "is deposited on") or a passive, or make a function the
+  subject of a standard technical verb. Rewriting a possessive as a thing that acts ("the
+  history holds its wall flux") is the same mistake.
 - **No folksy monosyllables or quaint idioms.** Do not over-correct into strained plain
   words (`takes out`, `gives back`, `hands to`, `leaves dark`, `hits nothing`, `fits
   nothing`, `follows` for `models`/`tracks`, `steps back to take in`, `turns around`,
@@ -103,16 +126,41 @@ compounding the noun is clearer.
 Keep `that` whenever dropping it creates a garden-path clause ("the beams that the
 workspace enables", or simpler, "enabled beams"). Avoid stranding prepositions or
 auxiliaries at the end of a clause ("the instrument a definition is one configuration of",
-"only `irradiance_norm` is").
+"only `irradiance_norm` is", "the frame it is placed in": write "the part's parent frame").
+Avoid "what" clauses used as nouns ("What a row of the table is", "what the drag does"):
+name the thing ("Row grouping", "the drag's effect").
 
 ### 9. Mechanical rules
 - **American spelling** everywhere, including comments and data headers.
 - **Serial (Oxford) commas** in lists of three or more items (`a, b, and c`).
 - **No space before `%`** (`0.5%`, including in formatted output strings).
-- **Banned phrases:** `"its own"` / `"'s own"`; doubled-noun idioms (`bit for bit`, `vertex
-  for vertex` — write `matches`, `is unchanged`, `at every vertex`).
+- **Banned phrases:**
+  - `"its own"`, `"'s own"`, and every other emphatic `own`, such as `their own`,
+    `my own`, `of its own`, and `on their own`. Drop the word, or write `separate`,
+    `individual`, or `per-part`.
+  - Doubled-noun idioms such as `bit for bit` and `vertex for vertex`. Write `matches`,
+    `is unchanged`, or `at every vertex`.
+  - `alike`, `at once`, and `as one` / `as one edit`. Write `simultaneously` or `as a
+    single undoable edit`.
 - **No arrows in running prose:** write `from i to j`. Keep `→` inside math, code, tables,
   and program output.
+
+### 10. One determiner per list
+Do not repeat an article or other determiner (`the`, `a`/`an`, `its`, `their`, `each`,
+`this`) on every item of a list ("the wall, the cap, and the LEH"; "a number, a text, or
+a short list"; "its wall, a cap, and the LEH"). Instead, use one of these forms:
+
+- one determiner for the whole list: "the wall, cap, and LEH"
+- plurals after "such as": "such as shields, stalks, and diagnostic snouts"
+- a grouping noun: "every per-target result: TaLIS checks, clearance counts, and sweep
+  results"
+- bullets, for four or more items
+
+The same applies to pairs: write "the walls and capsule", not "the walls and the
+capsule". Keep both articles only when the sentence needs them, as after "between" ("the
+angle between the beam axis and the line of sight"), for a contrast, or when the two nouns
+take different modifiers. Parallel clauses are not lists, and each clause keeps its
+article ("A filled dot means on, and a ring means off").
 
 ## Before and after
 
@@ -184,6 +232,24 @@ These examples come from actual Briareus docs and show the level of rewriting ex
 - **After:** The Clearance page also maps shot keep-outs onto a sphere centered at target
   chamber center with a configurable radius.
 
+### Things that act to plain states
+- **Before:** The coloring layer names the mode that it shows.
+- **After:** The coloring layer's `mode` is the color mode drawn on the body.
+
+- **Before:** A renderer maps the pointer to a handle and an amount; this file holds the
+  rest.
+- **After:** The renderer converts the pointer position to a handle and an amount. The
+  remaining triad logic is in this file.
+
+### Repeated determiners to one per list
+- **Before:** The reset clears the drive, the clearance counts, the TaLIS checks, and the
+  open plots.
+- **After:** The reset clears every per-target result: the drive, clearance counts, TaLIS
+  checks, and open plots.
+
+- **Before:** A `value` entry holds a number, a text, or a short list.
+- **After:** A `value` entry contains a number, text, or short list.
+
 ### Lists, lead-ins, and cadence
 - **Before:** Briareus extends this core in three directions: [followed by bullets]
 - **After:** Beyond that core, Briareus adds differentiable optimization, worst-case
@@ -234,7 +300,9 @@ two passes:
      sentence length for natural cadence.
    - Replace `of`-chains and `that of` / `those of` with compounds or natural possessives.
    - Restore gapped verbs and eliminate verbless fragments.
-   - Replace folksy monosyllables and mind verbs with plain technical verbs.
+   - Replace folksy monosyllables and mind verbs with plain technical verbs, and give
+     actions only to things that can act.
+   - Use one determiner per list, and restore dropped nouns and verbs.
    - Unstack parentheticals and semicolon chains.
 3. **Verification:**
    - Preserve every technical fact, physical distinction (such as flux vs. intensity),
