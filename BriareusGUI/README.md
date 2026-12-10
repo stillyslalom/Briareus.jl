@@ -361,11 +361,13 @@ selected component toward a direction, which a beam port can supply. A slider se
 its newest value while the server handles the previous one.
 
 The 3D view needs depth precision from sub-millimeter target features to beams drawn to
-the 5 m chamber radius. `preferredDepthMode` selects a reversed floating-point depth
-buffer where the browser has the `EXT_clip_control` extension, and a logarithmic depth
-buffer elsewhere. The `depth` query parameter (`reversed`, `logarithmic`, or `linear`)
-overrides that selection, and `await window.briareus.benchmark()` in the browser console
-measures the frame time of the current scene.
+the 5 m chamber radius, so it draws with a logarithmic depth buffer. A reversed depth
+buffer draws overlapping beam volumes faster, but the canvas depth buffer has 24-bit
+fixed-point values, which leave it too coarse away from the near plane: the far side of a
+thin wall then shows through the near side (`preferredDepthMode`). The `depth` query
+parameter (`reversed`, `logarithmic`, or `linear`) overrides the mode, and
+`await window.briareus.benchmark()` in the browser console measures the frame time of
+the current scene.
 
 ### Packaging
 

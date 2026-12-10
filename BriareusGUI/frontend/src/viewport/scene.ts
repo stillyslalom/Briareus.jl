@@ -20,16 +20,17 @@ import { TriadGizmo, type TriadMove } from "./triadGizmo";
 export type DepthMode = "logarithmic" | "reversed" | "linear";
 
 /**
- * The depth mode for this browser. A reversed floating-point depth buffer keeps early
- * depth rejection, so it draws overlapping beam volumes faster than a logarithmic depth
- * buffer, but it needs the `EXT_clip_control` extension. Without that extension the
- * logarithmic buffer gives the same range.
+ * The depth mode of the view: the logarithmic depth buffer. The reversed mode keeps early
+ * depth rejection, which draws overlapping beam volumes faster, but its precision comes
+ * from a floating-point depth buffer, and the canvas has a 24-bit fixed-point one. There
+ * the depth step at distance `z` is about `z² / (near · 2²⁴)`, with the near plane at
+ * 10⁻⁴ of the look-at distance: some 0.1 mm at 200 mm. That step is as thick as a
+ * hohlraum wall, so the far side of a CAD wall showed through the near side, and beam
+ * volumes flickered in front of and behind the target. The logarithmic buffer keeps a
+ * relative step of about 10⁻⁶ over the whole range.
  */
 export function preferredDepthMode(): DepthMode {
-  const gl = document.createElement("canvas").getContext("webgl2");
-  const reversed = gl !== null && gl.getExtension("EXT_clip_control") !== null;
-  gl?.getExtension("WEBGL_lose_context")?.loseContext();
-  return reversed ? "reversed" : "logarithmic";
+  return "logarithmic";
 }
 
 /** The opacity of the semi-transparent components (`TRANSLUCENT_ALPHA` in `scene_layers.jl`). */
