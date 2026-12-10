@@ -36,7 +36,7 @@ describe("the Help entries", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it("cover every topic that the window names", () => {
+  it("cover every topic referenced by the window", () => {
     const named = namedTopics();
     expect(named.size).toBeGreaterThan(5);
     expect([...named].filter((key) => !has(key))).toEqual([]);
@@ -50,7 +50,7 @@ describe("the Help entries", () => {
   });
 
   it("use only the Markdown that the panel draws", () => {
-    // A heading, a link, or a nested list would show as plain text.
+    // Headings, links, and nested lists would show as plain text.
     const lines = pages.flatMap((page) => page.items.flatMap((item) => item.text.split("\n")));
     expect(lines.filter((line) => /^#|\]\(|^\s+[-\d]/.test(line))).toEqual([]);
   });

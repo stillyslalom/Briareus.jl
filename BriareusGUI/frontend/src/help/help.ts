@@ -30,7 +30,7 @@ export interface FoundTopic {
 }
 
 /**
- * The topics of every page whose title, hint, or text holds each word of `query`. An
+ * The topics of every page whose title, hint, or text contains each word of `query`. An
  * empty query finds nothing.
  */
 export function searchHelp(query: string): FoundTopic[] {
