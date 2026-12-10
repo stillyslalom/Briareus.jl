@@ -1,8 +1,10 @@
-# Prose lint for Briareus: American spelling and the banned phrases ("its own", "bit for bit",
-# a space before %) everywhere, and the docs register (no "we"/"you", no software as the
-# subject of verbs for minds or bodies, discouraged words and constructions as warnings) in
-# README, docs pages, tutorial comments and src docstrings (src comments get the first set only). Base Julia only, so
-# it runs in a hook without a project environment (`--compile=min`: under a second).
+# Prose lint for Briareus: American spelling, percent spacing, and banned phrases
+# (emphatic "own", doubled-noun idioms like "bit for bit", "alike", "at once", "as one")
+# everywhere, and the docs register (no "we"/"you", no software as the subject of verbs
+# for minds or bodies, discouraged words and constructions as warnings) in READMEs, docs
+# pages, tutorial comments, and src docstrings (src comments get the first set only). Base
+# Julia only, so it runs in a hook without a project environment (`--compile=min`: under a
+# second).
 # The mind-verb check is a lexicon of inflected forms, a heuristic: it reads no syntax.
 #
 #   julia dev/prose/lint.jl [--fix] [paths...]   report every hit (default: all tracked files);
@@ -94,7 +96,7 @@ const ALLOW = [
     ("reference/notes/facility_visrad.md", "moves the lens towards the target"),  # a quotation
 ]
 const EXTS = (".jl", ".md", ".toml", ".txt", ".csv")
-const REGISTER = r"^(README\.md|docs/src/.*\.md|docs/literate/.*\.jl|src/.*\.jl)$"
+const REGISTER = r"^(README\.md|BriareusGUI/README\.md|docs/src/.*\.md|docs/literate/.*\.jl|(?:BriareusGUI/)?src/.*\.jl)$"
 
 # --- prose masks: same-length Char vectors, non-prose replaced by spaces ---
 
@@ -254,7 +256,7 @@ function lint(rel::String, text::String, only = nothing)
         end
         banned!(hits, i, cs)
         # comments in src/ are notes for developers; the register is for docs and docstrings
-        (register && !(comment[i] && startswith(rel, "src/"))) || continue
+        (register && !(comment[i] && occursin(r"^(?:BriareusGUI/)?src/", rel))) || continue
         ws = words(unquote(cs))
         for (n, (j, w)) in enumerate(ws)
             lw = lowercase(w)
@@ -294,10 +296,16 @@ end
 
 # banned everywhere prose is linted (errors in --staged); the percent spacing is fixable
 const BANNED = [
-    (r"(?i)(\bits|['’]s|s') own\b", "\"its own\" / \"'s own\""),
+    (r"(?i)(?:\b(?:its|their|our|my|your|his|her)|['’]s|s') own\b",
+     "emphatic \"own\" (drop it, or write separate, individual, or per-part)"),
     # "bit for bit", "vertex for vertex"; not a comprehension ("x for x in xs"), a symbol
     # ("thr/N for N components") or a compound ("time for time-integrated")
     (r"(?i)\b(\p{L}{2,}) for \1\b(?! in\b| ∈| =|-)", "\"x for x\""),
+    (r"(?i)\balike\b", "\"alike\" (write both ... and ...)"),
+    (r"(?i)\bat once\b", "\"at once\" (write simultaneously or immediately)"),
+    # "as one edit" or bare "as one" at a clause boundary, not "as one beam" or "as one of"
+    (r"(?i)\bas one(?:\s+edit\b|(?=[.,;:)\]]|$))",
+     "\"as one\" (write together or as a single undoable edit)"),
 ]
 # a space (plain, no-break, thin or narrow no-break) between a number and %; built with
 # `Regex` from literal characters: `r""` hands `\x{a0}` to PCRE as the letters x, {, a, 0, }
@@ -311,8 +319,11 @@ const DISCOURAGED = [
     (r"(?i)\bbitwise\b", "\"bitwise\" (say matches, identical to, the same, unchanged)"),
     (r"(?i): its \p{L}+ and its\b", "\"the can: its wall and its lid\" (the wall and lid of the can)"),
     (r"(?i)\b(seen|so far seen|known) so far\b", "\"seen so far\" (vague; say which)"),
-    (r"(?i)\ban? [\p{L}-]+( [\p{L}-]+)?, an? [\p{L}-]+( [\p{L}-]+)?, an? [\p{L}-]+",
-     "\"(a shield, a stalk, a window)\" (such as shields, stalks, and windows)"),
+    (r"(?i)\ban? [\p{L}-]+(?: [\p{L}-]+)?, an? [\p{L}-]+(?: [\p{L}-]+)?,(?: and| or)? an? [\p{L}-]+",
+     "repeated determiner in a list (use one determiner or plurals)"),
+    (r"(?i)\b(the|its|their|each) [\p{L}-]+(?: [\p{L}-]+)?, \1 [\p{L}-]+(?: [\p{L}-]+)?,(?: and| or)? \1 [\p{L}-]+",
+     "repeated determiner in a list (use one determiner or plurals)"),
+    (r"(?i),\s+else\b", "\", else\" as a conjunction (write \", or ... otherwise\")"),
     (r"(?i)\bthe (former|latter)\b", "\"the former/latter\" (name the thing)"),
     (r"\([^()]*\p{L}: \p{L}[^()]*\)", "colon inside parentheses (make the aside a sentence)"),
     (r"\(\d+(\.\d+)? ?(s|ms|min)\)", "timing claim (machine specific)"),
@@ -486,8 +497,9 @@ function hook()
     isempty(hard) && return 0
     msg = ["Prose lint (dev/prose/lint.jl) on text just written:";
            [describe(rel, lines, h) for h in hard];
-           "Hard rules: American spelling throughout, no space before %, no \"its own\"/\"'s own\", " *
-           "no doubled-noun idioms (\"bit for bit\"), and no we/you in docs or docstrings " *
+           "Hard rules: American spelling throughout, no space before %, no emphatic \"own\" " *
+           "(\"its own\", \"their own\", \"'s own\"), no doubled-noun idioms (\"bit for bit\"), " *
+           "no \"alike\"/\"at once\"/\"as one\", and no we/you in docs or docstrings " *
            "(use imperatives for user actions and active verbs with software subjects). " *
            "See reference/prose-style.md for full prose guidance."]
     println(stderr, join(msg, '\n'))
@@ -498,7 +510,7 @@ end
 
 const GUIDE = "reference/prose-style.md"
 # File types with whole-line `#` or `//` comments. The lint does not read these files.
-const COMMENT_EXTS = (".qml", ".js", ".py", ".sh", ".yml", ".yaml")
+const COMMENT_EXTS = (".ts", ".tsx", ".rs", ".js", ".py", ".sh", ".yml", ".yaml")
 
 guided(rel) = any(e -> endswith(lowercase(rel), e), (EXTS..., COMMENT_EXTS...)) &&
               !endswith(rel, "Manifest.toml")
@@ -570,8 +582,8 @@ function guide_check()
            "no full read of the style guide is recorded for this session since it started " *
            "or was last compacted.",
            "Read $(replace(joinpath(root, GUIDE), '\\' => '/')) in full with the Read tool, " *
-           "then repeat the edit. Write new comments, docstrings, and Markdown text to the " *
-           "guide, and do not imitate nearby older text."]
+           "then repeat the edit. Follow the guide when writing new comments, docstrings, " *
+           "and Markdown text, and do not imitate nearby older text."]
     isempty(added) || push!(msg, "First added prose line: \"" * first(first(added), 100) * "\"")
     println(stderr, join(msg, '\n'))
     2

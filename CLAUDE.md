@@ -58,28 +58,32 @@ of runtests.jl's outer `@testset` (one top-level expression: its locals live to 
   `@ref` resolves. Docs follow CompactLES.jl: Literate tutorials in `docs/literate/`,
   registered in `docs/make.jl`, each ending in "What this checks" with exact references.
   The docs environment has no ForwardDiff/Optim, and `Vec3` clashes with Makie there.
-- User-facing prose (`README.md`, `BriareusGUI/README.md`, `docs/src/`,
-  `docs/literate/*.jl`, public docstrings): follow
-  [reference/prose-style.md](reference/prose-style.md). A hook in `.claude/settings.json`
-  blocks an edit that adds prose (Markdown text, docstrings, or comments) until the session
-  has read that guide in full, and again after each compaction. Edits through the shell
-  are banned: create and change files with the Write and Edit tools only, scratch scripts
-  included. A second hook blocks shell commands that edit files, such as `sed -i`, a
-  redirect or copy into the repository, and inline code or a scratch script that opens a
-  file for writing. Write clear, unhurried technical English (short 3–5 sentence
-  paragraphs, complete clauses, standard technical verbs, serial commas). Keep prose free
-  of "we"/"you", using direct imperatives for user
-  actions and active verbs with software subjects for code behavior instead of awkward
-  passives. Avoid `of`-chains, telegraphic verb-gapping, mind verbs for software, folksy
-  monosyllables, and refactor history. Never point user-facing prose to unpublished
-  research notes or internal files (`reference/notes/`, `reference/research-notes.md`,
-  `ROADMAP.md`): either pull the findings and citations into published docs (or developer
-  docs) or remove the reference.
+- Prose style: follow [reference/prose-style.md](reference/prose-style.md) in full for
+  user-facing text (`README.md`, `BriareusGUI/README.md`, `docs/src/`,
+  `docs/literate/*.jl`, public docstrings, and GUI Help topics, tooltips, error messages,
+  and labels), and follow Sections 2, 3, and 6–10 for internal text (code comments, test
+  names, research notes, and commit messages). Do not imitate older surrounding text. A
+  hook in `.claude/settings.json` blocks an edit that adds prose (Markdown text,
+  docstrings, or comments) until the session has read that guide in full, and again after
+  each compaction. Edits through the shell are banned: create and change files with the
+  Write and Edit tools only, scratch scripts included. A second hook blocks shell commands
+  that edit files, such as `sed -i`, a redirect or copy into the repository, and inline
+  code or a scratch script that opens a file for writing. Write clear, unhurried technical
+  English (short 3–5 sentence paragraphs, complete clauses, standard technical verbs,
+  serial commas, one determiner per 3+ item list). Keep user-facing prose free of
+  "we"/"you", using direct imperatives for user actions and active verbs with software
+  subjects for code behavior instead of awkward passives. Avoid `of`-chains, verb-gapping,
+  dropped nouns after possessives, nominal `what` clauses, mind verbs for software, folksy
+  monosyllables or container verbs, and refactor history. Never point user-facing prose to
+  unpublished research notes or internal files (`reference/notes/`,
+  `reference/research-notes.md`, `ROADMAP.md`): either pull the findings and citations
+  into published docs (or developer docs) or remove the reference.
 - Hard prose lint (`dev/prose/lint.jl`, run on edits via `.claude/settings.json` and on
   commits with `git config core.hooksPath dev/githooks`): American spelling everywhere
   (comments and data headers included), no space before `%` (`0.5%`, including in output
-  strings), no `"its own"` / `"'s own"`, no doubled-noun idioms (`bit for bit`, `vertex
-  for vertex`), and no "we"/"you" in docs or docstrings.
+  strings), no emphatic `own` (`its own`, `their own`, `'s own`), no doubled-noun idioms
+  (`bit for bit`, `vertex for vertex`), no `alike`, `at once`, or `as one` / `as one edit`,
+  and no "we"/"you" in docs or docstrings.
 - Sources: docstrings state when a value is derived or an engineering default rather than
   a facility criterion; record sources and confidence in `reference/notes/`,
   and cite primary papers directly in published docs. Papers are cite-only (numbers with
