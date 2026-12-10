@@ -1724,7 +1724,7 @@ function br_cad_prep_act(step)
         n > 0 && (sess.status[] = "Split " * Controllers.counted(n, "STL part") * " into pieces")
     elseif k == 2
         failed = apply_cad_roles!(sess)
-        sess.status[] = isempty(failed) ? "assigned the suggested roles" : "roles not assigned: " * join(failed, "; ")
+        sess.status[] = isempty(failed) ? "Assigned the suggested roles" : "Roles not assigned: " * join(failed, "; ")
     end
     return br_cad_prep(k)
 end

@@ -379,7 +379,7 @@ function retune_to_reference!(sess::DesignSession, table::AbstractString, out::A
                                           v.kind === :face ? "face" : "foil spot", rms(v.before), rms(v.after),
                                           rms(v.reference), Δ(v.before), Δ(v.after), basename(out))
         end
-        sess.status[] = "wrote the retuned pulses to " * basename(out) *
+        sess.status[] = "Wrote the retuned pulses to " * basename(out) *
                         (loaded ? "; loaded them into the session (Undo restores the previous pulses)" : "")
     end)
     return sess
