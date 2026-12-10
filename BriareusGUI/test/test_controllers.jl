@@ -11,7 +11,7 @@
     @test component_label.([:cap_top, :leh_bottom_lip, :window_1]) == ["Top cap", "Bottom LEH lip", "window_1"]
     @test piece_label(:hohlraum_cap_top, :hohlraum) == "Top cap" && piece_label(:frustraum_wall_2, :frustraum) == "Wall 2"
     @test component_text(t0, :hohlraum_wall) == "Wall" && component_text(t0, :capsule) == "Capsule"
-    @test startswith(target_summary(ts), "Hohlraum + 1 part, ") && occursin("$(nelements(t0)) elements", target_summary(ts))
+    @test startswith(target_summary(ts), "Hohlraum and 1 part, ") && occursin("$(nelements(t0)) elements", target_summary(ts))
 
     # an accepted edit rebuilds; a rejected one keeps the target and reports why
     h = part_index(ts, :hohlraum)

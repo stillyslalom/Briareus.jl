@@ -57,9 +57,9 @@ end
     @test all(isapprox(u, v; atol = 1e-12) for m in mv.moves for n in m.components
               for (u, v) in zip(placed(m, n), byname(b.target.target[], n).mesh.vertices))
     @test all(isapprox(aim, b.beams.beams[][k].aim; atol = 1e-12) for (k, aim) in zip(1:4, mv.aims)) && length(mv.aims) == 4
-    @test triad_text((:move, 2), 0.3, :tcc) == "+0.3 mm along y of tcc" &&
-          triad_text((:turn, 1), -15.0, :shield) == "-15° about x of shield" &&
-          triad_text((:plane, 3), (0.1, -0.2), :tcc) == "+0.1 mm along x and -0.2 mm along y of tcc"
+    @test triad_text((:move, 2), 0.3, :tcc) == "+0.3 mm along y in the chamber frame" &&
+          triad_text((:turn, 1), -15.0, :shield) == "-15° about x in the shield frame" &&
+          triad_text((:plane, 3), (0.1, -0.2), :tcc) == "+0.1 mm along x and -0.2 mm along y in the chamber frame"
     @test TRIAD_FINE_TURN_STEP == 1.0 && TRIAD_FINE_TURN_STEP < TRIAD_TURN_STEP
     # A zero drag does not make an edit.
     @test commit_triad!(c.target, i, (:turn, 1), 0.0) && _same_parts(c.target.parts[], _triad_design().target.parts[])
@@ -137,11 +137,11 @@ end
     # A move of the named part is the Move-along row's edit, and the status line reports it.
     @test nudge_part!(ref.target, i, 0.3; frame = :tcc, axis = :y)
     @test move_with_triad!(m, :shield, (:move, 2), 0.3; axes = :placed) && _same_parts(m.target.parts[], ref.target.parts[])
-    @test m.status[] == "moved shield by +0.3 mm along y of tcc"
+    @test m.status[] == "Moved shield by +0.3 mm along y in the chamber frame"
     m.status[] = ""
     @test move_with_triad!(m, :shield, (:plane, 3), (0.0, 0.0)) && m.status[] == "" &&
           _same_parts(m.target.parts[], ref.target.parts[])
-    @test !move_with_triad!(m, :nowhere, (:move, 1), 0.1) && m.status[] == "not moved: no part named nowhere"
+    @test !move_with_triad!(m, :nowhere, (:move, 1), 0.1) && m.status[] == "Not moved: no part named nowhere"
     @test add_port_frame!(m.target, "Q31T", 23.5, 78.75)
     @test triad_target(m, m.target.parts[][findfirst(is_port_frame, m.target.parts[])].name) === nothing
 
@@ -156,7 +156,7 @@ end
     @test move_with_triad!(p, :shield, (:move, 3), 0.5)
     G = part_frames(p.target)[:shield]
     @test isapprox(G.origin, F.origin + 0.5 * F.R[:, 3]; atol = 1e-12) && G.R == F.R
-    @test p.status[] == "moved shield by +0.5 mm along z of shield"
+    @test p.status[] == "Moved shield by +0.5 mm along z in the shield frame"
     @test commit_triad!(n.target, i, (:turn, 3), 40.0)
     H = part_frames(n.target)[:shield]
     @test isapprox(H.R[:, 3], F.R[:, 3]; atol = 1e-12) && !isapprox(H.R[:, 1], F.R[:, 1]; atol = 1e-6)

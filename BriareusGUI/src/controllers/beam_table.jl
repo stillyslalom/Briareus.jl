@@ -29,7 +29,7 @@ const BEAM_PRESETS = (:nif_quads, :nif_beams, :omega_hohlraum, :omega_backlighte
 
 const PRESET_LABELS = Dict(:nif_quads => "NIF quads (48)", :nif_beams => "NIF beams (192)",
                            :omega_hohlraum => "OMEGA hohlraum (40)",
-                           :omega_backlighter => "OMEGA backlighter", :custom => "imported table")
+                           :omega_backlighter => "OMEGA backlighter", :custom => "Imported table")
 
 """
 The supported facilities are `:nif`, `:omega`, `:omega_ep`, and `:custom` (another
@@ -61,6 +61,10 @@ const BEAM_GROUPINGS = (:group, :quad, :beam)
 
 "Editable beam-table columns (`GroupPointing` fields): aim z, r, tangential offset, defocus (mm), power (TW)."
 const BEAM_FIELDS = (:z, :r, :phi, :defocus, :power)
+
+# Labels of the beam fields and aim coordinates in messages, as the beam pages show them.
+const _BEAM_FIELD_LABELS = Dict(:z => "z", :r => "r", :phi => "φ", :defocus => "defocus", :power => "power",
+                                :aim_x => "aim x", :aim_y => "aim y", :aim_z => "aim z")
 
 # Illustrative NIF cone pointing (r toward the port azimuth, z; mm) used by
 # examples/nif_hohlraum.jl for a 10.1 mm hohlraum: an example with no published source
@@ -736,7 +740,7 @@ among the quad's beams, or per beam. A rejected value sets `error` and returns `
 function edit_beams!(bt::BeamTable, row::Integer, field::Symbol, text; by::Symbol = bt.by[])
     field in BEAM_FIELDS || throw(ArgumentError("beam field must be one of $BEAM_FIELDS"))
     try
-        v = _parse_number(text, field === :power ? "power" : "$field"; nonnegative = field === :power)
+        v = _parse_number(text, _BEAM_FIELD_LABELS[field]; nonnegative = field === :power)
         p = _pointing(bt, (field,); by)
         1 <= row <= length(p.keys) || throw(ArgumentError("no beam-table row $row"))
         if field === :power
@@ -798,7 +802,7 @@ Read a beam table CSV with `read_beam_table` (canonical columns, see
 """
 function import_beams!(bt::BeamTable, path::AbstractString)
     bs = read_beam_table(path)
-    isempty(bs) && throw(ArgumentError("$(basename(path)) holds no beams"))
+    isempty(bs) && throw(ArgumentError("$(basename(path)) contains no beams"))
     set_beams!(bt, bs; preset = :custom)
     bt.path[] = String(path)
     return bt
@@ -1044,7 +1048,7 @@ function edit_beam_set!(bt::BeamTable, idx, field::Symbol, text)
     field in SET_FIELDS || throw(ArgumentError("beam field must be one of $SET_FIELDS"))
     try
         idx = _check_set(bt, idx)
-        v = _parse_number(text, field === :power ? "power" : "$field"; nonnegative = field === :power)
+        v = _parse_number(text, _BEAM_FIELD_LABELS[field]; nonnegative = field === :power)
         bs = copy(bt.beams[])
         if field === :power
             _unit_power(bt, idx) == v && (bt.error[] = ""; return true)
@@ -1199,7 +1203,7 @@ there is none to split.
 """
 function split_quads!(bt::BeamTable, idx = eachindex(bt.beams[]))
     todo = quads_to_split(bt, idx)
-    isempty(todo) && (bt.error[] = "no quad listed as one beam to split among these beams"; return 0)
+    isempty(todo) && (bt.error[] = "these beams include no quad listed as a single beam"; return 0)
     _split_at!(bt, todo)
     return length(todo)
 end
@@ -1291,7 +1295,7 @@ one beam ([`merge_quad!`](@ref)), in one edit. Returns how many were merged (0, 
 """
 function merge_quads!(bt::BeamTable, idx = eachindex(bt.beams[]))
     quads = quads_to_merge(bt, idx)
-    isempty(quads) && (bt.error[] = "no quad split into its four beams among these beams"; return 0)
+    isempty(quads) && (bt.error[] = "these beams include no quad split into its four beams"; return 0)
     _merge_quads!(bt, quads)
     return length(quads)
 end

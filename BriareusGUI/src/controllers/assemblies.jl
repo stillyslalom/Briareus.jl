@@ -28,8 +28,8 @@ function check_tree(parts)
     for p in parts
         a = p.assembly
         a === TOP_LEVEL && continue
-        p.kind === :frame && throw(ArgumentError("$(p.name) is a user frame: frames are in no assembly"))
-        get(kind, a, nothing) === :assembly || throw(ArgumentError("no assembly named $a to put $(p.name) in"))
+        p.kind === :frame && throw(ArgumentError("$(p.name) is a user frame, and frames cannot belong to an assembly"))
+        get(kind, a, nothing) === :assembly || throw(ArgumentError("$(p.name) belongs to the assembly $a, which does not exist"))
         seen = Set{Symbol}((p.name,))
         while a !== TOP_LEVEL
             a in seen && throw(ArgumentError("assembly $a is inside itself (through $(p.name))"))
@@ -130,7 +130,7 @@ function _moved_into(parts::AbstractVector{PartSpec}, names, a::Symbol, fr::Abst
         k = findfirst(p -> p.name === n, out)
         k === nothing && throw(ArgumentError("no part or assembly named $n"))
         p = out[k]
-        p.kind === :frame && throw(ArgumentError("$n is a user frame: frames are in no assembly"))
+        p.kind === :frame && throw(ArgumentError("$n is a user frame, and frames cannot belong to an assembly"))
         n in up && throw(ArgumentError(n === a ? "an assembly cannot be put in itself" :
                                        "$a is inside $n: an assembly cannot be put in itself"))
         p.assembly === a && continue
@@ -181,7 +181,7 @@ function add_assembly!(ts::TargetSetup; name = nothing, members = Symbol[], pare
         end
         nm = name === nothing ? _free_name(ts, :assembly) : Symbol(name)
         occursin(r"^[A-Za-z_][A-Za-z0-9_]*$", String(nm)) ||
-            throw(ArgumentError("an assembly name contains letters, digits, and _, starting with a letter"))
+            throw(ArgumentError("an assembly name must start with a letter and contain only letters, digits, and _"))
         new = [ps; PartSpec(:assembly; name = nm, frame = assembly_frame(par), assembly = par)]
         return _try_build!(ts; parts = _moved_into(new, ms, nm, part_frames(new)))
     end

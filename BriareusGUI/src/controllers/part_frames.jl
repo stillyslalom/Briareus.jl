@@ -52,7 +52,7 @@ function add_port_frame!(ts::TargetSetup, port::AbstractString, θ::Real, φ::Re
     nm = name === nothing ? _free_name(ts, Symbol(:port_, replace(String(port), r"[^A-Za-z0-9_]" => "_"));
                                        numbered = false) : name
     part = try
-        isempty(port) && throw(ArgumentError("a port frame needs its port's name"))
+        isempty(port) && throw(ArgumentError("a port frame needs the port name"))
         PartSpec(:frame; name = nm, object = port,
                  values = Dict(:theta => Float64(θ), :phi => Float64(φ), :rotation => Float64(roll)))
     catch err
@@ -226,7 +226,7 @@ function add_part_step!(ts::TargetSetup, i::Integer, kind::Symbol; ref::Union{No
     return _step_edit(ts) do
         fr = part_frames(ts)
         r = something(ref, p.frame)
-        r === p.name && throw(ArgumentError("a placement step cannot refer to the frame of its part"))
+        r === p.name && throw(ArgumentError("a placement step cannot refer to the part's frame"))
         haskey(fr, r) || throw(ArgumentError("no frame named $r"))
         _set_steps!(ts, i, [p.steps; _step_default(kind, r, fr[p.name], fr)])
     end
@@ -274,31 +274,32 @@ function edit_part_step!(ts::TargetSetup, i::Integer, k::Integer, key::Symbol, v
     st = p.steps[k]
     return _step_edit(ts) do
         d = _step_state(st)
-        kind = d["kind"]
+        kind = "the " * PART_STEP_LABELS[step_kind(st)] * " step"
+        label = Dict(k => l for (k, l, _) in step_numbers(st))
         coord = _STEP_COORDS
         if key === :ref
             s = strip(string(value))
-            hasfield(typeof(st), :ref) || throw(ArgumentError("a $kind step has no frame"))
-            isempty(s) && !(st isa Union{Roll,Offset}) && throw(ArgumentError("a $kind step needs a frame"))
-            Symbol(s) === p.name && throw(ArgumentError("a placement step cannot refer to the frame of its part"))
+            hasfield(typeof(st), :ref) || throw(ArgumentError("$kind has no frame"))
+            isempty(s) && !(st isa Union{Roll,Offset}) && throw(ArgumentError("$kind needs a frame"))
+            Symbol(s) === p.name && throw(ArgumentError("a placement step cannot refer to the part's frame"))
             isempty(s) ? delete!(d, "ref") : (d["ref"] = s)
         elseif haskey(coord, key)
             f, c = coord[key]
-            haskey(d, f) || throw(ArgumentError("a $kind step has no $f"))
-            d[f][c] = _parse_number(value, String(key))
+            haskey(d, f) || throw(ArgumentError("$kind has no $f"))
+            d[f][c] = _parse_number(value, get(label, key, String(key)))
         elseif key === :distance && st isa OnAxis && isempty(strip(string(value)))
             delete!(d, "distance")
         elseif key in (:distance, :angle)
-            hasfield(typeof(st), key) || throw(ArgumentError("a $kind step has no $key"))
-            d[String(key)] = _parse_number(value, String(key))
+            hasfield(typeof(st), key) || throw(ArgumentError("$kind has no $key"))
+            d[String(key)] = _parse_number(value, get(label, key, String(key)))
         elseif key === :axis
-            haskey(d, "axis") || throw(ArgumentError("a $kind step has no axis"))
+            haskey(d, "axis") || throw(ArgumentError("$kind has no axis"))
             d["axis"] = collect(Briareus.GUIAPI.step_axis(Symbol(value)))
         elseif key === :flip
-            haskey(d, "flip") || throw(ArgumentError("a $kind step has no flip"))
+            haskey(d, "flip") || throw(ArgumentError("$kind has no flip"))
             d["flip"] = Bool(value)
         elseif key === :side
-            haskey(d, "side") || throw(ArgumentError("a $kind step has no side"))
+            haskey(d, "side") || throw(ArgumentError("$kind has no side"))
             d["side"] = String(value)
         else
             throw(ArgumentError("unknown placement step field :$key"))
@@ -464,8 +465,8 @@ function turned_parts(parts::AbstractVector{PartSpec}, i::Integer, θ::Real;
                       frame::Union{Nothing,Symbol} = nothing, axis = :z)
     p = parts[i]
     frame = something(frame, p.frame)
-    isfinite(θ) || throw(ArgumentError("the turn must be a finite angle"))
-    is_port_frame(p) && throw(ArgumentError("a port frame's axis is its port's: choose another port instead"))
+    isfinite(θ) || throw(ArgumentError("the rotation must be a finite angle"))
+    is_port_frame(p) && throw(ArgumentError("a port frame's axis is the port axis: choose another port instead"))
     fr = part_frames(parts)
     haskey(fr, frame) || throw(ArgumentError("no frame named $frame"))
     e = to_chamber(fr[frame], _axis_vector3(axis); direction = true)

@@ -865,7 +865,7 @@ function _tree_rows(sess, ex)
                 push!(rows, crow(component_id(ts, c.name), label(c), kindtxt, c.name;
                                  color = get(cols, c.name, ""), depth))
             else
-                push!(rows, crow(component_id(ts, c.name), label(c), "not in calculations", c.name; depth))
+                push!(rows, crow(component_id(ts, c.name), label(c), "excluded from calculations", c.name; depth))
             end
         end
         # a node over several components (a part in pieces, an assembly): its switch and
@@ -876,7 +876,7 @@ function _tree_rows(sess, ex)
             n, nvis, nin = length(modes), count(!=(:invisible), modes), count(last, cs)
             m = n == 0 ? "" : nvis == 0 ? "invisible" : nvis < n ? "mixed" :
                 all(==(modes[1]), modes) ? String(modes[1]) : "opaque"
-            calc = nin == n ? "" : nin == 0 ? "not in calculations" : "partly in calculations"
+            calc = nin == n ? "" : nin == 0 ? "excluded from calculations" : "partly excluded from calculations"
             return _row(id, depth, lab, join(filter(!isempty, [detail, calc]), ", "), expandable,
                         id in ex, n == 0 ? -1 : _tri(nvis, n), "", sel; display = m)
         end

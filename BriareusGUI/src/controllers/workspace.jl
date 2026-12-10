@@ -534,8 +534,7 @@ function save_session(path::AbstractString, sess::DesignSession; embed::Bool = !
         mv(tmp, path; force = true)            # an interrupted save leaves the old file
         mb = sum(filesize, values(blobs); init = 0) / 2^20
         sess.status[] = "Saved the session to $(basename(path))" *
-                        (isempty(blobs) ? "" : @sprintf(" with %d CAD file%s (%.1f MB)", length(blobs),
-                                                        length(blobs) == 1 ? "" : "s", mb)) *
+                        (isempty(blobs) ? "" : " with " * counted(length(blobs), "CAD file") * @sprintf(" (%.1f MB)", mb)) *
                         _diagnostics_note(state)
     else
         open(io -> _write_toml(io, state), path, "w")
@@ -631,11 +630,11 @@ function load_session!(sess::DesignSession, path::AbstractString)
     listed(fs) = join(basename.(cad_source.(Ref(sess), fs)), ", ")
     sess.cad_changed[] = copies
     sess.status[] = "Loaded the session from $(basename(path))" *
-                    (isempty(copies) ? "" : "; CAD changed on disk since the save (the design reads " *
-                                             "the saved copies): " * listed(copies)) *
-                    (isempty(ondisk) ? "" : "; CAD read from disk, changed since the save: " * listed(ondisk)) *
-                    (isempty(differ) ? "" : "; diagnostics saved with the session differ from the search path's " *
-                                            "(the saved ones are used): " * join(differ, ", ")) *
+                    (isempty(copies) ? "" : "; CAD changed on disk after the save, so the design uses " *
+                                             "the saved copies of " * listed(copies)) *
+                    (isempty(ondisk) ? "" : "; CAD read from disk, changed after the save: " * listed(ondisk)) *
+                    (isempty(differ) ? "" : "; the session uses its saved diagnostic definitions, which differ " *
+                                            "from the definitions on the search path: " * join(differ, ", ")) *
                     (isempty(bad) ? "" : "; saved diagnostic definitions that no longer build: " * join(bad, ", "))
     return sess
 end
@@ -650,7 +649,7 @@ Otherwise `sess.target.error` contains the error, and the design is unchanged.
 function relink_cad!(sess::DesignSession, file::AbstractString, newfile::AbstractString)
     ts = sess.target
     newfile = String(newfile)
-    isfile(newfile) || (ts.error[] = "file not found: $newfile"; return false)
+    isfile(newfile) || (ts.error[] = "the file $newfile does not exist"; return false)
     ps = [p.file == file ? _with(p; file = newfile) : p for p in ts.parts[]]
     ps == ts.parts[] || _try_build!(ts; parts = ps) || return false
     sess.visrad_source[] == file && (sess.visrad_source[] = newfile)
@@ -667,7 +666,7 @@ one was accepted ([`relink_cad!`](@ref)).
 """
 function reload_cad_sources!(sess::DesignSession, files = copy(sess.cad_changed[]))
     ok = all([relink_cad!(sess, f, cad_source(sess, f)) for f in files])
-    ok && !isempty(files) && (sess.status[] = "Read the CAD from its source: " *
+    ok && !isempty(files) && (sess.status[] = "Reloaded the CAD from its source: " *
                                               join(unique(basename.(cad_source.(Ref(sess), files))), ", "))
     return ok
 end

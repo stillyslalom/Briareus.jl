@@ -386,7 +386,7 @@ end
     s4 = DesignSession(resolution = :coarse)
     load_session!(s4, g)
     @test all(p -> p.file == other, filter(p -> p.kind === :mesh, s4.target.parts[])) && isempty(s4.cad_changed[])
-    @test occursin("changed since the save: other.stl", s4.status[])
+    @test occursin("changed after the save: other.stl", s4.status[])
 end
 
 @testset "x-ray image (no GL)" begin
@@ -489,7 +489,7 @@ end
     @test !(:capsule in component_names(ts.target[])) && ts.ghost[] !== nothing
     @test :capsule in all_component_names(ts) && nelements(ts.target[]) < n0
     rows = model_tree(s)
-    @test any(r -> r.id == "part:capsule" && occursin("not in calculations", r.detail), rows)
+    @test any(r -> r.id == "part:capsule" && occursin("excluded from calculations", r.detail), rows)
     select!(v, "part:capsule")
     edit_part!(ts, 1, :length, "10.5")                             # a rebuild keeps both
     @test v.selection[] == "part:capsule" && ts.ghost[] !== nothing
@@ -672,7 +672,7 @@ end
     @test r1 ≈ 0.05 / 0.9 && r2 ≈ 0.02 / 0.93
     u = unconverted_ratios(s)
     @test u.omega1 ≈ [0.05 / 0.9, 0, 0] && u.omega2 ≈ [0, 0.02 / 0.93, 0]
-    @test occursin("1ω light on 1 beams", s.status[]) && occursin("2ω light on 1 beams", s.status[])
+    @test occursin("1ω light on 1 beam", s.status[]) && occursin("2ω light on 1 beam", s.status[])
     # beams whose fractions differ: the mean weighted by the 3ω power
     uc = (; ratio = (; omega1 = [0.1, 0.2, 0.0], omega2 = [0.0, 0.0, 0.0]))
     note = Controllers._set_visrad_ratio!(s.drive, uc, [(; power = 1.0), (; power = 3.0), (; power = 2.0)])
@@ -823,7 +823,7 @@ end
         f = take!(queue)
         f()
     end
-    @test done[] && isempty(s.meshing[]) && startswith(s.status[], "imported work.vrw")
+    @test done[] && isempty(s.meshing[]) && startswith(s.status[], "Imported work.vrw")
     # (the objects in one assembly)
     @test all(p -> p.kind === :visrad, s.target.parts[][1:end-1]) && is_assembly(s.target.parts[][end]) &&
           :CAD_0 in component_names(s.target.target[])
@@ -833,10 +833,10 @@ end
     write(bad, "Workspace Format ID  = 11\n")
     t = s.target.target[]
     import_visrad_workspace!(s, bad)
-    while isempty(s.status[]) || !isempty(s.meshing[]) || startswith(s.status[], "imported")
+    while isempty(s.status[]) || !isempty(s.meshing[]) || startswith(s.status[], "Imported")
         take!(queue)()
     end
-    @test occursin("import of empty.vrw failed", s.status[]) && s.target.target[] === t
+    @test occursin("Import of empty.vrw failed", s.status[]) && s.target.target[] === t
     s.spawn[] = false
     s.deliver[] = f -> f()
     @test_throws ArgumentError import_visrad_workspace!(s, bad)              # inline, so it throws
@@ -886,7 +886,7 @@ end
         @test res !== nothing && res.solution === nothing && res.spot !== nothing   # the foil's spot
         @test all(isnan, element_values(res, :radiosity))
         xray_image!(s; direction = (1, 0, 0), width = 4.0)
-        @test s.drive.image[] === nothing && startswith(s.status[], "no x-ray image")
+        @test s.drive.image[] === nothing && startswith(s.status[], "No x-ray image")
         set_objective!(s.optimize, :legendre)
         start_optimize!(s; spawn = false)
         @test occursin("laser only", s.optimize.status[]) && s.optimize.result[] === nothing
@@ -1136,7 +1136,7 @@ end
     @test length(elements(ts.target[], :CAD_0)) == 4 && occursin("remeshing CAD_0", target_summary(ts))
     build_scenario!(s)
     @test s.build_queued[] && !s.drive.building[] && task_status(s, :drive)[1] === :busy
-    @test occursin("waiting for CAD_0", s.drive.status[])
+    @test occursin("Waiting for CAD_0", s.drive.status[])
     drain_until(() -> isempty(ts.pending[]) && s.drive.scenario[] !== nothing && !s.drive.building[] &&
                       s.drive.result[] !== nothing, queue)
     n1 = length(elements(ts.target[], :CAD_0))
@@ -1249,7 +1249,7 @@ end
         @test ts.parts[][j].values[:x] == 0.7 && ts.building[] && !target_ready(ts)
         @test ts.target[] === t0 && ts.ghost[] === g0 && occursin("building the target", target_summary(ts))
         build_scenario!(s)
-        @test s.build_queued[] && occursin("waiting for the target", s.drive.status[])
+        @test s.build_queued[] && occursin("Waiting for the target", s.drive.status[])
         drain_until(() -> target_ready(ts) && s.drive.result[] !== nothing && !s.drive.building[], queue)
         @test ts.ghost[] !== g0 && !drive_stale(s)
         @test only(c for c in ts.ghost[].components if c.name === :Marker).mesh.vertices ≈
@@ -1346,7 +1346,7 @@ end
     table = write_pulse_table(joinpath(dir, "reference.csv"), pul)
     out = joinpath(dir, "retuned.csv")
     retune_to_reference!(s, table, out)                                 # no drive yet
-    @test occursin("compute the drive first", s.drive.retune_status[])
+    @test occursin("Compute the drive first", s.drive.retune_status[])
     @test !isfile(out)
     build_scenario!(s)
     s.beams.enabled[] = [nif_bundle(b) != "31" for b in beams]          # bundle 31 down

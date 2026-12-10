@@ -97,7 +97,7 @@ function _part_components(p::PartSpec, h::Real, frame::Frame, raw::Bool, hc::Rea
         surf = DiskSurface()
     elseif k === :annulus
         ri, ro = v[:r1], v[:r2]
-        ro > ri || throw(ArgumentError("$(p.name): the outer radius must exceed the inner"))
+        ro > ri || throw(ArgumentError("$(p.name): the outer radius must exceed the inner radius"))
         m = annulus_mesh(ri, ro, 0.0; nr = _count(ro - ri, hp), nphi = _nphi(ro, hp),
                          up = out)
         surf = DiskSurface()
@@ -501,7 +501,7 @@ end
 function _mesh_parts(parts, mesh, raw, report, label; all = parts)
     n = length(parts)
     finished = Threads.Atomic{Int}(0)
-    report("$label: meshing $n parts…")
+    report("$label: meshing " * counted(n, "part") * "…")
     frames = part_frames(all)
     tasks = map(parts) do p
         Threads.@spawn begin
@@ -600,7 +600,7 @@ function _split_lists(comps::Vector{Component}, excluded)
     out(c) = (is_lip(c) ? shown_component(c.name) : c.name) in excluded || c.part in excluded
     keep = [c for c in comps if !out(c)]
     # (a design without parts is the empty target; one whose every component is left out is not)
-    isempty(keep) && !isempty(comps) && throw(ArgumentError("every component is left out of the calculations"))
+    isempty(keep) && !isempty(comps) && throw(ArgumentError("every component is excluded from calculations"))
     length(keep) == length(comps) && return keep, nothing
     return keep, [c for c in comps if out(c)]
 end

@@ -136,14 +136,14 @@ function move_with_triad!(sess, part::Symbol, handle::Tuple{Symbol,Int}, amount;
     ts = sess.target
     i = part_index(ts, part)
     if i === nothing
-        sess.status[] = "not moved: no part named $part"
+        sess.status[] = "Not moved: no part named $part"
         return false
     end
     all(iszero, amount) && return true
     frame = _triad_axes_frame(ts.parts[][i], axes)
     ok = commit_triad!(ts, i, handle, amount; axes)
-    sess.status[] = !ok ? "not moved: " * ts.error[] :
-                    (handle[1] === :turn ? "turned " : "moved ") * "$part by " * triad_text(handle, amount, frame)
+    sess.status[] = !ok ? "Not moved: " * ts.error[] :
+                    (handle[1] === :turn ? "Rotated " : "Moved ") * "$part by " * triad_text(handle, amount, frame)
     return ok
 end
 
@@ -302,14 +302,15 @@ end
     triad_text(handle, amount, frame) -> String
 
 Describe a placement-triad drag of `amount` on `handle` ([`TRIAD_HANDLES`](@ref)) in the
-frame named `frame`, such as `"+2.5 mm along x of hohlraum"`. The status line and a
-renderer's readout during a drag both show this text.
+frame named `frame`, such as `"+2.5 mm along x in the hohlraum frame"`. The status line
+and a renderer's readout during a drag both show this text.
 """
 function triad_text(handle::Tuple{Symbol,Int}, amount, frame)
     kind, k = handle
     ax(j) = ("x", "y", "z")[mod1(j, 3)]
-    kind === :move && return @sprintf("%+g mm along %s of %s", amount, ax(k), frame)
-    kind === :plane && return @sprintf("%+g mm along %s and %+g mm along %s of %s", amount[1], ax(k + 1),
-                                       amount[2], ax(k + 2), frame)
-    return @sprintf("%+g° about %s of %s", amount, ax(k), frame)
+    fr = _frame_phrase(Symbol(frame))
+    kind === :move && return @sprintf("%+g mm along %s in %s", amount, ax(k), fr)
+    kind === :plane && return @sprintf("%+g mm along %s and %+g mm along %s in %s", amount[1], ax(k + 1),
+                                       amount[2], ax(k + 2), fr)
+    return @sprintf("%+g° about %s in %s", amount, ax(k), fr)
 end

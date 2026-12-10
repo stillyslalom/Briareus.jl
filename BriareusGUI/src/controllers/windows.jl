@@ -11,7 +11,7 @@ function _window_part(ts::TargetSetup, part)
                                          "diagnostic windows are cut into a hohlraum wall: insert a hohlraum" :
                                          "no part named $part"))
     ps[i].kind === :hohlraum ||
-        throw(ArgumentError("diagnostic windows are cut into a hohlraum wall: $(ps[i].name) is a $(ps[i].kind)"))
+        throw(ArgumentError("diagnostic windows are cut into a hohlraum wall: $(ps[i].name) is $(_kind_phrase(ps[i].kind))"))
     return i
 end
 
@@ -85,7 +85,7 @@ function add_window!(ts::TargetSetup; part = nothing, kwargs...)
             end
             return _set_windows!(ts, i, ws)
         end
-        ts.error[] = "no free place for another window at the default positions: add one with an explicit φ"
+        ts.error[] = "every default window position is occupied: add a window with an explicit φ"
         return false
     end
 end

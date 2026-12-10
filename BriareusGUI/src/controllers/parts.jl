@@ -189,11 +189,11 @@ function edit_part!(ts::TargetSetup, i::Integer, key::Symbol, text)
     p = ts.parts[][i]
     try
         is_port_frame(p) && key in (:theta, :phi) &&
-            throw(ArgumentError("a port frame's axis is its port's: change its roll, or place another frame in it"))
+            throw(ArgumentError("a port frame's axis is the port axis: change its roll, or place another frame in it"))
         if key === :name
             s = strip(String(text))
             occursin(r"^[A-Za-z_][A-Za-z0-9_]*$", s) ||
-                throw(ArgumentError("a part name contains letters, digits, and _, starting with a letter"))
+                throw(ArgumentError("a part name must start with a letter and contain only letters, digits, and _"))
             Symbol(s) == p.name && return true
             new = _with(p; name = Symbol(s))
             renames = rename_map(ts, p, new.name)
@@ -205,13 +205,13 @@ function edit_part!(ts::TargetSetup, i::Integer, key::Symbol, text)
             excluded = Set{Symbol}(get(renames, n, n) for n in ts.excluded[])
             return _try_build!(ts; parts = ps, excluded, renames)
         elseif key in (:pos_r, :pos_phi, :pos_theta)
-            x, y, z = _set_position(p, key, _parse_number(text, String(key)))
+            x, y, z = _set_position(p, key, _parse_number(text, _part_field_label(p, key)))
             vals = copy(p.values)
             vals[:x], vals[:y], vals[:z] = x, y, z
             new = _with(p; values = vals)
         else
-            haskey(p.values, key) || throw(ArgumentError("a $(p.kind) has no field :$key"))
-            v = _parse_number(text, String(key))
+            haskey(p.values, key) || throw(ArgumentError("$(_kind_phrase(p.kind)) has no field :$key"))
+            v = _parse_number(text, _part_field_label(p, key))
             v == p.values[key] && (ts.error[] = ""; return true)
             vals = copy(p.values)
             vals[key] = v
@@ -354,9 +354,9 @@ function set_part_flag!(ts::TargetSetup, i::Integer, flag::Symbol, on::Bool)
     flag in (:two_sided, :inward, :aperture) || throw(ArgumentError("unknown part flag :$flag"))
     p = ts.parts[][i]
     getproperty(p, flag) == on && return true
-    _no_geometry(p) && (ts.error[] = "a $(p.kind) has no surface"; return false)
+    _no_geometry(p) && (ts.error[] = "$(_kind_phrase(p.kind)) has no surface"; return false)
     if flag === :two_sided && on && p.observed && _part_shape(p) in _FLAT_OBSERVED
-        ts.error[] = "the observed face is one-sided: give the role to another part first"
+        ts.error[] = "the observed face is one-sided: make another part the observed surface first"
         return false
     end
     ps = copy(ts.parts[])

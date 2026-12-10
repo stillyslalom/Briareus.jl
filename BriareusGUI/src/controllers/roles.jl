@@ -24,7 +24,7 @@ The pieces of a hohlraum part have separate roles ([`PIECE_ROLES`](@ref),
 """
 const PART_ROLES = (:none, :observed, :foil, :wall)
 
-const PART_ROLE_LABELS = Dict(:none => "None", :observed => "Observed (x-ray drive: capsule or face)",
+const PART_ROLE_LABELS = Dict(:none => "None", :observed => "Observed (x-ray drive on a capsule or face)",
                               :foil => "Backlighter foil (spot uniformity)",
                               :wall => "Wall (re-emitting cavity surface)")
 
@@ -140,7 +140,7 @@ function set_piece_role!(ts::TargetSetup, name::Symbol, role::Symbol)
     p, s = w
     piece_role(p, s) === role && (ts.error[] = ""; return true)
     if !(role in _piece_roles_allowed(p, s))
-        ts.error[] = _piece_aperture(p, s) ? "$name is an aperture (transparent): it takes no role" :
+        ts.error[] = _piece_aperture(p, s) ? "$name is a transparent aperture, which cannot have a role" :
                      "only a cap, flat, can be the observed surface: $name is curved"
         return false
     end
@@ -447,10 +447,10 @@ function set_part_role!(ts::TargetSetup, i::Integer, role::Symbol; done = () -> 
     p = ps[i]
     part_role(p) === role && (done(); return true)
     try
-        _no_geometry(p) && throw(ArgumentError("a $(p.kind) has no surface to take a role"))
+        _no_geometry(p) && throw(ArgumentError("$(_kind_phrase(p.kind)) has no surface, so it cannot have a role"))
         p.kind === :hohlraum &&
-            throw(ArgumentError("a hohlraum part's pieces hold the roles (its wall and caps the wall role): " *
-                                "select a piece to change its role"))
+            throw(ArgumentError("the roles of a hohlraum part are set on its pieces, and its wall and caps " *
+                                "have the wall role; select a piece to change its role"))
         shape = _part_shape(p)
         if role === :observed && shape !== :sphere && !(shape in _FLAT_OBSERVED)
             shape === :mesh ||
@@ -591,7 +591,7 @@ function _fit_capsule(cs, name)
         append!(wts, (A, A, A))
     end
     c, r = fit_sphere(pts, wts)
-    r > 0 || throw(ArgumentError("$name: no sphere fits it"))
+    r > 0 || throw(ArgumentError("the sphere fit to $name failed"))
     return c, r
 end
 
@@ -610,7 +610,7 @@ function _capsule_fitted!(ts::TargetSetup, p::PartSpec, job::Integer, out, done 
         elseif j !== nothing                                  # edited meanwhile, so fit it again
             set_part_role!(ts, j, :observed; done)
         else
-            ts.error[] = "$(p.name) went away before its capsule sphere was fitted"
+            ts.error[] = "$(p.name) was removed before its capsule sphere was fitted"
             false
         end
     catch err

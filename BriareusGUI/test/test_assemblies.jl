@@ -108,10 +108,10 @@ end
     @test ts.excluded[] == Set([:hohlraum, :capsule])
     @test component_names(ts.target[]) == [:shield]
     @test observed_name(ts) === nothing && isempty(wall_names(ts))
-    @test occursin("not in calculations", row("assembly:cavity").detail)
+    @test occursin("excluded from calculations", row("assembly:cavity").detail)
     # When only one part is put back, the assembly is partly in the calculations.
     include_components!(s, [:capsule], true)
-    @test observed_name(ts) === :capsule && occursin("partly in calculations", row("assembly:cavity").detail)
+    @test observed_name(ts) === :capsule && occursin("partly excluded from calculations", row("assembly:cavity").detail)
     # A piece left out by itself comes back with its assembly.
     include_components!(s, [:hohlraum], true)
     @test set_excluded!(ts, :hohlraum_wall, true)

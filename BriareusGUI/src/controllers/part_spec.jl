@@ -77,6 +77,12 @@ const PART_KIND_LABELS = Dict(:sphere => "Sphere", :disk => "Disk", :annulus => 
                               :visrad => "VisRad object", :hohlraum => "Hohlraum", :frame => "Frame",
                               :assembly => "Assembly")
 
+# Name a part kind with its article in a message, such as "a sphere" or "an assembly".
+function _kind_phrase(kind::Symbol)
+    w = kind === :visrad ? PART_KIND_LABELS[kind] : lowercase(PART_KIND_LABELS[kind])
+    return (first(w) in "aeiou" ? "an " : "a ") * w
+end
+
 # Whether a part kind, or part `p`, has no geometry: a user frame or an assembly.
 _no_geometry(kind::Symbol) = kind === :frame || kind === :assembly
 _no_geometry(p) = _no_geometry(p.kind)
@@ -137,7 +143,7 @@ const HOHLRAUM_PROFILES = (:cylinder, :frustraum, :sections)
 # The profile kind of hohlraum values `v`.
 function _profile_kind(v)
     x = v[:profile]
-    x in (0.0, 1.0, 2.0) || throw(ArgumentError("a profile is a cylinder (0), a frustraum (1) or sections (2)"))
+    x in (0.0, 1.0, 2.0) || throw(ArgumentError("the profile must be a cylinder (0), frustraum (1), or sections (2)"))
     return HOHLRAUM_PROFILES[Int(x)+1]
 end
 
@@ -214,7 +220,7 @@ const HOHLRAUM_ENDS = (:closed, :leh, :open)
 # The opening of end `e` (`:top_end` or `:bottom_end`) of hohlraum values `v`.
 function _end_kind(v, e::Symbol)
     x = v[e]
-    x in (0.0, 1.0, 2.0) || throw(ArgumentError("an end is closed (0), an entrance hole (1) or open (2)"))
+    x in (0.0, 1.0, 2.0) || throw(ArgumentError("an end must be closed (0), an entrance hole (1), or open (2)"))
     return HOHLRAUM_ENDS[Int(x)+1]
 end
 
@@ -288,6 +294,28 @@ also has a frame for each piece ([`part_frames`](@ref)). A part placed in anothe
 frame moves and turns with that part.
 """
 const FRAME_LABELS = Dict(:tcc => "Target chamber (TCC)")
+
+# Labels for a hohlraum part's piece frames, keyed by the piece name after the dot.
+const _PIECE_FRAME_LABELS = Dict("leh_top" => "top LEH and cap", "leh_bottom" => "bottom LEH and cap")
+
+# Format a piece frame's name, such as "frustraum ▸ bottom LEH and cap" for
+# `frustraum.leh_bottom`. `i` is the index of the dot.
+function _piece_frame_label(s::AbstractString, i::Integer)
+    piece = s[i+1:end]
+    return s[1:i-1] * " ▸ " * get(_PIECE_FRAME_LABELS, piece, replace(piece, "_" => " "))
+end
+
+# Format a frame name for the Frame column in the Beams tab and for status messages. The
+# name is "chamber", a part name, or a piece frame name as formatted by `_piece_frame_label`.
+function _frame_column_label(f::Symbol)
+    f === :tcc && return "chamber"
+    s = String(f)
+    i = findfirst('.', s)
+    return i === nothing ? s : _piece_frame_label(s, i)
+end
+
+# Name the frame `f` in a status message, such as "the chamber frame" or "the hohlraum frame".
+_frame_phrase(f::Symbol) = "the " * _frame_column_label(f) * " frame"
 
 # The fields of `PART_FIELDS` that describe a surface, which a frame or assembly lacks.
 const _SURFACE_FIELDS = (:albedo, :conversion, :h)
@@ -431,6 +459,13 @@ const PART_POSITION_FIELDS = Dict(
     :spherical => ((:pos_r, "r (from the origin)", "mm"), (:pos_theta, "θ (position)", "°"),
                    (:pos_phi, "φ (position)", "°")))
 
+# Return the Properties label of field `key` of part `p`, such as "Radius", for messages.
+function _part_field_label(p, key::Symbol)
+    fs = (get(PART_SIZE_FIELDS, p.kind, ())..., PART_FIELDS..., PART_POSITION_FIELDS[p.coords]...)
+    i = findfirst(f -> f[1] === key, fs)
+    return i === nothing ? String(key) : fs[i][2]
+end
+
 """
     part_position(p::PartSpec) -> Vector{Pair{Symbol,Float64}}
 
@@ -465,7 +500,7 @@ function PartSpec(kind::Symbol; name = kind, values = Dict{Symbol,Float64}(),
         throw(ArgumentError("a VisRad part needs a workspace file and an object name"))
     bare = _no_geometry(kind)
     bare && (two_sided || inward || aperture || foil || observed || wall || !isempty(file)) &&
-        throw(ArgumentError("a $kind has no surface: it takes no flag, file, or role"))
+        throw(ArgumentError("$(_kind_phrase(kind)) has no surface, so it cannot have a flag, file, or role"))
     v = Dict{Symbol,Float64}(k => d for (k, _, _, d) in (PART_FIELDS..., PART_SIZE_FIELDS[kind]...)
                              if !(bare && k in _SURFACE_FIELDS))
     for (k, d) in _kind_values(kind)
@@ -482,7 +517,7 @@ function PartSpec(kind::Symbol; name = kind, values = Dict{Symbol,Float64}(),
         v[k] = x
     end
     any(st -> Symbol(name) in Briareus.GUIAPI.step_references(st), steps) &&
-        throw(ArgumentError("a placement step cannot refer to the frame of its part"))
+        throw(ArgumentError("a placement step cannot refer to the part's frame"))
     geometry = bare ? nothing :
                PartGeometry(; two_sided, inward, aperture, file, foil, observed, wall, windows, sections, piece_roles)
     return _port_checked(PartSpec(kind, Symbol(name), v, frame, coords, String(object),
@@ -494,7 +529,7 @@ function _port_checked(p::PartSpec)
     p.kind === :frame && !isempty(p.object) || return p
     v = p.values
     (p.frame === :tcc && isempty(p.steps) && v[:x] == v[:y] == v[:z] == 0) ||
-        throw(ArgumentError("a port frame's origin is TCC and its axis its port's: change its roll, " *
+        throw(ArgumentError("a port frame's origin is TCC and its axis is the port axis: change its roll, " *
                             "or place another frame in it"))
     return p
 end
@@ -569,7 +604,7 @@ function part_frames(parts::AbstractVector)
     names = Set{Symbol}(first.(defs))
     for p in parts
         (p.frame === :tcc || p.frame in names) && continue
-        throw(ArgumentError("no frame named $(p.frame) to place $(p.name) in"))
+        throw(ArgumentError("$(p.name) is placed in the frame $(p.frame), which does not exist"))
     end
     return resolve_frames(defs)
 end
@@ -643,7 +678,7 @@ placed by its placement fields in the chamber frame, without its steps.
 """
 function part_component(p::PartSpec, h::Real; frame::Frame = _own_frame(p))
     p.kind === :visrad && throw(ArgumentError("a VisRad object can make several components: use part_components"))
-    _no_geometry(p) && throw(ArgumentError("a $(p.kind) has no component"))
+    _no_geometry(p) && throw(ArgumentError("$(_kind_phrase(p.kind)) has no component"))
     return only(part_components(p, h; frame))
 end
 

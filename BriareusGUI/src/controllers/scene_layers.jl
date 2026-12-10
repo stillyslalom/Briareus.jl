@@ -568,7 +568,7 @@ function _coloring_layer(sess::DesignSession, body)
         0 < lo < hi || (lo = hi / 1000)
     end
     at = parity ? "" : time_label(sess)
-    label = parity ? "absorbed laser intensity, Briareus − VisRad (W/cm²)" :
+    label = parity ? "Absorbed laser intensity, Briareus − VisRad (W/cm²)" :
             DRIVE_FIELD_LABELS[v.color[]] * (isempty(at) ? "" : " at " * at[5:end])
     return _coloring(:values; mode = v.color[], values, limits = (lo, hi),
                      colormap = parity ? MARGIN_COLORMAP : FIELD_COLORMAP,
@@ -602,7 +602,7 @@ function _disposition_coloring(sess::DesignSession, used)
     end
     return _coloring(:values; mode = sess.view.color[], values, limits = (-lim, lim), colormap = MARGIN_COLORMAP,
                      nan_color = unchecked,
-                     label = "worst-case 1ω clearance margin (mm)")
+                     label = "Worst-case 1ω clearance margin (mm)")
 end
 
 # Every selected component, part, and window, with the components of an assembly's parts.
@@ -1107,7 +1107,7 @@ function pick_text(s::SceneLayers, pick)
         group = sess.beams.cluster[][pick.beam]
         return @sprintf("%s, group %s, port θ %.4g°, φ %.4g°", b.name, group, θ, mod(φ, 360))
     elseif pick.kind === :ghost
-        return component_label(Symbol(split(pick.id, ':'; limit = 2)[end])) * ", not in the calculations"
+        return component_label(Symbol(split(pick.id, ':'; limit = 2)[end])) * ", excluded from calculations"
     elseif pick.kind === :surface
         t = sess.target.target[]
         c = t.components[t.tri_comp[pick.triangle]]
