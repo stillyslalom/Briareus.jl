@@ -370,7 +370,7 @@ fig
 # in a 4-ns plasma with CBET and a high mean pressure, which Briareus cannot yet compute.
 # The example `examples/ba24_pdd_optimization.jl` therefore minimizes only σ₁ over Ba24's
 # 16 parameters, within their bounds. For each cone, the parameters are ``θ_s``,
-# ``Δφ_s``, a defocus of 0–10 mm, and a power of 2–4 TW/quad, and the example uses the
+# ``Δφ_s``, defocus (0–10 mm), and power (2–4 TW/quad), and the example uses the
 # Briareus beams on the n = 20 sphere.
 #
 # L-BFGS-B with ForwardDiff gradients through `deposit` reduces σ₁ from 6.49% to 2.61% in

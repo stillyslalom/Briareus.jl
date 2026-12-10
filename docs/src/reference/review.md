@@ -60,7 +60,7 @@ draws that slice as a vector file without a graphics context.
 
 [`corridor_map`](@ref) inverts the keep-outs to show where new hardware may be placed. It
 samples a sphere around a point, or a plane, and computes the margin from each sample to
-the 3ω envelopes, the 1ω footprints, and the diagnostic lines of sight
+the 3ω envelopes, 1ω footprints, and diagnostic lines of sight
 ([`SightLine`](@ref), [`sight_line`](@ref)). The open region of the map is the space
 available for new hardware. [`corridor_margin`](@ref) computes the margins at one point,
 and [`write_corridor_map_svg`](@ref) draws the map. [`sight_intrusions`](@ref) computes

@@ -131,7 +131,7 @@ public, which [`check_diagnostics`](@ref) reports as missing.
 | `nif_sxi_lower` | NIF SXI lower, hard channel: 25 µm pinhole at 2×, Be 75 + Ti 50 µm, Si CCD (Schneider et al. 2010) | — |
 | `nif_sxi_upper` | NIF SXI upper, hard channel (extends `nif_sxi_lower`; Schneider et al. 2012, a draft) | — |
 | `nif_gleh2` | NIF G-LEH-2, gated, 1× (Chen et al. 2021, Table I) | the Ti filter, the absorbing layer of the sensor, frame times and gate |
-| `nif_inflight_radiography` | NIF in-flight radiography: Ge He-α area backlighter, pinholes at 8×, two gated MCP strips of ≈ 90 ps (Rygg et al. 2014) | the equatorial port, the diameter and distance of the pinholes, the filters, the detector efficiency, the pulse, the frame times, the field |
+| `nif_inflight_radiography` | NIF in-flight radiography: Ge He-α area backlighter, pinholes at 8×, two gated MCP strips of ≈ 90 ps (Rygg et al. 2014) | equatorial port, pinhole diameter and distance, filters, detector efficiency, pulse, frame times, field |
 
 A user group completes a built-in definition by extending it with the values that the
 group holds. For Omega Dante, for example, the extension gives the solid angles in one
@@ -176,7 +176,7 @@ public.
 
 A saved GUI session contains the definitions of the diagnostics that it records, so
 the session records the same instruments on any computer. [`diagnostic_table`](@ref)
-writes a resolved definition as one standalone table without `extends`, with each CSV
+writes a resolved definition as a single standalone table without `extends`, with each CSV
 path mapped, for example to a copy stored beside the session.
 [`diagnostic_definition`](@ref) loads such a table and checks it in the same way as a
 file on the search path. [`diagnostic_diff`](@ref) lists the keys in which two

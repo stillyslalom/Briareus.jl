@@ -175,7 +175,7 @@ end
 # each cluster-3 quad divided by its reference power. Solid lines show the six capped
 # quads, and dashed lines in the same colors show the six quads below them in the lower
 # hemisphere. Dotted lines mark the ratios 0.8, 1.0, and 1.3, which correspond to the
-# ceiling at the peak, the reference power, and the upper power limit. The right panel
+# peak ceiling, reference power, and upper power limit. The right panel
 # compares ε₁ through the pulse for the capped shot, the unconstrained retune, and the
 # retune with `stay = 1e-4`.
 

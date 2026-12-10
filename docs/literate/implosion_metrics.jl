@@ -202,7 +202,7 @@ vmc = [hotspot_velocity(samples[:, k]) for k in axes(samples, 2)]
 # benchmark fixture. The default kernel, [`flat_kernel`](@ref), applies a flat weight over
 # a window and gives 100 km/s for a constant 1% mode 1.
 #
-# The test pulse has a picket, a foot, and a peak. Each inner quad carries 0.8 times the
+# The test pulse consists of a picket, foot, and peak. Each inner quad carries 0.8 times the
 # nominal quad power in the picket and 0.3 times afterward, while each outer quad carries
 # 1.2 and then 1.7 times. In this hohlraum, equal quad powers drive the waist harder than
 # the poles, and the cone power split at the peak brings P2 to about −1%.
@@ -231,9 +231,9 @@ fig
 
 # With the flat kernel over the rise and peak (5–9.25 ns), the power loss at 7 ns
 # contributes in proportion to the part of the window that it spans. A kernel that is
-# negative in the foot, like Young's, changes nothing here because the foot carries no
-# mode 1. The kernel table below is invented for illustration and does not reproduce
-# Young's ``G_1``.
+# negative in the foot, like Young's kernel, changes nothing here because the foot
+# carries no mode 1. The kernel table below is invented for illustration and does not
+# reproduce Young's ``G_1``.
 
 v_flat = hotspot_velocity(hist; window = (5.0, 9.25))
 young_like = ResponseKernel([0.0, 4.5, 4.5, 6.0, 9.25], [-3.0, -3.0, 5.0, 40.0, 20.0])

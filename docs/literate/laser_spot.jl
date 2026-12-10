@@ -8,8 +8,8 @@
 # super-Gaussian describes them well. A foil placed in such a beam, as in an area
 # backlighter, absorbs the spot's power distribution as projected onto the foil surface.
 #
-# The total power, the spot growth away from best focus, and the footprint stretch at
-# oblique incidence each have an exact form. This tutorial computes the foil deposition
+# The total power, spot growth away from best focus, and footprint stretch at oblique
+# incidence each have an exact form. This tutorial computes the foil deposition
 # with both Briareus deposition methods and compares each property with its exact value.
 # It introduces beams, spot profiles, the deposition operator, the reference ray trace, and
 # rendered images.

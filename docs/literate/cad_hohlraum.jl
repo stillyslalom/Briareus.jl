@@ -413,7 +413,7 @@ curved_fine = Target([reduce(vcat, [curved_components(c; reference = facets[c.na
 
 # The reference model is the same cavity built from Briareus primitives on structured
 # grids, with every piece on its exact surface. It contains the walls of the two halves,
-# the end caps, the bores, the two waist-gap faces, and the capsule. The primitive
+# end caps, bores, two waist-gap faces, and capsule. The primitive
 # [`hohlraum`](@ref) with the same dimensions is the thin-walled idealization of this
 # cavity, with flush LEHs and no gap. The `models` list collects every target that the
 # comparison below uses.
@@ -450,7 +450,7 @@ nothing #hide
 # and wall therefore equal the solid angles that these surfaces subtend from the center,
 # divided by 4π. For the LEH at each end, this fraction is ``(1 - \cos\theta_L)/2``, with
 # ``\cos\theta_L = z_L/\sqrt{z_L^2 + r_L^2}``. Differences of such cosines give the
-# fractions for the bore, the cap, and the wall.
+# fractions for the bore, cap, and wall.
 #
 # The identity does not hold for the waist-gap faces and exit, which see the capsule
 # through a 20 µm slot and are partly hidden from it. The `group` function below sorts
@@ -580,10 +580,10 @@ end
 #   level, and the CAD model retains them.
 #
 # The figure below plots the incident flux on the capsule, normalized by its mean, against
-# the cosine of the polar angle. The CAD models appear as one point per element. The
-# primitive capsule is divided into latitude bands, and the flux on each band is the same
-# at every azimuth. Straight lines through the band means form the reference curves for
-# the primitives, dashed at 0.5 mm and solid at 0.25 mm. The right panel shows the
+# the cosine of the polar angle. Each CAD model element appears as a single point. The
+# primitive capsule is divided into latitude bands, and the flux on each band is the
+# same at every azimuth. Straight lines through the band means form the reference curves
+# for the primitives, dashed at 0.5 mm and solid at 0.25 mm. The right panel shows the
 # difference between each model and the curve for the primitives at 0.25 mm.
 
 function band_curve(r)
@@ -648,8 +648,8 @@ fig
 #   normals. Its [`parts`](@ref) are the parts as read, in their original order.
 # - In the radiation solution, the capsule view factors to the LEHs, bores, caps, and wall
 #   match the solid angles that these surfaces subtend from the capsule center within
-#   1.2e-3. For the flat and fitted CAD models, the capsule flux, its ``a_2/a_0`` and
-#   ``a_4/a_0``, and the LEH and gap losses match the same cavity built from Briareus
+#   1.2e-3. For the flat and fitted CAD models, the capsule flux with its ``a_2/a_0`` and
+#   ``a_4/a_0``, and the LEH and gap losses, match the same cavity built from Briareus
 #   primitives at the same element size. The differences are smaller than the change that
 #   halving the element size makes, and the flat and fitted view factors cost about the
 #   same.

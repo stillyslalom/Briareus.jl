@@ -265,8 +265,8 @@ fig
 #   every element within round-off. The exact flux does not depend on where the laser
 #   deposits its power, and the tutorial tests one off-axis spot. The solve also
 #   reproduces the sphere multiplier for albedos from 0 to 0.95.
-# - Energy is conserved within round-off. The x-ray source equals the sum of the power
-#   that the wall absorbs, the power that escapes through the port, and the lost power.
+# - Energy is conserved within round-off. The x-ray source equals the sum of three
+#   powers: wall absorption, escape through the port, and loss.
 # - Flat facets that approximate the sphere reproduce the mean flux within 0.1% but
 #   misstate the local exchange near a concentrated source by up to 13%. For this
 #   reason, hohlraum walls, end caps, entrance holes, and capsules carry their exact

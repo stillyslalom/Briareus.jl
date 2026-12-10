@@ -83,16 +83,16 @@ footprint stretched by ``1/\cos\iota``, so the absorbed power per unit area is t
 intensity times ``\cos\iota``. In a hohlraum, inner-cone beams strike the wall at
 grazing incidence, and their footprints are long and faint.
 
-**In Briareus.** A [`Beam`](@ref) has a port that fixes its direction, an aim, a
-defocus, a power, an f-number, and a [`SuperGaussianSpot`](@ref). A
+**In Briareus.** A [`Beam`](@ref) has a port that fixes its direction, plus an aim,
+defocus, power, f-number, and [`SuperGaussianSpot`](@ref). A
 [`DepositionOperator`](@ref) carries out the f-cone convolution by summing the focal
 profile over a quadrature of cone directions at points fixed on the target. The operator
 conserves each beam's power and is differentiable in aim, defocus, and power, and
 [`raytrace_deposition`](@ref) provides the reference calculation. By default, each lit
 surface absorbs all the light that reaches it, the model traces no reflections, and
 backscatter enters as a laser–plasma correction (described below). The tutorial [Laser
-spot on a foil](@ref) checks the spot power, its growth through focus, and its footprint
-at oblique incidence against exact results, and the reference page is [Laser
+spot on a foil](@ref) checks the spot power, growth through focus, and footprint at
+oblique incidence against exact results, and the reference page is [Laser
 deposition](@ref).
 
 ## View factors and radiosity

@@ -847,11 +847,11 @@ smallest_summary = pointing_summary(repoint, smallest; keepout = cap_keepout, dr
 #   reported multipliers match the closed-form multipliers to 1e-3, including cases where
 #   the iteration's estimate has zeroed one of them. A bound sensitivity matches both the
 #   closed form and a restart with the bound moved. The same file tests the power-mean
-#   ordering of the irradiance norm, its area-mean limit at p = 1, and the constraint-value
-#   gradients against central differences.
+#   ordering of the irradiance norm and its area-mean limit at p = 1. It also checks the
+#   constraint-value gradients against central differences.
 # - The polished beams pass the clearance check with no beam failing (asserted). The
 #   budget-stopped polish also meets the limits that it optimizes against. The normalized
-#   violation of every gate, the keep-out, and the light ceiling is at most 0.01, which is
+#   violation of every gate, keep-out, and light ceiling is at most 0.01, which is
 #   1% of a gate or 10 µm for the keep-out. Both the smooth ceiling stand-in and the peak
 #   over the wall elements are at most 1% over the limit (asserted).
 # - The closed-form tests of the keep-out and light constraints in `test/constraints.jl`

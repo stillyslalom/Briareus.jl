@@ -48,7 +48,7 @@ set_theme!(fontsize = 15, linewidth = 2)
 # where ``\Omega`` is the channel solid angle (Harris et al., Rev. Sci. Instrum. 92,
 # 033505, 2021, eq. 1). The `half_maximum_band` function below defines each channel band
 # as the energy range where the response exceeds half its peak value. The table lists the
-# nominal energy, the peak energy, the band, and the peak ``\Omega R`` for each channel.
+# nominal energy, peak energy, band, and peak ``\Omega R`` for each channel.
 
 channels = dante1_responses()
 function half_maximum_band(c)

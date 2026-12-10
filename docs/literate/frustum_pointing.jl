@@ -16,7 +16,7 @@
 #
 # Under this rule, the mean height of each cone's laser power on the wall, relative to
 # the half-length, is unchanged. To first order, that height sets the low-order drive
-# symmetry. The rule needs only the beam geometry, the deposition, and the hole, so it
+# symmetry. The rule needs only the beam geometry, deposition, and hole, so it
 # applies to any wall profile that [`hohlraum`](@ref) accepts as a
 # [`HohlraumProfile`](@ref). The result is a derived engineering default for a first
 # design that still needs tuning, not a facility or shot pointing. The desktop

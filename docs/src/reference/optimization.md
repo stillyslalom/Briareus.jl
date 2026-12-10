@@ -94,7 +94,7 @@ Private = false
 ## Several phases under one pointing
 
 A [`PhasedScenario`](@ref) applies one pointing over several phases of a pulse, such as
-the picket, the foot, and the peak before and after windows burn through. Each
+the picket, foot, and peak before and after windows burn through. Each
 [`Phase`](@ref) has a separate target, radiation model, options, and beam powers, given
 per beam or from pulses at a time. The parameter vector of a [`PhasedPointing`](@ref)
 starts with the parameters of the shared pointing, which set the aims in every phase. A

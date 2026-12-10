@@ -31,8 +31,8 @@ thresholds of the built-in criteria are engineering defaults.
 [`roe_default_criteria`](@ref) selects a starting set of criteria from the contents of a
 design.
 
-A beam that represents several facility beams, such as a NIF quad held as one beam, is
-scanned both as a quad and as one of its beams (the `stands_for` keyword of
+A beam that represents several facility beams, such as a NIF quad held as a single beam,
+is scanned both as a quad and as one of its beams (the `stands_for` keyword of
 [`roe_scan`](@ref)). [`roe_outage`](@ref) scores any other set of units, such as three
 beams or a quad with a beam of another quad, against the criteria and baseline of a
 report. [`roe_table`](@ref), [`write_roe_csv`](@ref), and [`roe_markdown`](@ref) export
@@ -45,15 +45,16 @@ per beam or quad.
 
 A packet is a folder that a reviewer opens without the package. [`omega1_review`](@ref)
 runs the TaLIS check and collects the 1ω disposition and the closest approach of every
-failing or tight pair. [`write_omega1_review`](@ref) writes the review as one
-self-contained HTML page with the slice drawings inline. It also writes the CSV file of
-the check, one SVG file per slice, and optionally a JSON file. [`write_roe_packet`](@ref)
-writes the rules-of-engagement sheet in the same forms, with the chamber port map.
+failing or tight pair. [`write_omega1_review`](@ref) writes the review as a
+single self-contained HTML page with the slice drawings inline. It also writes the
+check as a CSV file, one SVG file per slice, and optionally a JSON file.
+[`write_roe_packet`](@ref) writes the rules-of-engagement sheet in the same forms, with
+the chamber port map.
 
 The pages refer to no other file and to no network resource, and the same input always
-gives the same text. [`design_diff`](@ref) compares two designs. It reports the parts
-that moved, the re-pointed beams, the TaLIS rows that newly fail or were fixed, and the
-physics of every role that either design has. [`write_design_diff`](@ref) writes the
+gives the same text. [`design_diff`](@ref) compares two designs. It reports moved parts,
+re-pointed beams, newly failing or fixed TaLIS rows, and the physics of every role that
+either design has. [`write_design_diff`](@ref) writes the
 result as a page.
 
 ```@autodocs

@@ -533,8 +533,8 @@ perrs = [maximum(abs.(p.σl .- quad)) for p in pert]
 #   at every degree, and the quadrature agrees with the separable solution for the
 #   nominal beams within 1e-7.
 # - Published values serve as inputs and as a documented comparison, never as fit targets.
-#   The inputs are the SG4 spot, the SG5 spot fits, the 95% definition of ``R_b``, and the
-#   typical pointing, power, and offset errors (Igumenshchev et al. 2012 and 2017, Theobald
+#   The inputs are the SG4 spot, SG5 spot fits, 95% definition of ``R_b``, and typical
+#   pointing, power, and offset errors (Igumenshchev et al. 2012 and 2017, Theobald
 #   et al., LLE Review 100). The comparison is the finding of Igumenshchev et al. (2017)
 #   that OMEGA beam overlap produces a dominant ``l = 10`` mode, which both references
 #   reproduce.

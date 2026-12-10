@@ -4,7 +4,7 @@ Beams enter from facility ports. [`nif_quads`](@ref) and [`nif_beams`](@ref) bui
 beams from the LMF beam table with measured phase-plate fits, and [`nif_bundle`](@ref)
 builds NIF bundles. [`omega_beams`](@ref) builds OMEGA beams, and
 [`beams_from_table`](@ref) builds beams from any port table. Each beam has an elliptical
-super-Gaussian spot, an f-number cone, a pointing, and a defocus. `nif_beams(quads)`
+super-Gaussian spot, f-number cone, pointing, and defocus. `nif_beams(quads)`
 splits a quad model into its facility beams, and `nif_quads(beams)` joins beams into
 quads at their mean aim.
 

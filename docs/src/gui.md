@@ -2,8 +2,8 @@
 
 The Briareus window, provided by the BriareusGUI package, brings the library's design loop
 on screen in the manner of a CAD tool such as VisRad. Build or import a target and point
-the beams, and the window updates the laser deposition, the x-ray drive, and the capsule
-drive symmetry after every edit. The same window optimizes the pointing and checks beam
+the beams, and the window updates the laser deposition, x-ray drive, and capsule drive
+symmetry after every edit. The same window optimizes the pointing and checks beam
 clearance from the target hardware and from the NIF TaLIS target-configuration rules. It
 also solves the drive through a pulse and imports and exports VisRad pointing,
 beam-summary, and workspace files.
@@ -45,7 +45,7 @@ other saved session.
 ### The `briareus` command
 
 The `briareus` command runs Briareus from a terminal, either with the window in a browser
-or as one of the commands without a window described below. It needs Julia 1.12.7 or
+or through one of the windowless commands described below. It needs Julia 1.12.7 or
 later and no further Julia knowledge.
 
 1. Install Julia through juliaup. On Windows, run `winget install --id 9NJNWW8PVKMN -e`
@@ -101,7 +101,7 @@ briareus run script.jl args...                         # a script with Briareus 
 The `review-1w` command takes `--threshold`, the margin in mm below which the report draws
 a passing pair (default 1.0). File ▸ Export 1ω review report writes the same packet from
 the window, with the *Tight below* margin of the TaLIS page as the threshold. The packet
-contains an HTML page, a CSV table, and one SVG slice across the 1ω beamlet for each
+contains an HTML page and a CSV table, plus one SVG slice across the 1ω beamlet for each
 tight pair.
 
 The checks run with the settings saved in the design, through `Briareus.talis_check`,
@@ -129,9 +129,9 @@ that moved.
 
 The status line counts the changes and the TaLIS rows that newly fail, are fixed, are
 worse, or are better. File ▸ Clear design comparison removes the overlay. File ▸ Export
-Julia script writes the design as a script for `briareus run`. The script holds the
-session state as a literal, followed by the target, the enabled beams, the TaLIS check,
-and the drive as values that a sweep or an optimization can change and evaluate again.
+Julia script writes the design as a script for `briareus run`. The script contains the
+session state as a literal, followed by the target, enabled beams, TaLIS check, and
+drive as values that a sweep or optimization can change and evaluate again.
 All of these commands load the same package as the window, and loading takes most of
 their run time.
 
@@ -180,7 +180,7 @@ install the `briareus` command from the checkout, run
 `julia -e "using Pkg; Pkg.Apps.develop(path=\"Briareus.jl/BriareusGUI\")"`. That command
 serves the page in `frontend/dist` once `npm run build` has written it. The
 [BriareusGUI README](https://github.com/stillyslalom/Briareus.jl/tree/main/BriareusGUI)
-describes the Julia environment for development, the tests, and the frontend layout.
+describes the development Julia environment, tests, and frontend layout.
 
 ## A first session
 
@@ -252,7 +252,7 @@ panes.
    the background and color the beams by their worst status. The tree marks a result out
    of date when the beams or the target change afterward.
 
-   ![The TaLIS rules checked on every NIF quad of the starter hohlraum. The TaLIS tab shows the rule-tolerance note, the per-rule summary, and the notes on the left and every check with its margin on the right, and the beams in the 3D view are colored by their worst status. On the optimized pointing, the eight 23.5° quads fail 3ω incidence on the wall. Their axes meet the wall at 69.9°, and the steepest ray in the f/7.9 cone of a quad is 3.6° steeper. VisRad's report measures incidence on that ray. The 48 review items are 3ω clearance at the entrance-hole edges.](assets/gui/talis.png)
+   ![The TaLIS rules checked on every NIF quad of the starter hohlraum. The TaLIS tab shows the rule-tolerance note, per-rule summary, and notes on the left and every check with its margin on the right, and the beams in the 3D view are colored by their worst status. On the optimized pointing, the eight 23.5° quads fail 3ω incidence on the wall. Their axes meet the wall at 69.9°, and the steepest ray in the f/7.9 cone of a quad is 3.6° steeper. VisRad's report measures incidence on that ray. The 48 review items are 3ω clearance at the entrance-hole edges.](assets/gui/talis.png)
 
 8. **Save.** File ▸ Save session (Ctrl+S) writes the whole design, from the target to
    the analysis and view settings, to a `.briar` file. The file is a zip archive that
@@ -284,7 +284,7 @@ panes.
    loaded from a file, or applied from an optimization. It also covers loaded pulses and
    view changes: display modes, the cutaway, the beam drawing, hidden beams, and frame
    axes. An undo therefore reverts the last action, and a part's view state follows the
-   undo of its rename. The camera, the selection, and the diagnostics added for a drive
+   undo of its rename. Camera moves, selection changes, and diagnostics added for a drive
    history are not undo steps, and undoing a view change leaves the target unchanged.
 
    A session also saves the 3D view as it was left, so the session reopens the same way.
@@ -421,11 +421,10 @@ are switched off.
 The right pane edits the selection. When the geometry or a check rejects a value, the
 page or the status line shows the reason. The pages group their fields into collapsible
 sections, and tooltips give one-line hints. With nothing selected, the pane shows a
-summary of the target and the beams. The analysis pages hold the settings and run
-controls for the drive, the optimization, the clearance check, the placement sweep, and
-the TaLIS rules.
+summary of the target and the beams. The analysis pages contain the settings and run
+controls for the drive, optimization, clearance check, placement sweep, and TaLIS rules.
 
-An ⓘ beside a page title, a section heading, or a control shows such a hint on hover and
+An ⓘ beside a page title, section heading, or control shows such a hint on hover and
 opens its explanation in the Help panel when clicked (Help ▸ Help, F1). The Help panel
 floats over the window, and it stays open beside the design. It lists the explanations
 by page, with a search field and the mouse and key bindings. Help ▸ Documentation opens
@@ -503,8 +502,8 @@ Spheres, disks, washers, rectangles, cylinders, and cones can be placed anywhere
 with a separate albedo, conversion, sidedness, aperture flag, and element size. They
 model hardware such as shields, stalks, detector apertures, and second foils. Each part
 is placed in a named frame ([`Frame`](@ref), resolved with [`resolve_frames`](@ref)),
-which is the chamber frame, the frame of another part, or an end or window frame of a
-hohlraum part. The frame of a part has its origin at the part center and its z axis along
+which is the chamber frame, another part's frame, or a hohlraum part's end or window
+frame. The frame of a part has its origin at the part center and its z axis along
 the part axis, and on a foil, z is the front normal. A part moves and turns with its frame
 when the part that defines the frame changes.
 
@@ -603,11 +602,12 @@ the frames switched on in their page or menu.
 #### Beam pages
 
 The beam page edits the aim, defocus, power, and on/off state of the selected group,
-quad, or beam, or of any Ctrl-selected set, and shows where the axis lands. The aim is
-given relative to the ports (z, r, and a tangential offset), or as a common aim point
-(x, y, z) in the *Aim frame* of the beams, as VisRad points a cluster at a reference
-point. The aim frame is the chamber, a user frame, a part, or an end (its entrance hole
-and cap) or a window of a hohlraum part, listed after their part.
+quad, or beam, or of any Ctrl-selected set, and shows where the axis meets the target.
+The aim is given relative to the ports (z, r, and a tangential offset), or as a common
+aim point (x, y, z) in the *Aim frame* of the beams, as VisRad points a cluster at a
+reference point. The aim frame is the chamber frame, any user frame or part frame, or an
+end or window frame of a hohlraum part. An end frame covers the entrance hole and cap,
+and end and window frames are listed after their part.
 
 The beams keep their coordinates in the aim frame when it moves or turns, so an aim
 0.3 mm off the center of a foil stays 0.3 mm off it. The coordinates also survive a
@@ -621,10 +621,11 @@ the *Group* section of the beam properties, or with *Move to a new group…* in 
 right-click menu of the tree. A group is edited, switched, and optimized as a unit, and
 its members keep their cone for the laser–plasma models.
 
-A NIF quad held as one beam splits into its four beams, each with a separate port and a
+A NIF quad held as a single beam splits into its four beams, each with a separate port and a
 quarter of the power, so that the laser deposition is computed per beam. Split or merge
 quads from the right-click menu of a row, from the *Quads* section of the beam
-properties, or from the Beams menu, for one quad, the quads of a group, or every quad.
+properties, or from the Beams menu. Each command applies to one quad, to the quads of a
+group, or to every quad.
 The quad remains the unit of pointing and power either way. Its row edits its beams
 together, and the radial and tangential aim offsets are measured in the port azimuth of
 the quad ([`GroupPointing`](@ref)'s `unit = :quad`).
@@ -666,21 +667,21 @@ The center pane draws the target and the beams and navigates like a CAD tool:
 - A right drag, Shift+drag, or Ctrl+middle drag pans the view.
 - A click selects a component or beam, and a double click fits the view to it.
 - A right click opens the commands for the clicked node, or on empty space the view's
-  menu with *Fit view*, the projection, the orbit, and the cutaway.
+  menu with *Fit view* and the projection, orbit, and cutaway settings.
 
 The near and far clipping planes follow the drawn scene and the eye, so no geometry is
 clipped however close the view. The View menu contains *Fit all*, *Fit selection*, the
 standard views, perspective or orthographic projection, turntable (z up) or free
-rotation, the cutaway, the beam drawing, and the target coloring. Switching turntable
+rotation, and the cutaway, beam drawing, and target coloring. Switching turntable
 rotation back on levels a view that free rotation has rolled. A view change from a
 command runs as a short animated turn.
 
-The heads-up bar along the top of the view holds the controls used most often. *Fit*
-and *Fit selection* frame the target or the selection. *Look from ▾* lists the view from
-the selected beam's port, the view along each diagnostic line of sight, and a port at
-typed angles θ and φ. *Cutaway* switches the cut on and off, and the ▾ beside it lists
-the cut settings. *Beams ▾* sets the beam style, the drawn length, the beam coloring, and
-the 1ω contour, *Color ▾* sets the target coloring, and *Picture* saves the view as a PNG
+The heads-up bar along the top of the view contains the controls used most often. *Fit*
+and *Fit selection* frame the target or the selection. *Look from ▾* lists views from the
+selected beam's port, along each diagnostic line of sight, and from a port at typed
+angles θ and φ. *Cutaway* switches the cut on and off, and the ▾ beside it lists
+the cut settings. *Beams ▾* sets the beam style, drawn length, beam coloring, and 1ω
+contour, *Color ▾* sets the target coloring, and *Picture* saves the view as a PNG
 image, as File ▸ Save view as image does.
 
 The view cube turns with the camera. A click on the middle of a face looks straight at
@@ -718,8 +719,8 @@ diagnostic overlay* in the *Look from ▾* menu removes the outline and the imag
 
 #### Placement triad
 
-The placement triad moves a part, an assembly, or a user frame in the 3D view, along the
-axes of the frame it is placed in (Properties ▸ *Placed in*). To show it, select the part
+The placement triad moves a part, assembly, or user frame in the 3D view, along the axes
+of its parent frame (Properties ▸ *Placed in*). To show it, select the part
 and press G, choose *Move with triad* in the right-click menu, or press *Move with triad*
 in the heading of the Placement section. A selected piece or window moves its part.
 Selecting a part does not show the triad. A bar over the view names the moved part, and
@@ -767,7 +768,7 @@ offset, and the rotation about a line of sight. A plane can also come from the g
   perpendicular to the line. This plane gives the section through a diagnostic window
   along its view, and the cut halves the window along the diagnostic line of sight.
 
-The session saves the plane, its point and offset, and the line and rotation. Cut
+The session saves the plane with its point and offset, and the line with its rotation. Cut
 components are clipped exactly at the cut, without removing whole elements. The parts of
 each element outside the removed region keep the color of their element, and the cut
 edges are outlined.
@@ -862,7 +863,7 @@ order of the beams in the design and the session is unchanged.
 The drive computes the view factors on a worker thread once per target and beam ports,
 and beam edits then re-evaluate the drive immediately. *Compute drive* on the Drive page
 starts it, as Compute ▸ Drive does. The *Drive* tab shows the capsule mode amplitudes and
-``P_l/P_0``, the hohlraum wall temperature, the foil spot statistics, and the laser power
+``P_l/P_0``, hohlraum wall temperature, foil spot statistics, and laser power
 accounting. To write a VisRad benchmark kit for the same case, call
 [`write_visrad_kit`](@ref) from a script.
 
@@ -942,7 +943,7 @@ history. The slider runs over a curve of the total laser power and places each s
 its time, because the steps are not evenly spaced. Drag the slider, type a time in ns,
 press [ and ] or the step buttons, or press play, with *Loop* to start again at the end.
 
-The 3D view, the time charts' cursor, and the diagnostics all show the time of the bar,
+The 3D view, time-chart cursor, and diagnostics all show the time of the bar,
 and a click on a time chart moves the bar there. Scrubbing through the steps computes
 nothing. A beam, pulse, or target edit marks the history out of date, and the bar then
 offers *Run again*. File ▸ Export results writes a current history together with the
@@ -975,7 +976,7 @@ plot tab. On a target with closing entrance holes, a line of sight through a lip
 weighted by the open fraction of the lip at each step, so the images dim behind the lip
 as it closes. Radiography definitions are listed but do not record anything yet.
 
-![The Diagnostics tab on its x-ray imagers after a drive history. The tab shows the categories with the number recorded in each, the recorded instrument as a chip, and the history images of the lower SXI in a list, and the chosen image is open in the Diagnostics plot tab beside the 3D view.](assets/gui/diagnostics.png)
+![The Diagnostics tab on its x-ray imagers after a drive history. The tab lists the categories with the number recorded in each, shows the recorded instrument as a chip, and lists the history images of the lower SXI. The chosen image is open in the Diagnostics plot tab beside the 3D view.](assets/gui/diagnostics.png)
 
 #### Optimization tab
 
@@ -1021,8 +1022,8 @@ Where every line of light that reaches a sample, through the focal spot and with
 f-cone, meets a part on the way from the lens, that beam does not keep the sample out.
 Where no keep-out remains, the sample is drawn gray, and the status line gives the share
 of the surface where the target shadows a keep-out and the share it leaves open. The map
-is marked out of date when the beams, the ticked diagnostics, the target, or a setting
-changes, and the session does not save it.
+is marked out of date when the beams, ticked diagnostics, target, or settings change,
+and the session does not save it.
 
 #### Sweep tab
 
@@ -1045,7 +1046,7 @@ tab, which plots the minimum clearance and the blocked fraction of the line of s
 against the shift.
 
 Instead of a shift, the sweep can step a number in one of the placement steps of the
-part, such as a distance, an angle, or a coordinate, set with *Sweep…* on the step
+part, such as a distance, angle, or coordinate, set with *Sweep…* on the step
 heading. Every part whose frame changes, including the parts facing it, then moves
 rigidly with it at each value. A click on the chart or a row selects a step, drawn as an
 orange ghost of the moved parts beside the design. *Apply step*, or a double click on a
@@ -1083,8 +1084,8 @@ clearance and kept 10–25 mm from 1ω light.
 The settings include the rule tolerance and how it becomes a distance: measured from the
 target chamber center, from the aim point of the beam, the larger of the two, or from a
 given point. The error stack and sampling match the clearance check. The *TaLIS* tab
-shows the rule-tolerance note, the per-rule summary, and the notes on the left, and every
-check on the right, colored by status with its margin.
+shows the rule-tolerance note, per-rule summary, and notes on the left, and every check
+on the right, colored by status with its margin.
 
 The notes start with what the tolerance represents, then give the per-rule summary, the
 error set, the checks not evaluated, and the requirements out of scope
@@ -1139,9 +1140,9 @@ worst-case square, the hardware cross-section, and the caliper with its length.
   progress display. File ▸ Export VisRad workspace writes the beams back into a copy of
   the imported workspace ([`write_visrad_workspace`](@ref)).
 - **Results.** File ▸ Export target as STL writes the components in the calculations in
-  mm ([`write_stl`](@ref)). File ▸ Export results writes the per-element laser,
-  radiosity, and flux of the drive, the power per component and per beam, and the capsule
-  modes as CSV ([`write_results`](@ref)), together with the session that produced them.
+  mm ([`write_stl`](@ref)). File ▸ Export results writes the drive's per-element
+  laser, radiosity, and flux, its power per component and per beam, and its capsule modes
+  as CSV ([`write_results`](@ref)), together with the session that produced them.
 
 Every file path refers to the computer that runs the session server. In the desktop
 application, the file commands open native file and folder dialogs. A browser
@@ -1153,8 +1154,8 @@ Compute ▸ Retune to a reference drive opens a floating panel that takes the pu
 of a reference shot that fired every beam in the table. The retune adjusts the powers of
 the enabled beams at each step of the drive history to restore the reference drive
 ([`retune_drive`](@ref)), within a limit relative to the reference powers and optionally
-staying near them. The steps are the table times, the prepulse window, and the zero-power
-steps between them, and the power is zero where the reference fires no 3ω light. The
+staying near them. The steps are the table times, prepulse window, and zero-power steps
+between them, and the power is zero where the reference fires no 3ω light. The
 disabled beams model the beams lost on the shot. The restored quantity depends on the
 target:
 

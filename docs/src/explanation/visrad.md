@@ -32,8 +32,8 @@ codes compute, and [VisRad interchange](@ref) documents every reader and writer.
 | Surface element statistics (Legendre and ``Y_{LM}`` fits) | [`legendre_moments`](@ref), [`ylm_moments`](@ref) | See "Modes" below. [`visrad_legendre_fit`](@ref) and [`visrad_ylm_fit`](@ref) reproduce the VisRad fits. |
 | Capture-clearance report | [`clearance`](@ref), [`ApertureKeepOut`](@ref) | Worst case over pointing and spot tolerances. |
 
-A Briareus study has no workspace object. The target, the beams, and the precomputed
-operators are separate values, and the operators are a [`DepositionOperator`](@ref), a
+A Briareus study has no workspace object. The target, beams, and precomputed operators
+are separate values, and the operators are a [`DepositionOperator`](@ref), a
 [`RadiationModel`](@ref), or both in a [`Scenario`](@ref). VisRad workspaces and tables
 use cm, TW/cm², µm for spot radii, and seconds for pulse-shape files, while Briareus
 uses mm, TW/mm², ns, and TW. The readers and writers convert between the two.
