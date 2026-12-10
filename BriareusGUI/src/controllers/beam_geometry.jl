@@ -14,10 +14,15 @@ const BEAM_STYLES = (:off, :rays, :volumes)
 """
     BeamPath
 
-A beam's axis in the viewer: `start` (`length` mm before the aim point, against the
-beam direction), `aim`, `focus` (best focus), `stop` (where the axis meets the first
-opaque surface, or `length` mm past the aim when it meets none), `component` (the
-landing component's name, `:missed` without one).
+A beam axis in the viewer.
+
+- `start`: the point `length` mm before the aim point, against the beam direction.
+- `aim`: the aim point.
+- `focus`: the best-focus point.
+- `stop`: where the axis meets the first opaque surface, or `length` mm past the aim
+  when it meets none.
+- `component`: the name of the component that the axis strikes, or `:missed` when there
+  is none.
 """
 struct BeamPath
     start::Vec3
@@ -193,14 +198,18 @@ end
 """
     unconverted_light(b::Beam, harmonic; length, mode = :nominal) -> (; vertices, faces, outlines, axes)
 
-What the 3D view draws of beam `b`'s unconverted light of `harmonic` (1 or 2), per
-beamlet: the converging square beam (`vertices`, `faces`: index triples) from `length`
-mm before the aim to `length` mm past it, drawn through the target, since unconverted
-light mostly passes it and only the deposition resolves its shadows, the
-footprint square at
-the 3ω best-focus plane (`outlines`, segments) and the footprint's center line
-(`axes`, segments). Empty for a beam without a footprint. `mode` is the contour of the 1ω
-footprint ([`unconverted_footprint`](@ref)); the 2ω footprint is always the nominal one.
+Return the 3D-view drawing of beam `b`'s unconverted light of `harmonic` (1 or 2), per
+beamlet.
+
+- `vertices`, `faces`: the converging square beam, with faces as index triples, from
+  `length` mm before the aim to `length` mm past it. The beam is drawn through the
+  target, because unconverted light mostly passes it, and only the deposition resolves
+  its shadows.
+- `outlines`: segments of the footprint square at the 3ω best-focus plane.
+- `axes`: segments along the footprint center line.
+
+The result is empty for a beam without a footprint. `mode` selects the contour of the 1ω
+footprint ([`unconverted_footprint`](@ref)), and the 2ω footprint is always nominal.
 """
 function unconverted_light(b::Beam, h::Integer; length::Real, mode::Symbol = :nominal)
     mode = h == 1 ? mode : :nominal
@@ -231,17 +240,17 @@ end
     closest_approach_surface(approach::Omega1Approach; span = 6.0)
         -> (; outline, vertices, faces, caliper, budget)
 
-What the 3D view draws of a 1ω closest approach (`Briareus.omega1_closest_approach`): the
-side or sides of the 1ω beamlet nearest the hardware point, and nothing else of the beam.
+Return the 3D-view drawing of a 1ω closest approach (`Briareus.omega1_closest_approach`).
+The drawing shows only the side or sides of the 1ω beamlet nearest the hardware point.
 
-- `outline` — segments around those sides of the 10% contour at the focal plane of the
-  approach, cut to `span` mm either side of the station of the hardware point
-- `vertices`, `faces` — the same sides moved out by the transverse errors, the rule
-  tolerance at the hardware point and the required clearance: the plane that hardware
-  must stay outside in the worst case (index triples)
-- `caliper` — the segment from the hardware point to the closest point of the contour,
-  in the plane across the beamlet in which the rule measures
-- `budget` — lines of text from the nominal distance to the margin, one per term
+- `outline`: segments around those sides of the 10% contour at the approach focal plane,
+  cut to `span` mm on either side of the hardware-point station.
+- `vertices`, `faces`: the same sides moved out by the transverse errors, the rule
+  tolerance at the hardware point, and the required clearance, with faces as index
+  triples. This is the plane that hardware must stay outside in the worst case.
+- `caliper`: the segment from the hardware point to the closest contour point, in the
+  plane across the beamlet where the rule measures.
+- `budget`: lines of text from the nominal distance to the margin, one per term.
 """
 function closest_approach_surface(a::Omega1Approach; span::Real = 6.0)
     span > 0 || throw(ArgumentError("the span must be positive"))
@@ -251,7 +260,7 @@ function closest_approach_surface(a::Omega1Approach; span::Real = 6.0)
     c = a.contour
     b = a.budget
     grow = b.pointing + b.target_offset + b.hardware_tolerance + b.rotation_tol + b.required
-    # each side as its outward direction and the direction along it
+    # Each side as its outward direction and the direction along it.
     sides = ((0x01, -ô, q̂), (0x02, ô, q̂), (0x04, -q̂, ô), (0x08, q̂, ô))
     corner(s, out, along, sgn, g) = begin
         h = c.h0 * abs(1 - s / c.focal_shift)
@@ -289,14 +298,17 @@ const PORT_MARK_ANGLE = 3.0
     reflection_cone(x::Omega1Reflection; length = 10.0, required = 20.0, tolerance = 0.5, n = 32)
         -> (; incident, reflected, port, ring, vertices, faces, half_angle)
 
-What the 3D view draws of the specular 1ω reflection behind a management row
-(`Briareus.omega1_reflection`): the `incident` ray into the reflecting point, the
-`reflected` axis and the direction to the threatened open `port` (segments of `length`
-mm), and the cone about the reflected axis that an open port must stay outside
-(`vertices`, `faces`), of half-angle `required` plus twice the rule `tolerance` plus the
-normal spread of the facet. `ring` marks the port: a circle of segments about the port
-direction at the end of the `port` segment, [`PORT_MARK_ANGLE`](@ref) in angular radius as
-seen from the reflecting point. The ring lies inside the cone when the port is threatened.
+Return the 3D-view drawing of the specular 1ω reflection behind a management row
+(`Briareus.omega1_reflection`).
+
+- `incident`, `reflected`, `port`: segments of `length` mm along the incident ray into
+  the reflecting point, along the reflected axis, and toward the threatened open port.
+- `vertices`, `faces`: the cone about the reflected axis that an open port must stay
+  outside. Its half-angle is `required` plus twice the rule `tolerance` plus the facet
+  normal spread.
+- `ring`: a circle of segments about the port direction at the end of the `port`
+  segment, with an angular radius of [`PORT_MARK_ANGLE`](@ref) seen from the reflecting
+  point. The ring lies inside the cone when the port is threatened.
 """
 function reflection_cone(x::Omega1Reflection; length::Real = 10.0, required::Real = 20.0,
                          tolerance::Real = 0.5, n::Integer = 32)

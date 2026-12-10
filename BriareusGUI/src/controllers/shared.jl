@@ -1,6 +1,7 @@
-# Small helpers shared by the controllers: error messages, text-field parsing,
-# number display, and the background-job runner. (Long jobs cancel through the core
-# callbacks: `optimize_pointing` and `clearance` stop when theirs returns `true`.)
+# This file contains small helpers shared by the controllers: error messages, text-field
+# parsing, number display, and the background-job runner. Long jobs cancel through the
+# core callbacks, since `optimize_pointing` and `clearance` stop when their callback
+# returns `true`.
 
 # Return the first line of an exception's message for the window, without the exception
 # type that `showerror` prints first, such as "ArgumentError: ". The full error is written
@@ -20,22 +21,24 @@ catch err
     (; value = nothing, err)
 end
 
-# Run `job` on a worker thread (`spawn`) or inline. Not specialized on `job`: inferring
-# the inline branch for a job's closure inferred the whole job on the calling (GUI)
-# thread before it was spawned (0.6–0.9 s at a first CAD import or part put back).
+# Run `job` on a worker thread (`spawn`) or inline. The function is not specialized on
+# `job`, because inferring the inline branch for a job closure inferred the whole job on
+# the calling (GUI) thread before the spawn. That took 0.6–0.9 s at the first CAD import
+# or the first restored part.
 Base.@nospecializeinfer _run_job(@nospecialize(job), spawn::Bool) =
     spawn ? errormonitor(Threads.@spawn job()) : job()
 
-# Hand a worker's outcome `out` to the GUI thread (`deliver`) as `apply(out)`, compiled
-# here first: the first call of a commit otherwise compiles on the GUI thread (most of a
-# second for a workspace import's). Once compiled, `precompile` only looks it up.
+# Pass a worker's outcome `out` to the GUI thread (`deliver`) as `apply(out)`, compiled
+# here first. Otherwise, the first call of a commit compiles on the GUI thread, which
+# takes most of a second for a workspace import commit. Once the method is compiled,
+# `precompile` only looks it up.
 function _deliver_compiled(deliver, apply, out)
     precompile(apply, (typeof(out),))
     deliver(() -> apply(out))
 end
 
-# Where background computations run: inline, or (with `spawn[]`) on a worker whose
-# result is applied through `deliver[]` on the GUI thread.
+# Return the runner for background computations. It runs them inline, or with `spawn[]`
+# on a worker whose result is applied on the GUI thread through `deliver[]`.
 function _runner(spawn::Base.RefValue{Bool}, deliver::Base.RefValue{Any})
     return function (job, apply)
         d = deliver[]
@@ -47,8 +50,9 @@ end
 """
     display_number(x) -> String
 
-A number as text-field text, as printed when that is short and otherwise rounded to 6
-significant digits; the stored value stays exact until the field is edited.
+Format a number as text-field text. The text is the shortest decimal form when that is
+short, or the value rounded to 6 significant digits otherwise. The stored value stays exact
+until the field is edited.
 """
 function display_number(x::Real)
     x isa Integer && return string(x)

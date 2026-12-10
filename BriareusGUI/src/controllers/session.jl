@@ -1,23 +1,30 @@
-# The Briareus window's state: the target, the beams, the analyses on them (drive,
-# optimization, clearance, TaLIS) and what the window shows, the links between them (a
-# target or port change makes the scenario stale; pointing edits re-evaluate it), and
-# the background-job plumbing (`spawn`, `deliver`) shared by every job. Nothing here
-# imposes an order: any analysis can be started at any time, and each reports whether
-# it is current.
+# This file defines the Briareus window state:
+#
+# - target, beams, and the analyses on them (drive, optimization, clearance, TaLIS)
+# - display state of the window
+# - dependencies between them: a target or port change makes the scenario stale, and
+#   pointing edits re-evaluate it
+# - background-job plumbing (`spawn`, `deliver`) shared by every job
+#
+# The analyses have no fixed order. Any analysis can start at any time, and each reports
+# whether it is current.
 
 """
-Analyses of a design, in the model tree's order: `:drive` (view factors, laser
-deposition and x-ray drive), `:optimize` (pointing optimization), `:clearance`
-(worst-case beam clearance), `:sweep` (a placement sweep, [`SweepState`](@ref)) and
-`:talis` (NIF target-configuration rules).
+Analyses of a design, in model-tree order.
+
+- `:drive`: view factors, laser deposition, and x-ray drive.
+- `:optimize`: pointing optimization.
+- `:clearance`: worst-case beam clearance.
+- `:sweep`: a placement sweep ([`SweepState`](@ref)).
+- `:talis`: NIF target-configuration rules.
 """
 const TASKS = (:drive, :optimize, :clearance, :sweep, :talis)
 
 """
     session_tasks(sess) -> Tuple
 
-The analyses that apply to the session's facility: all of [`TASKS`](@ref) for NIF,
-without the TaLIS rules (NIF's) elsewhere.
+Return the analyses that apply to the session's facility. NIF gets all of
+[`TASKS`](@ref), and other facilities get all except the NIF-specific TaLIS rules.
 """
 session_tasks(sess) = sess.beams.facility[] === :nif ? TASKS : filter(!=(:talis), TASKS)
 
@@ -27,15 +34,15 @@ const TASK_LABELS = Dict(:drive => "Drive", :optimize => "Optimization", :cleara
 """
     EditHistory(; limit = 200)
 
-Undo and redo stacks of design snapshots ([`session_state`](@ref) without the view:
-coloring, selection and the camera are not edits). [`record!`](@ref) takes a snapshot
-when the design has changed since the last one; [`undo!`](@ref) and [`redo!`](@ref)
-step through them.
+Undo and redo stacks of design snapshots. A snapshot is the [`session_state`](@ref)
+without the view, because coloring, selection, and the camera are not edits.
+[`record!`](@ref) takes a snapshot when the design has changed since the last one, and
+[`undo!`](@ref) and [`redo!`](@ref) step through the snapshots.
 
-`changes` counts the changes of the session's observables that a snapshot reads (a
-[`DesignSession`](@ref) watches them all), and `seen` is the count at which `current`
-last matched the design: with no change since, the design is `current` without taking
-a snapshot, so [`record!`](@ref) and [`can_undo`](@ref) cost nothing between edits.
+`changes` counts changes to the session observables that a snapshot includes, and a
+[`DesignSession`](@ref) watches all of them. `seen` is the count at which `current` last
+matched the design. Without a change since then, the design is `current` without a new
+snapshot, so [`record!`](@ref) and [`can_undo`](@ref) cost nothing between edits.
 """
 mutable struct EditHistory
     undo::Vector{Dict{String,Any}}
@@ -295,21 +302,24 @@ function _connect!(sess::DesignSession)
         (sess.view.extra[] = filter(id -> !(id in gone), sess.view.extra[]))
     end
     onany((_...) -> _drive_inputs_changed!(sess), bt.beams, bt.enabled, bt.unconverted)
-    # a part given or relieved of a role (its components unchanged, so the target is not
-    # rebuilt): the clearance and TaLIS checks take a wall or foil as a landing surface,
-    # the observed surface as one the clearance check lands on and TaLIS leaves out, and a
-    # part that lost its role as hardware; another observed surface makes the drive stale
-    # (its scenario observes it), another wall the drive history (`_history_key`), and
-    # another active foil re-evaluates the drive's foil statistics
+    # A role change leaves the part components unchanged, so the target is not rebuilt.
+    # The role still affects the analyses:
+    # - The clearance and TaLIS checks treat a wall or foil as a beam-capture surface.
+    # - The clearance check treats the observed surface as a capture surface, and TaLIS
+    #   excludes it.
+    # - A part that lost its role counts as hardware.
+    # - A new observed surface makes the drive stale, because the scenario observes it.
+    # - A new wall makes the drive history stale (`_history_key`).
+    # - A new active foil re-evaluates the drive's foil statistics.
     foils = Ref(Set(foil_components(ts)))
     held = Ref(_held_sets(ts))
     observed = Ref{Union{Nothing,Symbol}}(observed_name(ts))
     active = Ref{Union{Nothing,Symbol}}(active_foil(ts))
-    renamed = Ref{Any}(nothing)                   # the target of a rename's old names
+    renamed = Ref{Any}(nothing)                   # target built with the old names of a rename
     onany(ts.parts, ts.target, ts.active_foil) do _...
-        # A renamed part is committed before the target of its new names, so the roles
-        # follow the rename itself; a comparison with the target of the old names would
-        # not.
+        # A renamed part is committed before the target with its new names, so the roles
+        # move with the rename. A comparison with the target that has the old names would
+        # lose them.
         if renamed[] !== nothing
             ts.target[] === renamed[] && return
             renamed[] = nothing
@@ -392,10 +402,11 @@ end
 """
     set_aim_frame!(sess::DesignSession, idx, frame::Symbol; keep = true) -> sess
 
-Hold the aims of beams `idx` in the frame named `frame` (`:tcc`, a part's or a hohlraum
-part's piece frame, [`part_frames`](@ref)), so they move and turn with it. With `keep` the aims stay
-where they are; with `keep = false` the beams aim at the frame's point
-([`frame_point`](@ref): a part's centroid, a piece frame's origin).
+Express the aims of beams `idx` in the frame named `frame`, so they move and turn with
+it. The frame is `:tcc`, a part frame, or a hohlraum piece frame ([`part_frames`](@ref)).
+With `keep`, the aims stay at their chamber positions. With `keep = false`, the beams aim
+at the frame point ([`frame_point`](@ref)), such as a part centroid or a piece-frame
+origin.
 """
 function set_aim_frame!(sess::DesignSession, idx, frame::Symbol; keep::Bool = true)
     haskey(part_frames(sess.target), frame) || throw(ArgumentError("no frame named $frame"))
@@ -407,11 +418,11 @@ end
 """
     frame_point(sess::DesignSession, frame::Symbol) -> Vec3
 
-The point a beam aims at in a frame when told to aim at the frame itself
-([`set_aim_frame!`](@ref) with `keep = false`): a part's centroid (`part_centroid`, the
-center of a disk or a foil; a CAD part's origin may lie anywhere), or the frame's origin
-for TCC, a piece frame (a hohlraum part's entrance hole or window center) and a part
-left out of the calculations.
+Return the aim point of a frame, used when beams aim at the frame itself
+([`set_aim_frame!`](@ref) with `keep = false`). For a part, this is its centroid
+(`part_centroid`), such as the center of a disk or foil, because a CAD part's origin may
+lie anywhere. For TCC, a piece frame (a hohlraum entrance hole or window center), and an
+excluded part, it is the frame origin.
 """
 function frame_point(sess::DesignSession, frame::Symbol)
     F = part_frames(sess.target)[frame]
@@ -427,9 +438,10 @@ end
     set_color!(sess::DesignSession, mode::Symbol)
 
 Color the 3D view by `mode` (one of [`COLOR_MODES`](@ref)). A drive field needs the
-drive: if it is missing or stale it is computed now (in the background in a window),
-as VisRad computes what a display asks for. The 1ω modes show the disposition of the
-last TaLIS check of this target, and uniform gray until that check has run.
+drive, so a missing or stale drive is computed immediately, in the background in a
+window. VisRad likewise computes the data that a display requires. The 1ω modes show the
+disposition of the last TaLIS check for this target, or uniform gray until that check
+has run.
 """
 function set_color!(sess::DesignSession, mode::Symbol)
     mode in COLOR_MODES || throw(ArgumentError("color mode must be one of $COLOR_MODES"))
@@ -579,8 +591,8 @@ function optimize_stale(sess::DesignSession)
     return _optimum_stale(sess.beams.beams[], r)
 end
 
-# After an undo or redo, the optimization result is applied when the beam table holds its
-# optimized beams.
+# After an undo or redo, mark the optimization result as applied when the beam table
+# contains its optimized beams.
 function _restored_optimum!(sess::DesignSession)
     r = sess.optimize.result[]
     r === nothing && return sess

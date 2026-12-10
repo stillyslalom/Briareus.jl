@@ -184,16 +184,16 @@ on_layers(f, s::SceneLayers) = (push!(s.listeners, f); s)
 """
     scene_layers(sess::DesignSession) -> SceneLayers
 
-Build the 3D scene of `sess` as data and keep it current. Each layer is rebuilt when a
-session observable that it reads changes. A layer is a `NamedTuple` whose geometry fields
+Build the 3D scene of `sess` as data and keep it current. Each layer is rebuilt when one
+of its input session observables changes. A layer is a `NamedTuple` whose geometry fields
 are [`SceneTriangles`](@ref), [`SceneSegments`](@ref), [`ScenePoints`](@ref), or
 [`SceneLabels`](@ref) values.
 
 | Layer | Fields |
 |---|---|
-| `:body` | `opaque`, `translucent` (triangles), `wire` (segments), and for each the target triangle of every piece (`opaque_source`, `translucent_source`, `wire_source`); `target`; `components` (names) and `component` (the component index of each target triangle); `drawn` for picking |
-| `:cut` | `region` (the [`CutRegion`](@ref), for picking); what a renderer removes: `kind` (`:none`, `:sector`, or `:plane`), the sector's `axis`, azimuth basis `from` and `toward`, `azimuth` and `width` (degrees), and `range` along the axis, the plane's `normal` and `offset`, `components` (1 for each target component that the cut applies to); `sections` (segments where the cut crosses a surface) |
-| `:coloring` | `kind` (`:colors` or `:values`); `mode` (the color mode drawn on the body, which is `:component` when the chosen drive field has no values for the target); per target triangle, `colors` or `values`; `limits`, `colormap`, and `nan_color` for values; `label`; `colorbar` (whether a renderer shows a scale); `scale` (the scale's texts at the low end, the middle, and the high end); `log` (a logarithmic scale between the limits), `locked` (the user set the limits), and `adjustable` (the scale accepts both, see [`set_color_scale!`](@ref)) |
+| `:body` | `opaque`, `translucent` (triangles), `wire` (segments), their source triangles (`opaque_source`, `translucent_source`, `wire_source`), `target`, `components` (names), `component` (per target triangle), `drawn` (for picking) |
+| `:cut` | `region` (a [`CutRegion`](@ref), for picking), `kind`, `axis`, `from`, `toward`, `azimuth`, `width`, `range`, `normal`, `offset`, `components`, `sections` |
+| `:coloring` | `kind`, `mode`, `colors` or `values`, `limits`, `colormap`, `nan_color`, `label`, `colorbar`, `scale`, `log`, `locked`, `adjustable` |
 | `:highlight` | `triangles` (the selected components) and `source` (the target triangle of each, or 0 for a part left out of the calculations) |
 | `:ghost` | `triangles` (components left out of the calculations) |
 | `:sweep` | `triangles` (the moved parts at the selected sweep step) |
@@ -207,19 +207,40 @@ are [`SceneTriangles`](@ref), [`SceneSegments`](@ref), [`ScenePoints`](@ref), or
 | `:corridor` | `triangles` (the keep-out map), `surface`, `origin`, `radius` |
 | `:sight` | `id`, `image`, `frame` (the outline of the line of sight), `pixels` (two triangles per image pixel), `values` (one per pixel, or empty when `pixels` has colors), `limits`, `colormap`, `opacity` |
 
-The body pieces take their colors from the `:coloring` layer through their source
-triangles, so a change of the displayed field rebuilds only that layer. A renderer draws
-the `rays` of the `:beams` layer in the `:rays` style and its `volumes` in the `:volumes`
-style. [`show_sight!`](@ref) and [`show_comparison!`](@ref) set the two overlays that no
-session observable holds.
+In the `:body` layer, the source fields give the target triangle of every drawn piece, and
+`component` gives the component index of each target triangle. The body pieces take
+their colors from the `:coloring` layer through their source triangles, so a change of
+the displayed field rebuilds only that layer. A renderer draws the `rays` of the
+`:beams` layer in the `:rays` style and its `volumes` in the `:volumes` style.
+[`show_sight!`](@ref) and [`show_comparison!`](@ref) set the two overlays that are not
+stored in session observables.
 
-The body and the highlight hold whole triangles, and the `:cut` layer describes the region
-that the cutaway removes, for a renderer that discards it while drawing. A change of the
-cut therefore rebuilds only the `:cut` layer. A point of a cut component is removed as
-[`is_cut`](@ref) states: in a sector, within `width / 2` of `azimuth` about `axis`
-(measured from `from` toward `toward`) and within `range` along it, and for a plane, where
-`normal · p > offset`. The `sections` of the `:cut` layer are the edges of the pieces that
-[`cut_triangle`](@ref) keeps.
+The `:coloring` fields are the following.
+
+- `kind`: `:colors` or `:values`.
+- `mode`: the color mode drawn on the body, which is `:component` when the chosen drive
+  field has no values for the target.
+- `colors` or `values`: one entry per target triangle. `limits`, `colormap`, and
+  `nan_color` apply to values.
+- `colorbar`: whether a renderer shows a scale, with `label` as its title.
+- `scale`: the scale texts at the low end, middle, and high end.
+- `log`: whether the scale is logarithmic between the limits.
+- `locked`: whether the user set the limits.
+- `adjustable`: whether the scale accepts both settings (see [`set_color_scale!`](@ref)).
+
+The body and highlight layers contain whole triangles, and the `:cut` layer describes the
+region that the cutaway removes, for a renderer that discards it while drawing. A change
+of the cut therefore rebuilds only the `:cut` layer. Its `kind` is `:none`, `:sector`, or
+`:plane`. A sector has `axis`, azimuth basis `from` and `toward`, `azimuth` and `width`
+(degrees), and `range` along the axis, and a plane has `normal` and `offset`.
+`components` has 1 for each target component that the cut applies to, and `sections`
+contains segments where the cut crosses a surface. These segments are the edges of the
+pieces that [`cut_triangle`](@ref) keeps.
+
+[`is_cut`](@ref) defines which points of a cut component are removed. In a sector, a
+point is removed within `width / 2` of `azimuth` about `axis`, measured from `from`
+toward `toward`, and within `range` along the axis. For a plane, a point is removed where
+`normal · p > offset`.
 """
 function scene_layers(sess::DesignSession)
     s = SceneLayers(sess, Dict(n => SceneLayer(0, 0.0, nothing) for n in SCENE_LAYERS), Any[],
@@ -273,10 +294,10 @@ end
 
 Return two bounding spheres about target chamber center, each as `(center, radius)` in mm.
 The `target` sphere bounds the target, and a 3D view fits its home view to this sphere.
-The `overlay` sphere bounds every point in every layer: the target, the beams at their
-drawn length, the 1ω and 2ω light, the parts left out of the calculations, the keep-out
-map, and the other overlays. A 3D view that sets its clip planes from the `overlay` sphere
-clips nothing that the layers hold.
+The `overlay` sphere bounds every point in every layer, including the target, the beams
+at their drawn length, 1ω and 2ω light, excluded parts, keep-out map, and other
+overlays. A 3D view that sets its clip planes from the `overlay` sphere clips no layer
+content.
 """
 function scene_bounds(s::SceneLayers)
     center = Vec3(0.0, 0.0, 0.0)
@@ -320,11 +341,11 @@ end
     show_sight!(s::SceneLayers, id) -> image
     clear_sight!(s::SceneLayers) -> s
 
-Show the view from diagnostic `id` in the `:sight` layer, or remove it. The layer holds
-the outline of the line-of-sight volume and the image that the diagnostic sees
-([`sight_image`](@ref)), placed in the plane through the center of its view. The outline
-has the field of view at that center, the generators toward the optic, and the pinhole
-where it lies within reach of the target.
+Show the view from diagnostic `id` in the `:sight` layer, or remove it. The layer contains
+the outline of the line-of-sight volume and the diagnostic image ([`sight_image`](@ref)),
+placed in the plane through the center of the diagnostic view. The outline consists of
+the field of view at that center, generators toward the optic, and the pinhole when it
+lies within reach of the target.
 
 The image shows the body's drive field on the body's scale when the body shows one.
 Otherwise it shows the drive radiosity, or without a drive the visible area of the
@@ -343,19 +364,20 @@ clear_sight!(s::SceneLayers) = (s.sight[] = nothing; _rebuild!(s, :sight))
     show_comparison!(s::SceneLayers, comparison) -> s
     clear_comparison!(s::SceneLayers) -> s
 
-Show a reference design in the `:comparison` layer, or remove it. The layer holds the
-reference parts that moved, changed, or are gone (`comparison.ghost`), where the reference
-had them, and one segment from the reference aim to the current aim of each beam whose aim
-moved (`comparison.arrows`).
+Show a reference design in the `:comparison` layer, or remove it. The layer contains the
+reference parts that moved, changed, or were removed (`comparison.ghost`), drawn at their
+reference positions. For each beam whose aim moved, it also contains a segment from the
+reference aim to the current aim (`comparison.arrows`).
 """
 show_comparison!(s::SceneLayers, comparison) = (s.comparison[] = comparison; _rebuild!(s, :comparison))
 clear_comparison!(s::SceneLayers) = (s.comparison[] = nothing; _rebuild!(s, :comparison))
 
 # ---------------------------------------------------------------- the target
 
-# How each triangle is drawn, by its component's display mode: 0 not drawn (invisible,
-# or an aperture), 1 opaque, 2 see-through (semi-transparent or wireframe). An entrance
-# hole's closing lip is drawn as its hole.
+# Return the draw code of each triangle from its component's display mode: 0 for a
+# triangle that is not drawn (invisible, or an aperture), 1 for opaque, and 2 for
+# see-through (semi-transparent or wireframe). An entrance hole's closing lip is drawn
+# like its hole.
 function _drawn_triangles(t::Target, v::ViewState)
     out = zeros(UInt8, length(t.tri_area))
     for k in eachindex(t.tri_area)
@@ -366,13 +388,14 @@ function _drawn_triangles(t::Target, v::ViewState)
     return out
 end
 
-# The target, with each drawn triangle whole in the display mode of its component: opaque,
-# semi-transparent, or as its three edges. The `:cut` layer holds the cut.
+# Return the target with each drawn triangle whole, in its component's display mode:
+# opaque, semi-transparent, or as three edges. The cut is described separately, in the
+# `:cut` layer.
 function _body_layer(sess::DesignSession)
     t = sess.target.target[]
     v = sess.view
     drawn = _drawn_triangles(t, v)
-    # the triangles drawn in each mode, each with its index in the target
+    # Triangles drawn in each mode, each with its target index.
     opaque, otri = ScenePoint[], Int32[]
     clear, ctri = ScenePoint[], Int32[]
     wire, wtri = ScenePoint[], Int32[]
@@ -397,8 +420,9 @@ function _body_layer(sess::DesignSession)
             wire = SceneSegments(wire, SceneColor[]), wire_source = wtri)
 end
 
-# The cutaway: the region for picking, what a renderer removes from the whole triangles of
-# the body and the highlight, and the edges of the cut in `sections`.
+# Return the cutaway layer. It contains the region for picking, the region that a
+# renderer removes from the whole body and highlight triangles, and the cut edges in
+# `sections`.
 function _cut_layer(sess::DesignSession, body)
     t = sess.target.target[]
     r = cut_region(sess.view; scale = t.scale)
@@ -425,16 +449,17 @@ function _cut_layer(sess::DesignSession, body)
             components = flags, sections = SceneSegments(secs, [SECTION_COLOR]))
 end
 
-# Whether the triangle (a, b, c) reaches a plane that bounds the cut: only such a triangle
-# can hold an edge of the cut.
+# Return whether the triangle (a, b, c) reaches a plane that bounds the cut. Only such a
+# triangle can contain a cut edge.
 _touches_cut(r::CutRegion, a, b, c) =
     any(r.planes) do (n, d)
         fa, fb, fc = dot(n, a) - d, dot(n, b) - d, dot(n, c) - d
         min(fa, fb, fc) <= r.tol && max(fa, fb, fc) >= -r.tol
     end
 
-# What the body is colored by: a drive field when chosen and computed for this target,
-# at the time cursor's step of the drive history when it shows one (`cursor_values`).
+# Return the body coloring: a drive field when one is chosen and computed for this
+# target. When the drive history is shown, the values are taken at the time cursor's step
+# (`cursor_values`).
 function _body_coloring(sess::DesignSession)
     field = sess.view.color[]
     (field === :component || field in DISPOSITION_MODES) && return nothing
@@ -887,7 +912,7 @@ function _sight_layer(s::SceneLayers)
     id = s.sight[]
     id === nothing && return _no_sight()
     f = sess.view.color[]
-    # the field of the body, else what the drive gives; nothing once the definition is gone
+    # Use the body field, or the drive default otherwise. A removed definition gives no image.
     im = try
         f in DRIVE_FIELDS ? sight_image(sess, id; field = f) : sight_image(sess, id)
     catch err
@@ -1045,11 +1070,11 @@ end
 """
     pick_scene(s::SceneLayers, origin, direction; pixel = nothing, project = nothing) -> NamedTuple
 
-Return what a pointer ray selects, as `(; kind, id, triangle, beam, distance)`. `kind` is
-`:beam`, `:ghost`, `:surface`, or `:none`, and `id` is the model-tree node to select. A
-beam near `pixel` ([`pick_beam`](@ref), checked when `pixel` and `project` are given)
-takes precedence over surfaces. A component left out of the calculations is picked when it
-lies in front of the first target surface. `triangle` is the target triangle of a
+Return the pick result for a pointer ray as `(; kind, id, triangle, beam, distance)`.
+`kind` is `:beam`, `:ghost`, `:surface`, or `:none`, and `id` is the model-tree node to
+select. A beam near `pixel` takes precedence over surfaces ([`pick_beam`](@ref)), and the
+beam check runs when both `pixel` and `project` are given. An excluded component is picked
+when it lies in front of the first target surface. `triangle` is the target triangle of a
 `:surface` pick, and `distance` is measured along the ray.
 """
 function pick_scene(s::SceneLayers, o, d; pixel = nothing, project = nothing)

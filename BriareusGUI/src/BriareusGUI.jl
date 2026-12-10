@@ -216,13 +216,13 @@ include("app/commands.jl")             # the headless commands of `briareus`
 using LinearAlgebra: norm, dot, cross, normalize
 using Observables: on
 import JSON
-include("presenter/view.jl")           # the changes, the view commands, and the command list
-include("presenter/models.jl")         # the row types of the presenter's models
+include("presenter/view.jl")           # changes, view commands, and the command list
+include("presenter/models.jl")         # row types of the presenter models
 include("presenter/dirty.jl")          # the dirty domains of the panels
 include("presenter/presenter.jl")      # the presenter and the refresh, one function per panel
 include("presenter/commands.jl")       # the tick and the `br_*` commands
 
-# The session server gives the presenter to local clients over a WebSocket and HTTP.
+# The session server exposes the presenter to local clients over a WebSocket and HTTP.
 import HTTP
 import Random
 import Sockets

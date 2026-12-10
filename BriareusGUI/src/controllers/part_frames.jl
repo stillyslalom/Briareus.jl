@@ -32,9 +32,9 @@ end
 
 Add a user frame (a `:frame` part, see [`PartSpec`](@ref)) named `name` (default
 `frame_1`, …) placed in the frame `frame` by the placement fields given as keywords
-(`x`, `y`, `z` in mm, `theta`, `phi`, `rotation` in degrees, as a part's). Parts can be
-placed in it and beams aimed in it like any part's frame. A rejected frame sets `error`
-and returns `false`.
+(`x`, `y`, `z` in mm, and `theta`, `phi`, `rotation` in degrees, as for a part). Parts
+can be placed in it and beams aimed in it as in any part frame. A rejected frame sets
+`error` and returns `false`.
 """
 add_frame!(ts::TargetSetup; name = nothing, frame::Symbol = :tcc, values...) =
     add_part!(ts, :frame; name = name === nothing ? _free_name(ts, :frame) : name, frame, values...)
@@ -66,13 +66,12 @@ end
 """
     set_part_frame!(ts::TargetSetup, i, frame::Symbol; keep = true) -> Bool
 
-Place part `i` in another frame (`:tcc`, another part's or a hohlraum part's piece
-frame: see [`part_frames`](@ref)). With `keep` the part stays where it is in the
-chamber: the part frame is re-expressed in the new one (its center, and the angles of
-its rotation there; the angles stay as they are when the two frames have the same
-axes); otherwise its placement values are kept and it moves
-with the frame. A frame that leads back to the part is a loop: refused, with `error`
-set.
+Place part `i` in another frame, such as `:tcc`, another part frame, or a hohlraum piece
+frame (see [`part_frames`](@ref)). With `keep`, the part stays at its chamber position,
+and its center and rotation angles are re-expressed in the new frame. The angles are
+unchanged when the two frames have the same axes. Without `keep`, the placement values
+are kept and the part moves with the frame. A frame that leads back to the part forms a
+loop, which is rejected with `error` set.
 """
 function set_part_frame!(ts::TargetSetup, i::Integer, frame::Symbol; keep::Bool = true)
     _check_part_index(ts, i)
@@ -332,10 +331,10 @@ const _STEP_COORDS = Dict(:px => ("point", 1), :py => ("point", 2), :pz => ("poi
 """
     step_numbers(step) -> Vector{Tuple{Symbol,String,String}}
 
-The numbers of a placement step, as `(key, label, unit)`, keys as in
-[`edit_part_step!`](@ref): a point's or an offset's coordinates (mm), a distance (mm;
-an on-axis step's only when set) and an angle (degrees). A sweep can vary each
-([`set_sweep_step!`](@ref)).
+Return the numbers of a placement step as `(key, label, unit)`, with keys as in
+[`edit_part_step!`](@ref). The numbers are point or offset coordinates (mm), a distance
+(mm, for an on-axis step only when set), and an angle (degrees). A sweep can vary each of
+them ([`set_sweep_step!`](@ref)).
 """
 function step_numbers(st::PlacementStep)
     out = Tuple{Symbol,String,String}[]
@@ -387,11 +386,11 @@ end
 """
     nudge_part!(ts::TargetSetup, i, Δ; frame = the part's frame, axis = :z) -> Bool
 
-Move part `i` by `Δ` mm along `axis` (`:x`, `:y`, `:z`, or a vector, normalized) of the
-frame named `frame` ([`part_frames`](@ref); by default the frame the part is placed in),
-as one edit: the part's center moves by `Δ` times that axis in the chamber, its
-orientation and the frame it is placed in stay. Parts placed in its frame, and beams
-aimed in it, move with it. A rejected move sets `error` and returns `false`.
+Move part `i` by `Δ` mm along `axis` (`:x`, `:y`, `:z`, or a normalized vector) of the
+frame named `frame` ([`part_frames`](@ref)) as a single undoable edit. The default frame
+is the part's parent frame. The part center moves by `Δ` times that axis in the chamber,
+while the orientation and parent frame are unchanged. Parts placed in its frame and beams
+aimed in that frame move with it. A rejected move sets `error` and returns `false`.
 """
 function nudge_part!(ts::TargetSetup, i::Integer, Δ::Real; frame::Union{Nothing,Symbol} = nothing,
                      axis = :z)
@@ -409,9 +408,9 @@ end
     nudged_parts(parts, i, Δ; frame = the part's frame, axis = :z) -> Vector{PartSpec}
     turned_parts(parts, i, θ; frame = the part's frame, axis = :z) -> Vector{PartSpec}
 
-The parts after the edit [`nudge_part!`](@ref) or [`turn_part!`](@ref) makes, without
-making it (the placement triad's preview draws them). Throws `ArgumentError` for a move
-the edit refuses.
+Return the parts after the edit that [`nudge_part!`](@ref) or [`turn_part!`](@ref) makes,
+without applying it; the placement triad's preview draws them. Throws `ArgumentError` for
+a move that the edit rejects.
 """
 function nudged_parts(parts::AbstractVector{PartSpec}, i::Integer, Δ::Real;
                       frame::Union{Nothing,Symbol} = nothing, axis = :z)
@@ -427,7 +426,7 @@ function nudged_parts(parts::AbstractVector{PartSpec}, i::Integer, Δ::Real;
     vals[:x], vals[:y], vals[:z] = c
     ps = copy(parts)
     ps[i] = _with(p; values = vals)
-    # placement steps that fix the position along the move leave nothing to move
+    # Placement steps that fix the position along the move leave nothing to move.
     if !isempty(p.steps) && Δ != 0 &&
        norm(part_frames(ps)[p.name].origin - fr[p.name].origin) < 1e-12 * abs(Δ)
         throw(ArgumentError("its placement steps fix its position along this axis: edit or sweep a step instead"))
@@ -438,16 +437,16 @@ end
 """
     turn_part!(ts::TargetSetup, i, θ; frame = the part's frame, axis = :z) -> Bool
 
-Turn part `i` by `θ` degrees (right-handed) about `axis` (`:x`, `:y`, `:z`, or a vector,
-normalized) of the frame named `frame` ([`part_frames`](@ref); by default the frame the
-part is placed in), through the part origin, as one edit: the angles of its
-rotation (`theta`, `phi`, `rotation`) are re-expressed in the frame it is placed in, its
-origin and that frame stay. A part without placement steps ends where a `Rotate` step
-about the same chamber axis would put it (within round-off in the angles). Parts placed in
-its frame, and beams aimed in it, turn with it. The rotational counterpart of
-[`nudge_part!`](@ref) (the placement triad's rings make it). A port frame (its axis is
-its port's) and a turn its placement steps undo are refused with `error` set, returning
-`false`.
+Turn part `i` by `θ` degrees (right-handed) about `axis` (`:x`, `:y`, `:z`, or a
+normalized vector) of the frame named `frame` ([`part_frames`](@ref)), through the part
+origin, as a single undoable edit. The default frame is the part's parent frame. The
+rotation angles (`theta`, `phi`, `rotation`) are re-expressed in the parent frame, and
+the origin and parent frame are unchanged. A part without placement steps ends where a
+`Rotate` step about the same chamber axis would place it, within round-off in the
+angles. Parts placed in its frame and beams aimed in that frame turn with it. This is
+the rotational counterpart of [`nudge_part!`](@ref), used by the placement triad's
+rings. A port frame, whose axis is the port axis, and a turn that the placement steps
+undo are rejected with `error` set, and the function returns `false`.
 """
 function turn_part!(ts::TargetSetup, i::Integer, θ::Real; frame::Union{Nothing,Symbol} = nothing,
                     axis = :z)

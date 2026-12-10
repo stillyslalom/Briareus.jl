@@ -1,4 +1,4 @@
-# This file encodes a scene layer as one binary buffer for the session server's HTTP
+# This file encodes a scene layer as a single binary buffer for the session server's HTTP
 # endpoint. The arrays travel as raw little-endian numbers, so a client views them as typed
 # arrays without parsing.
 
@@ -56,8 +56,8 @@ _array_field(data, v::AbstractVector{Int32}) = _append_array!(data, v, "int32", 
 _array_field(data, v::AbstractVector{UInt8}) = _append_array!(data, v, "uint8", 1)
 _array_field(data, v::AbstractVector{<:Integer}) = _append_array!(data, convert(Vector{Int32}, v), "int32", 1)
 
-# The descriptor of one layer field, or `nothing` for a field that only the picking
-# functions read (the target, the cut region, and the beam paths).
+# Return the descriptor of one layer field, or `nothing` for a field that only the picking
+# functions use: the target, cut region, and beam paths.
 function _layer_field(data::IOBuffer, x::SceneTriangles)
     faces = NTuple{3,Int32}[f .- Int32(1) for f in x.faces]
     return Dict{String,Any}("kind" => "triangles", "positions" => _array_field(data, x.positions),
@@ -84,23 +84,23 @@ _layer_field(::IOBuffer, x) = nothing
 """
     encode_layer(name::Symbol, revision::Integer, data::NamedTuple) -> Vector{UInt8}
 
-Encode the content of a scene layer as one buffer for a client's typed arrays.
+Encode the content of a scene layer as a single buffer for a client's typed arrays.
 
 The buffer starts with [`LAYER_MAGIC`](@ref) and the header's byte count as a
 little-endian `UInt32`. The header follows as JSON, padded with spaces so that the data
 starts at a multiple of four bytes. The header has the members `layer`, `revision`, and
 `fields`, with one entry per layer field:
 
-- A `triangles`, `segments`, `points`, or `labels` entry describes a scene primitive. Each
-  member is an array descriptor, except the `texts` of labels.
-- An `array` entry is an array descriptor for a vector of numbers, points, or colors.
-- A `value` entry holds a number, a text, or a short list in `value`.
+- `triangles`, `segments`, `points`, and `labels` entries describe scene primitives.
+  Each member is an array descriptor, except the `texts` of labels.
+- `array` entries are array descriptors for vectors of numbers, points, or colors.
+- `value` entries contain numbers, texts, or short lists in `value`.
 
 An array descriptor has `dtype` (`float32`, `int32`, or `uint8`), `offset` (bytes from the
 data start), `length` (items), and `size` (numbers per item). Numbers are little-endian.
 Triangles carry one unit normal per position. `faces` count positions from 0, and every
-other index array counts from 1, with 0 for no item. The buffer omits the fields that only
-the picking functions read.
+other index array counts from 1, with 0 where no item applies. The buffer omits the
+fields that only the picking functions use.
 """
 function encode_layer(name::Symbol, revision::Integer, layer::NamedTuple)
     data = IOBuffer()

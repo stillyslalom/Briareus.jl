@@ -40,18 +40,23 @@ const DEFAULT_DELTAS = Dict(:z => 1.0, :r => 1.0, :phi => 1.0, :u => 1.0, :v => 
 """
     OptimizeResult
 
-A finished (or canceled) optimization: `names` (parameter names), `x0`, `x`, `lower`,
-`upper`, `initial_value`, `value`, `beams` (the optimized enabled beams), `indices`
-(their positions in the beam table), `before`/`after` (quick summaries: `modes`,
-`mean_flux`, `spot`, `face` (a flat observed face's area-mean flux and RMS nonuniformity), `clipped`, `capsule` (power fraction on the capsule),
-`capsule_clearance` (worst-case, mm)), `evaluations` (objective evaluations),
-`iterations` (L-BFGS-B iterations completed), `reason` (why it ended: `:converged`,
-`:iterations`, `:evaluations` or `:callback`), `seconds`, `completed` (`false` when
-canceled: the best design found so far), `applied` (set by [`accept_optimum!`](@ref),
-and by an undo or redo to whether the table holds the optimized beams), and `key` (the
-design the optimization ran on: the drive's scenario key, the spot radius and the foil;
-`nothing` when not known): a result whose key is not the current design's is out of
-date ([`optimize_stale`](@ref)), and current again when an undo brings that design back.
+A finished or canceled optimization, with the fields `names` (parameter names), `x0`,
+`x`, `lower`, `upper`, `initial_value`, `value`, and `seconds`, and the following.
+
+- `beams`: the optimized enabled beams, and `indices`: their beam-table positions.
+- `before`, `after`: quick summaries with `modes`, `mean_flux`, `spot`, `face` (area-mean
+  flux and RMS nonuniformity of a flat observed face), `clipped`, `capsule` (power
+  fraction on the capsule), and `capsule_clearance` (worst case, mm).
+- `evaluations`: objective evaluations, and `iterations`: completed L-BFGS-B iterations.
+- `reason`: the stop reason, `:converged`, `:iterations`, `:evaluations`, or `:callback`.
+- `completed`: `false` when canceled, in which case the result is the best design found
+  so far.
+- `applied`: set by [`accept_optimum!`](@ref), and set by an undo or redo to whether the
+  table contains the optimized beams.
+- `key`: the design that the optimization ran on, made of the drive's scenario key, the
+  spot radius, and the foil, or `nothing` when unknown. A result whose key differs from
+  the current design is out of date ([`optimize_stale`](@ref)), and it becomes current
+  again when an undo restores that design.
 """
 mutable struct OptimizeResult
     names::Vector{String}
@@ -383,8 +388,8 @@ function start_optimize!(st::OptimizeState, s::Scenario, beams::AbstractVector,
     return st
 end
 
-# The parameterization of the free fields: a `FramePointing` in the beams' frames when a
-# local aim field is free, else a `GroupPointing` (z mirrored per cone).
+# Return the parameterization of the free fields: a `FramePointing` in the beam frames
+# when a local aim field is free, or a `GroupPointing` (z mirrored per cone) otherwise.
 function _parameterization(beams, frames, key, by::Symbol, fields)
     # (a quad's beams share one aim point: `unit = :quad`)
     _frame_fields(fields) || return GroupPointing(beams; by = key, fields, mirror = _mirror(by), unit = :quad)

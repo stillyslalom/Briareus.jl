@@ -1,4 +1,4 @@
-# This file holds the edits of the diagnostic windows of a hohlraum part.
+# This file contains the edits for diagnostic windows in a hohlraum part.
 
 # ---------------------------------------------------------------- windows
 

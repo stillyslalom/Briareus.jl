@@ -1,5 +1,5 @@
-# This file defines the setup of a target, with its state, the build of the `Target` from the
-# parts, and the summary.
+# This file defines the target setup and its state, builds the `Target` from the parts,
+# and writes the summary.
 
 # ---------------------------------------------------------------- the setup
 
@@ -7,40 +7,47 @@
     TargetSetup(; starter = :hohlraum, resolution = :standard, mesh = nothing,
                 parts = PartSpec[])
 
-The target being designed: `parts` (its parts, [`PartSpec`](@ref)s; when none are given,
-the parts of `starter`, one of [`STARTERS`](@ref) placed at TCC
-([`starter_parts`](@ref)), or with `starter = :none` a sphere at TCC: a target is never
-empty), `mesh` (the element sizes, a [`MeshSpec`](@ref)), `resolution` (the preset the
-sizes match, one of [`MESH_RESOLUTIONS`](@ref), or `:custom`), `frames` (every named
-frame of the design in the chamber, [`part_frames`](@ref): updated with the parts,
-before the target is built), `renames` (while an edit updates `frames`, the parts it
-renamed, old name → new, so that beams aimed in their frames follow; empty otherwise),
-the built `target`, `error` (the last rejected edit), `excluded` (component names left
-out of the calculations, see [`set_excluded!`](@ref)), `ghost` (those components, for
-drawing, or `nothing`) and `active_foil` (the foil chosen with
-[`set_active_foil!`](@ref), or `nothing`; it follows a rename, and
-[`active_foil`](@ref) gives the foil the analyses take).
+The target being designed, with these fields.
 
-CAD parts (VisRad CAD, STL) are remeshed when their element size, the target's, or
-their placement changes, and when an undo or a session brings back a size not meshed
-before: seconds to minutes for 10⁵ facets. With `spawn[]` set (a window shares its
-session's) that runs on worker threads: the edit is committed at once with those parts
-drawn from their file's facets, `pending` names them, and the target is built again
-from the current design when they are ready (through `deliver[]`, on the GUI thread).
-Without it the edit waits for the meshing.
+- `parts`: the [`PartSpec`](@ref)s. Without given parts, the setup uses the parts of
+  `starter`, one of [`STARTERS`](@ref) placed at TCC ([`starter_parts`](@ref)), or a
+  sphere at TCC for `starter = :none`, so a target is never empty.
+- `mesh`: the element sizes, a [`MeshSpec`](@ref).
+- `resolution`: the preset that the sizes match, one of [`MESH_RESOLUTIONS`](@ref), or
+  `:custom`.
+- `frames`: every named design frame in the chamber ([`part_frames`](@ref)), updated
+  with the parts before the target is built.
+- `renames`: while an edit updates `frames`, the parts that it renamed (old name → new),
+  so that beams aimed in their frames follow; empty otherwise.
+- `target`: the built target.
+- `error`: the last rejected edit.
+- `excluded`: the component names excluded from the calculations (see
+  [`set_excluded!`](@ref)).
+- `ghost`: the excluded components for drawing, or `nothing`.
+- `active_foil`: the foil chosen with [`set_active_foil!`](@ref), or `nothing`. It
+  follows a rename, and [`active_foil`](@ref) gives the foil that the analyses use.
+
+CAD parts (VisRad CAD, STL) are remeshed when their element size, the target element
+size, or their placement changes, and when an undo or a session restores a size that
+was not meshed before. Remeshing takes seconds to minutes for 10⁵ facets. With `spawn[]`
+set, which a window shares with its session, remeshing runs on worker threads. The edit
+is committed immediately with those parts drawn from their file facets, `pending` lists
+them, and the target is built again from the current design when they are ready
+(through `deliver[]`, on the GUI thread). Without `spawn[]`, the edit waits for the
+meshing.
 
 Building the `Target` itself (its BVH and element tables) takes a second for 10⁵
-triangles, so with `spawn[]` a target of more than [`BACKGROUND_TRIANGLES`](@ref)
-triangles that has not been built before is built on a worker too: the edit's inputs
-(`parts`, `mesh`, …) are committed at once, `target` and `ghost` keep the previous
-design's until the new ones are ready, and `building` is set meanwhile. A CAD part
-given the role of the capsule has its sphere fitted on a worker as well (`fitting`
-names it; the role is committed with the fit). The drive and the checks wait for both
+triangles. With `spawn[]`, a target of more than [`BACKGROUND_TRIANGLES`](@ref)
+triangles that has not been built before is also built on a worker. The edit's inputs
+(`parts`, `mesh`, …) are committed immediately, `target` and `ghost` keep the previous
+design until the new ones are ready, and `building` is set during the build. A CAD part
+given the capsule role has its sphere fitted on a worker as well; `fitting` lists the
+part, and the role is committed with the fit. The drive and the checks wait for both
 ([`target_ready`](@ref)).
 
-Edit with [`insert_starter!`](@ref), [`new_target!`](@ref), [`set_resolution!`](@ref),
-[`edit_mesh!`](@ref), the window functions ([`add_window!`](@ref), …) and the part
-functions ([`add_part!`](@ref), …).
+Edit the setup with [`insert_starter!`](@ref), [`new_target!`](@ref),
+[`set_resolution!`](@ref), [`edit_mesh!`](@ref), the window functions
+([`add_window!`](@ref), …), and the part functions ([`add_part!`](@ref), …).
 """
 struct TargetSetup
     mesh::Observable{MeshSpec}
@@ -52,7 +59,7 @@ struct TargetSetup
     ghost::Observable{Union{Nothing,Target}}
     pending::Observable{Set{Symbol}}       # CAD parts being remeshed (drawn from their facets)
     spawn::Base.RefValue{Bool}             # remesh on workers (a window's session sets it)
-    deliver::Base.RefValue{Any}            # hands a worker's result to the GUI thread
+    deliver::Base.RefValue{Any}            # passes a worker's result to the GUI thread
     mesh_job::Base.RefValue{Int}           # the latest remeshing or build job (earlier ones are dropped)
     building::Observable{Bool}             # the target of the committed inputs is being built
     fitting::Observable{Set{Symbol}}       # CAD parts whose capsule sphere is being fitted
@@ -92,22 +99,23 @@ end
 part_frames(ts::TargetSetup) = ts.frames[]
 
 """
-Targets of more triangles than this (≈ 30 ms to build) are built on a worker in a window
-(see [`TargetSetup`](@ref)); smaller ones, such as the starters' meshes, at once. Set it
-to change the threshold for a session (tests set 0).
+Targets with more triangles than this (≈ 30 ms to build) are built on a worker in a
+window (see [`TargetSetup`](@ref)), and smaller ones, such as the starter meshes, are
+built immediately. Set it to change the threshold for a session; tests set it to 0.
 """
 const BACKGROUND_TRIANGLES = Ref(30_000)
 
 """
     target_ready(ts::TargetSetup) -> Bool
 
-Whether `target` is the target of the committed design: no CAD part is being remeshed
-(`pending`), no target is being built (`building`) and no capsule sphere is being
-fitted (`fitting`). The drive and the checks wait for it in a window.
+Return whether `target` is the target of the committed design, meaning that no CAD part
+is being remeshed (`pending`), no target is being built (`building`), and no capsule
+sphere is being fitted (`fitting`). In a window, the drive and checks wait for this
+state.
 """
 target_ready(ts::TargetSetup) = isempty(ts.pending[]) && !ts.building[] && isempty(ts.fitting[])
 
-# What the target is waiting for, for status lines ("" when ready).
+# Return the pending target work for status lines, or "" when the target is ready.
 function target_waiting(ts::TargetSetup)
     out = String[]
     isempty(ts.pending[]) || push!(out, "remeshing " * join(sort!(String.(collect(ts.pending[]))), ", "))
@@ -117,7 +125,8 @@ function target_waiting(ts::TargetSetup)
     return join(out, "; ")
 end
 
-# Run `f()` once the target of the committed design is in `target` (at once if it is).
+# Run `f()` once `target` contains the committed design's target, or immediately if it
+# already does.
 function _after_build!(f, ts::TargetSetup)
     ts.building[] ? push!(ts.after_build, f) : f()
     return nothing
@@ -178,11 +187,12 @@ function _leh_closure(p::AbstractDict, wall::Material)
 end
 
 # Rebuild with changed inputs, committing them only if the geometry accepts them.
-# `prebuilt` is the `(target, ghost)` of exactly these inputs when a worker built it
-# already ([`import_visrad_workspace!`](@ref)). With `spawn[]`, CAD parts not meshed yet
-# are drawn from their file's facets and meshed on workers (`pending`), and the target
-# is built again when they are ready; a large target not built before is built on a
-# worker (`building`) unless `sync`, the inputs committed at once.
+# `prebuilt` is the `(target, ghost)` for exactly these inputs when a worker has already
+# built it ([`import_visrad_workspace!`](@ref)). With `spawn[]`, CAD parts that are not
+# meshed yet are drawn from their file facets and meshed on workers (`pending`), and the
+# target is built again when they are ready. A large target that was not built before is
+# built on a worker (`building`) unless `sync` is set, and the inputs are committed
+# immediately.
 function _try_build!(ts::TargetSetup; mesh = ts.mesh[], parts = ts.parts[], excluded = ts.excluded[],
                      prebuilt = nothing, sync::Bool = !ts.spawn[], renames = Dict{Symbol,Symbol}())
     try
@@ -332,10 +342,11 @@ all_component_names(ts::TargetSetup) =
 """
     set_leh_closure!(ts::TargetSetup, on::Bool; part = nothing) -> Bool
 
-Close hohlraum part `part`'s entrance holes (by default the design's first hohlraum
-part's) during the pulse (`on`), with the settings of [`LEH_CLOSURE_FIELDS`](@ref), or
-keep them open (its value `leh_closure`). Each hole is then split into the hole and its
-closing lip (`<part>_leh_top_lip`, …), shown, selected and left out with the hole.
+Close the entrance holes of hohlraum part `part` during the pulse when `on` is set, with
+the settings in [`LEH_CLOSURE_FIELDS`](@ref), or keep them open (the part value
+`leh_closure`). The default part is the design's first hohlraum part. Each closing hole
+is split into the hole and its closing lip (`<part>_leh_top_lip`, …), which is shown,
+selected, and excluded together with the hole.
 """
 function set_leh_closure!(ts::TargetSetup, on::Bool; part = nothing)
     try
@@ -353,9 +364,9 @@ end
 """
     new_target!(ts::TargetSetup, starter = :hohlraum) -> Bool
 
-Start a new target (File ▸ New target): only the parts of `starter` (one of
-[`STARTERS`](@ref), placed at TCC, [`starter_parts`](@ref)), or with `starter = :none`
-no parts at all (an empty design, to build from Insert); nothing is left out of the
+Start a new target (File ▸ New target) with only the parts of `starter`, one of
+[`STARTERS`](@ref) placed at TCC ([`starter_parts`](@ref)). With `starter = :none`, the
+design starts empty, to build from Insert. No component is excluded from the
 calculations, and the element sizes are kept.
 """
 function new_target!(ts::TargetSetup, starter::Symbol = :hohlraum)
@@ -411,7 +422,8 @@ end
 """
     target_summary(ts::TargetSetup) -> String
 
-The hohlraum parts and their windows, the other parts, and the element count.
+Summarize the target as the hohlraum parts with their windows, the other parts, and the
+element count.
 """
 function target_summary(ts::TargetSetup)
     t = ts.target[]
@@ -427,35 +439,39 @@ function target_summary(ts::TargetSetup)
 end
 
 """
-Names of a target's components, in order: its parts (the drive's fitted pieces of a CAD
-part are the part), then the pieces of the parts made in pieces (a hohlraum part's
-`<part>_wall`, …), which are also addressed separately.
+Return the names of a target's components in order. The parts come first, where the
+drive's fitted pieces of a CAD part count as the part. The pieces of parts built in
+pieces follow, such as a hohlraum part's `<part>_wall`, because they are also addressed
+separately.
 """
 component_names(t::Target) = unique!([Briareus.parts(t); [c.name for c in t.components if _is_piece(c)]])
 
 """
-Names of a target's opaque (non-aperture) components, as the checks list them: each part
-(the drive's fitted pieces of a CAD part are the part), but each piece of a part made in
-pieces (a hohlraum part's wall and caps).
+Return the names of a target's opaque (non-aperture) components as the checks list them.
+Each part is listed by name, where the drive's fitted pieces of a CAD part count as the
+part, but a part built in pieces, such as a hohlraum part, is listed by its pieces, such
+as the wall and caps.
 """
 surface_names(t::Target) = unique!([_is_piece(c) ? c.name : c.part for c in t.components if c.kind === :surface])
 
-# Whether `c` is a piece of a part made in pieces (named `<part>_<piece>`; a hohlraum
-# part's), as opposed to a whole part or a fitted piece of a CAD part (`<part>/cyl1`, …).
+# Return whether `c` is a piece of a part built in pieces, such as a hohlraum part, named
+# `<part>_<piece>`. A whole part or a fitted piece of a CAD part (`<part>/cyl1`, …) is not.
 _is_piece(c::Component) = c.part !== c.name && startswith(String(c.name), String(c.part) * "_")
 
-# The component of `names` that a name in a diagnostic definition (written for a hohlraum's
-# pieces: `leh_top`) refers to: itself when the target has it, else the first hohlraum
-# part's piece of that name (`hohlraum_leh_top`), else itself.
+# Return the component in `names` that a diagnostic-definition name refers to. Such names
+# are written for hohlraum pieces, such as `leh_top`. The result is the name itself when
+# the target has it, or the first hohlraum part's piece with that name
+# (`hohlraum_leh_top`), or the name itself otherwise.
 function _piece_named(names, n::Symbol)
     n in names && return n
     k = findfirst(m -> endswith(String(m), "_" * String(n)), names)
     return k === nothing ? n : names[k]
 end
 
-# A diagnostic's view (`Briareus.diagnostic`) on a target with components `names`: the
-# components it refers to (`through`, `center`, `area`) resolved with `_piece_named`, with
-# a separate cache; the view itself when it refers to none the target lacks.
+# Return a diagnostic view (`Briareus.diagnostic`) on a target with components `names`.
+# The referenced components (`through`, `center`, `area`) are resolved with
+# `_piece_named`, and the result has a separate cache. The view itself is returned when it
+# refers to no component that the target lacks.
 function _view_on(v, names)
     T = typeof(v)
     refs = (:through, :center, :area)

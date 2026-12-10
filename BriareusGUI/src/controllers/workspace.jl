@@ -38,23 +38,30 @@ end
 """
     session_state(sess::DesignSession) -> Dict{String,Any}
 
-The design as plain data, ready for TOML: the target (element sizes, parts with their
-windows, what is left out, the active foil), the beams (each beam's port, aim, power, focus, spot, cone and
-quad, group, whether it is on, and whether its unconverted 1ω and 2ω light takes part),
-the frame each beam aims in and its aim there, the settings of the drive (beam model
-included), the optimization, the clearance check, the TaLIS checks and the placement
-sweep, the diagnostics a drive history records (their ids; a session file carries their
-definitions too, see [`save_session`](@ref)), the pulses the beams fire (a pulse table's
-data itself, its keys' times and powers, so the session opens without the CSV file, or
-the pulse shape and its step; see [`load_pulses!`](@ref)), and the 3D view's coloring, beam
-drawing (which beams' 1ω, 2ω and 3ω light is drawn), cutaway, component display modes and
-frame axes. It also holds the window as it was left (`window`): the 3D view's camera
-pose and projection (`ViewState`'s `camera`), whether the drive shows the 3D view, the
-map or the x-ray image (and the image's camera), and the Time tab's chart, so a session
-reopens as it was; the edit history leaves these out (they are not undo steps).
-Results are not part of it; they are computed again, and neither are the selection,
-the model tree's expanded nodes or the beam table's sort. Restore it with
-[`restore!`](@ref); the edit history ([`record!`](@ref)) holds the same snapshots.
+Return the design as plain data, ready for TOML. The state contains these sections.
+
+- Target: element sizes, parts with their windows, excluded components, and the active
+  foil.
+- Beams: each beam's port, aim, power, focus, spot, cone, quad, group, enabled flag, and
+  unconverted 1ω and 2ω participation, together with the frame that each beam aims in
+  and its aim in that frame.
+- Settings: the drive (beam model included), optimization, clearance check, TaLIS
+  checks, and placement sweep.
+- Diagnostics: the ids of the diagnostics that a drive history records. A session file
+  also contains their definitions (see [`save_session`](@ref)).
+- Pulses: the beam pulses, stored as the pulse-table data itself (the times and powers
+  for each key, so the session opens without the CSV file) or as the pulse shape and its
+  step (see [`load_pulses!`](@ref)).
+- View: the 3D-view coloring, beam drawing (which beams have their 1ω, 2ω, and 3ω light
+  drawn), cutaway, component display modes, and frame axes.
+- Window (`window`): the window as it was left, so a session reopens unchanged. This
+  includes the 3D-view camera pose and projection (`ViewState`'s `camera`), whether the
+  drive shows the 3D view, map, or x-ray image (and the image camera), and the Time tab
+  chart. The edit history excludes this section, because it is not an undo step.
+
+Results are not stored and are computed again. The selection, the model tree's expanded
+nodes, and the beam table's sort order are not stored either. Restore the state with
+[`restore!`](@ref); the edit history ([`record!`](@ref)) stores the same snapshots.
 """
 function session_state(sess::DesignSession)
     ts, bt, dr, op, rv, tl = sess.target, sess.beams, sess.drive, sess.optimize, sess.review, sess.talis
@@ -146,8 +153,9 @@ step) leaves the window as it is.
 """
 restore!(sess::DesignSession, state::AbstractDict) = _restore!(sess, state, false)
 
-# `keep_target`: the state's target section is the design's (an undo step's): the target
-# is kept unless a build, remeshing, capsule fit or rejected edit is in flight.
+# With `keep_target`, as for an undo step, the state's target section matches the design,
+# and the target is kept unless a build, remeshing, capsule fit, or rejected edit is in
+# flight.
 function _restore!(sess::DesignSession, state::AbstractDict, keep_target::Bool)
     get(state, "format", "") == SESSION_FORMAT ||
         throw(ArgumentError("not a $SESSION_FORMAT (format \"$(get(state, "format", ""))\")"))
@@ -159,7 +167,7 @@ function _restore!(sess::DesignSession, state::AbstractDict, keep_target::Bool)
     t = state["target"]
     mesh = MeshSpec(t["mesh"]["h"], t["mesh"]["capsule_h"])
     parts = PartSpec[_state_part(p) for p in t["parts"]]
-    # (an undo step whose target is the design's, built and settled, keeps it as it is)
+    # An undo step whose target matches the built, settled design keeps the target.
     if !(keep_target && !ts.building[] && isempty(ts.pending[]) && isempty(ts.fitting[]) && isempty(ts.error[]))
         _cancel_fits!(ts)                 # a capsule fit in flight was for another design
         _try_build!(ts; mesh, parts, excluded = Set(_syms(t["excluded"]))) ||
@@ -248,8 +256,8 @@ function _restore!(sess::DesignSession, state::AbstractDict, keep_target::Bool)
     return sess
 end
 
-# The view section of a session state (`session_state`): the coloring, the beam drawing,
-# the cut, the display modes, the frame axes.
+# Restore the view section of a session state (`session_state`): the coloring, beam
+# drawing, cut, display modes, and frame axes.
 function _restore_view!(sess::DesignSession, v::AbstractDict)
     vs = sess.view
     _assign!(vs.color, Symbol(v["color"]))
@@ -417,11 +425,11 @@ end
 
 # ---------------------------------------------------------------- diagnostic definitions in sessions
 
-# The definition of each recorded diagnostic the session can build, by id: `file` (the
-# file that defines it), `chain` (the files it was resolved from), `origin` (builtin,
-# user, session) and `definition` (`diagnostic_table`). Each CSV file is named
-# `diagnostics/<sha256>.csv` and listed in `csvs` (hash => file) when `embed`, else
-# referenced by its path.
+# Return the definition of each recorded diagnostic that the session can build, by id.
+# Each entry has `file` (the defining file), `chain` (the files used to resolve it),
+# `origin` (builtin, user, or session), and `definition` (`diagnostic_table`). With
+# `embed`, each CSV file is named `diagnostics/<sha256>.csv` and listed in `csvs`
+# (hash => file); otherwise it is referenced by its path.
 function _diagnostic_state(sess::DesignSession, csvs; embed::Bool)
     rows = Dict(r.id => r for r in diagnostic_catalog(sess))
     out = Dict{String,Any}()
@@ -488,18 +496,18 @@ end
 
 Write the design ([`session_state`](@ref), view included) to a session file.
 
-- `embed = true` (a `.briar` file): a zip archive of the design as TOML
-  (`session.toml`) and a copy of every CAD file it reads (`cad/<sha256>.<ext>`: STL
-  parts, VisRad workspaces), so the file opens on another computer. A file used by
-  several parts is stored once. The definition of each diagnostic the design records
+- `embed = true` (a `.briar` file): a zip archive with the design as TOML
+  (`session.toml`) and a copy of every CAD file that the design uses, such as STL parts
+  and VisRad workspaces (`cad/<sha256>.<ext>`), so the file opens on another computer. A
+  file used by several parts is stored once. The definition of each recorded diagnostic
   is saved in the TOML (`diagnostic_table`) with its CSV files
-  (`diagnostics/<sha256>.csv`), so the session records the same instruments
-  anywhere; the status names those from outside the built-ins and those not public,
-  which the file then carries.
-- `embed = false` (a `.briar.toml` file): only the TOML, plain text that can be read
-  and edited by hand. CAD parts are referenced by path, so the file travels without
-  its geometry (for CAD that may not leave the computer it is on); diagnostic
-  definitions are saved in it, their CSV files referenced by path.
+  (`diagnostics/<sha256>.csv`), so the session records the same instruments on any
+  computer. The status lists the definitions from outside the built-ins and the
+  non-public definitions that the file then contains.
+- `embed = false` (a `.briar.toml` file): only the TOML, as plain text that can be read
+  and edited by hand. CAD parts are referenced by path, so the file travels without the
+  geometry, for CAD that may not leave its computer. Diagnostic definitions are saved in
+  the file, with their CSV files referenced by path.
 
 Either way each CAD part records the path it was read from and its content's SHA-256,
 which [`load_session!`](@ref) checks.
@@ -538,7 +546,7 @@ function save_session(path::AbstractString, sess::DesignSession; embed::Bool = !
     return path
 end
 
-# What a saved session carries of diagnostic definitions beyond the built-ins.
+# Return a status note on the saved diagnostic definitions from outside the built-ins.
 function _diagnostics_note(state)
     defs = get(state, "diagnostic_definitions", Dict())
     other = sort([id for (id, e) in defs if e["origin"] != "builtin"])
@@ -547,9 +555,9 @@ function _diagnostics_note(state)
            (isempty(private) ? "" : "; not public: " * join(private, ", "))
 end
 
-# Point a saved CAD reference at a file the session reads: the embedded copy when the
-# archive has one (extracted to the cache), else the path itself. Returns that file and
-# whether its source on disk differs from what was saved.
+# Resolve a saved CAD reference to the file that the session uses: the embedded copy when
+# the archive has one (extracted to the cache), or the saved path otherwise. Return that
+# file and whether its source on disk differs from the saved content.
 function _resolve_cad!(sess::DesignSession, zr, source::AbstractString, hash)
     hash === nothing && return String(source), false
     changed = isfile(source) && _sha256(source) != hash
@@ -577,17 +585,18 @@ Read a session file written by [`save_session`](@ref) (a `.briar` archive or a
 results are cleared first with [`clear_design!`](@ref). The edit history restarts at the
 loaded design.
 
-A CAD file embedded in the archive is the one the design reads (extracted to a cache
-folder; [`cad_source`](@ref) gives the path it was saved from). When that source still
-exists but its content changed since the save, the copy is kept and the source is listed
-in `sess.cad_changed`; [`reload_cad_sources!`](@ref) switches to the sources and
-[`relink_cad!`](@ref) to another file. A session saved without its CAD reads each
-file from its path; the status names those whose content changed since the save.
+The design uses the CAD files embedded in the archive, extracted to a cache folder;
+[`cad_source`](@ref) gives the original path at save time. When that source still exists
+but its content changed after the save, the copy is kept and the source is listed in
+`sess.cad_changed`. [`reload_cad_sources!`](@ref) switches to the sources, and
+[`relink_cad!`](@ref) switches to another file. A session saved without its CAD loads
+each file from its path, and the status lists the files whose content changed after the
+save.
 
-The diagnostic definitions saved with the session are the ones its drive histories
-use; the status names those that differ from the search path's definition of the same
-id (the keys are in `diagnostic_catalog`), and [`use_path_diagnostic!`](@ref) switches
-to the search path's.
+The drive histories use the diagnostic definitions saved with the session. The status
+lists the definitions that differ from the search-path definition with the same id (the
+keys are in `diagnostic_catalog`), and [`use_path_diagnostic!`](@ref) switches to the
+search-path definition.
 """
 function load_session!(sess::DesignSession, path::AbstractString)
     bytes = read(path)
@@ -634,9 +643,9 @@ end
 """
     relink_cad!(sess::DesignSession, file, newfile) -> Bool
 
-Read every CAD part that reads `file` (and the VisRad export template, if it is `file`)
-from `newfile` instead, and rebuild the target. Returns whether the target accepted it
-(an error is in `sess.target.error` otherwise, and the design is unchanged).
+Load every CAD part that uses `file`, and the VisRad export template if it is `file`, from
+`newfile` instead, and rebuild the target. Return whether the target accepted the change.
+Otherwise `sess.target.error` contains the error, and the design is unchanged.
 """
 function relink_cad!(sess::DesignSession, file::AbstractString, newfile::AbstractString)
     ts = sess.target
@@ -673,18 +682,19 @@ noted, the last one becomes an undo step (and the redo steps are dropped). Retur
 whether a step was added. A window calls this after every event, so any edit (a field,
 a preset, an applied optimization, loaded pulses) can be undone.
 
-The history holds what a session saves ([`session_state`](@ref)), view included: a
-change of display mode, cutaway, beam drawing, hidden beams, drawn colors or frame axes
-is a step of the one history, so undo takes back the last thing done, whichever it was,
-and view state keyed to part names follows the undo of a rename. The camera, the
-selection and the model tree's expanded nodes are not saved and not steps, and the
-window as it was left (the camera, the drive's view, the Time chart) is saved but not a
-step: an undo leaves it as it is. An undo
-that changes only the view leaves the target as it is (no rebuild). Consecutive changes
-of the same numeric view settings and nothing else (a cutaway slider dragged) merge
-into one step, so the step returns to where the drag started. The diagnostics a drive
-history records (ticked in the list) are saved but not steps: an undo keeps them as
-they are.
+The history stores the same state that a session saves ([`session_state`](@ref)),
+including the view. A change of display mode, cutaway, beam drawing, hidden beams, drawn
+colors, or frame axes is a step in the single history, so undo reverts the most recent
+change of any kind, and view state keyed to part names follows the undo of a rename. The
+camera, selection, and model tree's expanded nodes are neither saved nor recorded as
+steps. The window as it was left (the camera, drive view, and Time chart) is saved but
+is not a step, so an undo leaves it unchanged.
+
+An undo that changes only the view leaves the target unchanged, without a rebuild.
+Consecutive changes to the same numeric view settings and nothing else, such as dragging
+a cutaway slider, merge into one step, so undo returns to the start of the drag. The
+diagnostics that a drive history records (checked in the list) are saved but are not
+steps, so an undo leaves them unchanged.
 """
 function record!(sess::DesignSession)
     h = sess.history
@@ -739,8 +749,8 @@ function redo!(sess::DesignSession)
     return true
 end
 
-# A snapshot of the edit history: the session state without the diagnostics recorded
-# and the window (camera, views and charts), which are not undo steps.
+# Return an edit-history snapshot: the session state without the recorded diagnostics and
+# the window (camera, views, and charts), which are not undo steps.
 function _history_state(sess::DesignSession)
     state = session_state(sess)
     delete!(state["time"], "diagnostics")
@@ -748,9 +758,9 @@ function _history_state(sess::DesignSession)
     return state
 end
 
-# A snapshot of the design as it is, which `current` matches once it is noted: the
-# count of changes is read first, so a change made while the snapshot is taken counts
-# as one after it.
+# Return a snapshot of the current design, which `current` matches once it is recorded.
+# The change count is read first, so a change made while the snapshot is taken counts as
+# a later change.
 function _snapshot!(sess::DesignSession)
     n = sess.history.changes[]
     state = _history_state(sess)
@@ -758,8 +768,8 @@ function _snapshot!(sess::DesignSession)
     return state
 end
 
-# The view keys whose values changed from state `a` to `b` when only numeric view
-# settings changed (a slider's), else `nothing`.
+# Return the view keys whose values changed from state `a` to `b` when only numeric view
+# settings changed, as with a slider, or `nothing` otherwise.
 function _numeric_view_change(a, b)
     all(k -> k == "view" || isequal(get(a, k, nothing), get(b, k, nothing)), union(keys(a), keys(b))) ||
         return nothing
@@ -770,17 +780,18 @@ function _numeric_view_change(a, b)
     return ks
 end
 
-# A step of the history: only the view when nothing else differs from the current state
-# (the design and its target stay as they are), else the whole state, the target kept
-# when its section is the current one (a beam or setting edit undone). `current` is the
-# design as it is: undo and redo record it first.
+# Step the history to `state`. When only the view differs from the current state, restore
+# only the view and leave the design and target unchanged. Otherwise restore the whole
+# state, and keep the target when its section matches the current one, as when undoing a
+# beam or setting edit. `current` is the current design, which undo and redo record
+# first.
 function _step_to!(sess::DesignSession, state)
     cur = sess.history.current
     if cur !== nothing && all(k -> k == "view" || isequal(get(state, k, nothing), get(cur, k, nothing)),
                               union(keys(state), keys(cur)))
         _restore_view!(sess, state["view"])
     else
-        # The ticked diagnostics stay as they are, since they are not steps.
+        # The checked diagnostics stay unchanged, since they are not steps.
         tm = merge(get(state, "time", Dict{String,Any}()),
                    Dict{String,Any}("diagnostics" => copy(sess.time.diagnostics[])))
         _restore!(sess, merge(state, Dict{String,Any}("time" => tm)),

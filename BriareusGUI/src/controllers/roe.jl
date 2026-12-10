@@ -27,10 +27,11 @@ ROEState() = ROEState(Observable{Union{Nothing,ROEReport}}(nothing), Observable(
 """
     roe_stands_for(bt::BeamTable) -> Dict{String,Int}
 
-The number of facility beams that each beam of the table stands for, for `stands_for` of
-`Briareus.roe_scan`: 4 for each NIF quad held as one beam ([`quads_to_split`](@ref)).
-The scan of such a table then scores the loss of each quad and of one of its four beams,
-as a quarter of the power of the quad. Beams that stand for themselves are left out.
+Return the number of facility beams that each table beam represents, for the
+`stands_for` keyword of `Briareus.roe_scan`. The count is 4 for each NIF quad listed as
+one beam ([`quads_to_split`](@ref)). The scan of such a table then scores the loss of
+each quad, and the loss of one of its four beams as a quarter of the quad power. Beams
+that represent only themselves are omitted.
 """
 function roe_stands_for(bt::BeamTable)
     bs = bt.beams[]
@@ -175,12 +176,13 @@ end
     roe_port_drawing(rs::ROEState, t = nothing) -> Union{Nothing,NamedTuple}
 
 Return the port map data for the Outages tab, as `(; marks, legend)`, or `nothing` before
-a scan. With target `t`, parts are labeled by [`component_text`](@ref). Each mark ([`roe_marks`](@ref)) has a `name` and a position `x`, `y` on the
-unit disk of its hemisphere, and `upper` tells whether that hemisphere is the upper one.
-`tier` is the mark's tier, `beam` is the tier of its single beams, and `picked` tells
-whether the mark belongs to the hypothetical outage. `role` is the mark's role and `badge`
-is the role's badge (`Briareus.role_badges`), which is empty when every mark has the same
-role. `text` is the line shown when the pointer is over the mark.
+a scan. With target `t`, parts are labeled by [`component_text`](@ref). Each mark
+([`roe_marks`](@ref)) has a `name` and a position `x`, `y` on the unit disk of its
+hemisphere, and `upper` is true for the upper hemisphere. `tier` is the mark's tier,
+`beam` is the tier of its single beams, and `picked` is true when the mark belongs to the
+hypothetical outage. `role` is the mark's role, and `badge` is the role badge
+(`Briareus.role_badges`), which is empty when every mark has the same role. `text` is the
+line shown when the pointer is over the mark.
 
 `legend` is the drawing's key. Its `tiers` are the tiers on the map, each with its meaning
 (`(; tier, label)`), and its `notes` are lines about marks, inner dots, picked marks, and

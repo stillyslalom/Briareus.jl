@@ -150,10 +150,10 @@ end
 """
     set_beam_model!(dr::DriveState, model::Symbol; profile = dr.profile[]) -> dr
 
-Deposit the laser with one of [`BEAM_MODELS`](@ref): `:visrad` with `profile` (a
-`VisRadProfile`; a VisRad workspace import sets the workspace's, `visrad_profile`),
-`:fcone` with Briareus's model. `profile` is kept for a later switch back to
-`:visrad`. A change makes the scenario stale.
+Deposit the laser with one of [`BEAM_MODELS`](@ref). `:visrad` uses `profile`, a
+`VisRadProfile`, which a VisRad workspace import sets to the workspace profile
+(`visrad_profile`). `:fcone` uses the Briareus f-cone model. `profile` is kept for a
+later switch back to `:visrad`. A change makes the scenario stale.
 """
 function set_beam_model!(dr::DriveState, model::Symbol; profile::VisRadProfile = dr.profile[])
     model in BEAM_MODELS || throw(ArgumentError("beam model must be one of $BEAM_MODELS"))
@@ -251,21 +251,25 @@ end
 """
     set_cavity!(dr::DriveState, on::Bool; point = dr.cavity_point[], films = dr.films[]) -> dr
 
-Compute the drive on the cavity around `point` (mm) only (`on`), or on the whole target.
-The cavity is what `Briareus.enclosure` keeps: the elements bounding the free space the
-point is in, without the outer faces, end faces and mounting hardware of an imported CAD
-assembly (a NIF CAD workspace's 10⁴–10⁵ elements become a few thousand), so its x-ray
-view factors are within reach. `films` (component names) are left out first: thin
-films a CAD file models as closed solids, such as a capsule tent or an entrance-hole
-window, seal the point into a pocket (they transmit x-rays at their thickness). The
-drive's laser deposition then sees the cavity only (light that would clip outer faces
-passes); the clearance and TaLIS checks keep using the whole target. A CAD cavity is
-open wherever its file is (entrance holes), so its view factors are left raw unless
-aperture parts close its openings: the drive then balances them (`closed = true`,
-`enforce_closure!`), when at most [`CAVITY_MAX_LEAK`](@ref) of the cavity's rays leak,
-and its status says which. A cavity holding hohlraum parts of the design that rays find
-closed balances each of them separately instead (as the whole target's drive does), so
-what it reaches through an entrance hole beyond them keeps its raw rows.
+Compute the drive only on the cavity around `point` (mm) when `on` is set, or on the
+whole target otherwise. The cavity is the element set that `Briareus.enclosure` keeps:
+the elements that bound the free space around the point, without the outer faces, end
+faces, and mounting hardware of an imported CAD assembly. A NIF CAD workspace's 10⁴–10⁵
+elements reduce to a few thousand, which keeps the x-ray view factors affordable.
+
+`films` (component names) are excluded first. These are thin films that a CAD file
+models as closed solids, such as a capsule tent or an entrance-hole window, which would
+otherwise seal the point into a pocket; they transmit x-rays at their thickness. The
+drive's laser deposition then sees only the cavity, so light that would clip outer faces
+passes, while the clearance and TaLIS checks still use the whole target.
+
+A CAD cavity is open wherever its file is open (entrance holes), so its view factors stay
+raw unless aperture parts close its openings. The drive then balances them
+(`closed = true`, `enforce_closure!`) when at most [`CAVITY_MAX_LEAK`](@ref) of the
+cavity's rays leak, and the drive status reports which case applies. When the cavity
+contains hohlraum parts of the design that rays find closed, the drive instead balances
+each part separately, as the whole-target drive does. Elements that the cavity reaches
+through an entrance hole beyond those parts keep their raw rows.
 """
 function set_cavity!(dr::DriveState, on::Bool; point = dr.cavity_point[], films = dr.films[])
     _assign!(dr.cavity_point, Vec3(point...))
@@ -361,14 +365,16 @@ end
 """
     cavity_rows(dr::DriveState) -> Vector{NamedTuple}
 
-What the latest cavity selection kept of each component: rows `(; name, kept, elements,
-area_kept, area)` (element counts and mm²), largest kept area first; empty before one.
+Return the portion of each component that the latest cavity selection kept, as rows
+`(; name, kept, elements, area_kept, area)` with element counts and areas in mm². The
+rows are sorted by kept area, largest first, and the result is empty before any cavity
+selection.
 """
 function cavity_rows(dr::DriveState)
     enc = dr.enclosure[]
     enc === nothing && return NamedTuple[]
     src = enc.source
-    rows = map(Briareus.parts(src)) do p                  # a part split by the drive's fit as one
+    rows = map(Briareus.parts(src)) do p                  # one row per part, even if the drive's fit split it
         es = elements(src, p)
         k = [e for e in es if enc.kept[e]]
         (; name = p, kept = length(k), elements = length(es),
@@ -454,49 +460,57 @@ end
 # The part a scenario observes (`nothing`: none).
 _observed_part(s::Scenario) = (o = _observed_parts(s); isempty(o) ? nothing : first(o))
 
-# The foil a flux-map lookup was made for (`nothing`: none, or a capsule map).
+# Return the foil that a flux-map lookup was built for, or `nothing` when the lookup is
+# missing or is a capsule map.
 _lookup_foil(lk) = lk !== nothing && lk.kind === :foil ? lk.foil : nothing
 
-# The cavities of the design whose view factors the drive balances separately (core
-# `RadiationModel(...; closed)` with one element set per cavity; research notes,
-# "Per-cavity balancing"): one per hohlraum part in the
-# calculations, its closed volume (its profile about its axis, ends included) placed by
-# its frame (`_cavity_volumes`, session_drive.jl). Which elements a cavity holds is decided on
-# the drive's target (`_cavity_elements`), and whether it is closed by rays
+# A design cavity whose view factors the drive balances separately, using the core
+# `RadiationModel(...; closed)` with one element set per cavity (research notes,
+# "Per-cavity balancing"). There is one cavity per hohlraum part in the calculations. Its
+# closed volume is the part profile about its axis, ends included, placed by the part
+# frame (`_cavity_volumes` in session_drive.jl). The cavity elements are found on the
+# drive's target (`_cavity_elements`), and rays determine whether the cavity is closed
 # (`_closed_cavities`).
 struct _CavityVolume
     name::Symbol
     frame::Frame
     length::Float64
-    radius::Float64                           # a cylinder's (and a refused profile's)
+    radius::Float64                           # cylinder radius, also for a rejected profile
     profile::Any                              # a `HohlraumProfile`, or nothing
-    pieces::Set{Symbol}                       # the part's pieces' component names
-    holed::Bool                               # a boundary element left out of the calculations
+    pieces::Set{Symbol}                       # component names of the part pieces
+    holed::Bool                               # whether a boundary element is excluded from the calculations
 end
 
-# Build a scenario for a target and all the beams of the table. Disabled beams are evaluated
-# at zero power, so on/off does not need a rebuild. `observed` (a part or component name,
-# [`observed_name`](@ref)) is the surface the radiation model observes; `cavities`
-# (`_cavity_volumes`) are the design's cavities, whose view factors are balanced separately
-# when rays find it closed (`_closed_cavities`). Every target gets a radiation model for the
-# B/H fields, unless it is too large for its view factors (`radiation_size`: laser only).
-# With `cavity = (point, films)` the scenario is built on the cavity around the point (see
-# `set_cavity!`); a pocket sealed by a film is opened by leaving that film out too
-# (`_open_cavity`), and a point in the open, where most of its rays escape as for a
-# backlighter foil and its shields, keeps the whole target. The cavity is balanced per
-# cavity of `cavities` it holds that rays find closed, else as one when apertures close it
-# (`_cavity_closure`). `profile` is the beam model of the deposition: `nothing` for the
-# f-cone, or a `VisRadProfile` for the VisRad model (see `set_beam_model!`).
-# `references` (CAD part name => file facets, `_fit_references`) splits those parts into
-# their fitted curved pieces in the drive's target (`_fitted_target`). `foil`: the
-# backlighter foil of the flux map (`active_foil`). Returns `(; s,
-# lookup, enc, index, film, escape, closed, leak, cavities)`: the scenario, its flux-map
-# lookup, the cavity's enclosure and the target element of each drive element (`nothing`
-# when the drive's elements are the target's), the film found (`nothing` without a
-# cavity), the point's escaping fraction, whether view factors were balanced, the
-# cavity's leaking fraction (`open_fraction`; `NaN` without a cavity) and whether it has
-# apertures, as `(; fraction, apertures)`, and each of `cavities` on the drive's target
-# (`_closed_cavities`; empty with a cavity point or no radiation model).
+# Build a scenario for a target and all the table beams. Disabled beams are evaluated at
+# zero power, so switching beams on or off does not need a rebuild. `observed` is the part
+# or component name of the surface that the radiation model observes
+# ([`observed_name`](@ref)). `cavities` (`_cavity_volumes`) are the design cavities, whose
+# view factors are balanced separately when rays find a cavity closed
+# (`_closed_cavities`). Every target gets a radiation model for the B/H fields unless it is
+# too large for its view factors, in which case the drive is laser only (`radiation_size`).
+#
+# With `cavity = (point, films)`, the scenario is built on the cavity around the point
+# (see `set_cavity!`). A pocket sealed by a film is opened by also excluding that film
+# (`_open_cavity`). A point in the open, where most of its rays escape, as for a
+# backlighter foil and its shields, keeps the whole target. The drive balances each
+# contained cavity from `cavities` that rays find closed, or otherwise balances the whole
+# enclosure when apertures close it (`_cavity_closure`).
+#
+# `profile` is the deposition beam model: `nothing` for the f-cone, or a `VisRadProfile`
+# for the VisRad model (see `set_beam_model!`). `references` (CAD part name => file facets,
+# `_fit_references`) splits those parts into their fitted curved pieces in the drive's
+# target (`_fitted_target`). `foil` is the flux-map backlighter foil (`active_foil`). The
+# result is `(; s, lookup, enc, index, film, escape, closed, leak, cavities)`.
+# - `s` and `lookup`: the scenario and its flux-map lookup.
+# - `enc` and `index`: the cavity enclosure and the target element of each drive element,
+#   or `nothing` when the drive elements are the target elements.
+# - `film`: the film found, or `nothing` without a cavity.
+# - `escape`: the escaping fraction at the point.
+# - `closed`: whether the view factors were balanced.
+# - `leak`: `(; fraction, apertures)`, the cavity leak fraction (`open_fraction`, `NaN`
+#   without a cavity) and whether the cavity has apertures.
+# - `cavities`: each entry of `cavities` on the drive's target (`_closed_cavities`), or
+#   empty with a cavity point or without a radiation model.
 function _build_scenario(t::Target, beams::Vector{Beam{Float64}}; cavities = _CavityVolume[],
                          radiation::Union{Bool,Nothing} = nothing, cavity = nothing,
                          profile::Union{Nothing,VisRadProfile} = nothing,
@@ -507,12 +521,12 @@ function _build_scenario(t::Target, beams::Vector{Beam{Float64}}; cavities = _Ca
     closed = false
     escape = NaN
     leak = (; fraction = NaN, apertures = false)
-    # (the fit serves the x-ray view factors only)
+    # The fit is used only for the x-ray view factors.
     t, fmap = radiation === false || !radiation_size(t).feasible && cavity === nothing ?
               (t, nothing) : _fitted_target(t, references)
     if cavity !== nothing
-        # the parts are meshed to their element sizes already, so the selection runs on
-        # elements (`visrad_target(...; inside)` selects on CAD facets before remeshing)
+        # The parts are already meshed to their element sizes, so the selection runs on
+        # elements. `visrad_target(...; inside)` selects on CAD facets before remeshing.
         enc, index, film = _open_cavity(t, cavity...)
         escape = enc.escape
         if escape > CAVITY_MAX_ESCAPE
@@ -529,10 +543,11 @@ function _build_scenario(t::Target, beams::Vector{Beam{Float64}}; cavities = _Ca
     if enc === nothing
         closed = _closure_kw(t, cs)
     else
-        # The hohlraum parts of the cavity that rays find closed are each balanced
-        # separately, as those of the whole design are, and the enclosure is not balanced.
-        # What the enclosure reaches through an entrance hole, outside the hohlraum, keeps
-        # its raw rows. Otherwise the enclosure is balanced as one.
+        # The drive balances each hohlraum part of the cavity that rays find closed
+        # separately, as for the whole design, and leaves the enclosure unbalanced.
+        # Elements that the enclosure reaches through an entrance hole, outside the
+        # hohlraum, keep their raw rows. Without such parts, the drive balances the
+        # enclosure as a whole.
         cs = filter(c -> !isempty(c.elements), cs)
         if any(c -> c.balanced, cs)
             closed = _closure_kw(t, cs)
@@ -547,31 +562,33 @@ function _build_scenario(t::Target, beams::Vector{Beam{Float64}}; cavities = _Ca
 end
 
 """
-The largest fraction of the rays from the cavity point that may escape for the drive to
-use the cavity: above it the point is in the open (a backlighter foil's side of the
-chamber) and the drive keeps the whole target.
+The largest fraction of rays from the cavity point that may escape for the drive to use
+the cavity. Above it, the point is in the open, such as on the backlighter-foil side of
+the chamber, and the drive keeps the whole target.
 """
 const CAVITY_MAX_ESCAPE = 0.5
 
+# The leak threshold is set from the fractions measured in the research notes ("Closure on
+# bored, windowed and CAD cavities").
 """
-The largest fraction of a cavity's diffuse rays that may leak (`Briareus.open_fraction`
-of the cavity selected, apertures stopping the rays) for the drive to balance the view
-factors of a cavity that has apertures (`closed = true`, `enforce_closure!`), and of
-each cavity of the design's hohlraum parts (each balanced separately). Adding
-apertures is the user's declaration that they close the cavity's openings; this guard
-keeps a cavity with an opening left without one, or with an aperture facing out of the
-cavity (dropped by the selection), unbalanced. The value is an engineering default set
-from the fractions measured in the research notes ("Closure on bored, windowed and CAD
-cavities"); no facility criterion sets it. Cracks where meshes meet, 2–7 × 10⁻⁴
-(2.7 × 10⁻³ on a coarse hohlraum before its entrance holes took the caps' count), and a
-40 µm waist gap, 4 × 10⁻³, lie below it; the two open LEHs of a CAD cavity, 7 × 10⁻²,
-lie well above it.
+The largest fraction of a cavity's diffuse rays that may leak for the drive to balance
+the view factors (`closed = true`, `enforce_closure!`). The fraction is
+`Briareus.open_fraction` of the selected cavity, with apertures stopping the rays. The
+limit applies to a cavity that has apertures and to each cavity of the design's hohlraum
+parts, which are balanced separately. Adding apertures declares that they close the
+cavity's openings, and this guard leaves a cavity unbalanced when an opening has no
+aperture or when an aperture faces out of the cavity and the selection drops it.
+
+The value is an engineering default set from measured leak fractions; no facility
+criterion sets it. Cracks where meshes meet (2–7 × 10⁻⁴, or 2.7 × 10⁻³ on a coarse
+hohlraum before its entrance holes used the cap element count) and a 40 µm waist gap
+(4 × 10⁻³) lie below it. The two open LEHs of a CAD cavity (7 × 10⁻²) lie well above it.
 """
 const CAVITY_MAX_LEAK = 1e-2
 
-# Whether the drive balances the view factors of the cavity `t`: when it has apertures
-# (the user's declaration that they close it) and they do (`CAVITY_MAX_LEAK`). Returns
-# `(closed, (; fraction, apertures))`.
+# Return whether the drive balances the view factors of the cavity `t`, which requires
+# apertures (the user's declaration that they close the cavity) that do close it within
+# `CAVITY_MAX_LEAK`. The result is `(closed, (; fraction, apertures))`.
 function _cavity_closure(t::Target)
     apertures = any(c -> c.kind === :aperture, t.components)
     fraction = open_fraction(t).fraction
@@ -716,19 +733,19 @@ end
 
 # ---------------------------------------------------------------- evaluation
 
-# Evaluate beams on a scenario: deposition, radiosity, modes, power accounting and map.
-# `ratio` is `nothing` or the unconverted power fractions per beam, `(; omega1, omega2)`
-# as vectors, deposited with `colors`. The `UnconvertedColor`s give the footprints and the
-# absorption and x-ray conversion relative to 3ω.
+# Evaluate beams on a scenario, computing the deposition, radiosity, modes, power
+# accounting, and map. `ratio` is `nothing` or the unconverted power fractions per beam,
+# `(; omega1, omega2)` as vectors, deposited with `colors`. The `UnconvertedColor`s give
+# the footprints and the absorption and x-ray conversion relative to 3ω.
 #
 # With unconverted light, the evaluation's deposition is the absorbed power of every
-# color (what the laser coloring, power accounting and back-side losses show:
-# `unconverted_deposition` has applied each color's `absorption`). The x-ray source is
-# kept per color: the 3ω power at the material's conversion, each unconverted color's at
-# the material's conversion (at the absorbed flux of that color) times the color's
-# `conversion`, as `solve`'s `unconverted` takes it. The capsule flux of the evaluation
-# goes through the scenario's linear response with the equivalent 3ω power P₃ + Σ c P_c,
-# which is exact there: that response holds only conversions independent of intensity.
+# color, which the laser coloring, power accounting, and back-side losses display;
+# `unconverted_deposition` has already applied each color's `absorption`. The x-ray source
+# is kept per color. The 3ω power uses the material conversion, and each unconverted color
+# uses the material conversion at that color's absorbed flux times the color's
+# `conversion`, as `solve`'s `unconverted` keyword expects. The evaluation's capsule flux
+# goes through the scenario's linear response with the equivalent 3ω power P₃ + Σ c P_c.
+# This is exact, because that response contains only intensity-independent conversions.
 function _evaluate_drive(s::Scenario, beams, lookup, spot_radius::Real; ratio = nothing,
                          colors = nif_unconverted(), foil = _lookup_foil(lookup), cavities = ())
     t0 = time()
@@ -814,12 +831,14 @@ end
 """
     power_rows(ev::Evaluation; minor = 1e-3) -> Vector{NamedTuple}
 
-Laser power accounting rows `(; name, power, fraction)` (TW, fraction of delivered), as
-`Briareus.report` prints them: each part's absorbed power and back-side (outside) loss,
-in the target's order and named as in the model tree, with the parts below `minor` × the
-delivered power summed on one row; then the residual (delivered less absorbed and
-clipped), when not below that fraction, as `missed` (positive: light that strikes nothing) or `quadrature excess`
-(negative: the deposition quadrature counts more power than the beams deliver).
+Return the laser power accounting rows `(; name, power, fraction)` (TW, and fraction of
+the delivered power) that `Briareus.report` lists. The rows give each part's absorbed
+power and back-side (outside) loss in target order, named as in the model tree. Parts
+below `minor` × the delivered power are summed on one row. The last row is the residual,
+delivered less absorbed and clipped power, when it is not below that fraction. A positive
+residual is `missed`, light that strikes nothing. A negative residual is
+`quadrature excess`, where the deposition quadrature counts more power than the beams
+deliver.
 """
 function power_rows(ev::Evaluation; minor::Real = 1e-3)
     t = ev.scenario.target
@@ -954,9 +973,9 @@ function drive_summary(res::DriveResult; short::Bool = false)
         return _nobreak(@sprintf("spot %.3g W/cm², rms %.1f%%, %.0f%% of the power in r ≤ %.2g mm",
                                  s.mean, 100 * s.rms, 100 * s.fraction, s.radius))
     end
-    # No observed surface (a shock tube, an opacity sample's halfraum, a CAD target whose
-    # capsule has no role): the x-ray drive is the walls' temperature, or without hohlraum
-    # walls that of the mean flux on every surface.
+    # Without an observed surface, such as in a shock tube, an opacity-sample halfraum, or a
+    # CAD target whose capsule has no role, the x-ray drive is the wall temperature. Without
+    # hohlraum walls, it is the temperature of the mean flux on every surface.
     d = res.evaluation.deposition
     res.solution === nothing &&
         return _nobreak(@sprintf("%.4g TW delivered (laser only: no x-ray drive)", d.delivered))
@@ -966,8 +985,8 @@ function drive_summary(res::DriveResult; short::Bool = false)
     return _nobreak(@sprintf("%.4g TW delivered, %s %.0f eV", d.delivered, what, Tr))
 end
 
-# The radiation temperature (eV) of the area-mean incident x-ray flux on the surfaces of
-# solution `sol` (its apertures left out).
+# Return the radiation temperature (eV) of the area-mean incident x-ray flux on the
+# surfaces in solution `sol`, excluding apertures.
 function _mean_surface_Tr(sol)
     t = sol.model.target
     es = [e for e in 1:nelements(t) if t.components[t.elem_comp[e]].kind !== :aperture]
@@ -980,31 +999,36 @@ end
 # The time panel's state (its logic is in timeline.jl, after the session).
 
 """
-Charts of the time panel: `:pulses` (laser power per beam group), `:drive` (capsule
-Tᵣ, the recorded diagnostics' Tᵣ and a_l/a_0), `:diagnostics` (each recorded
-diagnostic's Tᵣ and intensity), `:energy` (where the laser energy has gone by each time),
-`:irradiance` (the peak irradiance of the unconverted light on each part against the
-plasma threshold, see [`start_irradiance!`](@ref)) and `:retune` (the latest retune's
-reference and retuned powers and its mode 1).
+The time-panel charts.
+
+- `:pulses`: laser power per beam group.
+- `:drive`: capsule Tᵣ, recorded diagnostic Tᵣ, and a_l/a_0.
+- `:diagnostics`: Tᵣ and intensity for each recorded diagnostic.
+- `:energy`: the laser energy distribution at each time.
+- `:irradiance`: the peak unconverted irradiance on each part against the plasma
+  threshold (see [`start_irradiance!`](@ref)).
+- `:retune`: the reference and retuned powers from the latest retune, with its mode 1.
 """
 const TIME_CHARTS = (:pulses, :drive, :diagnostics, :energy, :irradiance, :retune)
 
 const TIME_CHART_LABELS = Dict(:pulses => "Pulses", :drive => "Drive history", :diagnostics => "Diagnostics",
                                :energy => "Energy", :irradiance => "Irradiance", :retune => "Retune")
 
+# Sources for the prepulse window and the threshold: research notes, "Unconverted light
+# over time".
 """
-The prepulse of a new session: off (no 1ω or 2ω power), on from -5 to 0 ns once given a
-power. The window is an *engineering default*: the NIF User Guide (§4.4) puts the 1ω
-prepulse above 10⁸ W/cm² 3–5 ns before the nominal start of the pulse, with no level
-given (research notes, "Unconverted light over time").
+The prepulse in a new session. It is off (no 1ω or 2ω power), and it runs from -5 to 0
+ns once it is given a power. The window is an *engineering default*. The NIF User Guide
+(§4.4) places the 1ω prepulse above 10⁸ W/cm² 3–5 ns before the nominal pulse start and
+gives no level.
 """
 const DEFAULT_PREPULSE = (0.0, 0.0, -5.0, 0.0)
 
 """
-The irradiance threshold of the checks in a new session, 10⁸ W/cm²: an *engineering
-default* (confidence low), the NIF User Guide's general guideline for the onset of
-weakly ionized plasma on a metal surface (§4.4), as in Briareus's `specular_check` and
-`preplasma_check`. Research notes, "Unconverted light over time".
+The irradiance threshold for the checks in a new session, 10⁸ W/cm². It is an
+*engineering default* (confidence low), taken from the NIF User Guide's general
+guideline for the onset of weakly ionized plasma on a metal surface (§4.4), as in the
+Briareus `specular_check` and `preplasma_check`.
 """
 const DEFAULT_THRESHOLD = 1e8
 

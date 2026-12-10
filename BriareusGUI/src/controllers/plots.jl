@@ -60,7 +60,8 @@ Convert plot data to values that a JSON writer accepts without options. A `Named
 dictionary becomes a `Dict{String,Any}`, a symbol becomes a string, and a range or tuple
 becomes a vector. A number that is not finite becomes `nothing`, which JSON writes as
 `null`. A matrix `A` becomes a vector of rows, so that element `[j][i]` of the result is
-`A[i, j]`: for an image with `values[i, j]` at `(x[i], y[j])`, each row holds one `y`.
+`A[i, j]`. For an image with `values[i, j]` at `(x[i], y[j])`, each row then contains
+the values at one `y`.
 """
 json_ready(x::AbstractString) = String(x)
 json_ready(x::Symbol) = String(x)
@@ -88,18 +89,18 @@ function plot_payload(sess::DesignSession, name::Symbol; kwargs...)
     return data === nothing ? nothing : json_ready(data)
 end
 
-# A CSV field: quoted when it contains a comma, a quote, or a line break (RFC 4180).
+# Return a CSV field, quoted when it contains commas, quotes, or line breaks (RFC 4180).
 _csv_field(s::AbstractString) =
     any(c -> c in (',', '"', '\n', '\r'), s) ? "\"" * replace(s, "\"" => "\"\"") * "\"" : String(s)
 
-# A title or label on one comment line.
+# Join a title or label onto one comment line.
 _one_line(s::AbstractString) = replace(s, r"\s*[\r\n]+\s*" => " ")
 
 """
     write_chart_csv(path, chart) -> path
 
 Write a chart ([`time_chart`](@ref), [`sweep_chart`](@ref)) to `path` as CSV. Three comment
-lines give the title, the x-axis label, and the y-axis labels. The table then has one row
+lines give the title, x-axis label, and y-axis labels. The table then has one row
 per point, with the columns `series`, `axis` (`left` or `right`), `x`, and `y`, because
 the series of one chart can have different x values. A chart without series throws an
 `ArgumentError` with the chart's `empty` message.
@@ -124,12 +125,12 @@ end
 """
     write_image_csv(path, image) -> path
 
-Write an image or a map (`(; x, y, values, title)` with `values[i, j]` at `(x[i], y[j])`,
-as [`flux_map`](@ref) and [`diagnostic_image`](@ref) return) to `path` as CSV. A comment
-line gives the title, with the image's `unit` when it has one. The header row holds the x
-coordinates, and each later row holds one y coordinate and the values at that `y`. The
-first header cell names both axes, from the image's `ylabel` and `xlabel` or as `y_mm` and
-`x_mm` without them.
+Write an image or map to `path` as CSV. The image is `(; x, y, values, title)` with
+`values[i, j]` at `(x[i], y[j])`, as returned by [`flux_map`](@ref) and
+[`diagnostic_image`](@ref). A comment line gives the title, with the image's `unit` when
+it has one. The header row contains the x coordinates, and each later row contains one y
+coordinate and the values at that `y`. The first header cell names both axes, from the
+image's `ylabel` and `xlabel`, or as `y_mm` and `x_mm` when the image has no labels.
 """
 function write_image_csv(path::AbstractString, image)
     xl = hasproperty(image, :xlabel) ? _one_line(image.xlabel) : "x_mm"

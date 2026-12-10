@@ -164,26 +164,27 @@ function _hohlraum_components(p::PartSpec, h::Real, frame::Frame)
     return Component[transform(c, frame.R, frame.origin) for c in out]
 end
 
-# A VisRad object's components in the chamber frame (windings repaired toward `toward`,
-# CAD surfaces remeshed into elements of `h`; with `raw` the file's facets as they are;
-# primitives on VisRad's grid unless the part sets a separate element size), kept per
-# workspace version and settings: every edit rebuilds the target, and remeshing a CAD
-# part of 10⁵ facets takes tens of seconds.
-# The key of `_visrad_key`: the file and its modification time, the object, the element
-# size, the point open sheets face, two-sidedness, albedo, conversion, the part and `raw`.
+# A cache of VisRad object components in the chamber frame, per workspace version and
+# settings. Windings are repaired toward `toward`, and CAD surfaces are remeshed into
+# elements of `h`, or kept as the file facets with `raw`. Primitives use the VisRad grid
+# unless the part sets a separate element size. The cache matters because every edit
+# rebuilds the target, and remeshing a CAD part of 10⁵ facets takes tens of seconds.
+# The `_visrad_key` key contains the file and its modification time, the object, the
+# element size, the point that open sheets face, two-sidedness, albedo, conversion, the
+# part, and `raw`.
 const _VrwPartKey = Tuple{String,Float64,String,Float64,Union{Nothing,NTuple{3,Float64}},Bool,Float64,Float64,
                           Symbol,Bool}
 const _VRW_PARTS = _LRU{_VrwPartKey,Vector{Component}}(_CAD_PARTS_KEPT)
 
-# `cache[key]`, computed by `f()` outside the lock when missing (parts mesh in parallel,
-# and a long meshing never holds up the GUI thread's lookups of other parts). A key
-# being computed is computed once: other callers wait for it (an edit made while a
-# part remeshes in the background asks for the same part again).
+# Return `cache[key]`, computed by `f()` outside the lock when missing, so parts mesh in
+# parallel and a long meshing never delays the GUI thread's lookups of other parts. A key
+# under computation is computed only once, and other callers wait for it, as when an edit
+# made during a background remesh requests the same part again.
 const _INFLIGHT = Dict{Any,Base.Event}()
 
 function _cached(f, cache, key)
-    # (no cache holds `nothing`; the entry is taken under the lock that found it, since
-    # a bounded cache may drop it afterwards)
+    # No cache stores `nothing`. The entry is read under the lock that found it, because a
+    # bounded cache may drop it afterward.
     found, ev, mine = lock(_STL_LOCK) do
         v = get(cache, key, nothing)
         v === nothing || return (v, nothing, false)
@@ -213,12 +214,12 @@ _iscached(cache, key) = lock(() -> haskey(cache, key), _STL_LOCK)
 """
     clear_caches!()
 
-Empty the caches the target builds keep between edits: the components of each part, the
-VisRad workspaces and STL files read, the CAD parts remeshed from them, the built
-targets, and the curved pieces fitted to CAD parts. They release their memory (a remeshed
-NIF CAD workspace holds 10⁵ facets and more), and the next build reads and meshes its CAD
-again; a test calls this for the state of a new process. A part being meshed on a worker
-is stored when it is done.
+Empty the caches that target builds keep between edits. These contain per-part
+components, loaded VisRad workspaces and STL files, CAD parts remeshed from them, built
+targets, and curved pieces fitted to CAD parts. Clearing them releases
+their memory, since a remeshed NIF CAD workspace contains 10⁵ facets or more, and the
+next build loads and meshes its CAD again. Tests call this function to reproduce the
+state of a new process. A part that a worker is meshing is stored when it is done.
 """
 function clear_caches!()
     lock(_STL_LOCK) do
@@ -274,8 +275,8 @@ end
 """
     part_size_tip(p::PartSpec) -> String
 
-Return the tooltip of a part's element-size field. The text states which size the value 0
-selects: the target's element size, or the VisRad grid for a VisRad primitive.
+Return the tooltip of a part's element-size field. The text gives the size that the value
+0 selects, which is the target element size, or the VisRad grid for a VisRad primitive.
 """
 function part_size_tip(p::PartSpec)
     target = "The mesh element size of this part. 0 uses the target's element size (Target ▸ Mesh)."
@@ -337,18 +338,20 @@ function _stl_mesh(p::PartSpec, h, toward; raw::Bool = false)
     end
 end
 
+# The flat-path cost is from the research notes, "Finely faceted curved CAD on the flat
+# path".
 """
     _whole_surface(mesh, reference) -> Union{Nothing,CylinderSurface,SphereSurface}
 
-The cylinder or sphere a remeshed CAD part lies on when the whole part is one
-(`fit_surfaces` on its file's facets, `reference`, whose vertices lie on the true surface;
-every element of `mesh` in that one region), else `nothing`. The part then keeps its name
-and elements and is integrated on the true surface: a tube or shell tessellated in slivers
-otherwise carries hundreds of facets per element, and its view factors cost ~20× more on the
-flat path (research notes, "Finely faceted curved CAD on the flat path"). A part of several
-faces, such as a hohlraum half with its bore, walls and ends, stays one flat component in
-the window, which shows and keys parts; the drive splits it into its fitted pieces in a
-separate target (`_fitted_target`).
+Return the cylinder or sphere that a remeshed CAD part lies on when the whole part is a
+single such surface, or `nothing` otherwise. `fit_surfaces` runs on the file facets
+`reference`, whose vertices lie on the true surface, and every element of `mesh` must lie
+in that one region. The part then keeps its name and elements and is integrated on the
+true surface. Otherwise, a tube or shell tessellated in slivers carries hundreds of facets
+per element, and its view factors cost ~20× more on the flat path. A part with several
+faces, such as a hohlraum half with its bore, walls, and ends, stays one flat component
+in the window, which shows and keys parts. The drive splits such a part into its fitted
+pieces in a separate target (`_fitted_target`).
 """
 function _whole_surface(m::Mesh, ref::Mesh)
     npatches(m) >= 6 && length(ref.triangles) >= 6 || return nothing
@@ -448,9 +451,10 @@ function _stl_solids(file::AbstractString)
     return _cached(() -> read_stl_solids(file), _STL_SOLIDS, key)
 end
 
-# Whether part `p` (element size `h`, placed by its chamber `frame`) is meshed
-# already: CAD parts (VisRad CAD, STL) remesh for seconds to minutes and are cached; the
-# other kinds mesh at once. A part the geometry rejects counts as ready (the build says why).
+# Return whether part `p`, with element size `h` and placed by its chamber `frame`, is
+# already meshed. CAD parts (VisRad CAD, STL) take seconds to minutes to remesh and are
+# cached, and the other kinds mesh immediately. A part that the geometry rejects counts
+# as ready, and the build reports the error.
 function _part_ready(p::PartSpec, h::Real, frame::Frame)
     p.kind in (:visrad, :mesh) || return true
     _iscached(_PART_MEMO, _part_key(p, h, frame, false)) && return true
@@ -478,7 +482,7 @@ function _unmeshed_parts(mesh::MeshSpec, parts, excluded)
         part_frames(parts)
     catch err
         err isa ArgumentError || rethrow()
-        return out                                    # (the build says why)
+        return out                                    # the build reports the error
     end
     for p in parts
         (p.kind in (:visrad, :mesh) && !(p.name in excluded)) || continue
@@ -487,9 +491,9 @@ function _unmeshed_parts(mesh::MeshSpec, parts, excluded)
     return out
 end
 
-# Mesh `parts` (of the design's parts `all`) on worker threads, each once (the part
-# caches then serve the target build, its commit and later edits); `raw` parts (names)
-# keep their file's facets. Progress goes to `report`.
+# Mesh `parts`, a subset of the design parts `all`, on worker threads, each part once.
+# The part caches then serve the target build, its commit, and later edits. Parts named
+# in `raw` keep their file facets. Progress is sent to `report`.
 function _mesh_parts(parts, mesh, raw, report, label; all = parts)
     n = length(parts)
     finished = Threads.Atomic{Int}(0)
@@ -516,13 +520,14 @@ end
 """
     add_stl_parts!(ts::TargetSetup, file; values...) -> Bool
 
-Add the parts of an STL file: one `:mesh` part for a file of one solid (as
-[`add_part!`](@ref)), or one per named solid of an ASCII file of several (a multi-body CAD
-export, `read_stl_solids`), each named after its solid (letters, digits and `_`, made
-unique) and placed and sized by `values` alike, as one assembly named after the file
-(its frame at TCC, the parts placed in it: [`add_assembly!`](@ref)). The parts are added
-together: one the geometry rejects (an empty solid, …) adds none, sets `error` and
-returns `false`.
+Add the parts of an STL file. A file with one solid gives one `:mesh` part (as
+[`add_part!`](@ref)). An ASCII file with several named solids, such as a multi-body CAD
+export (`read_stl_solids`), gives one part per solid, grouped in an assembly named after
+the file ([`add_assembly!`](@ref)). The assembly frame is at TCC, and the parts are
+placed in it. Each part is named after its solid, using letters, digits, and `_`, and
+made unique, and `values` places and sizes every part in the same way. The parts are
+added together, so if the geometry rejects one of them, such as an empty solid, none is
+added, `error` is set, and the function returns `false`.
 """
 function add_stl_parts!(ts, file::AbstractString; values...)      # ts::TargetSetup (defined below)
     solids = try

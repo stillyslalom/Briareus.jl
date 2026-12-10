@@ -14,12 +14,15 @@
 """
     CutRegion
 
-What a cutaway removes: `kind` (`:none`, `:sector` or `:plane`), the `components` it
-cuts, the sector's axis `u` and azimuth basis `e1`, `e2`, center `azimuth` and `width`
-(degrees) and bounds `lo`, `hi` along `u`, or the plane's normal `n` and offset `c`
-(the removed side is n · p > c), the `planes` (n, c) that bound the region, and the
-length scale `tol` below which a point counts as on a plane. Built by
-[`cut_region`](@ref).
+The region that a cutaway removes, built by [`cut_region`](@ref).
+
+- `kind`: `:none`, `:sector`, or `:plane`.
+- `components`: the components that the cut applies to.
+- Sector geometry: axis `u`, azimuth basis `e1` and `e2`, center `azimuth` and `width`
+  (degrees), and bounds `lo` and `hi` along `u`.
+- Plane geometry: normal `n` and offset `c`, with the removed side at n · p > c.
+- `planes`: the (n, c) pairs that bound the region.
+- `tol`: the length scale below which a point counts as lying on a plane.
 """
 struct CutRegion
     kind::Symbol
@@ -161,11 +164,14 @@ end
 """
     cut_triangle(r::CutRegion, name, a, b, c) -> (triangles, wires, sections)
 
-What the 3D view draws of the triangle (a, b, c) of component `name` under the cut `r`:
-the kept `triangles` (vertex triples; the whole triangle when the cut does not touch
-it), the `wires` (the kept parts of the triangle's edges and the cut's edges, for a
-wireframe) and the `sections` (segments where the cut crosses the triangle, the edge
-of the cut surface).
+Return the 3D-view drawing of the triangle (a, b, c) of component `name` under the cut
+`r`.
+
+- `triangles`: the kept triangles as vertex triples, or the whole triangle when the cut
+  does not touch it.
+- `wires`: for a wireframe, the kept parts of the triangle edges and the cut edges.
+- `sections`: segments where the cut crosses the triangle, which form the edge of the
+  cut surface.
 """
 function cut_triangle(r::CutRegion, name::Symbol, a, b, c)
     tris = NTuple{3,Vec3}[]

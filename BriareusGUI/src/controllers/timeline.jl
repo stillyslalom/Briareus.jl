@@ -1,20 +1,25 @@
-# Time in the window. This file covers the pulses the beams fire, from a pulse table or a
-# pulse shape scaled to the table's powers, and the drive history they give on the scenario
-# of the drive. The history holds the capsule Tᵣ and its Legendre modes, or the Tᵣ and
-# nonuniformity of a flat observed face, with the synthetic diagnostics ticked in the list
-# of diagnostic definitions and the energy split (`drive_history` and `energy_budget`). The
-# file also covers the power histories of the latest retune and the time cursor that colors
-# the 3D view by a step of the history. The element fields of each step are kept with the
-# history, so moving the cursor does not recompute anything.
+# Time dependence in the window. The functions in this file set the beam pulses, from a
+# pulse table or from a pulse shape scaled to the table powers, and compute the drive
+# history that these pulses give on the drive scenario. The history contains the capsule
+# Tᵣ and its Legendre modes, or the Tᵣ and nonuniformity of a flat observed face. It also
+# contains the synthetic diagnostics checked in the diagnostic-definition list and the
+# energy split (`drive_history` and `energy_budget`). The file also covers the power
+# histories from the latest retune and the time cursor, which colors the 3D view by a
+# history step. The element fields at each step are stored with the history, so moving
+# the cursor recomputes nothing.
 
 # ---------------------------------------------------------------- pulses
 
 """
-What the power of a pulse table's cone or quad column is given per: `:quad` (the
-default: the power of each quad, shared equally among the beams the table holds of it,
-so the pulses fire the same whether a quad is held as one beam or as its four) or
-`:beam` (every beam of the column fires the column's power, as `with_pulses` treats a
-table). A column per beam name is that beam's power either way, as is any column on
+The units for the power in a pulse table's cone or quad column.
+
+- `:quad` (default): the power of each quad, shared equally among the table's beams in
+  that quad, so the pulses fire the same whether a quad is listed as one beam or as its
+  four beams.
+- `:beam`: every beam in the column fires the column power, as `with_pulses` treats a
+  table.
+
+A column for a beam name is that beam's power in either unit, and so is any column for
 beams without quad names.
 """
 const PULSE_UNITS = (:quad, :beam)
@@ -22,11 +27,12 @@ const PULSE_UNITS = (:quad, :beam)
 """
     load_pulses!(sess::DesignSession, path; unit = :quad) -> sess
 
-Fire the beams with the pulses of a pulse table (`read_pulse_table`: power in TW against
-`time_ns`, one column per cone group, quad or beam of the table; disabled beams stay
-off). A cone's or a quad's column is the power per `unit` ([`PULSE_UNITS`](@ref): per
-quad by default; [`set_pulse_unit!`](@ref) changes it). The time panel plots the
-pulses, and [`start_history!`](@ref) computes the drive they give.
+Fire the beams with the pulses from a pulse table (`read_pulse_table`). The table gives
+power in TW against `time_ns`, with one column per cone group, quad, or beam in the beam
+table, and disabled beams stay off. A cone or quad column gives the power per `unit`
+([`PULSE_UNITS`](@ref)), which is per quad by default and changed by
+[`set_pulse_unit!`](@ref). The time panel plots the pulses, and
+[`start_history!`](@ref) computes the resulting drive.
 """
 function load_pulses!(sess::DesignSession, path::AbstractString; unit::Symbol = :quad)
     table = read_pulse_table(path)
@@ -48,8 +54,8 @@ function set_pulse_unit!(sess::DesignSession, unit::Symbol)
     return sess
 end
 
-# The unit a session reads the cone and quad columns of pulse tables in: the loaded
-# table's, else per quad.
+# Return the unit for the cone and quad columns of a session's pulse tables. It is the
+# loaded table's unit if there is one, or per quad otherwise.
 _pulse_unit(sess::DesignSession) =
     (src = sess.time.pulses[]; src !== nothing && src.kind === :table && src.by !== :beam ? src.unit : :quad)
 
@@ -161,19 +167,19 @@ end
 
 struct _HistoryCanceled <: Exception end
 
-# What a history is computed for: the scenario, the beams (pointing and table power), the
-# beams that are on, the pulses, the walls and the unconverted light (fractions and
-# prepulse).
+# Return the inputs that a history depends on: the scenario, beams (pointing and table
+# power), enabled flags, pulses, walls, and unconverted light (fractions and prepulse).
 _history_key(sess::DesignSession) = (sess.drive.scenario[], sess.beams.beams[], sess.beams.enabled[],
                                      sess.time.pulses[], wall_names(sess.target), _history_unconverted(sess),
                                      _history_prepulse(sess))
 
-# The unconverted light of a drive history of the table's beams `idx`, as
-# `drive_history`'s and `retune_drive`'s `unconverted`: per color, the drive's fraction
-# of the 3ω power (`unconverted_ratios`), `(; omega1, omega2)`, one number when it is
-# the same on every beam of `idx`, else a vector with one per beam of the table (zero on
-# the beams whose light does not take part); `nothing` when no unconverted light of the
-# beams `idx` takes part (the history is then identical to the 3ω one).
+# Return the unconverted light for a drive history of the table's beams `idx`, in the form
+# of the `unconverted` keyword of `drive_history` and `retune_drive`. The result is
+# `(; omega1, omega2)`, where each color gives the drive's fraction of the 3ω power
+# (`unconverted_ratios`). A color's value is one number when it is the same on every beam
+# in `idx`, or otherwise a vector with one entry per table beam, which is zero on beams
+# whose light does not participate. The result is `nothing` when no unconverted light from
+# the beams `idx` participates, and the history is then identical to the 3ω history.
 function _history_unconverted(sess::DesignSession, idx = findall(sess.beams.enabled[]))
     u = unconverted_ratios(sess)
     u === nothing && return nothing
@@ -185,24 +191,26 @@ function _history_unconverted(sess::DesignSession, idx = findall(sess.beams.enab
     return (; omega1 = f[1], omega2 = f[2])
 end
 
+# The derived prepulse scale is from the research notes, "Unconverted light over time".
 """
     set_prepulse!(tm::TimeState, omega1, omega2; start = current, stop = current) -> tm
 
-The unconverted light's prepulse: a 1ω and a 2ω power per beam (TW, ≥ 0; 0 turns that
-color's prepulse off), flat from `start` to `stop` (ns) and off outside, on the enabled
-beams whose light of that color takes part ([`set_participation!`](@ref)). It is light
-not proportional to the 3ω pulse (`drive_history`'s, `retune_drive`'s and
-`unconverted_history`'s `prepulse`), so it adds to the drive's 1ω and 2ω ratios
-([`set_unconverted_ratio!`](@ref)): a beam's power in a color is `ratio · P₃ω(t) +
-prepulse(t)`. The drive histories, the retune and the irradiance checks
-([`start_irradiance!`](@ref)) take it; the drive at the table's powers, which has no
-time, does not. A drive history ([`start_history!`](@ref)) also steps through the
-prepulse window, so its Tr includes the prepulse's converted x-rays, and the wall's
-memory carries the heat they leave into the main pulse. There is no default level:
-the NIF User Guide (§4.4) puts the 1ω prepulse above 10⁸ W/cm² 3–5 ns before the nominal
-start of the pulse and gives no power (as a *derived* scale, 4.8e-4 TW of 1ω on a
-beamlet puts its 22 mm footprint at 10⁸ W/cm²; research notes, "Unconverted light over
-time"). A change makes the drive history and the checks out of date.
+Set the prepulse of unconverted light. The prepulse is a 1ω power and a 2ω power per beam
+(TW, ≥ 0, where 0 turns off that color's prepulse), flat from `start` to `stop` (ns) and
+off outside. It applies to the enabled beams whose light of that color participates
+([`set_participation!`](@ref)). This light is not proportional to the 3ω pulse (the
+`prepulse` keyword of `drive_history`, `retune_drive`, and `unconverted_history`), so it
+adds to the drive's 1ω and 2ω ratios ([`set_unconverted_ratio!`](@ref)). A beam's power
+in a color is `ratio · P₃ω(t) + prepulse(t)`.
+
+The drive histories, retune, and irradiance checks ([`start_irradiance!`](@ref)) include
+the prepulse, but the drive at the table powers, which has no time dependence, does not.
+A drive history ([`start_history!`](@ref)) also steps through the prepulse window, so its
+Tr includes the x-rays converted from the prepulse, and the wall memory carries the heat
+they deposit into the main pulse. There is no default level. The NIF User Guide (§4.4)
+places the 1ω prepulse above 10⁸ W/cm² 3–5 ns before the nominal pulse start and gives
+no power. As a *derived* scale, 4.8e-4 TW of 1ω on a beamlet gives 10⁸ W/cm² over its
+22 mm footprint. A change makes the drive history and the checks out of date.
 """
 function set_prepulse!(tm::TimeState, omega1::Real, omega2::Real; start::Real = tm.prepulse[][3],
                        stop::Real = tm.prepulse[][4])
@@ -287,7 +295,7 @@ function _history_times(src, pp, beams, enabled)
         a, b = window
         n = max(1, ceil(Int, (b - a) / PREPULSE_STEP - 1e-9))
         ts = sort!([ts; range(a, b; length = n + 1); b + PREPULSE_STEP])
-        # one step for times closer than 1 ps (the pulse's grid and the window's)
+        # Keep one step where the pulse grid and window grid have times closer than 1 ps.
         ts = ts[[i == 1 || ts[i] - ts[i-1] > 1e-3 for i in eachindex(ts)]]
     end
     on = [fires(τ) || (window !== nothing && window[1] <= τ <= window[2]) for τ in ts]
@@ -395,15 +403,16 @@ Stop the drive history in progress at its next step (nothing is kept).
 """
 cancel_history!(sess::DesignSession) = (sess.time.running[] && (sess.time.cancel[] = true); sess)
 
-# What the headline Tr of history `h` is, for the status line: "Tr" for the observed
-# surface's, else "wall Tr" or "mean Tr" (`DriveHistory`'s `label`).
+# Return the name of the headline Tr in history `h` for the status line. It is "Tr" for
+# the observed surface, or "wall Tr" or "mean Tr" otherwise (`DriveHistory`'s `label`).
 _tr_label(h::DriveHistory) = h.label in ("Capsule Tr", "Face Tr") ? "Tr" : lowercase(h.label[1:1]) * h.label[2:end]
 
-# The drive history of `beams` on the pulses `src` at `times` on scenario `s` (worker).
-# `wall`: the wall-role holders (`wall_names`); those in the scenario's target give the
-# history's wall temperature, else the observed surface does. `light`: the unconverted
-# light's keywords of `drive_history` (`_light_kw`; empty: none). `cavities`: the hohlraum
-# parts' walls (`cavity_walls`), each cavity's wall temperature per step.
+# Compute the drive history of `beams` on the pulses `src` at `times` on scenario `s`, on
+# a worker. `wall` lists the components with the wall role (`wall_names`). The ones in the
+# scenario's target give the history's wall temperature, and the observed surface gives it
+# otherwise. `light` contains the unconverted-light keywords of `drive_history`
+# (`_light_kw`), and is empty for none. `cavities` lists the hohlraum part walls
+# (`cavity_walls`) for the per-step wall temperature of each cavity.
 function _history_job(s::Scenario, beams, enabled, src, times; diags = NamedTuple[],
                         progress = k -> nothing, cancel = Threads.Atomic{Bool}(false), key = nothing,
                         wall = (), light = (;), cavities = ())
@@ -462,9 +471,10 @@ function _history_job(s::Scenario, beams, enabled, src, times; diags = NamedTupl
         legendre = Matrix{Float64}(undef, 0, length(h.time))
         label = "Face Tr"
     elseif isempty(observe)
-        # No observed surface (a shock tube, an opacity sample's halfraum, a CAD target
-        # whose capsule has no role): the headline is the walls' Tr, the core history's
-        # `wall_Tr`, or without walls that of the area-mean incident flux on every surface.
+        # Without an observed surface, such as in a shock tube, an opacity-sample
+        # halfraum, or a CAD target whose capsule has no role, the headline is the wall Tr
+        # (the core history's `wall_Tr`). Without walls, it is the Tr of the area-mean
+        # incident flux on every surface.
         face = nothing
         legendre = Matrix{Float64}(undef, 0, length(h.time))
         if isempty(walls)
@@ -486,12 +496,16 @@ function _history_job(s::Scenario, beams, enabled, src, times; diags = NamedTupl
                         fields, ranges, h, key, time() - t0, cavity_rows, label)
 end
 
-# Where the laser energy has gone by each time of a history (kJ, `energy_budget` up to
-# that time): the laser delivered, the heat left in the walls (every surface but the
-# capsule: unconverted laser and absorbed x-rays), in the capsule (the observed parts or
-# pieces `observed`, the budget's keys: an observed piece's history is per component), the
-# x-rays out of the entrance holes, and out of windows (other apertures and thin foils),
-# and the unconverted 1ω and 2ω light delivered (part of the laser's).
+# Return the laser energy distribution (kJ) at each history time, from `energy_budget` up
+# to that time. The series are as follows.
+# - delivered laser energy
+# - heat in the walls, meaning every surface except the capsule (unconverted laser and
+#   absorbed x-rays)
+# - heat in the capsule, meaning the observed parts or pieces `observed`, which are budget
+#   keys (an observed piece's history is per component)
+# - x-rays escaping through the entrance holes
+# - x-rays escaping through windows (other apertures and thin foils)
+# - delivered unconverted 1ω and 2ω light, which is part of the laser energy
 function _energy_series(h, t::Target, observed)
     holes = Set(c.name for c in t.components if c.kind === :aperture && !(c.surface isa CylinderSurface))
     capsule = Set{Symbol}(observed)
@@ -517,7 +531,7 @@ function _energy_series(h, t::Target, observed)
         (; name = :capsule, values = [sumof(e.heating, in(capsule)) for e in eb]),
         (; name = :holes, values = out(in(holes))),
         (; name = :windows, values = out(n -> !(n in holes)) .+ [sumof(e.transmitted, _ -> true) for e in eb])]
-    # the unconverted light delivered, per color (part of the laser's)
+    # delivered unconverted light per color, which is part of the laser energy
     uc = h.unconverted
     uc === nothing || append!(series, [(; name = c, values = upto(uc.delivered[c])) for c in (:omega1, :omega2)])
     # A hohlraum without windows, or a target without an observed surface, does not have
@@ -546,8 +560,8 @@ function set_irradiance_threshold!(tm::TimeState, x::Real)
     return tm
 end
 
-# What the irradiance checks are computed for: the scenario, the beams, which are on,
-# the pulses, the unconverted light (fractions and prepulse) and the active foil.
+# Return the inputs that the irradiance checks depend on: the scenario, beams, enabled
+# flags, pulses, unconverted light (fractions and prepulse), and active foil.
 _irradiance_key(sess::DesignSession) = (sess.drive.scenario[], sess.beams.beams[], sess.beams.enabled[],
                                         sess.time.pulses[], _history_unconverted(sess), _history_prepulse(sess),
                                         active_foil(sess.target))
@@ -569,21 +583,26 @@ end
 """
     start_irradiance!(sess::DesignSession) -> sess
 
-Compute the irradiance histories of the unconverted 1ω and 2ω light on the drive's
-target through the pulses (`unconverted_history`: the drive's ratios on the beams whose
-light takes part, [`set_unconverted_ratio!`](@ref) and [`participates`](@ref), with the
-prepulse, [`set_prepulse!`](@ref); one `unconverted_deposition` per set of beams on one
-schedule) and check them against the threshold ([`set_irradiance_threshold!`](@ref)):
-`specular_check` per surface part, the first crossing on any part
-(`threshold_crossing`), and, on a target with a foil, `preplasma_check` on the active
-foil against the arrival of the 3ω light there (the first crossing of its
-`irradiance_history`, on the drive's deposition operator). The histories are sampled at
-the pulses' times and knots, at the prepulse's edges, and at the instants just outside
-each pulse's and the prepulse's ends (where the power jumps from zero, so that a
-crossing there is not drawn out over the step before it); they are linear in between,
-as the pulses are. The result goes to `sess.time.irradiance` (see
-[`irradiance_checks`](@ref)), from a worker when `spawn[]` is set; a drive that is
-missing or stale is computed first.
+Compute the irradiance histories of the unconverted 1ω and 2ω light on the drive target
+over the pulses, and check them against the threshold
+([`set_irradiance_threshold!`](@ref)). `unconverted_history` applies the drive's ratios
+to the beams whose light participates ([`set_unconverted_ratio!`](@ref) and
+[`participates`](@ref)), adds the prepulse ([`set_prepulse!`](@ref)), and uses one
+`unconverted_deposition` per set of beams on a common schedule. The checks are the
+following.
+
+- `specular_check` per surface part.
+- `threshold_crossing` for the first crossing on any part.
+- `preplasma_check`, on a target with a foil, on the active foil against the 3ω arrival
+  there, which is the first crossing of its `irradiance_history` on the drive's
+  deposition operator.
+
+The histories are sampled at the pulse times and knots, at the prepulse edges, and just
+outside the ends of each pulse and the prepulse. At those ends the power jumps from
+zero, and the extra samples keep a crossing there from spreading over the preceding
+step. The histories are linear between samples, as the pulses are. The result is stored
+in `sess.time.irradiance` (see [`irradiance_checks`](@ref)), from a worker when `spawn[]`
+is set, and a missing or stale drive is computed first.
 """
 function start_irradiance!(sess::DesignSession)
     tm, dr = sess.time, sess.drive
@@ -822,8 +841,8 @@ cursor_range(sess::DesignSession, field::Symbol) =
 """
     time_label(sess::DesignSession) -> String
 
-What the 3D view shows of the history: `"t = 6.20 ns"` at the cursor's step, `""` when
-it shows the drive at the table's powers.
+Return the history time shown in the 3D view, such as `"t = 6.20 ns"` at the cursor
+step, or `""` when the view shows the drive at the table powers.
 """
 function time_label(sess::DesignSession)
     k = time_step(sess.time)
@@ -846,33 +865,38 @@ _series(label, x, y, color; style = :solid) =
 """
     time_chart(sess::DesignSession, chart = sess.time.chart[]) -> NamedTuple
 
-What the time panel plots: `(; chart, title, xlabel, left, right, legend, cursor,
-empty)`. `left` and `right` are the y axes, `(; label, series)` (`right` is `nothing`
-for one axis), each series `(; label, x, y, color, style)` with `style` `:solid`,
-`:dash` or `:dot`; `legend` the key, `(; label, color, style)` rows; `cursor` the time
-of the cursor's history step (`NaN` without); `empty` a message when there is nothing to
-plot (then no series); `scale` (`:log`), on a chart whose left axis is logarithmic only.
+Return the time-panel chart as `(; chart, title, xlabel, left, right, legend, cursor,
+empty)`. `left` and `right` are the y axes, each `(; label, series)`, and `right` is
+`nothing` for a single axis. Each series is `(; label, x, y, color, style)` with `style`
+`:solid`, `:dash`, or `:dot`. `legend` contains the key as `(; label, color, style)`
+rows, and `cursor` is the time of the cursor's history step (`NaN` without a cursor).
+`empty` is a message when there is nothing to plot, and the chart then has no series. A
+chart whose left axis is logarithmic also has `scale = :log`.
 
-- `:pulses`: the laser power of each beam group (the sum over its enabled beams, TW;
-  groups colored as in the model tree) and the total.
-- `:drive`: the capsule's Tr and each recorded diagnostic's (eV, dashed), and a₂/a₀ and
-  a₄/a₀ (%); for a flat observed face, its Tr (from its area-mean flux) and, on the
-  right, its RMS nonuniformity and its peak and lowest flux relative to its mean (%,
-  dashed), as [`DriveHistory`](@ref)'s `face`; without an observed surface, the walls'
-  Tr (or the mean Tr of every surface) and no right axis.
-- `:diagnostics`: each recorded diagnostic's Tr (eV) and the intensity toward it
-  (TW/sr, dashed).
-- `:energy`: the laser energy delivered by each time and where it went (kJ), and the
-  unconverted 1ω and 2ω light's part of the delivered energy (dotted) when it takes part.
-- `:irradiance`: from the latest [`start_irradiance!`](@ref), the peak irradiance of the
-  unconverted light (1ω and 2ω summed, W/cm²) on each surface part it reaches (the
-  12 highest), the 3ω light's on the active foil (dotted) and the threshold (dashed), on
-  a log axis (`scale = :log`; values below 10⁻⁴ of the threshold drawn at that level).
-- `:retune`: each group's power on the reference pulses (all beams, dashed) and on the
-  retuned ones (enabled beams), and the capsule's mode 1 ε₁ before and after (%); for a
-  flat face or a foil spot ([`retune_pulses`](@ref)'s `kind`), its RMS nonuniformity
-  before, after and in the reference, and its mean's departure from the reference's (or
-  from the retune's set level, where it solved) before and after (%).
+- `:pulses`: the laser power of each beam group (the sum over its enabled beams, TW),
+  with groups colored as in the model tree, and the total.
+- `:drive`: the capsule Tr and each recorded diagnostic's Tr (eV, dashed), with a₂/a₀
+  and a₄/a₀ (%). For a flat observed face, the chart shows the face Tr (from its
+  area-mean flux) and, on the right, its RMS nonuniformity and its peak and lowest flux
+  relative to its mean (%, dashed), as in [`DriveHistory`](@ref)'s `face`. Without an
+  observed surface, it shows the wall Tr (or the mean Tr of every surface) and no right
+  axis.
+- `:diagnostics`: each recorded diagnostic's Tr (eV) and the intensity toward that
+  diagnostic (TW/sr, dashed).
+- `:energy`: the laser energy delivered by each time and its distribution (kJ), and the
+  share of delivered energy in unconverted 1ω and 2ω light (dotted) when that light
+  participates.
+- `:irradiance`: results from the latest [`start_irradiance!`](@ref) on a log axis
+  (`scale = :log`). The chart shows the peak unconverted irradiance (1ω and 2ω summed,
+  W/cm²) on the 12 most irradiated surface parts that it reaches, the 3ω irradiance on
+  the active foil (dotted), and the threshold (dashed). Values below 10⁻⁴ of the
+  threshold are drawn at that level.
+- `:retune`: each group's power in the reference pulses (all beams, dashed) and in the
+  retuned pulses (enabled beams), with the capsule's mode-1 ε₁ before and after (%). For
+  a flat face or a foil spot ([`retune_pulses`](@ref)'s `kind`), the chart shows the RMS
+  nonuniformity before, after, and in the reference, and the mean's departure from the
+  reference mean before and after (%). Where the retune solved for a set level, the
+  departure is measured from that level instead.
 """
 function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
     chart in TIME_CHARTS || throw(ArgumentError("chart must be one of $TIME_CHARTS"))
@@ -1026,10 +1050,11 @@ end
 
 _key(s) = (; s.label, s.color, s.style)
 
-# Power per beam group (the sum over its beams, TW) at the times `x` of the beams
-# `beams_at(τ)` (the table's order), groups colored as in the model tree; with the total
-# when there is more than one group. `table` is a `BeamTable`, or a NamedTuple of a
-# table's `cluster` and `colors` at the time (the retune's).
+# Return the power per beam group (the sum over its beams, TW) at the times `x`, for the
+# beams `beams_at(τ)` in table order. Groups are colored as in the model tree, and a total
+# series is added when there is more than one group. `table` is a `BeamTable`, or a
+# NamedTuple with the `cluster` and `colors` of a table at that time, as the retune
+# stores them.
 function _group_series(table, x, beams_at; total::Bool = true, style::Symbol = :solid)
     cluster, colors = table isa BeamTable ? (table.cluster[], cluster_colors(table)) : (table.cluster, table.colors)
     groups = unique(cluster)

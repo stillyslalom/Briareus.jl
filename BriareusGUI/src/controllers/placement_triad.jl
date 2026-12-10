@@ -3,14 +3,19 @@
 # other choices. A drag shows a preview, and on release it is applied through
 # `nudge_part!` or `turn_part!` as a single undoable edit, so the placement stays
 # parametric. A user interface stores which part the triad moves (`triad_target`),
-# and the selection only determines which part can take a triad (`triad_subject`). A
-# renderer maps the pointer to a handle and an amount; this file holds the rest.
+# and the selection only determines which part can take a triad (`triad_subject`). The
+# renderer converts the pointer position to a handle and an amount. The remaining triad
+# logic is in this file.
 
 """
-The placement triad's handles, `(kind, k)`: `(:move, k)` the arrow along axis `k` (1 x,
-2 y, 3 z) of the frame the part is placed in, `(:turn, k)` the ring about it, `(:plane,
-k)` the square in the plane normal to it, which moves the part along the other two axes
-(`k + 1` and `k + 2`, cyclically: the yz, zx and xy planes) at once.
+The placement triad's handles, `(kind, k)`, where `k` is an axis (1 x, 2 y, 3 z) of the
+part's parent frame.
+
+- `(:move, k)`: the arrow along axis `k`.
+- `(:turn, k)`: the ring about axis `k`.
+- `(:plane, k)`: the square in the plane normal to axis `k`, which moves the part along
+  the other two axes simultaneously. These axes are `k + 1` and `k + 2`, taken
+  cyclically, so the squares lie in the yz, zx, and xy planes.
 """
 const TRIAD_HANDLES = ((:move, 1), (:move, 2), (:move, 3), (:turn, 1), (:turn, 2), (:turn, 3),
                        (:plane, 1), (:plane, 2), (:plane, 3))
@@ -218,9 +223,9 @@ end
 """
     triad_snap(x, step) -> Float64
 
-`x` rounded to a whole number of `step`s, as the decimal it prints as with 12 significant
-digits. Three steps of 0.1 mm are 0.3 mm, the move the Move-along row makes with a step
-of 0.3.
+Round `x` to a whole number of `step`s, returned as its decimal value at 12 significant
+digits. Three steps of 0.1 mm give 0.3 mm, the same move as the Move-along row with a
+step of 0.3.
 """
 function triad_snap(x::Real, step::Real)
     step > 0 || throw(ArgumentError("the snap step must be positive"))
@@ -231,10 +236,11 @@ end
 """
     triad_preview(sess, parts) -> (; components, aims)
 
-The design as `parts` ([`triad_parts`](@ref)) would place it, without rebuilding it:
-the components of each part whose frame changes, moved rigidly by that frame's map
-(drawn and excluded components alike), and `aims`, `beam index => aim` for the beams
-aimed in a moved frame (the aims a rebuilt design gives them, within round-off).
+Return the design placed by `parts` ([`triad_parts`](@ref)) without rebuilding it.
+`components` contains the components of each part whose frame changes, moved rigidly by
+that frame's map, for both drawn and excluded components. `aims` maps each beam index to
+its aim for beams aimed in a moved frame, and these aims match a rebuilt design within
+round-off.
 """
 function triad_preview(sess, parts::AbstractVector{PartSpec})
     ts, bt = sess.target, sess.beams

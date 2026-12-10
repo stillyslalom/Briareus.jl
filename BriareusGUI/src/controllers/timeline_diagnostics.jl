@@ -13,22 +13,28 @@ _builtin_file(f) = startswith(normpath(f), Briareus.GUIAPI.builtin_diagnostics()
 """
     refresh_diagnostics!(sess::DesignSession) -> Vector{NamedTuple}
 
-Read the diagnostic definitions on the search path again (`diagnostic_paths`: the
-built-ins, the saved folders, `BRIAREUS_DIAGNOSTICS`) with their problems
-(`check_diagnostics`; in `sess.time.issues` the errors and warnings, without the values
-that a definition lacks, since such a definition shows as a row that is not `usable`),
-and list them with those saved with the
-session in `sess.time.catalog`, one row `(; id, name, kind, origin, file, chain,
-public, usable, problem, changed, facility, instrument, config)` per id: `origin` is
-`:builtin`, `:user` (a folder on the search path) or `:session` (saved with the session
-and not on the search path); `usable` whether it builds, else `problem` says why;
-`changed` the keys in which a definition saved with the session differs from the search
-path's of that id (`diagnostic_diff`; the session's is used); `facility` the definition's
-(`""` without one); `instrument` the instrument it is a configuration of
-(`diagnostic_instrument`) and `config` what tells it from the instrument's other
-configurations (its name without the instrument's: "2012–14" for "NIF Dante 1
-(2012–14)", "default" for the definition named as the instrument). The built-ins
-first, then by id.
+Read the diagnostic definitions on the search path again, with their problems. The search
+path (`diagnostic_paths`) contains the built-ins, the saved folders, and
+`BRIAREUS_DIAGNOSTICS`. `check_diagnostics` finds the problems, and `sess.time.issues`
+stores the errors and warnings. Missing values are left out of the issues, because a
+definition that lacks values appears as a row that is not `usable`.
+
+The definitions are listed with those saved with the session in `sess.time.catalog`,
+built-ins first and then by id. Each id has one row `(; id, name, kind, origin, file,
+chain, public, usable, problem, changed, facility, instrument, config)`.
+
+- `origin`: `:builtin`, `:user` (a folder on the search path), or `:session` (saved with
+  the session and not on the search path).
+- `usable` and `problem`: whether the definition builds, and the reason when it does not.
+- `changed`: the keys in which a definition saved with the session differs from the
+  search-path definition with that id (`diagnostic_diff`). The session uses its saved
+  definition.
+- `facility`: the definition's facility, or `""` without one.
+- `instrument`: the instrument for which the definition is a configuration
+  (`diagnostic_instrument`).
+- `config`: the label that distinguishes the definition from the instrument's other
+  configurations. It is the name without the instrument name, such as "2012–14" for
+  "NIF Dante 1 (2012–14)", or "default" for the definition named after the instrument.
 """
 function refresh_diagnostics!(sess::DesignSession)
     tm = sess.time
@@ -58,16 +64,17 @@ function refresh_diagnostics!(sess::DesignSession)
                      config = _config_label(d.name, inst)))
     end
     sort!(rows; by = r -> (r.origin !== :builtin, r.id))
-    # A built-in definition that is not public lacks values on purpose (Dante 2's
-    # channels, say): its row shows it as not usable, so the problems list leaves it out.
+    # A built-in definition that is not public lacks values on purpose, such as the Dante 2
+    # channels. Its row marks it as not usable, so the problems list excludes it.
     tm.issues[] = filter(i -> i.level !== :missing, issues)
     tm.catalog[] = rows
     return rows
 end
 
-# What tells a definition named `name` from the other configurations of `instrument`: the
-# name without the instrument's and the brackets around the rest; "default" for the
-# definition named as the instrument.
+# Return the label that distinguishes a definition named `name` from the other
+# configurations of `instrument`. The label is the name without the instrument name and
+# without brackets around the remainder, or "default" for the definition named after the
+# instrument.
 function _config_label(name::AbstractString, instrument::AbstractString)
     name == instrument && return "default"
     s = startswith(name, instrument) ? name[nextind(name, ncodeunits(instrument)):end] : name
@@ -82,9 +89,10 @@ _facility_key(f) = replace(lowercase(String(f)), r"[^a-z0-9]" => "")
 """
     diagnostic_here(sess::DesignSession, facility) -> Bool
 
-Whether a diagnostic of `facility` (a definition's `facility` key) belongs to the
-session's: the same facility, a definition without one, or a session whose facility is
-Other (`:custom`), which lists every definition.
+Return whether a diagnostic for `facility` (a definition's `facility` key) belongs to the
+session facility. It does when the facilities match, when the definition has no
+facility, or when the session facility is Other (`:custom`), which lists every
+definition.
 """
 function diagnostic_here(sess::DesignSession, facility::AbstractString)
     f = sess.beams.facility[]
@@ -132,9 +140,10 @@ end
     set_instrument!(sess::DesignSession, instrument, on::Bool = true) -> sess
 
 Record `instrument` (a row of [`diagnostic_instruments`](@ref)) in the next drive
-history, in its first configuration that builds (the default one first), or stop
-recording it. [`set_diagnostic!`](@ref) chooses another configuration. An instrument
-none of whose configurations builds is not recorded; the time status says why.
+history, in its first configuration that builds (trying the default configuration
+first), or stop recording it. [`set_diagnostic!`](@ref) selects another configuration.
+An instrument with no buildable configuration is not recorded, and the status line gives
+the reason.
 """
 function set_instrument!(sess::DesignSession, instrument::AbstractString, on::Bool = true)
     rows = [r for r in diagnostic_catalog(sess) if r.instrument == instrument]
@@ -177,15 +186,15 @@ The rows of [`refresh_diagnostics!`](@ref), read from the search path the first 
 diagnostic_catalog(sess::DesignSession) =
     isempty(sess.time.catalog[]) ? refresh_diagnostics!(sess) : sess.time.catalog[]
 
-# The definition a session uses for `id`: the one saved with it, else the search path's
-# (`nothing` without either).
+# Return the definition that a session uses for `id`: the definition saved with the
+# session, or the search-path definition otherwise, or `nothing` without either.
 function _definition(sess::DesignSession, id::AbstractString)
     e = get(sess.time.embedded[], id, nothing)
     e === nothing || return e.def
     r = findfirst(r -> r.id == id, diagnostic_catalog(sess))
     r === nothing && return nothing
     row = diagnostic_catalog(sess)[r]
-    # (`nothing` too for one that does not build: it lacks values, e.g. ones that are not public)
+    # A definition that does not build also gives `nothing`, as when non-public values are missing.
     return row.origin === :session ? nothing : get(Briareus.GUIAPI.definitions(diagnostic_paths(), DiagnosticIssue[]), id, nothing)
 end
 
@@ -357,10 +366,10 @@ end
 """
     diagnostic_images(sess::DesignSession) -> Vector{NamedTuple}
 
-The images the latest drive history holds of its recorded imagers, one row `(; id,
-label, frame)` per image: `frame` 0 for the image at the time cursor, else the
-recording's frame (the integrated image, or each gate's). Empty without a history or
-an imager.
+Return the images that the latest drive history recorded for its imagers, with one row
+`(; id, label, frame)` per image. `frame` is 0 for the image at the time cursor, or
+otherwise the recorded frame, which is the integrated image or a single gate image. The
+result is empty without a history or an imager.
 """
 function diagnostic_images(sess::DesignSession)
     h = sess.time.history[]
@@ -579,8 +588,8 @@ end
     add_diagnostic_folder!(sess::DesignSession, dir) -> Bool
 
 Add the folder `dir` to the diagnostic search path and keep it for later sessions
-(`add_diagnostic_path`), then read the definitions again. Returns whether it was added
-(the status says why not).
+(`add_diagnostic_path`), then read the definitions again. Return whether the folder was
+added; otherwise the status line gives the reason.
 """
 function add_diagnostic_folder!(sess::DesignSession, dir::AbstractString)
     isdir(dir) || (sess.time.status[] = "no such folder: $dir"; return false)
@@ -606,10 +615,10 @@ end
 """
     diagnostic_sights(sess::DesignSession) -> Vector{NamedTuple}
 
-The diagnostics that the 3D view can look from: one row `(; id, name)` per usable
-definition of the catalog ([`diagnostic_catalog`](@ref)) of the facility of the session
-([`diagnostic_here`](@ref)) whose definition gives a line of sight
-(`Briareus.sight_line`), sorted by name.
+Return the diagnostics that the 3D view can look from, sorted by name. There is one row
+`(; id, name)` per usable catalog definition ([`diagnostic_catalog`](@ref)) for the
+session facility ([`diagnostic_here`](@ref)) that gives a line of sight
+(`Briareus.sight_line`).
 """
 function diagnostic_sights(sess::DesignSession)
     out = NamedTuple{(:id, :name),Tuple{String,String}}[]
@@ -635,12 +644,17 @@ end
 """
     look_from_diagnostic(sess::DesignSession, id) -> (; line, intrusions, observed, hardware, text)
 
-What the view from diagnostic `id` shows: its line of sight `line`
-(`Briareus.sight_line`), the parts of the target that enter its volume within the target
-positioning error of the clearance check (`Briareus.sight_intrusions`, one row per part,
-the closest first), the `observed` parts whose bounding box holds the center of the
-view, `hardware`, the other parts that enter the view, and a line about them. A
-definition that gives no line of sight throws an `ArgumentError`.
+Return the content of the view from diagnostic `id`.
+
+- `line`: the line of sight (`Briareus.sight_line`).
+- `intrusions`: the target parts that enter the sight volume within the clearance check's
+  target positioning error (`Briareus.sight_intrusions`), one row per part, closest
+  first.
+- `observed`: the parts whose bounding box contains the view center.
+- `hardware`: the other parts that enter the view.
+- `text`: a status line about these parts.
+
+A definition that gives no line of sight throws an `ArgumentError`.
 """
 function look_from_diagnostic(sess::DesignSession, id::AbstractString)
     l = _diagnostic_sight(sess, id)

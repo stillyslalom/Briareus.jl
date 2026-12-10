@@ -4,19 +4,19 @@
 """
 The domains of a presenter's state. One function in presenter.jl refreshes each domain.
 
-- `:tree`: the model tree, the target page, and the frames
-- `:selection`: the inspector
-- `:beams`: the beam table
-- `:drive`: the Drive tab
-- `:time`: the Time and Diagnostics tabs
-- `:optimize`: the Optimize tab
-- `:review`: the clearance check
-- `:talis`: the TaLIS check
-- `:sweep`: the placement sweep
-- `:view`: the viewer's options and the list of running jobs
+- `:tree`: model tree, target page, and frames
+- `:selection`: inspector
+- `:beams`: beam table
+- `:drive`: Drive tab
+- `:time`: Time and Diagnostics tabs
+- `:optimize`: Optimize tab
+- `:review`: clearance check
+- `:talis`: TaLIS check
+- `:sweep`: placement sweep
+- `:view`: viewer options and the list of running jobs
 
-The title, the status line, and the undo state belong to no domain. Every refresh
-updates them.
+The title, status line, and undo state belong to no domain, and every refresh updates
+them.
 """
 const DIRTY_DOMAINS = (:tree, :selection, :beams, :drive, :time, :optimize, :review, :talis, :sweep, :view)
 

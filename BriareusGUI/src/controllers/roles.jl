@@ -1,20 +1,26 @@
-# This file covers the roles of parts and of the pieces of a hohlraum part (observed, foil and
-# wall), the components that hold them, and the capsule fitted to a CAD part.
+# The functions in this file manage the observed, foil, and wall roles of parts and
+# hohlraum pieces, find the components with each role, and fit a capsule to a CAD part.
 
 """
-Roles a part can take in the analyses, held by the part's flags (its name does not carry
-a role):
-`:none`; `:observed`, the surface whose x-ray drive is analyzed (flag `observed`; one
-part at a time, see [`observed_name`](@ref)): a sphere (a capsule: its drive's modes,
-the θ–φ map and the capsule keep-out) or a flat face (a rectangle or disk: a package's
-face, an opacity sample; the face map of its incident x-ray flux and that flux's
-statistics over the face, see [`observed_flat`](@ref)); `:foil` (a backlighter foil, a flat part or a mesh: any number
-of parts can be foils, and the active one ([`active_foil`](@ref)) is the foil whose spot
-statistics, map, objective, line of sight and captured power the analyses take); and
-`:wall` (a re-emitting cavity surface: the drive history's wall temperature, and a
-surface the clearance and TaLIS checks land the beams on; any number of parts, see
-[`wall_names`](@ref)). The pieces of a hohlraum part hold separate roles
-([`PIECE_ROLES`](@ref), [`set_piece_role!`](@ref)).
+The roles that a part can take in the analyses. The part flags store the role, and the
+part name carries none.
+
+- `:none`: no role.
+- `:observed`: the surface whose x-ray drive is analyzed (flag `observed`), one part at a
+  time (see [`observed_name`](@ref)). It is a sphere or a flat face. A sphere is a
+  capsule, with drive modes, a θ–φ map, and the capsule keep-out. A flat face is a
+  rectangle or disk, such as a package face or an opacity sample, with a face map of
+  its incident x-ray flux and flux statistics over the face (see
+  [`observed_flat`](@ref)).
+- `:foil`: a backlighter foil, either a flat part or a mesh. Any number of parts can be
+  foils. The analyses use the active foil ([`active_foil`](@ref)) for spot statistics,
+  map, objective, line of sight, and captured power.
+- `:wall`: a re-emitting cavity surface, which sets the drive history's wall temperature
+  and receives the beams in the clearance and TaLIS checks. Any number of parts can be
+  walls (see [`wall_names`](@ref)).
+
+The pieces of a hohlraum part have separate roles ([`PIECE_ROLES`](@ref),
+[`set_piece_role!`](@ref)).
 """
 const PART_ROLES = (:none, :observed, :foil, :wall)
 
@@ -26,10 +32,11 @@ const PART_ROLE_LABELS = Dict(:none => "None", :observed => "Observed (x-ray dri
 part_role(p::PartSpec) = p.observed ? :observed : p.foil ? :foil : p.wall ? :wall : :none
 
 """
-Roles a piece of a hohlraum part can hold ([`set_piece_role!`](@ref)): `:none`,
-`:observed` (a cap, flat: the observed surface's face map and flux statistics, as a
-package's face) and `:wall` (a re-emitting cavity wall: the drive history's and its
-cavity's wall temperature). The foil role stays on parts.
+The roles that a hohlraum piece can take ([`set_piece_role!`](@ref)). `:none` sets no
+role. `:observed` applies to a flat cap and gives the observed-surface face map and flux
+statistics, as for a package face. `:wall` marks a re-emitting cavity wall, which sets
+the wall temperature of the drive history and of its cavity. The foil role applies only
+to parts.
 """
 const PIECE_ROLES = (:none, :observed, :wall)
 
@@ -39,10 +46,11 @@ const PIECE_ROLE_LABELS = Dict(:none => "None", :observed => "Observed (x-ray dr
 """
     piece_role(p::PartSpec, piece::Symbol) -> Symbol
 
-The role (one of [`PIECE_ROLES`](@ref)) piece `piece` (without the prefix, one of
-[`hohlraum_pieces`](@ref)) of hohlraum part `p` holds: the one its row in the model tree
-gave it (`p.piece_roles`), else its default, `:wall` for the wall (each section of it)
-and the caps and `:none` for the entrance holes, their lips and the windows.
+Return the role, one of [`PIECE_ROLES`](@ref), of piece `piece` in hohlraum part `p`.
+`piece` is a name from [`hohlraum_pieces`](@ref) without the prefix. The role is the one
+set on the piece's model-tree row (`p.piece_roles`), or the default otherwise. The
+default is `:wall` for the wall, each wall section, and the caps, and `:none` for the
+entrance holes, lips, and windows.
 """
 piece_role(p::PartSpec, piece::Symbol) = get(p.piece_roles, piece, _default_piece_role(p, piece))
 
@@ -167,18 +175,19 @@ function observed_flat(ts::TargetSetup)
     return _flat_face(t, elements(t, o))
 end
 
-# The shapes a part given the observed role takes it as a flat face (`set_part_role!`).
+# Part kinds that take the observed role as a flat face (`set_part_role!`).
 const _FLAT_OBSERVED = (:rectangle, :disk)
 
 """
     observed_name(ts::TargetSetup) -> Union{Symbol,Nothing}
 
-The surface whose x-ray drive the analyses observe (the drive's modes and θ–φ map, the
-capsule keep-out and summaries, the drive history, the retune, the results export): the
-part with the observed role (`PartSpec.observed`, given by [`set_part_role!`](@ref); a
-starter's capsule holds it), or the piece of a hohlraum part given it by
-[`set_piece_role!`](@ref) (its component name, `<part>_cap_top`, say), while it is in the
-calculations, else `nothing`. One surface at a time.
+Return the surface whose x-ray drive the analyses observe. These analyses include the
+drive's modes and θ–φ map, capsule keep-out and summaries, drive history, retune, and
+results export. The surface is the part with the observed role (`PartSpec.observed`, set
+by [`set_part_role!`](@ref)), such as a starter's capsule. It can also be a hohlraum
+piece given the role by [`set_piece_role!`](@ref), returned by its component name, such
+as `<part>_cap_top`. The surface must be in the calculations, and the result is
+`nothing` otherwise. Only one surface is observed at a time.
 """
 function observed_name(ts::TargetSetup)
     ex = ts.excluded[]
@@ -196,12 +205,13 @@ end
 """
     wall_names(ts::TargetSetup) -> Vector{Symbol}
 
-The re-emitting cavity walls in the calculations (the drive history's wall temperature;
-surfaces the clearance and TaLIS checks land the beams on), in the parts' order: each
-part with the role `:wall`, and each hohlraum part's pieces holding it ([`piece_role`](@ref):
-by default its wall and caps, `<part>_wall`, `<part>_cap_top`, `<part>_cap_bottom`, an
-open end having no cap; a piece given another role in the model tree leaves them; the
-checks keep the caps as hardware, the entrance holes' edges).
+Return the re-emitting cavity walls in the calculations, in part order. These walls set
+the drive history's wall temperature and receive the beams in the clearance and TaLIS
+checks. The list contains each part with the role `:wall` and each hohlraum piece with
+that role ([`piece_role`](@ref)). By default, a hohlraum part's wall pieces are its wall
+and caps (`<part>_wall`, `<part>_cap_top`, `<part>_cap_bottom`), and an open end has no
+cap. A piece given another role in the model tree leaves the list, but the checks still
+treat the caps as hardware at the entrance-hole edges.
 """
 function wall_names(ts::TargetSetup)
     ex = ts.excluded[]
@@ -214,17 +224,18 @@ function wall_names(ts::TargetSetup)
     return out
 end
 
-# The pieces of a hohlraum part that hold the wall role (`piece_role`; by default its wall,
-# each section of it, and the caps it has), in the order of its pieces.
+# Return the hohlraum pieces with the wall role (`piece_role`) in piece order. By default
+# these are the wall, each wall section, and the existing caps.
 _hohlraum_walls(p) = [piece_name(p.name, s) for s in hohlraum_pieces(p) if piece_role(p, s) === :wall]
 
 """
     default_cut(ts::TargetSetup) -> Set{Symbol}
 
-The components the cutaway cuts by default: the shell of each hohlraum part, its wall
-(each section of a profile's) and the caps of its ends that are not open, whatever role
-a piece holds; the entrance holes, lips and windows are not cut. A session's cutaway
-starts as this and follows it through edits while the cut components are this default.
+Return the components that the cutaway cuts by default. These are the shell of each
+hohlraum part, meaning the wall (each section of a profile) and the caps of ends that
+are not open, regardless of piece roles. The entrance holes, lips, and windows are not
+cut. A session's cutaway starts with this set and follows it through edits while the cut
+components equal this default.
 """
 function default_cut(ts::TargetSetup)
     out = Set{Symbol}()
@@ -291,11 +302,11 @@ foil_names(ts::TargetSetup) = Symbol[p.name for p in ts.parts[] if p.foil && !(p
 """
     active_foil(ts::TargetSetup) -> Union{Symbol,Nothing}
 
-The foil the foil analyses take (the drive's spot statistics and foil map, the foil
-objective, the sweep's line of sight and captured power): the one chosen with
-[`set_active_foil!`](@ref) while it is still a foil in the calculations, else the first
-of [`foil_names`](@ref), else `nothing`. A part given the foil role when the design has
-no foil becomes the chosen one.
+Return the foil that the foil analyses use. These are the drive's spot statistics and
+foil map, the foil objective, and the sweep's line of sight and captured power. The
+result is the foil chosen with [`set_active_foil!`](@ref) if it is still a foil in the
+calculations, or the first of [`foil_names`](@ref) otherwise, or `nothing` without
+foils. A part given the foil role when the design has no foil becomes the chosen foil.
 """
 function active_foil(ts::TargetSetup)
     fs = foil_names(ts)
@@ -324,9 +335,10 @@ end
 """
     foil_components(ts::TargetSetup, t = ts.target[]) -> Vector{Symbol}
 
-The components of `t` that belong to a backlighter foil, active or not: the components
-of each part with the foil role (a VisRad part's carry its name as a prefix). The
-clearance and TaLIS checks take them as surfaces the beams land on.
+Return the components of `t` that belong to a backlighter foil, active or not. These are
+the components of each part with the foil role, and VisRad part components carry the
+part name as a prefix. The clearance and TaLIS checks treat them as surfaces that the
+beams strike.
 """
 foil_components(ts::TargetSetup, t::Target = ts.target[]) = _held_components(ts, t, p -> p.foil, ())
 
@@ -401,24 +413,32 @@ end
 """
     set_part_role!(ts::TargetSetup, i, role::Symbol; done = () -> nothing) -> Bool
 
-Give part `i` a role in the analyses (one of [`PART_ROLES`](@ref)); the part keeps its name,
-and its components (and so the target) are unchanged. `:foil` (a disk, rectangle or mesh, or
-a VisRad rectangle or CAD part: a backlighter whose spot the foil objective makes uniform)
-marks the part as a foil; the part becomes the active foil ([`active_foil`](@ref)) when the
-design had none. `:observed` makes the part the observed surface ([`observed_name`](@ref));
-another part or piece that held it gives it up. A hohlraum part does not take a role; its
-pieces hold theirs (the wall and caps the wall role by default, see
-[`set_piece_role!`](@ref)). The observed surface is a sphere (a capsule: the mode analysis
-and the keep-out take its center and radius) or a flat face (a one-sided rectangle or disk,
-or a VisRad rectangle: [`observed_flat`](@ref)): such a part takes the role itself; a CAD
-part (a capsule with its fill tube, say) is replaced in the calculations by a sphere part
-fitted to it ([`fit_sphere`](@ref): named `capsule`, or `capsule_2`, … when that is taken;
-its element size the target's capsule size, its albedo and conversion the part's), which
-takes the role, and left out of the calculations itself. `:wall` (any surface but an
-aperture) marks a re-emitting cavity wall ([`wall_names`](@ref)). `:none` clears the part's
-role. A role the part cannot take sets `error` and returns `false`. In a window (`spawn[]`)
-a large CAD capsule is fitted on a worker (see [`TargetSetup`](@ref)): `true` then means the
-fit is under way, and `done()` runs once the role is given (at once otherwise).
+Give part `i` a role in the analyses, one of [`PART_ROLES`](@ref). The part keeps its
+name, and its components, and therefore the target, are unchanged. A hohlraum part takes
+no role; its pieces have separate roles, with the wall role on the wall and caps by
+default (see [`set_piece_role!`](@ref)).
+
+- `:foil` marks the part as a foil, which is a backlighter whose spot the foil objective
+  makes uniform. It applies to a disk, rectangle, or mesh, or to a VisRad rectangle or
+  CAD part. The part becomes the active foil ([`active_foil`](@ref)) when the design had
+  none.
+- `:observed` makes the part the observed surface ([`observed_name`](@ref)), and the
+  previous observed part or piece loses the role. The observed surface is a sphere or a
+  flat face. For a sphere, which is a capsule, the mode analysis and keep-out use its
+  center and radius. A flat face is a one-sided rectangle or disk, or a VisRad rectangle
+  ([`observed_flat`](@ref)). Such parts take the role directly. A CAD part, such as a
+  capsule with its fill tube, is replaced in the calculations by a fitted sphere part
+  ([`fit_sphere`](@ref)), which takes the role while the CAD part is excluded. The
+  sphere is named `capsule`, or `capsule_2`, … when that name is taken. It uses the
+  target's capsule element size and the CAD part's albedo and conversion.
+- `:wall` marks a re-emitting cavity wall ([`wall_names`](@ref)) and applies to any
+  surface except an aperture.
+- `:none` clears the part's role.
+
+A role that the part cannot take sets `error` and returns `false`. In a window
+(`spawn[]`), a large CAD capsule is fitted on a worker (see [`TargetSetup`](@ref)). The
+result `true` then means that the fit is under way, and `done()` runs once the role is
+set, or immediately when no fit is needed.
 """
 function set_part_role!(ts::TargetSetup, i::Integer, role::Symbol; done = () -> nothing)
     _check_part_index(ts, i)

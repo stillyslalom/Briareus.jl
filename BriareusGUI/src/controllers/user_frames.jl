@@ -1,14 +1,15 @@
-# User frames beyond `add_frame!`: the ports a port frame is chosen from, and the
-# coordinate transform between any two named frames (after VisRad's coordinate transform
-# tool), with a frame made from a transform.
+# This file extends user frames beyond `add_frame!` with the port choices for a port
+# frame and the coordinate transform between any two named frames, modeled on the VisRad
+# coordinate transform tool. A frame can also be made from a transform.
 
 """
     port_choices(bt::BeamTable) -> Vector{NamedTuple}
 
-The ports of the beam table's beams, one per port, sorted by name: `(; name, theta, phi)`
-(degrees). A beam's port is named by its quad (NIF quads), else by the beam. A NIF
-quad's angles are the facility table's (`Briareus.port_angles(:nif, quad)`, the NIF
-User Guide's port table); any other port's are its beam's (`port_angles`).
+Return the ports of the beam-table beams, one per port and sorted by name, as
+`(; name, theta, phi)` in degrees. A port is named by its quad for NIF quads, or by its
+beam otherwise. NIF quad angles come from the facility table
+(`Briareus.port_angles(:nif, quad)`, the NIF User Guide port table), and other port
+angles come from the beam (`port_angles`).
 """
 function port_choices(bt::BeamTable)
     seen = Dict{String,NTuple{2,Float64}}()

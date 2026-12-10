@@ -101,8 +101,9 @@ end
 """
     corridor_stale(cs::CorridorState, rv, tl, beams, sight_lines) -> Bool
 
-Whether anything the keep-out map depends on changed since its last update: the enabled
-beams, the sight lines, the surface, a setting or the `target` that shadows the keep-outs.
+Return whether an input of the keep-out map changed since its last update. The inputs are
+the enabled beams, sight lines, surface, settings, and the `target` that shadows the
+keep-outs.
 """
 function corridor_stale(cs::CorridorState, rv::ReviewState, tl::TaLISState, beams::AbstractVector,
                         sight_lines::AbstractVector; target::Union{Nothing,Target} = nothing)
@@ -115,9 +116,9 @@ end
 """
     corridor_text(map; tight = 1.0) -> String
 
-One line about a keep-out map: the open share of the sphere or plane, the share with more
-than the `tight` margin, the widest margin and where it lies, and the number of beams and
-lines of sight.
+Return a one-line summary of a keep-out map. It gives the open share of the sphere or
+plane, the share with more than the `tight` margin, the widest margin and its location,
+and the counts of beams and lines of sight.
 """
 function corridor_text(m::CorridorMap; tight::Real = 1.0)
     n(class) = count(s -> first(s) === class, m.sources)
@@ -128,8 +129,8 @@ function corridor_text(m::CorridorMap; tight::Real = 1.0)
     @printf(io, ": %.1f%% open, %.1f%% with more than %g mm of margin",
             100 * corridor_open_fraction(m), 100 * corridor_open_fraction(m; margin = tight), tight)
     if any(!iszero, m.shadowed)
-        # the share of the surface where the hardware shadows a keep-out, and where that
-        # leaves the sample open
+        # Share of the surface where the hardware shadows a keep-out, and the extra open
+        # share that this shadowing leaves.
         w = m.surface === :sphere ? [sind(θ) for θ in m.u, _ in m.v] : ones(size(m.margin))
         part = sum(w[m.shadowed .!= 0]) / sum(w)
         @printf(io, "; the target shadows keep-outs over %.1f%%, leaving %.1f%% more open", 100 * part,
@@ -150,10 +151,10 @@ end
 """
     corridor_surface(map; tight = 1.0) -> (; vertices, faces, fills)
 
-What the 3D view draws of a keep-out map: the corners of the cells of the sphere or plane
-as `vertices`, two triangles per cell as `faces` (indices into the vertices) and the
-drawing class of each triangle as `fills` (`Briareus.corridor_fills`, 1 to 5, colored by
-[`CORRIDOR_COLORS`](@ref)). Each sample of a plane is the center of a square cell.
+Return the 3D-view drawing of a keep-out map. `vertices` are the cell corners on the
+sphere or plane, and `faces` are two triangles per cell, as indices into the vertices.
+`fills` gives the drawing class of each triangle (`Briareus.corridor_fills`, 1 to 5),
+colored by [`CORRIDOR_COLORS`](@ref). Each plane sample is the center of a square cell.
 """
 function corridor_surface(m::CorridorMap; tight::Real = 1.0)
     m.surface === :plane && return _plane_surface(m, corridor_fills(m; tight))

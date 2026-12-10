@@ -1,5 +1,5 @@
 # This file writes the TypeScript types of the session server's protocol from the Julia
-# definitions: the row types, the property keys, the commands, and the message shapes.
+# definitions of row types, property keys, commands, and message shapes.
 
 "The file that [`write_typescript_protocol`](@ref) writes by default, in the frontend's sources."
 const TYPESCRIPT_PROTOCOL_PATH = normpath(joinpath(@__DIR__, "..", "..", "frontend", "src", "protocol.ts"))

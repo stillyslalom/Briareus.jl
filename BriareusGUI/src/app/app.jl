@@ -61,11 +61,11 @@ stops it, and [`page_url`](@ref) returns the address to open in another browser.
 `browser = false` the page is not opened. A missing page throws an `ArgumentError`.
 
 The window is a design tool in the manner of VisRad, not a sequence of steps. The model
-tree lists the target's parts, frames, beams, and analyses; Properties edits the
-selection; the 3D view draws the target and the beams; and the result panes and plot tabs
-show the drive, the drive history, the diagnostics, the optimization, the clearance and
-TaLIS checks, and the placement sweep. The Desktop application page of the documentation
-describes every panel.
+tree lists the target's parts, frames, beams, and analyses, and Properties edits the
+selection. The 3D view draws the target and the beams. The result panes and plot tabs
+show the drive, drive history, diagnostics, optimization, clearance and TaLIS checks,
+and placement sweep. The Desktop application page of the documentation describes every
+panel.
 
 While the server runs, the session's background jobs deliver their results to the
 server, so edit the session through the page, or through the server's presenter
@@ -95,8 +95,8 @@ function _close_when_unused(s::SessionServer; grace::Real = 10.0, poll::Real = 0
     return
 end
 
-# A bare `briareus`: the server with the page, the page in the browser, and a wait until
-# the last browser tab closes or Ctrl+C.
+# Run a bare `briareus`: start the server with the page, open the page in the browser,
+# and wait until the last browser tab closes or Ctrl+C.
 function _open_window(c, io::IO = stdout)
     length(c.files) <= 1 || (println(stderr, "briareus: give at most one design file\n", USAGE); return 1)
     design = isempty(c.files) ? nothing : c.files[1]
