@@ -55,7 +55,7 @@ export function BeamTable() {
       <div className="beam-table-bar">
         <label>
           Rows{" "}
-          <select value={by} title="What a row of the table is" onChange={(event) => void client.call("br_set_grouping", event.target.value)}>
+          <select value={by} title="One row per cone, quad, or beam" onChange={(event) => void client.call("br_set_grouping", event.target.value)}>
             <option value="group">per cone</option>
             {hasQuads && <option value="quad">per quad</option>}
             <option value="beam">per beam</option>

@@ -195,7 +195,7 @@ function DisplayRow({ call }: { call: Call }) {
   const labels = useProperty("displayLabels") ?? [];
   const display = useProperty("compDisplay") ?? 0;
   const selection = useProperty("selection") ?? "";
-  return <ChoiceRow label="Display" help="view.display" tip="How the 3D view draws it (drawing only)" options={indexOptions(labels)} value={String(display)} onPick={(_, index) => call("br_set_display", selection, index)} />;
+  return <ChoiceRow label="Draw as" help="view.display" tip="Draw the part opaque, semi-transparent, as a wireframe, or not at all; calculations are unaffected" options={indexOptions(labels)} value={String(display)} onPick={(_, index) => call("br_set_display", selection, index)} />;
 }
 
 /** The CAD file of a part that was read from one, with the commands that change the file. */
@@ -246,7 +246,7 @@ export function PartPage() {
   return (
     <>
       <Note text={info === "" ? kind : `${kind}: ${info}`} help={kind === "VisRad object" ? "part.visrad" : hohlraum ? "part.hohlraum" : undefined} />
-      {count > 1 && <Note text={`${count} components are selected. An edit applies to every selected part that has the field, and the page shows the first part.`} />}
+      {count > 1 && <Note text={`${count} components are selected. An edit applies to every selected part that has the field. The values shown are from the first part.`} />}
       <Section id="part.identity" title="Identity and role">
         <CadFile call={call} />
         <TextRow label="Name" value={name} tip="Letters, digits, and _" onCommit={(text) => call("br_edit_part", "name", text)} />

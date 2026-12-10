@@ -91,12 +91,12 @@ const BEAM_MODELS: Option[] = [
 
 const COLOR_MODES: Option[] = [
   { value: "component", text: "Components" },
-  { value: "laser", text: "Absorbed laser intensity" },
+  { value: "laser", text: "Absorbed laser" },
   { value: "radiosity", text: "X-ray radiosity" },
   { value: "incident", text: "Incident x-ray flux" },
   { value: "omega1_disposition", text: "1ω disposition" },
   { value: "omega1_margin", text: "1ω clearance margin" },
-  { value: "visrad_residual", text: "Laser, Briareus − VisRad" },
+  { value: "visrad_residual", text: "Absorbed laser, Briareus − VisRad" },
 ];
 
 /** The drive: the view factors and the x-ray drive, the beam model, the cavity, and the unconverted light. */
@@ -330,7 +330,7 @@ export function OptimizePage() {
         <Button text="Cancel" disabled={!running} tip="Stop the optimization and keep the best design so far" onClick={() => call("br_opt_cancel")} />
         <Button text={applied ? "Applied" : "Apply result"} disabled={!hasResult || applied || running} tip="Write the optimized pointing into the beam table" onClick={() => call("br_opt_accept")} />
       </Buttons>
-      {driveCurrent ? <Note text={progress} /> : <Note text="Compute the drive first, on the Drive page." tone="warning" />}
+      {driveCurrent ? <Note text={progress} /> : <Note text="Compute the drive first (Compute ▸ Drive)." tone="warning" />}
     </>
   );
 }
@@ -437,8 +437,8 @@ export function ClearancePage() {
 }
 
 const SWEEP_MODES: Option[] = [
-  { value: "0", text: "Its place along a frame's axis" },
-  { value: "1", text: "A number of its placement steps" },
+  { value: "0", text: "Position along an axis" },
+  { value: "1", text: "Placement step value" },
 ];
 
 const SWEEP_SAMPLING: Option[] = [
@@ -553,7 +553,7 @@ export function SweepPage() {
           disabled={running || !hasFoil}
           call={call}
         />
-        <SweepCheck name="optimize" label="Optimize the pointing again at each step (with the Optimization page's settings)" tip="Optimize the pointing again at each step (slow)" checked={optimize} disabled={running} call={call} />
+        <SweepCheck name="optimize" label="Optimize the pointing again at each step (with the Optimization settings)" tip="Optimize the pointing again at each step (slow)" checked={optimize} disabled={running} call={call} />
         <ChoiceRow label="Sampling" tip="Quick: coarser sampling, faster. Standard: finer" options={SWEEP_SAMPLING} value={quality === "standard" ? "standard" : "quick"} disabled={running} onPick={(value) => call("br_sw_quality", value)} />
       </Section>
       <ErrorText text={error} />

@@ -33,18 +33,18 @@ const md = (s: string): string =>
 export const pages: HelpPage[] = [
     { key: "start", title: "Getting around", items: [
         { key: "start.layout", title: "The window",
-          tip: "Model tree, 3D view, Properties, result tabs",
+          tip: "Model Tree, 3D view, Properties, and the bottom tabs",
           text: md(`
-            - **Model** (left): the target's parts, the frames, the beams and the analyses.
+            - **Model Tree** (left): the target's parts, frames, beams, and analyses.
             - **3D view** (center): the target and the beams.
-            - **Properties** (right): the settings of whatever is selected.
-            - **Result tabs** (bottom): the beam table and the results of each analysis.
+            - **Properties** (right): the settings for the selection.
+            - **Bottom tabs**: the **Beams** table, then one tab for each analysis's results.
 
             Nothing has to be done in a fixed order. An analysis that no longer matches the design is marked out of date; run it again when needed.`) },
         { key: "start.select", title: "Selecting",
           tip: "Click to select; Ctrl or Shift + click for several; Esc clears",
           text: md(`
-            Click a row of the model tree, or an object in the 3D view, to select it. Its settings appear in Properties.
+            Click a row in the Model Tree, or an object in the 3D view, to select it. Its settings appear in Properties.
 
             - **Ctrl + click** adds a row to the selection or takes it out.
             - **Shift + click** in the tree selects the range from the selected row.
@@ -162,7 +162,7 @@ export const pages: HelpPage[] = [
         { key: "assembly.commands", title: "Tree commands",
           tip: "Right-click a row for its commands",
           text: md(`
-            Right-click a row of the model tree:
+            Right-click a row in the Model Tree for these commands:
 
             - **New assembly of the selection** groups the selected parts.
             - **Move into assembly…** moves them to another assembly or to the top level. They stay where they are in space.
@@ -336,13 +336,13 @@ export const pages: HelpPage[] = [
     ] },
     { key: "beams", title: "Beams", items: [
         { key: "beams.intro", title: "The beam set",
-          tip: "The facility's beams, by cone, quad and beam",
+          tip: "The facility's beams, by cone, quad, and beam",
           text: md(`
-            The **Beams** row holds every beam, grouped by cone, then by quad (NIF), then by beam.
+            The **Beams** row in the Model Tree contains every beam, grouped by cone, then by quad (NIF), then by beam.
 
-            - Its properties load a preset, switch all beams on or off and set how beams are drawn.
-            - The **Beam table** tab edits pointing and power row by row.
-            - **File** imports and exports beam tables and VisRad pointing files.`) },
+            - Select it to load a preset, switch all beams on or off, and set how beams are drawn.
+            - Edit pointing and power row by row in the **Beams** tab at the bottom.
+            - Import and export beam tables and VisRad pointing files from the **File** menu.`) },
         { key: "beams.facility", title: "Facility",
           tip: "Sets the beams, the diagnostics and the checks",
           text: md(`
@@ -355,21 +355,22 @@ export const pages: HelpPage[] = [
         { key: "beams.nodes", title: "Groups, quads and beams",
           tip: "A row edits all the beams under it",
           text: md(`
-            Selecting a group, quad or beam shows its pointing and power. An edit sets that value on every beam under the row.
+            Select a group, quad, or beam to see its pointing and power in Properties. An edit sets that value on every beam under the row.
 
-            - The **box** switches the beams on or off. A dash means some are off.
-            - The **dots** are the 1ω, 2ω and 3ω light: top row in the calculations, bottom row drawn.
+            - The **dots** stand for the 1ω, 2ω, and 3ω light. A dot in the top row is filled when that light is in the calculations, and a dot in the bottom row is filled when it is drawn. A pale dot means that only some of the beams are included.
+            - Click a dot to switch it. To switch beams on or off, click the top-right dot (3ω, calculations) or tick the **On** box in the **Beams** tab.
 
             Clicking a beam in the 3D view selects its quad while the quad's row is closed in the tree. Open the quad's row to pick single beams.`) },
         { key: "beams.table", title: "Beam table",
           tip: "Pointing and power per cone, quad or beam",
           text: md(`
-            One row per cone, quad or beam (**Rows**). Edit a cell to set that value on every beam of the row.
+            The **Beams** tab has one row per cone, quad, or beam; choose which with **Rows**. Edit a cell to set that value on every beam in the row.
 
-            - **aim z, aim r, tang.**: the aim point relative to the quad's port azimuth (mm).
-            - **defocus**: how far best focus lies beyond the aim point (mm).
+            - **On**: whether the row's beams fire.
+            - **Frame**: the frame in which the aim points are given.
+            - **Aim z**, **Aim r**, **Tangential**: the aim point in mm, with r and the tangential offset measured in the quad's port azimuth.
+            - **Defocus**: the distance from the aim point to best focus (mm).
             - **TW/quad** or **TW/beam**: the power. NIF rows give the power per quad.
-            - **frame**: the frame the aims are held in.
 
             Click a heading to sort. Sorting changes the display only.`) },
         { key: "beams.preset", title: "Presets",
@@ -451,7 +452,7 @@ export const pages: HelpPage[] = [
         { key: "drive.unconverted", title: "Unconverted light",
           tip: "1ω and 2ω light in the drive",
           text: md(`
-            Set a **1ω** or **2ω power ratio** (a fraction of each beam's 3ω power) to include that light. Then switch it on per beam with the top-row dots in the model tree.
+            Set a **1ω** or **2ω power ratio** (a fraction of each beam's 3ω power) to include that light. Then switch it on per beam with the top-row dots in the Model Tree.
 
             The **prepulse** fields add light that does not follow the 3ω pulse; it enters the drive history and the irradiance checks.
 
@@ -559,7 +560,7 @@ export const pages: HelpPage[] = [
 
             Click or drag on the chart to move the time cursor.`) },
         { key: "diagnostics.images", title: "X-ray imagers",
-          tip: "The images a history holds of its imagers",
+          tip: "Images recorded in the drive history",
           text: md(`
             Each recorded imager gives:
 
@@ -570,7 +571,7 @@ export const pages: HelpPage[] = [
         { key: "diagnostics.folders", title: "Diagnostic directories",
           tip: "Where diagnostic definitions are read from",
           text: md(`
-            Diagnostics are defined in TOML files. **Diagnostics ▸ Diagnostic directories** lists the directories they are read from, after the built-in ones.
+            Diagnostics are defined in TOML files. The directories that contain them are listed under **Diagnostic directories**, at the right of the **Diagnostics** tab. The built-in definitions are read first.
 
             - **Add directory…** adds one and keeps it for later sessions.
             - **Refresh** reads every definition again.
@@ -688,7 +689,7 @@ export const pages: HelpPage[] = [
           text: md(`
             The azimuth about z runs from +x toward +y; about x from +y toward +z; about y from +z toward +x.`) },
         { key: "view.display", title: "Display modes",
-          tip: "Opaque, semi-transparent, wireframe or hidden",
+          tip: "Opaque, semi-transparent, wireframe, or hidden",
           text: md(`
             A component is drawn opaque, semi-transparent, as a wireframe, or not at all. Set it in the component's properties or its right-click menu.
 

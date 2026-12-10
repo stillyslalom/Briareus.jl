@@ -7,13 +7,13 @@ import { CSV_FILES, useOpenFile, useSaveFile } from "../shell/files";
 import { Button, Buttons, ChoiceRow, ErrorText, Info, Note, Row, useCall, type Option } from "./controls";
 
 const BY: Option[] = [
-  { value: "quad", text: "quad" },
-  { value: "group", text: "cone group" },
-  { value: "beam", text: "beam" },
+  { value: "quad", text: "Quad" },
+  { value: "group", text: "Cone group" },
+  { value: "beam", text: "Beam" },
 ];
 const TARGETS: Option[] = [
-  { value: "reference", text: "reference shape" },
-  { value: "uniform", text: "uniform" },
+  { value: "reference", text: "Reference shape" },
+  { value: "uniform", text: "Uniform" },
 ];
 
 /** A text box that holds its text in the form until the form submits it. */
@@ -76,7 +76,7 @@ export function RetunePanel() {
       <Row label="Power limit" unit="× reference" tip="The upper limit of each retuned power, as a multiple of its reference">
         <Field value={cap} onChange={setCap} />
       </Row>
-      <Row label="Stay near the reference" tip="The weight on staying near the reference powers; 0 for none, try 1e-4">
+      <Row label="Power change penalty" unit="weight" tip="Penalty weight on power changes from the reference; set 0 for none, or try 1e-4">
         <Field value={stay} onChange={setStay} />
       </Row>
       {holds.length > 1 && (

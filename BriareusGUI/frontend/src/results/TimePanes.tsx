@@ -210,7 +210,7 @@ export function DiagnosticsResults({ dock }: { dock: DockviewApi }) {
           {category === "xray_imager" && (
             <>
               <h3 className="results-heading">
-                Images of the recorded imagers
+                Recorded images
                 <Info topic="diagnostics.images" />
               </h3>
               {images.length === 0 ? (

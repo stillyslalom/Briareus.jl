@@ -37,7 +37,7 @@ export function TransformPanel() {
     <div className="inspector transform">
       <ChoiceRow label="From" options={indexOptions(frames)} value={String(from)} onPick={(_, index) => call("br_tf_set", "from", index)} />
       <ChoiceRow label="To" options={indexOptions(frames)} value={String(to)} onPick={(_, index) => call("br_tf_set", "to", index)} />
-      <ChoiceRow label="Of a" help="frames.transform" options={KINDS} value={direction ? "1" : "0"} onPick={(_, index) => call("br_tf_set", "direction", index === 1)} />
+      <ChoiceRow label="Transform" help="frames.transform" options={KINDS} value={direction ? "1" : "0"} onPick={(_, index) => call("br_tf_set", "direction", index === 1)} />
       <ChoiceRow label="Given in" options={SYSTEMS} value={String(input)} onPick={(_, index) => call("br_tf_set", "input", index)} />
       <ChoiceRow label="Result in" options={SYSTEMS} value={String(output)} onPick={(_, index) => call("br_tf_set", "output", index)} />
       <div className="transform-table">
@@ -56,7 +56,7 @@ export function TransformPanel() {
       <Buttons>
         <Button
           text="Create frame"
-          tip={direction ? "A frame in the To frame, at its origin, with z along the direction" : "A frame in the To frame at the point, with the From frame's axes"}
+          tip={direction ? "Add a frame at the To frame's origin with z along this direction" : "Add a frame at this point with the From frame's axes"}
           onClick={() => call("br_tf_create")}
         />
       </Buttons>

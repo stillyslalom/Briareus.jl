@@ -71,7 +71,7 @@ const BEAM_COLORS: Option[] = [
   { value: "group", text: "Cone" },
   { value: "clearance", text: "Clearance status" },
   { value: "talis", text: "TaLIS status" },
-  { value: "roe", text: "Rules-of-engagement tier" },
+  { value: "roe", text: "Outage tier" },
 ];
 
 /** The beam set: the facility and its presets, switching every beam, and how the beams are drawn. */
@@ -130,13 +130,13 @@ export function BeamsPage() {
         </Buttons>
       </Section>
       <Section id="beams.display" title="Display" help="beams.display">
-        <ChoiceRow label="Draw beams as" tip="Rays, volumes, or hidden (drawing only)" options={BEAM_STYLES} value={style} onPick={(value) => call("br_beam_style", value)} />
+        <ChoiceRow label="Draw beams as" tip="Draw the beams as rays or volumes, or hide them; calculations are unaffected" options={BEAM_STYLES} value={style} onPick={(value) => call("br_beam_style", value)} />
         <ChoiceRow label="Color beams by" tip="By cone, by status in the latest check, or by outage tier" options={BEAM_COLORS} value={color} onPick={(value) => call("br_beam_color", value)} />
-        <TextRow label="Drawn length" value={length} unit="mm before the aim (empty: automatic)" tip="The length drawn before the aim point" onCommit={(text) => call("br_beam_length", text)} />
+        <TextRow label="Drawn length" value={length} unit="mm before the aim" tip="Leave empty for an automatic length" onCommit={(text) => call("br_beam_length", text)} />
       </Section>
       <Section id="beams.outages" title="Outages">
         <Buttons>
-          <Button text="Scan outages" tip="Score the loss of each beam and quad against the design's default criteria, which are engineering defaults" onClick={() => call("br_roe_start")} />
+          <Button text="Scan outages" tip="Score the effect of losing each beam and quad" onClick={() => call("br_roe_start")} />
         </Buttons>
         <Note text={roeText} />
         <Note text={roeBeamText} />
@@ -160,13 +160,13 @@ function LightMatrix({ matrix, live, mixedOn, selection, call }: { matrix: strin
     const harmonic = at % 3;
     const use = at < 3;
     const none = state === "-";
-    // The 1ω and 2ω light enters the drive only once the Drive page has its power ratio.
+    // The 1ω and 2ω light is in the drive only after its power ratio is set in the Drive properties.
     const waiting = use && harmonic < 2 && live[harmonic] !== true;
     const name = HARMONICS[harmonic];
     const tip = none
       ? `These beams have no ${name} footprint`
       : waiting
-        ? `Set the ${name} power ratio on the Drive page first`
+        ? `Set the ${name} power ratio in the Drive properties first`
         : use
           ? harmonic === 2
             ? mixedOn

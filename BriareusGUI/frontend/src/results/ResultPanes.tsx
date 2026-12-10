@@ -152,7 +152,7 @@ export function DriveResults({ dock }: { dock: DockviewApi }) {
   if (!hasResult) {
     return (
       <div className="results">
-        <Note text={building ? `Computing the view factors… ${elapsed}` : "No drive yet. Select Drive under Analysis in the model tree to compute it."} help="drive.intro" />
+        <Note text={building ? `Computing the view factors… ${elapsed}` : "No drive yet. Select Drive under Analyses in the Model Tree to compute it."} help="drive.intro" />
       </div>
     );
   }
@@ -237,7 +237,7 @@ export function OptimizeResults() {
   if (!hasResult) {
     return (
       <div className="results">
-        <Note text={running ? progress : "No result yet. Select Optimization under Analysis in the model tree to run it."} help="optimize.results" />
+        <Note text={running ? progress : "No result yet. Select Optimization under Analyses in the Model Tree to run it."} help="optimize.results" />
       </div>
     );
   }
@@ -294,7 +294,7 @@ export function ClearanceResults({ dock }: { dock: DockviewApi }) {
   if (!hasReport) {
     return (
       <div className="results">
-        <Note text={running ? `Checked ${done} of ${total} beams` : "No report yet. Select Clearance under Analysis in the model tree to run the check."} help="clearance.results" />
+        <Note text={running ? `Checked ${done} of ${total} beams` : "No report yet. Select Clearance under Analyses in the Model Tree to run the check."} help="clearance.results" />
       </div>
     );
   }
@@ -345,7 +345,7 @@ export function SweepResults({ dock }: { dock: DockviewApi }) {
   if (!hasResult) {
     return (
       <div className="results">
-        <Note text={running ? `Step ${done} of ${total}` : "No steps yet. Select Placement sweep under Analysis in the model tree to run the sweep."} help="sweep.results" />
+        <Note text={running ? `Step ${done} of ${total}` : "No steps yet. Select Placement sweep under Analyses in the Model Tree to run the sweep."} help="sweep.results" />
       </div>
     );
   }
@@ -402,7 +402,7 @@ export function TalisResults({ dock }: { dock: DockviewApi }) {
   if (!hasReport) {
     return (
       <div className="results">
-        <Note text={running ? `Checking… ${elapsed}` : "No report yet. Select TaLIS under Analysis in the model tree to run the checks."} help="talis.intro" />
+        <Note text={running ? `Checking… ${elapsed}` : "No report yet. Select TaLIS under Analyses in the Model Tree to run the checks."} help="talis.intro" />
       </div>
     );
   }
