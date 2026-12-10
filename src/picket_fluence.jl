@@ -263,8 +263,8 @@ end
 # powers.
 _check_lpi(lpi::Bool, pulses, power) =
     lpi && (pulses !== nothing || power !== nothing) &&
-    throw(ArgumentError("lpi = true deposits the evaluation's effective beams at their own powers: " *
-                        "give no `pulses` or `power`"))
+    throw(ArgumentError("lpi = true deposits the evaluation's effective beams at their effective powers, " *
+                        "so pass neither `pulses` nor `power`"))
 
 """
     picket_irradiance(ev, names...; pulses = nothing, window = nothing, by = :group,

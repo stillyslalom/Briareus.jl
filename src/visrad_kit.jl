@@ -238,8 +238,8 @@ function _vr_describe(io, t::Target, sol)
         α = isempty(es) ? 0.0 : sum(sol.albedo[es] .* t.elem_area[es]) / sum(t.elem_area[es])
         lip = c.kind === :aperture && _transmits(c.material.albedo)
         kind = lip ? "closing aperture lip (transparent to laser light; re-emits the x-ray albedo below, " *
-                     "the rest of its incident flux escapes; VisRad: an aperture while open, else a " *
-                     "laser-transparent surface of that albedo)" :
+                     "the rest of its incident flux escapes; VisRad: an aperture while open, and a " *
+                     "laser-transparent surface of that albedo when closed)" :
                c.kind === :aperture ? "aperture (transparent; its incident flux is the escaping flux)" :
                c.two_sided ? "opaque, two-sided" : "opaque, radiates from its front side"
         @printf(io, "- %s: %s, %d elements, area %.6g mm² (%.6g cm²)\n", c.name, kind,

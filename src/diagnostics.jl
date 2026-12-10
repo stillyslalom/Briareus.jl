@@ -889,7 +889,7 @@ function _line_of_sight(d::AbstractDict)
     los = d["line_of_sight"]
     _check_exclusive(los, "line_of_sight")
     haskey(los, "port") || return (los["theta_deg"], los["phi_deg"])
-    haskey(d, "facility") || throw(_MissingValue("facility", "a named port needs the facility whose port table holds it"))
+    haskey(d, "facility") || throw(_MissingValue("facility", "a named port needs the facility whose port table lists it"))
     lowercase(d["facility"]) == "nif" ||
         throw(_KeyedError("line_of_sight.port", "no port table for facility \"$(d["facility"])\": give theta_deg and phi_deg"))
     try
