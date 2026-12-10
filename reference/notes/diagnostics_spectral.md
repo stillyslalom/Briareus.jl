@@ -1368,8 +1368,8 @@ grows by cos 36.75° / cos 37° = 1.0033, which alone would lower Tr by 8.2e-4; 
 intensity, the hole seen a little more face-on, grows by less than that projection, and
 Tr ∝ (I / A cos θ)^¼ falls by the difference. Checks (`test/diagnostics.jl`,
 "named ports"): 110 unique names, each within 1° of its angles; the built-ins' angles;
-the errors for a port with angles, a port without a facility, an Omega port and an
-unknown port; angles in an extending file replace an inherited port.
+the errors for ports with angles, ports without a facility, Omega ports, and unknown
+ports; angles in an extending file replace an inherited port.
 
 **A field of view per channel.** A channel's `field_of_view_mm` (`DanteResponse(…;
 field_of_view)`) replaces the view's for that channel's signal: a disk of that diameter
@@ -1532,7 +1532,7 @@ Model (each an approximation, stated in the docstrings):
   product, so the foil's out-of-focus structure is blurred as the object's is (an
   approximation).
 - **Point projection.** Each foil element is a point source at its centroid; each
-  detector point sums them along their own paths through the object, so the source's
+  detector point sums them along separate paths through the object, so the source's
   extent sets the blur, w L/(s + L) on the object plane. The image point of a detector
   point is the crossing of its line to the foil's centroid; M = (s + L)/s.
 - **Time.** The He-α emission is uniform over the laser's flat-top pulse (an assumption;

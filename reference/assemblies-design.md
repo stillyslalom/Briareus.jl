@@ -34,7 +34,7 @@ leftovers are in the roadmap ("Assemblies: phase E and leftovers"). Phase E is o
 - **Roles.** The observed, foil and wall roles are flags on parts (`PART_ROLES`). Any
   number of parts may hold the foil role; one foil is active (`active_foil`), and the
   analyses take that one. One `observed` surface is analyzed at a time.
-- **Beams.** The beam table holds the facility presets of NIF and OMEGA. ARC is not
+- **Beams.** The beam table contains the NIF and OMEGA facility presets. ARC is not
   modeled: `talis_check` lists the rule on ARC footprints among those it does not check.
 
 ## Model (phase E)

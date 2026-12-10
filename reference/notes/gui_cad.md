@@ -22,7 +22,7 @@ whole march: ~2 s per call site, and no precompiled copy could be used for it. N
 pathological, just never precompiled), `talis_check` 7.6 s, `write_visrad_kit` 7.4 s,
 `dante` on a spectral solution 7.6 s, `spectral_solve` 3.7 s, and every new objective
 closure re-inferring `optimize_pointing`'s body and Optim's L-BFGS-B (~1 s). Not
-addressable in src: tests that differentiate through their own closures
+addressable in src: tests that differentiate through test-defined closures
 (`ForwardDiff.gradient(fc, x)`) get a new dual tag each, so the deposition stack is
 recompiled per test closure (uncertainty.jl: `_sum_points*` 15 s, `lpi_deposit` on
 duals 13 s); `optimize_pointing`'s fixed `_PointingTag` already avoids this for users.
@@ -66,7 +66,7 @@ field of the history, `isequal`). `optimize_pointing` (default NIF hohlraum, kee
 
 **Not done.** The GUI's 0.75 s first-import tick and 0.16 s first field-coloring frame
 (ROADMAP "GUI on CAD") were not measured (they need the Qt window); the GUI's time panel and drives
-call `drive_history`/`optimize_pointing` with their own closures and now reuse the
+call `drive_history`/`optimize_pointing` with GUI-defined closures and now reuse the
 package's precompiled copies. `view_factors` on a CAD target still compiles ~2 s at
 first call when its parts differ from the workload's (sampled visibility on other
 element shapes). A robust objective (`uncertainty = ...`) is not in the workload.
@@ -273,11 +273,12 @@ conventions below are assumed, not taken from a facility document.
   coordinates (r, φ, z), as the GUI's part positions do; VisRad's summary table is
   read as (r, z, φ) (`_vrw_point`, a separate assumption). The two are kept apart.
 - **`component_frame` rules** *decision*. Origin at the area-weighted centroid; `z`
-  from the exact surface's axis, else the area-weighted mean normal when its length is
-  at least 0.1 of the area (an engineering threshold: a flat foil 1, a hemispherical
-  cup 0.5, a closed body 0), else the principal axis of the area moments that differs
-  most from the other two, signed toward chamber `+z`. A sphere or cube falls back to
-  chamber `z`. Ambiguous by nature; scripts that care give the frame.
+  from the exact surface's axis, or otherwise the area-weighted mean normal when its
+  length is at least 0.1 of the area (an engineering threshold that gives 1 for a flat
+  foil, 0.5 for a hemispherical cup, and 0 for a closed body), or failing both, the
+  principal axis of the area moments that differs most from the other two, signed
+  toward chamber `+z`. A sphere or cube falls back to chamber `z`. The choice is
+  ambiguous by nature, so scripts that need a specific frame pass it explicitly.
 - **Sweep defaults** *decision*. A sweep's re-optimization box is `bounds` about the
   initial parameters of each step (not about the warm start), so the box does not drift
   along the sweep. The backlighter tutorial's clearance check drops the NIF clearance
@@ -334,7 +335,7 @@ conventions below are assumed, not taken from a facility document.
 - **Balanced per cavity (2026-11-03).** Until then the GUI balanced view factors only for
   one hohlraum part with no open end, and left the shock-tube pair (two cavities, each
   closed by a package face) unbalanced, its rows missing by the view-factor error
-  (~1e-3). Each halfraum and its package face are now balanced on their own; see
+  (~1e-3). Each halfraum and its package face are now balanced separately; see
   "Per-cavity balancing" below. The opacity halfraum stays unbalanced: 17% of its rays
   leave through the open end around the sample.
 - **The seam (2026-11-02).** The package disks have the halfraums' radius and lie in their
@@ -464,7 +465,7 @@ BriareusGUI's NIF presets in a frustraum part's entrance holes (`FRUSTRAUM_CONE_
   −0.06), 0.518 → 0.518, 0.229. All cones deposit their power on the wall. The 50° cone
   is at the cylinder's fraction; the 44.5° cone 0.005 short of it (0.03 mm), at the
   clearance limit; the inner cones cannot reach it. On the frustraum the 23.5° beams run
-  nearly parallel to the 23° wall of their own half, so they land on the far half past
+  nearly parallel to the 23° wall of the same half, so they land on the far half past
   the waist; reaching the cylinder's fractions (−0.19, −0.04) would take a hole-plane
   crossing near the rim (clearances −1.2 and −0.4 mm). The 23.5° line crosses the hole
   where the cylinder's does, so its clearance is the cylinder's exactly.

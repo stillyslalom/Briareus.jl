@@ -544,7 +544,7 @@ at peak, against HYDRA's 0.65. Its Mach-1 outflow outweighs the 0.917 Å (3ω) d
 ROADMAP "Shot-data calibration" (CBET bullets). `n221204_cbet()` was fitted to one HYDRA run of one shot; its
 Te(t) reaches 7.4 keV and a Te ≤ 5.5 keV refit fitted Fig. 9b as well but moved the Δλ
 null from 1.2 to 0.5 Å ("Hohlraum dynamics calibrated", above). Here the two-zone model is
-fitted to three shots at three detunings at once, with the published constraints as
+fitted to three shots at three detunings simultaneously, with the published constraints as
 bounds and penalties. PRE 109 Fig. 10 is not used in any fit (blind check at the end).
 Confidence: **H** primary text or figure, **L** our construction.
 
@@ -891,7 +891,7 @@ effect is given.
 
 ### Against the example's `measured` shapes
 
-`measured` puts AS24's 42 kJ on a shape of our own: zero to 5.0 ns, flat 5.5–6.5, gone
+`measured` spreads AS24's 42 kJ over an assumed shape: zero to 5.0 ns, flat 5.5–6.5, gone
 by 7.5 ns, the same fraction on both inner cones (16.8% of the inner power over the
 plateau). The published N210808 history, on N221204's axis, is earlier, shorter and
 uneven between the cones: it starts ~0.3 ns earlier (4.73 ns), peaks in the first
@@ -1189,7 +1189,8 @@ section's (0.040 / 0.044 / 0.052) through the defaults changed since.
   as the model absorbing those settings into the one place that varies in time (**L**).
 
 Not run (lock time): the laser-power form of the prior (Te ∝ P_laser^α, flat through the
-peak), a Laplace covariance of the prior fit, a third optimizer leg, the standard mesh.
+peak), a Laplace covariance for the prior fit, a third optimizer leg, and the standard
+mesh.
 
 ### What remains
 

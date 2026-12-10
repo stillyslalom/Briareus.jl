@@ -153,7 +153,7 @@ notes describe them generically. Check them before listing a run as missing.
      hierarchies as anchored parts, the port frame's x̂ (confidence L).
 9. **Confirm against facility practice.** The items to confirm are the TaLIS 0.5° pivot
    per component (TCC or the mount), the side and shape of the 1ω footprint, which quads
-   count as open for the 20° reflection rule, the NIF CMT XML schema, the SST preamble and
+   count as open for the 20° reflection rule, the NIF CMT XML schema, the SST preamble, and
    the element-export layout ("To verify with real files at work"), and the NIF cone
    pointing of the GUI presets and the 7700 mm lens distance (unsourced in
    `beam_table.jl`, `beam_geometry.jl`).
@@ -227,7 +227,7 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       keyhole symmetry, with uncertainty, through a flux-P2 to hot-spot-P2 transfer.
       HYDRA's flat cross-shot dCF/dΔλ is no longer a target (user, 2026-11-18).
     - Ruof 2026's asymmetric rise cone-fraction response (the reduced CBET amplifies
-      cuts and raises alike, 1.2–1.5×) remains open.
+      both cuts and raises, 1.2–1.5×) remains open.
     - Te is at the 5.5 keV fit bound at 8 ns; a laser-power Te prior is not run.
     - Ray-bypass CBET (2026-12-07). The reduced CBET lets every pair of beams at an LEH
       exchange as if they overlapped fully, so every quad of a cone gets the same exchange
@@ -515,8 +515,8 @@ phases of a pulse (the public example is the pointing-design tutorial,
       five phases.
 
     The tutorial's section "A pointing design, end to end" uses only exported names for
-    these steps (a96792f): quads held, a power scale per cone, the gates, the ceiling, a
-    hardware keep-out and the light on a part as constraints, and a per-beam polish as a
+    these steps (a96792f): quads held, per-cone power scales, gates, the ceiling, a
+    hardware keep-out, and the light on a part as constraints, and a per-beam polish as a
     second call on the beams of the first result (`remake(scenario; parameterization)`).
     A schedule type was tried; it saved no lines over the two calls and hid the check
     between them.
@@ -804,7 +804,7 @@ phases of a pulse (the public example is the pointing-design tutorial,
       membranes; NIF presets re-aimed when a hohlraum part's profile is switched in
       place (the frustraum pointing applies on load, New target and Insert only).
     - Roles: several observed surfaces (decision 3, "later"); roles on VisRad and CAD
-      pieces (only hohlraum-part pieces hold their own); an observed washer, cylinder,
+      pieces (only hohlraum-part pieces have separate roles); an observed washer, cylinder,
       cone or flat CAD face; per-cavity albedo and energy series; a Dante field centered
       on a part from the GUI; VisRad primitive pieces have no frames.
     - Triad: several selected parts.

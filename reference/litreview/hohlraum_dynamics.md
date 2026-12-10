@@ -3,7 +3,7 @@
 Literature review, 2026-10-22, for ROADMAP "The P2 swing" (time-dependent view factor) and
 "Next 10" (shot calibration). Confidence follows `reference/research-notes.md`:
 **H** = primary text read (the full LLNL preprint or the journal text), **M** = abstract or
-secondary source only, **L** = our inference. Numbers marked *derived* are our own
+secondary source only, **L** = our inference. Numbers marked *derived* are our
 computations. Full texts were read from the OSTI/arXiv copies cited below (not kept in the repository).
 
 A distinction runs through everything below. Two different surfaces move:

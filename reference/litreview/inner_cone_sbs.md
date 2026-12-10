@@ -2,7 +2,7 @@
 
 ROADMAP "The P2 swing" and "Absolute energetics on N221204". `examples/n221204.jl` removes the measured N221204 backscatter
 (AS24: SBS 42 ± 11 kJ "early in peak power and mostly on the inner cones", SRS 6 ± 1 kJ
-"throughout peak") from the inner cones on time shapes of our own (*L*). This review examines
+"throughout peak") from the inner cones on assumed time shapes (*L*). This review examines
 what is published about the per-cone, time-resolved backscatter of HYBRID-E shots and
 about the late-time refraction of the inner beams, and whether either can be applied.
 Results of applying them: research notes, "Inner-cone SBS time histories and the
@@ -68,8 +68,8 @@ citations, no text or figures reproduced.
   1.9× measured). A "hybrid" run (SSH densities and temperatures, MSH ion fractions)
   behaves like MSH: mixing, not the background plasma, sets the level.
 - **Duration.** The fast drop shortly after peak power is "common across all
-  ignition-relevant designs with a 0.3 mg/cc fill" and is reproduced by SSH and MSH
-  alike: it is not mixing but the plasma filling the inner-beam path. The model's 23°
+  ignition-relevant designs with a 0.3 mg/cc fill" and is reproduced by both SSH and
+  MSH: it is not mixing but the plasma filling the inner-beam path. The model's 23°
   onset trails the measurement by ~0.3 ns (DrD timing up to 0.2 ns, plus the bubble's
   expansion into the inner beams).
 - **Spectra**: pF3D puts SBS from the Au wall near the capsule at 5 ns (spectral center

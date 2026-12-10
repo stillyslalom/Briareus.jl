@@ -523,7 +523,7 @@ free parameters, ±0.1 mm per beam, 120 evaluations, ended by the budget) brings
 back within the gate at a drive of 0.9584, every limit met, the clearance check's worst
 case 21 µm from the caps. Under the earlier stopping rule the same polish ended after
 one iteration and three evaluations, at the first inner tolerance (1e-3 on the
-projected gradient, met at once where each of 240 parameters moves little of the
+projected gradient, met immediately where each of 240 parameters moves little of the
 drive), with the drive unchanged (0.95685 against 0.95688 at its start): found here
 independently of the next section, whose fix (320335b) the tutorial runs on; with a
 stopping rule that also accepted an inner run ended by its value tolerance (the rule
@@ -534,15 +534,15 @@ before the convergence fix and that section).
 
 ### The exact peak, restarts and the box (2026-11-18, item 36 continued) *measured*
 
-What a trial on a larger staged re-pointing problem still lacked
-after the constrained run had met every gate and the ceiling in one call: the exact
+A trial on a larger staged re-pointing problem still lacked several features after the
+constrained run had met every gate and the ceiling in one call. It lacked the exact
 peak (the ceiling bounds the 64-norm, so the peak ended a fraction of a percent over),
-a restart that keeps the multipliers, a wall-clock budget with a separate outcome, the
-cost of the box, the drive and departures in the summary line, and a check that the
-ceiling's reference shares the scenario's laser–plasma model. Public measurements on
-the dropped-bundle test case of `test/constraints.jl` (bundle 11 freed, 46 quads in
-`:phi` and `:z` within ±0.3 mm, 0.45 mm wall elements, coarse deposition operator, 8
-threads) and its closed-form quadratic program.
+a restart that keeps the multipliers, and a wall-clock budget with a separate outcome.
+It also lacked the box cost, drive, and departures in the summary line, and a check
+that the ceiling's reference shares the scenario's laser–plasma model. Public
+measurements on the dropped-bundle test case of `test/constraints.jl` (bundle 11 freed,
+46 quads in `:phi` and `:z` within ±0.3 mm, 0.45 mm wall elements, coarse deposition
+operator, 8 threads) and its closed-form quadratic program.
 
 **Correction: the stand-in's margin.** "Up to 1% at p = 64" above holds on the
 tutorial's mesh (0.9991–1.0025 of the limit). On the test case the same run from the
@@ -583,8 +583,8 @@ where the literal criterion is the peak over the elements. *2026-11-18, later:* 
 decided `exact = true` as the default (§ Optimization defaults decided).
 
 **Warm restarts** (`from = result`). The result's `state` carries the multipliers, the
-penalty parameter and its ceiling, the inner tolerance, the last infeasibility–
-complementarity measure and the working limits. On the quadratic program (58 evaluations, 8
+penalty parameter and its ceiling, inner tolerance, last infeasibility–
+complementarity measure, and working limits. On the quadratic program (58 evaluations, 8
 outer iterations uninterrupted): split by `outer = 2`, the continued run is identical to the
 uninterrupted one (each inner run restarts its L-BFGS-B anyway); split inside an inner run
 by the evaluation budget, the continued run loses that inner run's L-BFGS-B memory and
@@ -620,8 +620,8 @@ ratio of `mean_flux` to 1e-10) and the departure per degree.
 without the scenario's CBET model bounds another quantity (its peak and the norm's scale
 come from the reference); on the larger problem it read far above its limit at the start, with no
 warning. The ceiling now records the reference scenario's `lpi` and time and throws an
-`ArgumentError` on an evaluation with another model (compared field by field, so a model
-built alike passes) or the same model at another time. An error, not a warning: the
+`ArgumentError` on an evaluation with another model (compared field by field, so an
+identical rebuild passes) or the same model at another time. An error, not a warning: the
 mismatch has no use, and a warning inside an optimization repeats per evaluation or is
 lost after the first. `mode_gate` takes coefficient vectors, which record no model: the
 same trap there is open.
@@ -646,7 +646,7 @@ runs whose constraints were incompatible ran to their time limit instead of
 ending `:infeasible`: the augmented Lagrangian declares infeasibility only once its
 penalty has grown 10⁸-fold without progress, and on that problem its first inner run
 alone did not finish within the limit. The designer then needs which constraints
-conflict and by how much, in their own units; without a verdict those were found by
+conflict and by how much, in each constraint's units; without a verdict those were found by
 hand, several runs each. Three forms compared:
 
 - (a) **phase 1** (`optimize_pointing(...; phase1 = true)`): before the main run,
@@ -694,9 +694,10 @@ seeds the main run):
 | ceiling 0.86 | 841, 0.958760, `:box` | 1,085 (323), 0.958871, `:interior` | as today | time limit (2,249), violation 9e-6 |
 | gates × 0.1, 60 s | time limit (1,491), violation 2.7e-2 | time limit (1,477), 1.4e-3 | as today | 429, violation 0.021 |
 
-Reading. The verdict of the augmented Lagrangian itself is cheap where the box stops its
-inner runs at once (the box case) and slow where the inner runs creep (the ceiling case, and
-the larger problem, where the first inner run alone outlasted the limit); (c) only shortens
+Reading. The verdict of the augmented Lagrangian itself is cheap where the box
+immediately stops its inner runs (the box case). It is slow where the inner runs creep:
+the ceiling case, and the larger problem, where the first inner run alone outlasted the
+limit; (c) only shortens
 the outer iterations' share, so it cannot help the larger problem, whose single inner run
 took the time. The elastic form needs γ above the multipliers (γ = 1 gave up a floor that
 γ = 10 kept), cannot tell "infeasible" from "γ too small", and on the feasible cases
@@ -791,7 +792,7 @@ re-pointing) was declared converged as soon as an inner run had converged at its
 current tolerance with every constraint met and complementary. The first inner
 tolerance is 1e-3 on the projected gradient and the first multipliers are zero, so a
 start that already meets the limits (a restart from a previous result, or a quad
-result handed to per-beam shifts by `parameters(p, beams)`) passed at once wherever the
+result handed to per-beam shifts by `parameters(p, beams)`) passed immediately wherever the
 objective's gradient is below 1e-3, as a drive objective's is per beam. Found on a
 larger staged re-pointing problem, whose per-beam polish from a
 converged quad result ended after a few evaluations. Fixed by declaring convergence
@@ -945,8 +946,8 @@ every capture part when no part has a free edge to continue the margin from) was
 silently, and the constraint form turned it into a violation of +Inf, an infinite augmented
 Lagrangian without a message. The options were (a) a large finite penalty (the objective
 stays finite, but the cause is hidden and the gradient is zero); (b) an `ArgumentError`
-naming the keep-out and the beam; (c) skip it (the old behavior). Chosen: (b), for −Inf and
-NaN alike, in both `keepout_penalty` and `clearance_floor` (the check is shared); +Inf, a
+naming the keep-out and the beam; (c) skip it (the old behavior). Chosen: (b), for both −Inf
+and NaN, in both `keepout_penalty` and `clearance_floor` (the check is shared); +Inf, a
 beam the keep-out does not apply to, still adds nothing and holds as a constraint. A −Inf
 arises only where the rule has no finite margin to offer, so no step of the optimizer can
 recover from it; the run stops at the first evaluation with the beam named. Existing results
@@ -971,7 +972,7 @@ but put central differences at h ≥ 1e-5 mm far off. The squared hinge adds a j
 curvature (2·weight·c′², 500 at weight 1e3 and slope 0.5) where a clearance
 crosses the minimum, which central differences straddling it resolve only to O(h).
 The reported mismatch is what a line search encounters across such points on several beams
-at once; it is not an AD error. `clearance_floor` per beam keeps the kink in the
+simultaneously; it is not an AD error. `clearance_floor` per beam keeps the kink in the
 active beam's component (it does not remove it) but confines it to one multiplier;
 a floor on a minimum of two branches is the intersection of two smooth floors, so the
 constrained optimum is well posed, though the inner problems still see one nonsmooth
@@ -983,8 +984,8 @@ not made: user decision). **Superseded**: made, "Defaults changed (2026-11-19)" 
 ## One pointing over several phases of a pulse (2026-11-18) *measured*
 
 **What the workarounds were.** A multi-phase re-pointing holds the capsule's drive
-shape at several times of one pulse (phases such as the picket, the trough, the steps
-and the peak, each with the wall of that time) with one set of aims and a power scale
+shape at several times of one pulse (phases such as the picket, trough, steps, and
+peak, each with the wall of that time) with one set of aims and a power scale
 per quad and phase. On the API of the day a hand-built version needed four
 constructions by hand:
 1. a copy of every beam per scaled phase under the same name, so that a per-beam
@@ -1028,7 +1029,7 @@ first use) saves a phase that no term reads, at the cost of a lock per phase and
 mutable shared state under concurrent chunks; (c) the eager collection chosen here,
 every phase evaluated once per parameter vector, a pure function of the parameters.
 `PerPhase` is one container for beams, evaluations and summaries, so `r.beams[:picket]`
-and `ev[:picket]` read alike. The phase's `time` is also the built scenario's time
+and `ev[:picket]` are parallel. The phase's `time` is also the built scenario's time
 (materials' albedos and the laser–plasma model at that time); a ready scenario keeps
 the ones it holds. A phase can also be a `remake` of one shared scenario with the phase's
 albedos and time (`history_state` gives them from a drive history), so one target,
@@ -1070,7 +1071,7 @@ objective down by 0.12%, the limits' rows reported per phase.
 Existing paths are unchanged (the optimizer's internal functions take the
 abstract scenario type and an untyped evaluation; no arithmetic moved).
 
-## Re-pointing tools: the inner budget, the smallest shift, a pulse-shape budget (2026-11-18) *measured*
+## Re-pointing tools: inner budget, smallest shift, and pulse-shape budget (2026-11-18) *measured*
 
 Prompted by a large multi-phase re-pointing (items 34 and 36).
 
@@ -1208,8 +1209,8 @@ sample the pulse at their times only), not a fitted quantity. The result goes to
 On the per-quad multipliers of a multi-phase re-pointing (46 quads, four phases), six
 shapes come out as a hand-written k-means had them (200 Lloyd restarts): the same split
 between the cones, the same members and the
-same multipliers to the digits it printed, for seeds 1 to 4 alike, in 4 s with
+same multipliers to the digits it printed, for each of seeds 1 to 4, in 4 s with
 compilation.
 
-- `picket_irradiance`'s `:mean` and `:average` read alike; renaming `:mean` to
+- `picket_irradiance`'s `:mean` and `:average` read as synonyms; renaming `:mean` to
   `:weighted` is a break of the public API (user decision, recommended).

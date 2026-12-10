@@ -515,7 +515,7 @@ decided 1–11 on 2026-10-27 (each marked **Decided**); 12–15 are open (12 dec
      are other codes' multipliers), so (a), per the user's rule that calibrations are
      fitted to data. Results are flagged CBET-free. A user-set loss knob is decision 13.
 9. **Murakami & Nishi's printed root** (from Stage 0). Their printed solution (46°, 53°,
-   −0.65, 0.80, E₂ = 0.40) leaves B₂…B₁₀ up to 0.19 under their own Eqs. 28–37.
+   −0.65, 0.80, E₂ = 0.40) leaves B₂…B₁₀ up to 0.19 under the paper's Eqs. 28–37.
    - (a) Keep the re-solved root (48.93°, 51.69°, −0.576, 0.769, E₂ = 0.421) as the
      benchmark. + Exact under the published equations. − Not the paper's printed numbers.
    - (b) Assert the printed root at a loose tolerance. − Would hide a real discrepancy.

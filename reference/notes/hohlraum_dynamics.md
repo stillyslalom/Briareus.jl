@@ -817,7 +817,7 @@ within 0.3 eV and 0.007 in P2.
 
 ### Plasma-stored energy (estimate; not implemented) *L*
 
-The quasi-static radiosity converts each step's laser power at once; energy held in the
+The quasi-static radiosity converts each step's laser power immediately; energy held in the
 hohlraum plasma (He gas, gold blow-off) and given back after the droop has no store.
 
 - **He gas** (the one published inventory). 0.3 mg/cc in 0.356 cm³ (6.4 × 11.24 mm less
@@ -924,7 +924,7 @@ collision"); no standard-mesh run was made. Confidence: **H** primary text, **L*
   record the foot (*L*). The foot's causes stay those named then (mock pointing, DN24's foot
   cone fraction read by eye).
 
-### 2. The computed lips against their own calibration band
+### 2. The computed lips against the lip calibration band
 
 **What was fitted to what.** `LipClosure`'s speed (0.022 mm/ns at 100 eV), depth
 (0.240 mm) and hold time (0.40 ns) are fitted to Chen et al., PoP 27, 022702 (2020)
@@ -1693,7 +1693,7 @@ table: unsplit 6.19 ns against the linked 6.00, s 0.225 6.19 against 6.15.
   with uneven quad powers, to choose between F̄ and the fixed-area energy for the link.
 - Whether the corridor's mean, or its peak, is the better proxy for Izumi 2023's spikes;
   its 1.3 mm and 0.3 mm are engineering defaults.
-- `picket_irradiance`'s `:mean` and `:average` read alike: the energy-weighted measure
+- `picket_irradiance`'s `:mean` and `:average` read as synonyms: the energy-weighted measure
   is `:weighted` since 2026-11-18 (user), and its constraint `:picket_weighted`.
 
 ## A diffusion transmission for burned-through windows (2026-11-18) *derived*

@@ -23,7 +23,7 @@
 
 Confidence follows `reference/research-notes.md`: **H** read in the primary text; **H-img** read from a
 rendered page or figure (numbers digitized by eye are ±5 eV or ±10 TW); **M** abstract or secondary;
-**L** inference or my own arithmetic. Rosen's "radiation hohlraum units" (rhu): T in heV, area in mm²,
+**L** inference or the reviewer's arithmetic. Rosen's "radiation hohlraum units" (rhu): T in heV, area in mm²,
 time in ns, energy in hJ, σ ≈ 1 (1.03). BAH's units: σ = 10.26 TW cm⁻² heV⁻⁴.
 
 Downloaded texts and rendered pages were kept only in the session scratchpad (not in the repository).

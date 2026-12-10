@@ -6,7 +6,7 @@ Briareus models and defaults. Confidence levels:
 - **M**: abstract or secondary source only.
 - **L**: inference.
 
-Numbers marked *derived* are our own computations.
+Numbers marked *derived* are computed in this repository.
 
 Sections are appended as work is done and are not rewritten afterwards: they are the
 source record of every number they hold. When a later section changes a value, the earlier
@@ -180,7 +180,7 @@ Error budgets, retuning and constrained re-pointing.
 - [Constrained re-pointing: convergence on a feasible, active start (2026-11-18) *measured*](notes/optimization_repointing.md#constrained-re-pointing-convergence-on-a-feasible-active-start-2026-11-18-measured)
 - [Optimization defaults decided (2026-11-18) *measured*](notes/optimization_repointing.md#optimization-defaults-decided-2026-11-18-measured)
 - [One pointing over several phases of a pulse (2026-11-18) *measured*](notes/optimization_repointing.md#one-pointing-over-several-phases-of-a-pulse-2026-11-18-measured)
-- [Re-pointing tools: the inner budget, the smallest shift, a pulse-shape budget (2026-11-18) *measured*](notes/optimization_repointing.md#re-pointing-tools-the-inner-budget-the-smallest-shift-a-pulse-shape-budget-2026-11-18-measured)
+- [Re-pointing tools: inner budget, smallest shift, and pulse-shape budget (2026-11-18) *measured*](notes/optimization_repointing.md#re-pointing-tools-inner-budget-smallest-shift-and-pulse-shape-budget-2026-11-18-measured)
 
 ### [notes/optimization_defaults.md](notes/optimization_defaults.md)
 

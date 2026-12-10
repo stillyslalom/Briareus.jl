@@ -172,7 +172,7 @@ a scanned or garbled PDF; **M** secondary; **L** inference.
   windows, a much larger loss).
 - Over time, settings found at the peak overshoot before burnthrough (ΔP2 −1.3 to −1.4%,
   m = 2 1.1% of the opposite phase, 5 ns to burnthrough). Per-quad power trims switched
-  on with the burnthrough (NIF quads take their own pulse shapes) hold P2 and m = 2 at
+  on with the burnthrough (NIF quads have individual pulse shapes) hold P2 and m = 2 at
   the no-window values throughout (m = 2 ≤ 0.04%), for +3.3% laser energy.
 
 ## N221204 time-dependent benchmark (2026-10-23) *derived*
@@ -845,7 +845,7 @@ unless "std" (0.28 / 0.16). Confidence: **H** primary text, **L** our constructi
 
 Rosen's lectures give the re-emission of a driven Marshak wave, not a cooling law: no
 published closure for a wall under a falling drive was found. The model below is our
-construction, checked against our own 1-D diffusion solve (an independent reference:
+construction, checked against a separate 1-D diffusion solve (an independent reference:
 it shares only the material power laws with the closure, and no other code or assumption).
 
 ### 1. Wall re-emission (`drive_history(...; wall_release = true)`, default)
@@ -1178,9 +1178,10 @@ numbers are coarse):
 (The level rows use coarse runs; N221204's standard mesh is within 0.5 eV.)
 
 The published energetics win on Dante's shape, the one check that does not depend on
-how Dante's area is counted (they capture 64–78% of N221204's rise against 39–51%; the
-pair alike). They also win on the level in the Dante convention on all three shots, on
-the late drive, on Fig. 10, on the hot-spot transfer and on HYDRA's LEH share. The old
+how Dante's area is counted. They capture 64–78% of N221204's rise against 39–51%, and
+the pair shows the same ordering. They also win on the level in the Dante convention on
+all three shots, on the late drive, on Fig. 10, on the hot-spot transfer, and on HYDRA's
+LEH share. The old
 energetics win on the level only if the lips are taken to glow like the wall (open
 area), and on the capsule share. That share is HYDRA's, a model, and `energetics=new`
 calibrated α_c on a drive that was then too hot, so it is a recalibration issue
@@ -1853,8 +1854,9 @@ anchors (breakout, peak velocity and its time and radius, bang).
   a kinematic interpolant through published anchors, for a shot with anchors but no
   history: R(0) to `start`, a cubic Hermite segment to `peak_radius` at `peak_time` with
   speed `velocity` (at rest at `start`), a second to `minimum` at `bang` (at rest), held
-  after. Both segments must be monotone (speed ≤ 3× the mean, Fritsch–Carlson), else an
-  `ArgumentError`. *Derived*. Checked against K24 Fig. 1, which it is not built from:
+  after. Both segments must be monotone (speed ≤ 3× the mean, Fritsch–Carlson), or the
+  constructor throws an `ArgumentError`. *Derived*. Checked against K24 Fig. 1, which
+  it is not built from:
 
   | anchors | max \|ΔR/R₀\| (3 ns to peak velocity) | max \|Δ(R/R₀)²\| | at 5 / 6 / 7 / 8 ns (K24) |
   |---|---|---|---|
@@ -1932,7 +1934,7 @@ within the published spread.
 | CH, Be | x-ray albedo | as the ablator | no CH- or Be-specific value found beyond the generic ablator values above | — | — |
 | Be, Ti | 1ω laser absorption | not used | 0.68 (Be), ≈0.76 (Ti) against 0.82 (Au) at 2.7e13 W/cm² (Ze 1981 Fig. 7) **H** | 1ω only | — |
 | Al, Cu | 1ω cold reflectance | not used | ≈0.94 (Al), ≈0.97 (Cu), normal incidence (Johnson & Christy / Palik) **M** | approximate | — |
-| Al, Cu, mid-Z foils (Ti, Fe, Zn, Ge, Ag) | broadband conversion (the `Material` input) | 0.05 (gold foil default; no material of their own) | **no public source found** at 3ω (the Z scans above are abstracts without numbers) | — | unsourced |
+| Al, Cu, mid-Z foils (Ti, Fe, Zn, Ge, Ag) | broadband conversion (the `Material` input) | 0.05 (gold foil default; no separate material) | **no public source found** at 3ω (the Z scans above are abstracts without numbers) | — | unsourced |
 | Ti, Fe, Zn, Ge, Ag foils | He-α conversion (signal, not radiosity) | `kshell_ce` ("He-α CE: saturating peak (2026-10-26)") | fit to 68 published points (Workman 2001, Barrios 2013/2014, Coppari 2019) *engineering* | ×/÷ 1.43–1.50 inside the data; Ti held out 1.58 ± 0.66% against the fit's 2.97% (−1.1σ); Ag outside the fitted lines (flagged `extrapolated`) | yes inside the data |
 | Si | 1ω | not used | nearly transparent before plasma forms **M** | — | — |
 | SiO₂ | x-ray mirror reflectivity | `mirror_reflectivity` (Dante channels) | Henke optical constants ("Dante channel responses and the unfold (2026-10-24)") | — | not a laser material |
@@ -2327,8 +2329,8 @@ thermalized group solve (an unpreconditioned GMRES as well) does not converge. H
 without `transition` are unchanged (the N221204 example's CSV byte-identical), and with it,
 only where a planned step ended within `min_step` of a goal.
 
-**The wall albedo of a phase.** A linear scenario at one time of a pulse (a "phase":
-the picket, the trough, the peak) needs albedos. Three sources disagree: a standalone
+**The wall albedo of a phase.** A linear scenario at one time of a pulse (a "phase",
+such as the picket, trough, or peak) needs albedos. Three sources disagree: a standalone
 `solve(model, deposition; time)` iterates `WallLossAlbedo` to the element's present
 temperature at the time since the pulse start, i.e. as if the wall had been at that
 temperature since t = 0, without re-emission; a `Scenario` without `albedo` evaluates it

@@ -92,7 +92,7 @@ on the rate of rise (BP11.126, abstract text not served).
   Stefan-Boltzmann relation combined with the initial LEH dimensions ... gold expansion
   throughout the drive will reduce the effective LEH area; TR values presented herein
   therefore represent a lower bound" (Ru24). BAH eq. 12 uses the initial LEH diameter for
-  data and simulation alike. Briareus's `dante(...).Tr` follows this convention; `Tr_open`
+  both data and simulation. Briareus's `dante(...).Tr` follows this convention; `Tr_open`
   is the upper reading.
 - **Time response.** Ru24: channel impulse response "well-approximated by a ~400 ps wide
   Gaussian, dominated by the bandwidth of the signal cable and XRD"; cross-timing ±50 ps.

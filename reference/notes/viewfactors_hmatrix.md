@@ -250,7 +250,7 @@ Reference convergence in faceting (α = 0.925, 32M paths each): wall h 0.2 / 0.1
 gives a₀ 8.4148 / 8.4116 / 8.4118 (± 0.0011) and a₂/a₀ −12.547 / −12.546 / −12.554
 (± 0.027)%; capsule_h 0.035 instead of 0.05 moves a₀ +0.03 ± 0.02% and a₂/a₀
 +0.04 ± 0.04 pp (a₄/a₀ +0.08 ± 0.05 pp, mostly the piecewise-constant moment analysis,
-which `capsule_h` sets for model and reference alike). Converged to ~0.03% in a₀ and
+which `capsule_h` sets for both model and reference). Converged to ~0.03% in a₀ and
 ~0.03 pp in a₂/a₀.
 
 Capsule incident flux: reference a₀ (TW/mm²), a₂/a₀, a₄/a₀ (%), and the departure (design −
@@ -616,10 +616,10 @@ elements in one cluster.
 ### What changed
 
 1. **Clusters by surface.** `_hcluster_tree` splits a cluster whose elements lie on
-   several surfaces (a component's curved surface, else the component; caps and their
-   coplanar LEH discs share one) by surface first, the largest from the rest, then
-   bisects as before. No cluster mixes capsule and wall or cap and wall at a corner.
-   This is the "corner cluster" fix and most of the gain: far candidates 177k → 57k,
+   several surfaces (a component's curved surface, or the component if it has none;
+   caps and their coplanar LEH discs share one) by surface first, the largest from the
+   rest, then bisects as before. No cluster mixes capsule and wall or cap and wall at a
+   corner. This is the "corner cluster" fix and most of the gain: far candidates 177k → 57k,
    low-rank blocks 42k → 10k, give-ups 46.5k → 15k at 28.6k. It is also more accurate
    element by element: the Frobenius tolerance of a mixed block let its small rows
    (capsule elements next to wall elements) be wrong relative to themselves. A capsule
@@ -801,10 +801,10 @@ dominant pairs are distinct points onto distinct receivers.
 **What changed** (all on the receiver side; the cost is in evaluating the same kernel):
 
 1. `_closer_than` on a sector receiver (`_Receiver` with a loop) takes the distance from
-   the loop in its plane's coordinates (height inside the polygon, else the nearest of
-   34 edges, one pass) and tests the 32 triangles only when the verdict is within 1e-9
-   (relative) of the threshold; `_adapt_tri` and `_adapt_sector` ask it through
-   `_within`. The refinement, and so every factor, is **exactly** unchanged: `==`
+   the loop in its plane's coordinates (height inside the polygon, or the nearest of
+   34 edges outside it, in one pass) and tests the 32 triangles only when the verdict
+   is within 1e-9 (relative) of the threshold; `_adapt_tri` and `_adapt_sector` ask it
+   through `_within`. The refinement, and so every factor, is **exactly** unchanged: `==`
    on `view_factors` (dense) of `hohlraum(h = 0.6, capsule_h = 0.3)` and both bored
    cavities, and 0 wrong verdicts of 2.9M (points 1e-4 to 1 mm from sectors, in and off
    their plane, thresholds at D(1 ± 1e-6), D/2, 2D and D). Near pc pair 167 → 94 µs.
@@ -968,17 +968,18 @@ cast even in an empty shaft.
    parts instead of giving up at the second one or at a non-convex one.
 2. Each pair of a certified leaf is decided as `_vf_visible`'s ray (`any_hit` to
    1 − 1e-9, barycentric slack 1e-10) would: hidden if one certificate finds the segment
-   through its facets, visible if all find it clear, else the ray. Planar: one side of
-   the plane (margin 1e-9 relative plus twice the flatness), or the crossing outside every
-   facet in its bin, or inside one with both ends off the plane — margins grown by
-   1/sin of the crossing angle, and undecided when they exceed half a bin. Hull: the
+   through its facets, visible if all find it clear, and by the ray otherwise.
+   Planar: one side of the plane (margin 1e-9 relative plus twice the flatness), or the
+   crossing outside every facet in its bin, or inside one with both ends off the plane —
+   margins grown by 1/sin of the crossing angle, and undecided when they exceed half a
+   bin. Hull: the
    segment's part within the axial range (widened) inside the radial lower bound or
    outside the upper one (visible only). Ball: as before, with the per-pair condition that
    both ends lie outside the circumscribed ball (so a pair whose cluster box reaches into
    it no longer forces every pair to the ray), plus a separating plane: an end element
    lying on the convex part (its facets in one plane through its centroid) clears it when
    both ends are in front by 1e-8 × the target scale.
-3. Pairs only the slack admits are judged on their own ray ends (`_hslack_ends`), when
+3. Pairs only the slack admits are judged on the pair's ray ends (`_hslack_ends`), when
    both ends stay inside their cluster boxes (lift ≤ the padding), every plane exclusion
    of the shaft held with the clusters' largest extra lift (`liftx`, recorded by the
    shaft search), and each convex part a cluster lies on (excluded from the search) is
@@ -1113,7 +1114,8 @@ whole-ball one, so every occupied leaf took rays.
    centroid box. A cluster's in-plane offset (`cplane`) also comes from those points.
    Per pair: the ends stay inside the boxes (rvis + lift ≤ the padding); a slack pair
    needs `occ.slack`; each excluded convex part must be cleared by an end element's plane
-   for the bundle, else per segment, else the ray. Folded elements take `_vf_visible`.
+   for the bundle, or otherwise per segment, or as a last resort by the ray. Folded
+   elements take `_vf_visible`.
 3. Assembly: `:sampled` blocks take the full shaft search. Blocks up to `mask_size`
    with only certified parts get a fraction mask (`_HFrac`): wholly visible blocks get
    the cross approximation at any level, others are refined; near leaves are masked too.
@@ -1663,7 +1665,7 @@ Checks against independent references:
   −7.2e-5, cap −3.0e-4 → +3.1e-4, wall −3.2e-5 → −3.5e-5; h 0.28 hole −2.6e-4 →
   −4.7e-4, cap −2.8e-4 → +1.2e-4, wall +2.1e-4 → +4.9e-5; h 0.2 hole −1.6e-4 →
   −2.8e-4, cap −1.3e-4 → +1.9e-4, wall +2.0e-4 → +1.1e-5. Single-bounce view factors
-  stay within their own error either way (balancing corrects row sums, not single
+  stay within their error either way (balancing corrects row sums, not single
   entries); the loss falls from ~1.2e-4 of the source to 1e-13, and the other cavity
   receives exactly nothing.
 - **The same pair reflecting** (walls 0.8, faces 0.3, the upper wall emitting 1 per unit

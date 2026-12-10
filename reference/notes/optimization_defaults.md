@@ -255,8 +255,8 @@ quantities.
   `phase_powers` and `power_scale_table` for reports. A scaled phase on the powers of
   the pointing has nothing to divide by: an error, the scales then come from `x`.
 - *History phases*: `remake(scenario; history, time)` and `Phase(...; history, time)`
-  are exactly `history_state` followed by `remake(...; time, albedo)`, for a phase
-  and its reference alike.
+  are exactly `history_state` followed by `remake(...; time, albedo)`, for both a
+  phase and its reference.
 - *Summary*: `pointing_summary(...; gates, floor)`; a `mode_gate` passed as the gate
   reports the value of that gate (the departure from a shifted target where it has one), and
   the run's constraints passed as `gates` select each phase's `in_phase` gate.
@@ -298,7 +298,7 @@ variant.
 ## Inner-run options, a wall-loss scenario warning and laser delivery figures (2026-11-19) *measured*
 
 Seven changes the user approved on 2026-11-19 from the recommendations of the sections
-above, each opt-in, a warning, a check on misuse or a display: no default and no
+above. Each change is an opt-in, warning, misuse check, or display, so no default or
 existing result changes.
 
 ### 1. The inner value tolerance as a keyword
@@ -340,7 +340,7 @@ strictly convex problem meets. Confidence: exact closed forms; one start.
 `iterations` caps an inner run's L-BFGS-B iterations, not its evaluations: a line
 search can take dozens, and an inner run of a large multi-phase re-pointing spent hundreds of
 evaluations on 1e-4 of the objective while limits stayed violated (§ "Re-pointing
-tools: the inner budget, the smallest shift, a pulse-shape budget"). The opt-in
+tools: inner budget, smallest shift, and pulse-shape budget"). The opt-in
 keyword `inner_evaluations` (by default `nothing`, so no cap and unchanged results) ends an
 inner run at that many evaluations, at its best design, as the iteration cap ends one:
 the outer loop updates the multipliers and the penalty, and a capped run never counts
@@ -393,7 +393,7 @@ unchanged. Not run: a large multi-phase re-pointing under a cap (its runs take h
 
 A `Scenario` with a response (observed elements and a model) built without `albedo` on
 a target whose materials include a `WallLossAlbedo`, or a `BurnthroughAlbedo` whose
-`before` is one (the elements whose loss `drive_history` follows through their own
+`before` is one (the elements whose loss `drive_history` tracks through a per-element
 temperature history), takes the loss at the model's reference temperature (250 eV by
 default) at `time`, as a wall held at it since the pulse start. On the public mock-up
 of § "Drive histories: sliver steps and the albedo of a phase" that overstates the
@@ -431,7 +431,7 @@ evaluated. Until now the model was checked only on an evaluation of another targ
 a design evaluated with another model was measured against the reference's limit
 silently. The check now runs on either target, as for `irradiance_ceiling` and
 `mode_gate`: another model, none against one, or a model at another time throws an
-`ArgumentError`; a model built alike is the same model. `lpi = false` (the default)
+`ArgumentError`; an identically built model is the same model. `lpi = false` (the default)
 deposits the setup beams and checks nothing. Every existing call in the tests, the
 tutorials and the examples evaluates the ceiling with the model of the reference and
 passes; a call that mixed models now throws (the user's decision of 2026-11-19).
@@ -842,7 +842,7 @@ quadrature changed in those days).
 **The fixes** (2026-11-19, each measured on one thread unless stated):
 
 1. `clearance_floor` over a `PhasedScenario`'s phases computes the keep-out once for
-   phases whose beams are alike (same aims and spots; for an `ApertureKeepOut` the
+   phases whose beams match (same aims and spots; for an `ApertureKeepOut` the
    same envelope radius), not once per phase; results are unchanged.
 2. `ApertureKeepOut` on a dual beam runs its samples and golden sections on the
    beam's values and evaluates in duals only the points that enter the result:
@@ -946,7 +946,7 @@ quadrature changed in those days).
 10. Phases on one mesh deposit in one pass (2026-11-20). A `PhasedScenario` keeps, per
    phase, the first phase whose deposition operator has the same points, weights,
    normals, visibility, destinations, ports and profile (the same operator, or one built
-   alike on a target that differs in its materials; compared once at construction), and
+   identically for a target with other materials; compared once at construction), and
    `evaluate` deposits together the phases of one such class whose effective beams
    differ only in power (an exact test on aims, focus, spots and ports, values and
    partials) and whose laser–plasma models deposit no light themselves: each point is
@@ -1208,9 +1208,9 @@ had not covered. Those below are public now. A copy of the script with those lin
 rewritten on the API, run beside a copy of
 the original on the same tree (8 threads, the start only, with the start's objective,
 every constraint row and the gates' limits printed to 17 digits), prints the same log
-as the original, identical in every character: the start report, the objective, the 212
-rows' values, limits and statuses and every phase's gate limits. Each subsection names
-the lines it replaced and what of the log checks them.
+as the original, identical in every character. The log covers the start report, objective,
+values, limits, and statuses of the 212 rows, and every phase's gate limits. Each
+subsection names the lines it replaced and the log lines that check them.
 
 ### 1. The pointing-noise floor and per-degree gate multiples
 
@@ -1221,8 +1221,8 @@ gates as a multiple of the floor per degree (`GATES .* floor`, e.g. 1, 2, 2, 2).
 `mode_uncertainty` now returns `floor` beside `rms_mode`, `√(2l+1) × rms_mode[l]`, the
 rms of `mode_departure` under the errors (the long Monte Carlo check of
 `test/uncertainty.jl` compares the sampled departures' rms with it, within 12% at 400
-samples), and `mode_gate(...; fraction)` takes one multiple per degree as well as one
-number, for a floor given as the gates or as `floor`. Chosen over a function
+samples), and `mode_gate(...; fraction)` accepts either one multiple per degree or a
+single number, for a floor given as the gates or as `floor`. Chosen over a function
 (`mode_floor(u)`): the floor is a quantity of the result, read where the result is, and
 a field does not add a name. `shift` already takes several modes, and `floor` a vector.
 Results are unchanged: the floor is the same expression as before, and a vector of multiples

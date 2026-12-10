@@ -20,7 +20,7 @@ primary text read, **M** = abstract or secondary, **L** = inference or arithmeti
 - **Direction**: the hot spot moves away from the high-flux side (Casey et al., PRL 126,
   025002, 2021, **H**). Briareus's real Y_lm have no Condon–Shortley phase, so
   `v = −k (c₁₁, c₁,₋₁, c₁₀) √3/c₀₀` in chamber x, y, z. Young's Eq. 9 signs
-  (V_x = +G c₁₁) follow their own associated-Legendre convention, which was not
+  (V_x = +G c₁₁) follow the paper's associated-Legendre convention, which was not
   checked; the physical rule (away from the bright side) is what is implemented. **L**
 - **Piston model** (Hurricane et al., Phys. Plasmas 27, 062704, 2020, **H**):
   f = v_HS/v_imp; RKE/KE = c f², c = 0.66; no-α yield (1 − f²)ᵃ, a = 3.3; α factor
@@ -753,7 +753,7 @@ L = 0.15 mm): 8 945 rays and 859 impact parameters per direction, build 0.6–0.
 one thread, compilation included.
 
 **Limits** (in the docstrings): spherical coronas only (a 4% P2 of r_c moves σ₂ by 3%,
-above); bare spheres only (no other parts, which would need their own shadowing);
+above); bare spheres only (no other parts, which would need separate shadowing);
 CBET-free. **Not done**: absorbed power per radius; the P_abl and Ye21 drive proxies
 (decision 4's optional transforms); the CompactLES snapshot example; `Scenario` /
 `evaluate` integration (objectives call `deposit` directly); a tutorial. (The first two

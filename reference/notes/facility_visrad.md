@@ -294,8 +294,9 @@ figures. **H** Details beyond the summary above:
     (60 mm for Dante 1), or for a pinhole imager the cone from the detector field at the
     object (24.6 mm for the SXI) to the pinhole, with no clearance added. The TaLIS
     document gives no keep-out volume for a line of sight. Checked against closed forms
-    (a cylinder, a cone with its apex at the center, the 1% contour of a super-Gaussian
-    spot with its f-cone, the near side of a 1ω square on the beamlet axis). Measured with
+    for a cylinder, a cone with its apex at the center, the 1% contour of a
+    super-Gaussian spot with its f-cone, and the near side of a 1ω square on the beamlet
+    axis. Measured with
     192 NIF beams at their default aims, Dante 1 and both SXIs: nothing open at 20 mm from
     TCC, 33% of the solid angle at 50 mm, 60% at 150 mm.
   - The User Guide adds: dimple half-side to radius "cannot be smaller than 0.25"
@@ -708,7 +709,7 @@ test fixture rebuilds the layout from rows copied from these files.
   Absolute Power (P_G, P_R in TW), Fraction of Total Beam Power (f_G, f_R; the user gives
   P_TOT and f_B = 1 − f_G − f_R), Relative to Blue Cone Power (R_i = P_i/P_B). Only
   under the fraction model is the power column the total. Both workspaces use model 2
-  with columns 1.000 / 0.050 / 0.050, and the foil workspace's deposition table holds
+  with columns 1.000 / 0.050 / 0.050, and the foil workspace's deposition table lists
   4 × 0.900 TW for four beams (green off, red on). So the codes are numbered 0–3 in the
   manual's order, and the fractions are subtracted whether or not those cones are on.
   The reader takes the blue cone power as P × (1 − f_G − f_R) under model 2. This is the
@@ -1179,14 +1180,14 @@ fits below used the Briareus operator points with a free-form evaluator.
 - **CAD tutorial assembly (2026-10-18), synthetic, ASCII STL round trip** (docs tutorial
   "Radiation in an imported CAD hohlraum"). Thick-walled halves (R = 2.875, 50 µm walls,
   20 µm waist gap, 120 full-length strips), 50 µm end walls and washers (0.1 mm LEH
-  bores), a 40 × 80 capsule, a two-cup tent, a mount; 30% of the facets reversed.
+  bores), plus a 40 × 80 capsule, two-cup tent, and mount; 30% of the facets reversed.
   `enclosure` from TCC with the tent: pocket only (open area 0); without: exactly the
   cavity surfaces; open area 14.99 mm² at 64 rays/element (−2.8%) and 15.33 at 512
   (−0.6%) against 15.42 (LEH 120-gons 15.09 + gap exit 0.37 − 0.04 intercepted by the
   mount); its spread over seeds is ~2% at 64 rays, 0.45% at 256. Under a prescribed
   wall source (closed by Sinkhorn), against the same cavity built from primitives with
   exact surfaces: at 0.5 mm (capsule 0.15) capsule flux within 0.06%, a₂/a₀ within
-  0.12 points, LEH loss within 0.15%, flat and fitted alike; at 0.25 mm (capsule 0.1 vs
+  0.12 points, LEH loss within 0.15%, both flat and fitted; at 0.25 mm (capsule 0.1 vs
   0.05) within 0.012%, 0.07 points, 0.04%; a₂/a₀ itself moves 0.35 points from 0.5 to
   0.25 mm (10.92% at 0.2). Flat view factors 13.3 s vs fitted 1.4 s (1,684 elements,
   8 threads); with 180 strips per wall the flat ones take 22 s: the flat path integrated
@@ -1214,8 +1215,8 @@ fits below used the Briareus operator points with a free-form evaluator.
   (2) Near-pair emitters lump their facets into cells of the tangent plane and refine
   cells toward the receiver. At the two-facet resolution (level + 1) the cells carry the
   bias that primitive quads have: perpendicular plates with a common edge (Hottel's
-  closed form), all pairs on the near path, +2.0e-4 for strips remeshed at 0.25 and for
-  quads alike, against ≤ 3e-5 for the per-facet rule; rooted one level finer (level + 2)
+  closed form), all pairs on the near path, +2.0e-4 for both strips remeshed at 0.25 and
+  quads, against ≤ 3e-5 for the per-facet rule; rooted one level finer (level + 2)
   +6e-7 to +3e-5 (pieces bisected under a child's side when refining: under half
   changed nothing at 1e-6 and cost 70% more). At the default `near` (mid/far pairs by
   centroid, unchanged) the closed forms move by under 5e-5 from main: plates +6.45e-4 and
@@ -1299,7 +1300,7 @@ fits below used the Briareus operator points with a free-form evaluator.
   cones of 5°, 30°, 75° match a 200/400 subdivision of their projection (Richardson)
   to 8e-12. Cost 450 ns per triangle against 310 ns for the cylinder's closed form.
   The apex is a singular point: point rules on the ring of elements around it missed
-  3.4% of its exchange (ring closure −3.4e-2 at 4, 8 and 16 bands alike), so elements
+  3.4% of its exchange (ring closure −3.4e-2 at each of 4, 8, and 16 bands), so elements
   touching the apex stay flat (+3.4e-3, as the flat cone). Closed 45° frustum
   (r 1 → 2, z 0 → 1, sector disks, 8 bands × 48), against the coaxial-disk factor and
   closure/reciprocity: curved cone→d1 +1.1e-3, cone→d2 −5.7e-4, cone→cone +2.5e-4
@@ -1557,7 +1558,7 @@ fits below used the Briareus operator points with a free-form evaluator.
   halves remeshed at 0.6 mm, a 56 × 112 lat-long `cad_sphere` capsule of 0.9 mm at
   0.3 mm, 48 facets per capsule element, 978 elements, LEH apertures): 3,608 of the
   capsule's 3,951 samples (91%) sat behind its facets (0–0.9 µm, mean 0.24 µm; the ray
-  offset ε is 0.55 nm) and were blocked along their own normal; no centroid was.
+  offset ε is 0.55 nm) and were blocked along the element normal; no centroid was.
   Fix in `_visibility_samples`: on an element of more than two facets that is not
   planar, each cell mean moves along the normal onto the facet the line meets (the
   rule of `_onto_patch`), or to the nearest sub-triangle point of its cell if it meets
@@ -1765,7 +1766,7 @@ spatial profile parameters" on.
     mm), so the renormalized interior rises by that much; on the mock-up the absorbed
     total changes by +6 × 10⁻⁶ (redistributed from clipped light), wall elements by at
     most 6.9 × 10⁻⁵ of the wall peak (rms 2.5 × 10⁻⁵), bright elements (above 1% of
-    the peak) by at most 0.24% of their own value, and the wall peak by 5 × 10⁻⁵.
+    the peak) by at most 0.24% of their value, and the wall peak by 5 × 10⁻⁵.
     Against the VisRad deposition on the 2026-10-23 probe plates (16 points per
     element, rms over elements above 1% of VisRad's peak), the per-plate rms moves by
     −0.011…+0.010 percentage points: 0.111–0.181% → 0.112–0.189% on the 32 tilted
@@ -2033,7 +2034,7 @@ as the source and with Briareus's.
     (`near = 0`, `exact_far = false`, `:centroid`): capsule flux +6.2% (Tr +4.5 eV),
     openings −16.7%, gold B 9.5% rms (20% in the corners, where neighbors share an
     edge), ΔP2 +1.5 pp, ΔP4 +0.07 pp. A code that integrates near pairs this crudely
-    would show it at once in the drive level and the loss through the openings.
+    would show it immediately in the drive level and the loss through the openings.
 - **The same at the 0.1 mm mesh** (three runs on one geometry: a shot-like pointing and
   two re-pointings at a lower power; about 60k radiating elements; view factors as an
   `HMatrix` with `:centroid` visibility, since `:sampled` did not assemble within the
