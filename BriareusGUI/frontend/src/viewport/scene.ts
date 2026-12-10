@@ -200,6 +200,8 @@ export class SceneView {
   private triad: TriadFrame | null = null;
   /** Runs when the coloring changes, with the scale to show or `null` for none. */
   onScale: (scale: ColorScale | null) => void = () => {};
+  /** Called with the color mode drawn on the body whenever the coloring changes. */
+  onColorMode: (mode: string) => void = () => {};
   /** The element that holds the layers' text labels, over the canvas. */
   labelHost: HTMLElement | null = null;
   /** Runs after each drawn frame, with the time that the draw calls took (ms). */
@@ -231,6 +233,7 @@ export class SceneView {
     if (layer.name === "coloring") {
       this.recolorBody();
       this.onScale(colorScaleOf(layer));
+      this.onColorMode(value<string>(layer, "mode") ?? "component");
     } else {
       this.build(layer);
     }

@@ -395,9 +395,11 @@ const STARTER_PRESETS = Dict(:hohlraum => :nif_quads, :frustraum => :nif_quads, 
 """
     new_target!(sess::DesignSession, starter = :hohlraum) -> Bool
 
-Start a new target from `starter` ([`new_target!`](@ref) on the session's target). An
-optimization of the previous target is cleared. The starters belong to a facility
-([`STARTER_PRESETS`](@ref)): when the beams are another facility's preset, or a preset
+Start a new target from `starter` ([`new_target!`](@ref) on the session's target). The
+previous target's results and display modes are cleared with [`clear_design!`](@ref).
+Pulses written for another facility's beams are also cleared.
+
+The starters belong to a facility ([`STARTER_PRESETS`](@ref)): when the beams are another facility's preset, or a preset
 of the same facility that does not drive this kind of target (the OMEGA hohlraum beams
 on a foil), the preset of the starter replaces them, pointed for the new target; a
 hohlraum preset whose beams do not aim in the new target's entrance holes as
@@ -407,17 +409,158 @@ for the new target. Imported beams are kept, as are the beams of an empty target
 """
 function new_target!(sess::DesignSession, starter::Symbol = :hohlraum)
     new_target!(sess.target, starter) || return false
-    clear_optimize!(sess.optimize)
+    clear_design!(sess)                          # clears the previous target's results
     p = sess.beams.preset[]
     want = get(STARTER_PRESETS, starter, nothing)
     (want === nothing || p === :custom) && return true
     drives = starter === :foil ? p === :omega_backlighter : p in HOHLRAUM_PRESETS
     if facility_of(p) !== facility_of(want) || !drives
+        # Pulses written for another facility's beams are not valid for the new beams.
+        facility_of(p) === facility_of(want) || (sess.time.pulses[] === nothing || (sess.time.pulses[] = nothing))
         load_preset!(sess, want)
     elseif p in HOHLRAUM_PRESETS && sess.beams.aim_frame[] != preset_pointing(p; target = sess.target).aim_frame
         load_preset!(sess, p)
     end
     return true
+end
+
+"""
+    clear_design!(sess::DesignSession) -> sess
+
+Clear the session's results and display modes before a new design is loaded. A new
+target, an opened session file, and an imported VisRad workspace each call this function.
+Running jobs are stopped, and their results are discarded on arrival. The cleared results
+are listed below.
+
+  - Drive result, scenario, and x-ray image.
+  - Optimization result.
+  - Clearance and TaLIS reports, 1ω disposition, and inspected row.
+  - Placement sweep result.
+  - Drive history, retune histories, and irradiance checks.
+  - Keep-out map, which is also hidden.
+  - Rules-of-engagement scan and outage.
+
+Settings that name parts of the previous design are reset to their defaults. They are
+listed below.
+
+  - Sweep subject, frame, line-of-sight object, and placement step.
+  - Drive cavity, films, and wall cavity.
+  - Parts named in the diagnostics' views.
+
+Other analysis settings and the pulses are unchanged. The 3D view's display modes are
+reset with [`reset_view!`](@ref). The counter `sess.designs` is incremented, and the
+scene layers clear the diagnostic and comparison overlays after that change.
+"""
+function clear_design!(sess::DesignSession)
+    _clear_drive!(sess.drive)
+    clear_optimize!(sess.optimize)
+    _assign!(sess.optimize.error, "")
+    _clear_review!(sess.review)
+    _clear_talis!(sess.talis)
+    _clear_sweep!(sess.sweep)
+    _clear_time!(sess.time)
+    _assign!(sess.corridor.shown, false)
+    clear_corridor!(sess.corridor)
+    _assign!(sess.corridor.error, "")
+    _clear_roe!(sess.roe)
+    reset_view!(sess.view; cut_components = default_cut(sess.target))
+    sess.designs[] += 1
+    return sess
+end
+
+function _clear_drive!(dr::DriveState)
+    dr.generation[] += 1                         # discards a running build's result
+    dr.eval_generation[] += 1                    # discards a running evaluation's result
+    _assign!(dr.building, false)
+    _assign!(dr.evaluating, false)
+    for r in (dr.enclosure, dr.cavity_index, dr.key, dr.lookup)
+        r[] = nothing
+    end
+    dr.scenario[] === nothing || (dr.scenario[] = nothing)
+    dr.result[] === nothing || (dr.result[] = nothing)
+    dr.image_request[] === nothing || (dr.image_request[] = nothing)
+    dr.image[] === nothing || (dr.image[] = nothing)
+    _assign!(dr.view, :scene)
+    _assign!(dr.build_seconds, 0.0)
+    _assign!(dr.status, "")
+    dr.retune_running[] || _assign!(dr.retune_status, "")
+    _assign!(dr.cavity, false)
+    _assign!(dr.cavity_point, zero(Vec3))
+    _assign!(dr.films, Set{Symbol}())
+    _assign!(dr.wall_cavity, nothing)
+    return dr
+end
+
+function _clear_review!(rv::ReviewState)
+    # A running check is canceled at its next batch, and `_finish_clearance!` discards
+    # its rows.
+    rv.running[] && (rv.cancel[] = true; rv.running[] = false)
+    rv.inputs[] = nothing
+    rv.report[] === nothing || (rv.report[] = nothing)
+    _assign!(rv.progress, (0, 0))
+    _assign!(rv.status, "")
+    _assign!(rv.error, "")
+    _assign!(rv.view, :clearance)
+    return rv
+end
+
+function _clear_talis!(tl::TaLISState)
+    tl.generation[] += 1                         # discards a running check's result
+    _assign!(tl.running, false)
+    tl.inputs[] = nothing
+    clear_talis_focus!(tl)
+    tl.report[] === nothing || (tl.report[] = nothing)
+    tl.disposition[] === nothing || (tl.disposition[] = nothing)
+    _assign!(tl.pinch, false)
+    _assign!(tl.status, "")
+    _assign!(tl.error, "")
+    return tl
+end
+
+function _clear_sweep!(sw::SweepState)
+    # A running sweep is canceled after its current step, and `_finish_sweep!` discards
+    # its rows.
+    sw.running[] && (sw.cancel[] = true; sw.running[] = false)
+    sw.inputs[] = nothing
+    sw.result[] === nothing || (sw.result[] = nothing)
+    _assign!(sw.selected, 0)
+    _assign!(sw.progress, (0, 0))
+    _assign!(sw.status, "")
+    _assign!(sw.error, "")
+    for (o, v) in ((sw.subject, :none), (sw.frame, :none), (sw.los_object, :none), (sw.mode, :translate),
+                   (sw.step_index, 0), (sw.step_key, :none))
+        _assign!(o, v)
+    end
+    return sw
+end
+
+function _clear_time!(tm::TimeState)
+    tm.generation[] += 1                         # discards a running history's result
+    tm.check_generation[] += 1                   # discards running irradiance checks
+    tm.queued[] = false
+    tm.check_queued[] = false
+    tm.running[] && (tm.cancel[] = true)
+    _assign!(tm.running, false)
+    _assign!(tm.checking, false)
+    tm.history[] === nothing || (tm.history[] = nothing)
+    tm.retune[] === nothing || (tm.retune[] = nothing)
+    tm.irradiance[] === nothing || (tm.irradiance[] = nothing)
+    _assign!(tm.cursor, NaN)
+    _assign!(tm.chart, :pulses)
+    _assign!(tm.progress, (0, 0))
+    _assign!(tm.status, "")
+    _assign!(tm.view_parts, Dict{String,Dict{String,String}}())
+    return tm
+end
+
+function _clear_roe!(rs::ROEState)
+    rs.inputs[] = nothing
+    rs.report[] === nothing || (rs.report[] = nothing)
+    _assign!(rs.notes, String[])
+    _assign!(rs.status, "")
+    _assign!(rs.picked, String[])
+    rs.outage[] === nothing || (rs.outage[] = nothing)
+    return rs
 end
 
 """

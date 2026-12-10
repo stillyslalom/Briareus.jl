@@ -29,6 +29,7 @@ import { DiagnosticsResults, TimeResults } from "../results/TimePanes";
 import { CadPrepPanel, RetunePanel } from "../inspector/ToolPanels";
 import { CutPanel } from "../viewport/CutPanel";
 import {
+  addResultPanels,
   CAD_PREP_PANEL,
   CUT_PANEL,
   editingText,
@@ -191,6 +192,8 @@ export function Shell({ onDock }: { onDock?: (api: DockviewApi) => void }) {
       const plot = panelPlot(panel.id);
       if (plot === null || !hasPlotPane(plot)) panel.api.close();
     }
+    // Add results panes for the analyses that apply to the current design.
+    addResultPanels(api, session.store.getState().properties.analyses);
     api.onDidLayoutChange(save);
     for (const pane of PANES) {
       placeHeader(api, pane);
@@ -222,6 +225,17 @@ export function Shell({ onDock }: { onDock?: (api: DockviewApi) => void }) {
         if (before.connection !== "open" || view === before.properties.driveView || dock.current === null) return;
         if (view === "map") openPlot(dock.current, "flux_map");
         else if (view === "image") openPlot(dock.current, "xray_image");
+      }),
+    [session],
+  );
+  // Update the results panes when the applicable analyses change. For example, the TaLIS
+  // pane is shown only for NIF beams.
+  useEffect(
+    () =>
+      session.store.subscribe((state, before) => {
+        const analyses = state.properties.analyses;
+        if (analyses === before.properties.analyses || dock.current === null) return;
+        addResultPanels(dock.current, analyses);
       }),
     [session],
   );

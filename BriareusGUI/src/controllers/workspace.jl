@@ -573,8 +573,9 @@ end
     load_session!(sess::DesignSession, path) -> sess
 
 Read a session file written by [`save_session`](@ref) (a `.briar` archive or a
-`.briar.toml` file) into the session ([`restore!`](@ref)). The
-edit history starts over at the loaded design.
+`.briar.toml` file) into the session ([`restore!`](@ref)). The previous design's
+results are cleared first with [`clear_design!`](@ref). The edit history restarts at the
+loaded design.
 
 A CAD file embedded in the archive is the one the design reads (extracted to a cache
 folder; [`cad_source`](@ref) gives the path it was saved from). When that source still
@@ -609,7 +610,7 @@ function load_session!(sess::DesignSession, path::AbstractString)
     end
     bad = String[]
     embedded = _read_diagnostic_state(state, zr, bad)
-    clear_optimize!(sess.optimize)                        # (a result of the design before)
+    clear_design!(sess)                                   # clears the previous design's results
     restore!(sess, state)
     sess.time.embedded[] = embedded
     rows = refresh_diagnostics!(sess)

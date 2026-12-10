@@ -46,9 +46,12 @@ const labelOf = (pairs: readonly (readonly [string, string])[], key: string) => 
 /**
  * The view bar at the top of the 3D view: fitting, the cutaway, how the beams are drawn,
  * and what colors the target. Each menu lists the presenter's choices and marks the
- * current one. `onPicture` saves the view as an image.
+ * current one. `colorShown` is the color mode drawn on the target, and the color
+ * button label uses it. It differs from the chosen mode when a drive field is chosen and
+ * no drive is computed.
+ * `onPicture` saves the view as an image.
  */
-export function Hud({ onPicture }: { onPicture: () => void }) {
+export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: () => void }) {
   const { client } = useSession();
   const overlays = useOverlays();
   const selKind = useProperty("selKind") ?? "";
@@ -223,8 +226,11 @@ export function Hud({ onPicture }: { onPicture: () => void }) {
       <button title="Draw the beams as rays, as volumes, or not at all" onClick={(event) => below(event, beamMenu())}>
         Beams: {labelOf(BEAM_STYLES, beamStyle)} ▾
       </button>
-      <button title="Color by component, by a drive field, or by the 1ω check" onClick={(event) => below(event, colorMenu())}>
-        Color: {labelOf(COLOR_MODES, colorBy)} ▾
+      <button
+        title={colorShown === colorBy ? "Color by component, by a drive field, or by the 1ω check" : `${labelOf(COLOR_MODES, colorBy)} is drawn after the drive is computed`}
+        onClick={(event) => below(event, colorMenu())}
+      >
+        Color: {labelOf(COLOR_MODES, colorShown)} ▾
       </button>
       <span className="hud-separator" />
       <button title="Save the 3D view as a PNG image" onClick={onPicture}>

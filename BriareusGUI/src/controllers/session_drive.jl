@@ -564,6 +564,7 @@ Base.@nospecializeinfer function import_visrad_workspace!(
             spawn || throw(ArgumentError(sess.status[]))
             return
         end
+        clear_design!(sess)                       # clears the previous design's results
         # the workspace's assembly is shown open in the model tree
         _assign!(sess.view.expanded, union(sess.view.expanded[], ("assembly:" * String(parts[end].name),)))
         bs = ws.beams

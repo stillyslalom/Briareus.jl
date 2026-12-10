@@ -193,6 +193,28 @@ ViewState(; cut_components = ()) =
                         Observable(""), Observable(Dict{Symbol,NTuple{2,Float64}}()),
                         Observable(Set{Symbol}()))
 
+# These `ViewState` fields store window state, which is not part of the design. Model
+# tree selection, expansion, and filter, beam table sort order, and camera pose are
+# stored here.
+const _WINDOW_VIEW_FIELDS = (:selection, :extra, :expanded, :tree_filter, :beam_sort, :camera)
+
+"""
+    reset_view!(v::ViewState; cut_components = ()) -> v
+
+Reset the 3D view's display modes to the defaults of a new session. The reset covers
+coloring, beam drawing, cutaway, component display modes, drawn frame axes, and color
+scales. The cutaway applies to `cut_components`. Selection, model tree state, beam table
+sort order, and camera pose are unchanged.
+"""
+function reset_view!(v::ViewState; cut_components = ())
+    fresh = ViewState(; cut_components)
+    for f in fieldnames(ViewState)
+        f in _WINDOW_VIEW_FIELDS && continue
+        _assign!(getfield(v, f), getfield(fresh, f)[])
+    end
+    return v
+end
+
 """
 The contours that the drawn 1ω footprints can follow ([`set_omega1_contour!`](@ref)): the
 nominal footprint that the deposition uses, the 10% contour that the TaLIS rules measure

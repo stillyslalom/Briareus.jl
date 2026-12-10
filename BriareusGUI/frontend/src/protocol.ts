@@ -227,6 +227,7 @@ export type ModelName = keyof RowModels;
 export interface Properties {
   activeFoil: number;
   aimChoices: string[];
+  analyses: string[];
   assemblyChoices: string[];
   assemblyInfo: string;
   beamColor: string;

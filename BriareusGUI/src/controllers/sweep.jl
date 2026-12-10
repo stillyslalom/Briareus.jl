@@ -602,6 +602,7 @@ function start_sweep!(sess; spawn::Bool = true)
 end
 
 function _finish_sweep!(sw::SweepState, out)
+    sw.running[] || return sw                         # the sweep was canceled by `clear_design!`
     if out.err !== nothing
         sw.status[] = "failed: " * _errmsg(out.err)
     else

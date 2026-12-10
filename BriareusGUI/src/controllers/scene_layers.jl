@@ -193,7 +193,7 @@ are [`SceneTriangles`](@ref), [`SceneSegments`](@ref), [`ScenePoints`](@ref), or
 |---|---|
 | `:body` | `opaque`, `translucent` (triangles), `wire` (segments), and for each the target triangle of every piece (`opaque_source`, `translucent_source`, `wire_source`); `target`; `components` (names) and `component` (the component index of each target triangle); `drawn` for picking |
 | `:cut` | `region` (the [`CutRegion`](@ref), for picking); what a renderer removes: `kind` (`:none`, `:sector`, or `:plane`), the sector's `axis`, azimuth basis `from` and `toward`, `azimuth` and `width` (degrees), and `range` along the axis, the plane's `normal` and `offset`, `components` (1 for each target component that the cut applies to); `sections` (segments where the cut crosses a surface) |
-| `:coloring` | `kind` (`:colors` or `:values`); per target triangle, `colors` or `values`; `limits`, `colormap`, and `nan_color` for values; `label`; `colorbar` (whether a renderer shows a scale); `scale` (the scale's texts at the low end, the middle, and the high end); `log` (a logarithmic scale between the limits), `locked` (the user set the limits), and `adjustable` (the scale accepts both, see [`set_color_scale!`](@ref)) |
+| `:coloring` | `kind` (`:colors` or `:values`); `mode` (the color mode drawn on the body, which is `:component` when the chosen drive field has no values for the target); per target triangle, `colors` or `values`; `limits`, `colormap`, and `nan_color` for values; `label`; `colorbar` (whether a renderer shows a scale); `scale` (the scale's texts at the low end, the middle, and the high end); `log` (a logarithmic scale between the limits), `locked` (the user set the limits), and `adjustable` (the scale accepts both, see [`set_color_scale!`](@ref)) |
 | `:highlight` | `triangles` (the selected components) and `source` (the target triangle of each, or 0 for a part left out of the calculations) |
 | `:ghost` | `triangles` (components left out of the calculations) |
 | `:sweep` | `triangles` (the moved parts at the selected sweep step) |
@@ -229,6 +229,13 @@ function scene_layers(sess::DesignSession)
     sight() = s.sight[] === nothing ? () : (:sight,)
     cuts = (v.cutaway, v.cut_azimuth, v.cut_width, v.cut_components, v.cut_kind, v.cut_axis, v.cut_range,
             v.cut_point, v.cut_normal, v.cut_shift)
+    # No session observable stores the sight and comparison overlays, so they are cleared
+    # here on a new design.
+    on(sess.designs) do _
+        s.sight[] = nothing
+        s.comparison[] = nothing
+        _rebuild!(s, :sight, :comparison)
+    end
     on(_ -> _rebuild!(s, :focus), tl.focus)
     onany((_...) -> _rebuild!(s, :corridor), sess.corridor.map, tl.tight)
     onany((_...) -> v.color[] in DISPOSITION_MODES && _rebuild!(s, :coloring), tl.disposition, tl.tight,
@@ -460,10 +467,10 @@ end
 # `log` draws the values on a logarithmic scale, `locked` states that the user set the
 # limits, and `adjustable` that the scale takes a locked range and a logarithmic scale
 # (`set_color_scale!`).
-_coloring(kind::Symbol; colors = SceneColor[], values = Float64[], limits = (0.0, 1.0),
+_coloring(kind::Symbol; mode::Symbol = :component, colors = SceneColor[], values = Float64[], limits = (0.0, 1.0),
           colormap::Symbol = FIELD_COLORMAP, nan_color = NAN_COLOR, label = "", colorbar = kind === :values,
           log::Bool = false, locked::Bool = false, adjustable::Bool = false) =
-    (; kind, colors, values, limits, colormap, nan_color, label, colorbar,
+    (; kind, mode, colors, values, limits, colormap, nan_color, label, colorbar,
      scale = colorbar ? scale_texts(limits; log) : String[], log, locked, adjustable)
 
 const _SUPERSCRIPTS = Dict(zip("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"))
@@ -538,7 +545,8 @@ function _coloring_layer(sess::DesignSession, body)
     at = parity ? "" : time_label(sess)
     label = parity ? "absorbed laser intensity, Briareus − VisRad (W/cm²)" :
             DRIVE_FIELD_LABELS[v.color[]] * (isempty(at) ? "" : " at " * at[5:end])
-    return _coloring(:values; values, limits = (lo, hi), colormap = parity ? MARGIN_COLORMAP : FIELD_COLORMAP,
+    return _coloring(:values; mode = v.color[], values, limits = (lo, hi),
+                     colormap = parity ? MARGIN_COLORMAP : FIELD_COLORMAP,
                      label, log, locked = locked !== nothing, adjustable = true)
 end
 
@@ -560,14 +568,15 @@ function _disposition_coloring(sess::DesignSession, used)
                 colors[k] = pal[st[k]]
             end
         end
-        return _coloring(:colors; colors)
+        return _coloring(:colors; mode = sess.view.color[], colors)
     end
     lim = DISPOSITION_RANGE
     values = fill(NaN, n)
     for k in used
         d.status[k] === :unchecked || (values[k] = clamp(d.margin[k], -lim, lim))
     end
-    return _coloring(:values; values, limits = (-lim, lim), colormap = MARGIN_COLORMAP, nan_color = unchecked,
+    return _coloring(:values; mode = sess.view.color[], values, limits = (-lim, lim), colormap = MARGIN_COLORMAP,
+                     nan_color = unchecked,
                      label = "worst-case 1ω clearance margin (mm)")
 end
 

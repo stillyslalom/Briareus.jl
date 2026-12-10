@@ -168,19 +168,21 @@ end
     @test rc.x ≈ rc.x0 && occursin("canceled; kept the best design", st.status[])
     @test task_status(sess, :optimize)[1] === :attention
 
+    scen = sess.drive.scenario[]
     new_target!(sess, :hohlraum)                             # File ▸ New target
-    @test st.result[] === nothing && isempty(st.status[])
+    @test st.result[] === nothing && isempty(st.status[]) && sess.drive.scenario[] === nothing
 
     # clearing (a new or reopened target) forgets the result and discards a run in flight:
     # the run cleared at its first progress delivers nothing
     clear_after_first = f -> (f(); st.evaluations[] >= 1 && st.running[] && clear_optimize!(st))
-    start_optimize!(st, sess.drive.scenario[], sess.beams.beams[][idx], idx;
+    start_optimize!(st, scen, sess.beams.beams[][idx], idx;
                     deliver = clear_after_first, spawn = false)
     @test st.result[] === nothing && isempty(st.status[]) && !st.running[] && st.cancel[]
 
     # the evaluation budget ends a run whatever the line searches do
     st.iterations[] = 50
     @test edit_optimize!(st, :max_evaluations, "3") && st.max_evaluations[] == 3
+    build_scenario!(sess)                                    # the new target needs a drive
     start_optimize!(sess; spawn = false)
     rb = st.result[]
     @test rb.reason === :evaluations && rb.evaluations == 3 && rb.completed
@@ -369,7 +371,7 @@ end
 
     # Back on a hohlraum, the NIF quads return.
     @test new_target!(sess, :hohlraum)
-    @test sess.beams.preset[] === :nif_quads && drive_stale(sess)
+    @test sess.beams.preset[] === :nif_quads && sess.drive.scenario[] === nothing && !drive_stale(sess)
     @test sess.review.hardware[] == [:hohlraum_cap_top, :hohlraum_cap_bottom]
 end
 

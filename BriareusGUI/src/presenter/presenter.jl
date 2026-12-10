@@ -461,6 +461,8 @@ function _refresh_beams!(sh::Presenter)
     _set!(sh, "hasQuads", !isempty(bt.beams[]) && all(b -> !isempty(b.quad), bt.beams[]))
     _set!(sh, "beamNames", [b.name for b in bt.beams[]])
     _set!(sh, "facility", String(bt.facility[]))
+    # A results pane is shown for each analysis that applies to the facility.
+    _set!(sh, "analyses", String[String(t) for t in session_tasks(sh.sess)])
     # the facility's beam sets, which the Beams page lists
     presets = FACILITY_PRESETS[bt.facility[]]
     _set!(sh, "presetKeys", String[String(p) for p in presets])

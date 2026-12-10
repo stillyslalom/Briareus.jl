@@ -99,6 +99,7 @@ struct DesignSession
     sweep::SweepState
     corridor::CorridorState
     roe::ROEState
+    designs::Observable{Int}               # incremented by `clear_design!` for each new design
 end
 
 function DesignSession(; starter::Symbol = :hohlraum, resolution::Symbol = :standard,
@@ -119,7 +120,7 @@ function DesignSession(; starter::Symbol = :hohlraum, resolution::Symbol = :stan
                          TimeState(), ViewState(; cut_components = default_cut(ts)), Observable(""), ts.deliver,
                          ts.spawn, EditHistory(),
                          Observable(""), Observable(""), Ref(0), Ref(false), Dict{String,String}(),
-                         Observable(String[]), SweepState(), CorridorState(), ROEState())
+                         Observable(String[]), SweepState(), CorridorState(), ROEState(), Observable(0))
     _default_selections!(sess, ts.target[])
     _connect!(sess)
     _watch_changes!(sess)

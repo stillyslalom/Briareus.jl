@@ -37,6 +37,7 @@ export function Viewport() {
   const picture = useRef<() => Promise<void>>(async () => {});
   const [frame, setFrame] = useState("");
   const [scale, setScale] = useState<ColorScale | null>(null);
+  const [colorShown, setColorShown] = useState("component");
   const [hover, setHover] = useState("");
   const triad = useRef<TriadMode | null>(null);
   const [readout, setReadout] = useState<TriadReadout | null>(null);
@@ -67,6 +68,7 @@ export function Viewport() {
     };
     viewPicture.save = () => picture.current();
     view.onScale = setScale;
+    view.onColorMode = setColorShown;
     view.onFrame = (ms) => {
       const { calls, triangles } = view.stats();
       setFrame(`${triangles.toLocaleString("en-US")} triangles, ${calls} draw calls, ${ms.toFixed(1)} ms`);
@@ -86,7 +88,7 @@ export function Viewport() {
     <div className="viewport">
       <canvas ref={canvas} />
       <div className="scene-labels" ref={labels} />
-      <Hud onPicture={() => void picture.current().catch((error: unknown) => console.error(error))} />
+      <Hud colorShown={colorShown} onPicture={() => void picture.current().catch((error: unknown) => console.error(error))} />
       <ViewCube
         ref={cube}
         ortho={ortho}

@@ -18,28 +18,44 @@ export const FIXED_PANELS = ["view3d", "tree", "properties", "beams"] as const;
 
 /**
  * The results panes, in their order after the beam table. The panel id is also the key
- * that the presenter's `resultsRequest` names and the panel's component name.
+ * that the presenter's `resultsRequest` names and the panel's component name. A pane with
+ * `analysis` set is shown only when the presenter's `analyses` list includes its id.
  */
 export const RESULT_PANELS = [
-  { id: "drive", title: "Drive" },
-  { id: "time", title: "Time" },
-  { id: "diagnostics", title: "Diagnostics" },
-  { id: "optimize", title: "Optimization" },
-  { id: "clearance", title: "Clearance" },
-  { id: "sweep", title: "Sweep" },
-  { id: "talis", title: "TaLIS" },
+  { id: "drive", title: "Drive", analysis: true },
+  { id: "time", title: "Time", analysis: false },
+  { id: "diagnostics", title: "Diagnostics", analysis: false },
+  { id: "optimize", title: "Optimization", analysis: true },
+  { id: "clearance", title: "Clearance", analysis: true },
+  { id: "sweep", title: "Sweep", analysis: true },
+  { id: "talis", title: "TaLIS", analysis: true },
 ] as const;
 
 /** The panels without a close button: the fixed panels and the results panes. */
 export const UNCLOSABLE_PANELS: readonly string[] = [...FIXED_PANELS, ...RESULT_PANELS.map((panel) => panel.id)];
 
 /**
- * Add each missing results pane beside the beam table. A layout saved before a pane
- * existed thereby gains it.
+ * Return the results panes that apply to the design. A pane without an analysis always
+ * applies, and an analysis pane applies when `analyses` includes its id. When `analyses`
+ * is undefined, every pane applies.
  */
-export function addResultPanels(api: DockviewApi): void {
+export function resultPanels(analyses?: readonly string[]): (typeof RESULT_PANELS)[number][] {
+  return RESULT_PANELS.filter((panel) => !panel.analysis || analyses === undefined || analyses.includes(panel.id));
+}
+
+/**
+ * Add each missing applicable results pane beside the beam table, and close the panes for
+ * analyses that do not apply (see `resultPanels`). Layouts saved before a pane existed
+ * also receive the new pane.
+ */
+export function addResultPanels(api: DockviewApi, analyses?: readonly string[]): void {
   const beams = api.getPanel("beams");
+  const shown = resultPanels(analyses);
   for (const panel of RESULT_PANELS) {
+    if (shown.includes(panel)) continue;
+    api.getPanel(panel.id)?.api.close();
+  }
+  for (const panel of shown) {
     if (api.getPanel(panel.id) !== undefined) continue;
     api.addPanel({
       id: panel.id,

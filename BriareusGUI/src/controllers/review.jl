@@ -213,6 +213,7 @@ function start_clearance!(rv::ReviewState, t::Target, beams::AbstractVector;
 end
 
 function _finish_clearance!(rv::ReviewState, out)
+    rv.running[] || return rv                         # the check was canceled by `clear_design!`
     rep = out.value
     if out.err !== nothing
         rv.status[] = "failed: " * _errmsg(out.err)

@@ -169,3 +169,78 @@ end
     end
     @test P.current_presenter() === nothing
 end
+
+# Return the names of observable and `Ref{Any}` fields in `st` whose values differ from
+# the same fields in `fresh`, a new state of the same type. Settings listed in `kept` and
+# job start times are skipped.
+function leftover_state(st, fresh, kept)
+    bad = Symbol[]
+    for f in fieldnames(typeof(st))
+        (f in kept || f === :started) && continue
+        o = getfield(st, f)
+        (o isa BriareusGUI.Controllers.Observables.AbstractObservable || o isa Base.RefValue{Any}) || continue
+        isequal(o[], getfield(fresh, f)[]) || push!(bad, f)
+    end
+    return bad
+end
+
+@testset "presenter: a new target on another facility clears every previous result (no window)" begin
+    P = BriareusGUI
+    C = BriareusGUI.Controllers
+    s = DesignSession(resolution = :coarse)
+    layers = scene_layers(s)
+    sh = P.Presenter(s)
+    # Every analysis is run on a NIF hohlraum, and overlays and display modes are set.
+    build_scenario!(s)
+    set_color!(s, :laser)
+    @test scene_layer(layers, :coloring).mode === :laser
+    start_clearance!(s; spawn = false)
+    start_talis!(s; spawn = false)
+    use_pulse_shape!(s; step = 3.0)
+    start_history!(s)
+    show_corridor!(s, true)
+    start_roe!(s)
+    set_sweep!(s.sweep; subject = :hohlraum, frame = :hohlraum)
+    s.sweep.status[] = "done: 16 fail"
+    s.drive.films[] = Set([:capsule])
+    s.view.beams[] = :volumes
+    set_review_view!(s.review, :talis)
+    show_sight!(layers, "nif_dante1")
+    @test s.review.report[] !== nothing && s.talis.report[] !== nothing && s.time.history[] !== nothing &&
+          s.corridor.map[] !== nothing && s.roe.report[] !== nothing && layers.sight[] !== nothing
+    P.with_presenter(() -> P.br_new_target("foil"), sh)
+    P.tick!(sh)
+    @test s.beams.facility[] === :omega && s.time.pulses[] === nothing
+
+    # After the new target, every result and display mode matches a new session. Analysis
+    # settings are unchanged.
+    kept = Dict(DriveState => (:field, :spot_radius, :side, :beam_model, :profile, :unconverted_ratio),
+                OptimizeState => (:by, :fields, :deltas, :objective, :weights, :hold_drive, :keepout, :keepout_min,
+                                  :capsule_keepout, :capsule_min, :spill, :uniformity, :iterations, :max_evaluations),
+                ReviewState => (:targets, :hardware, :peak_fraction, :wings, :errors, :quality, :known),
+                TaLISState => (:capture, :hardware, :diagnostics, :tolerance, :pivot, :pivot_point, :omega1, :tight,
+                               :hide_curved, :known),
+                SweepState => (:axis, :start, :stop, :step, :clearance, :los, :los_theta, :los_phi, :capture, :optimize,
+                               :quality),
+                TimeState => (:diagnostics, :catalog, :embedded, :issues, :prepulse, :threshold),
+                CorridorState => (:surface, :radius, :point, :normal, :extent, :shadows),
+                ROEState => (),
+                C.ViewState => C._WINDOW_VIEW_FIELDS)
+    states = (s.drive, s.optimize, s.review, s.talis, s.sweep, s.time, s.corridor, s.roe, s.view)
+    fresh(st) = st isa C.ViewState ? C.ViewState(; cut_components = C.default_cut(s.target)) : typeof(st)()
+    @test all(st -> isempty(leftover_state(st, fresh(st), kept[typeof(st)])), states)
+    # The TaLIS pane is not listed, the time bar has no history, and the color mode is
+    # :component, so the toolbar label matches the drawn mesh.
+    @test sh.shown["analyses"] == ["drive", "optimize", "clearance", "sweep"]
+    @test sh.shown["colorBy"] == "component" && sh.shown["beamStyle"] == "rays" && !sh.shown["timeHasHistory"]
+    @test scene_layer(layers, :coloring).mode === :component && isempty(scene_layer(layers, :corridor).triangles.positions)
+    @test layers.sight[] === nothing && scene_layer(layers, :sight).id === nothing
+
+    # When a drive field is chosen and the target has no drive, the body is drawn in
+    # component colors, and the coloring layer's mode is :component.
+    build_scenario!(s)
+    set_color!(s, :incident)
+    @test scene_layer(layers, :coloring).mode === :incident
+    @test edit_mesh!(s.target, :h, "0.71")
+    @test s.view.color[] === :incident && scene_layer(layers, :coloring).mode === :component
+end

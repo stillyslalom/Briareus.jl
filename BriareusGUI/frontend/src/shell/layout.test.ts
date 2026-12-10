@@ -1,6 +1,6 @@
 import type { DockviewApi } from "dockview-react";
 import { describe, expect, it } from "vitest";
-import { RESULT_PANELS, UNCLOSABLE_PANELS, addResultPanels, isCollapsed, placeHeader, shortcutAction, showResults, toggleFocus, togglePane, type KeyStroke, type Pane } from "./layout";
+import { RESULT_PANELS, UNCLOSABLE_PANELS, addResultPanels, isCollapsed, resultPanels, placeHeader, shortcutAction, showResults, toggleFocus, togglePane, type KeyStroke, type Pane } from "./layout";
 
 function stroke(key: string, modifiers: Partial<KeyStroke> = {}): KeyStroke {
   return { key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...modifiers };
@@ -20,7 +20,7 @@ function fakeDock(collapsed: Record<Pane, boolean>) {
   // The panels by id, each with the arguments it was added with, and the active panel.
   const panels = new Map<string, { options: Record<string, unknown> }>();
   const state = { active: "" };
-  const panel = (id: string) => ({ id, api: { setActive: () => void (state.active = id) } });
+  const panel = (id: string) => ({ id, api: { setActive: () => void (state.active = id), close: () => void panels.delete(id) } });
   const api = {
     getEdgeGroup: (pane: Pane) => group(pane),
     getPanel: (id: string) => (panels.has(id) ? panel(id) : undefined),
@@ -88,6 +88,21 @@ describe("results panes", () => {
     expect(added.every((id) => dock.panels.get(id)?.options.inactive === true)).toBe(true);
     expect(dock.panels.get("drive")?.options).toMatchObject({ component: "drive", title: "Drive", position: { referencePanel: "beams", direction: "within" } });
     expect(dock.panels.get("sweep")?.options).toEqual({});
+  });
+
+  it("shows only the results panes for analyses that apply", () => {
+    const dock = fakeDock({ left: false, right: false, bottom: true });
+    dock.panels.set("beams", { options: {} });
+    addResultPanels(dock.api);
+    expect(dock.panels.has("talis")).toBe(true);
+    // An OMEGA design has no TaLIS check, so its pane is closed.
+    addResultPanels(dock.api, ["drive", "optimize", "clearance", "sweep"]);
+    expect(dock.panels.has("talis")).toBe(false);
+    expect(["drive", "time", "diagnostics", "sweep"].every((id) => dock.panels.has(id))).toBe(true);
+    // A NIF design adds the TaLIS pane again.
+    addResultPanels(dock.api, ["drive", "optimize", "clearance", "sweep", "talis"]);
+    expect(dock.panels.has("talis")).toBe(true);
+    expect(resultPanels(["drive"]).map((panel) => panel.id)).toEqual(["drive", "time", "diagnostics"]);
   });
 
   it("opens the bottom pane and activates the requested results pane", () => {
