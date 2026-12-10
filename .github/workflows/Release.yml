@@ -4,8 +4,10 @@
 # backend and the window in an installer: an NSIS setup program on Windows and a disk
 # image with Briareus.app on macOS. Linux ships the backend archive, whose bare
 # `briareus` serves the window in a browser. Signing runs only where its secrets are set.
-# The workflow keeps the files as workflow artifacts, and a maintainer drafts the GitHub
-# release from them. Without a macOS certificate, the app is signed ad hoc.
+# The workflow keeps the files as workflow artifacts. For a tag, the publish job then
+# attaches them to the release of that tag, which TagBot created with the tag, and links
+# them from the core package's release of the same version. Without a macOS certificate,
+# the app is signed ad hoc.
 name: Release
 on:
   push:
@@ -130,3 +132,42 @@ jobs:
             installer/*
           if-no-files-found: error
           retention-days: 30
+  publish:
+    name: Attach to the release
+    needs: build
+    # a manual dispatch has no release to attach to: its files stay workflow artifacts
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach the installers and archives
+        run: |
+          # TagBot creates the release and its tag together, so the release normally
+          # exists already; wait a little in case it does not
+          for i in 1 2 3 4 5 6; do gh release view "$TAG" > /dev/null && break; sleep 30; done
+          find dist -type f | sort
+          find dist -type f -exec gh release upload "$TAG" --clobber {} +
+      - name: Link them from the core release
+        # TagBot releases the core package as v<version> and the GUI as
+        # BriareusGUI-v<version>, and the core release is the one that GitHub shows as
+        # the latest
+        run: |
+          core="v$(sed -n 's/^version = "\(.*\)"/\1/p' Project.toml)"
+          gh release view "$core" > /dev/null || { echo "no release $core: nothing to link"; exit 0; }
+          url="https://github.com/$GH_REPO/releases/tag/$TAG"
+          body=$(gh release view "$core" --json body -q .body)
+          case "$body" in *"$url"*) exit 0 ;; esac
+          printf '%s\n\n**Desktop application:** installers and backend archives are attached to [%s](%s).\n' \
+            "$body" "$TAG" "$url" > notes.md
+          gh release edit "$core" --notes-file notes.md

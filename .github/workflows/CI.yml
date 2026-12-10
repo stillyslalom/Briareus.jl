@@ -4,7 +4,8 @@ on:
     branches:
       - main
     # root releases (v0.1.0) only: the docs deploy versioned docs for these; the GUI's
-    # tags (BriareusGUI-v0.1.0) build nothing
+    # tags (BriareusGUI-v0.1.0) build nothing. A tag runs only the docs job, since the
+    # push of the tagged commit to main has already run the tests.
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -16,6 +17,7 @@ concurrency:
 jobs:
   test:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.threads }} threads${{ matrix.shard && format(' - shard {0}', matrix.shard) || '' }}
+    if: github.ref_type != 'tag'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
@@ -72,6 +74,7 @@ jobs:
           force_latest_compatible_version: ${{ matrix.version == 'lts' && 'false' || 'auto' }}
   gui:
     name: BriareusGUI - Julia ${{ matrix.version }}
+    if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -123,6 +126,7 @@ jobs:
           npm run test:server
   frontend:
     name: Frontend
+    if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -142,6 +146,7 @@ jobs:
         run: npm test
   window:
     name: Desktop window
+    if: github.ref_type != 'tag'
     # Windows runners have WebView2, so the Tauri shell compiles without extra packages
     runs-on: windows-latest
     timeout-minutes: 30

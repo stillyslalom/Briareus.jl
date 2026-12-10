@@ -41,8 +41,15 @@ the NSIS installer installs for the current user and needs no administrator righ
 `.github/workflows/Release.yml` runs these steps on Windows x64, macOS arm64, and Linux
 x64 for a tag `BriareusGUI-v*` or on a manual dispatch. It keeps the backend archive for
 each platform, the Windows setup program, and the macOS disk image as workflow artifacts
-for 30 days, and it publishes nothing. Linux has no installer. Its archive holds the
+for 30 days. For a tag, a last job attaches the same files to the GitHub release of the
+tag, which TagBot creates together with the tag, and adds a link to them to the notes of
+the core release `v<version>`, the one that GitHub shows as the latest. A manual
+dispatch keeps only the workflow artifacts. Linux has no installer. Its archive holds the
 backend, whose bare `briareus` serves the window in a browser.
+
+The `CI` workflow runs on a root tag `v*` too, but only its documentation job, which
+deploys the versioned documentation. The push of the tagged commit to `main` has already
+run the tests.
 
 ## The page for registered releases
 
@@ -69,7 +76,6 @@ when it installs the package. The packed page is about 1 MB.
   Briareus.app with the same identity and notarizes it with `APPLE_ID`, `APPLE_TEAM_ID`,
   and `APPLE_APP_PASSWORD`. This macOS path has not run yet. Without the secrets, the
   installers are unsigned, and SmartScreen and Gatekeeper warn on first launch.
-- **The GitHub release.** A maintainer drafts it by hand from the workflow artifacts.
 
 ## What was measured
 
