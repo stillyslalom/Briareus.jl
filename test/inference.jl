@@ -260,17 +260,17 @@ end
         @test _inf_body_instances(optimize_pointing) == n
         # For constrained runs, new objective, constraint and callback types reuse the
         # bodies.
-        optimize_pointing(s, objectives[1]; x0, iterations = 1, evaluations = 3, constraints = (ceilc, gatec))
+        optimize_pointing(s, objectives[1]; x0, iterations = 10, evaluations = 3, constraints = (ceilc, gatec))
         n = _inf_body_instances(optimize_pointing)
         nc = _inf_body_instances(Briareus._constrained_pointing)
         nl = _inf_body_instances(Briareus._lbfgsb)
         npr = _inf_body_instances(Briareus._pointing_result)
         nam = _inf_instances(Briareus._active_set_multipliers)
-        cr = optimize_pointing(s, dobj; x0, iterations = 1, evaluations = 3, callback = st -> false,
+        cr = optimize_pointing(s, dobj; x0, iterations = 10, evaluations = 3, callback = st -> false,
                                constraints = [Constraint(:power, ev -> sum(b.power for b in ev.beams); upper = 400.0), clf])
         # a warm restart from a result, under a time limit, at a tighter inner tolerance
         # with an inner evaluation cap
-        optimize_pointing(s, objectives[2]; from = cr, iterations = 1, evaluations = 3, time_limit = 1e3,
+        optimize_pointing(s, objectives[2]; from = cr, iterations = 10, evaluations = 3, time_limit = 1e3,
                           inner_reltol = 1e-12, inner_evaluations = 2,
                           constraints = [Constraint(:power, ev -> sum(b.power for b in ev.beams); upper = 390.0), clf])
         @test _inf_body_instances(optimize_pointing) == n
@@ -305,10 +305,10 @@ end
         n = _inf_body_instances(optimize_pointing)
         optimize_pointing(pph, in_phase(:b, dobj); x0 = xph, iterations = 1, evaluations = 2, callback = st -> false)
         @test _inf_body_instances(optimize_pointing) == n
-        optimize_pointing(pph, in_phase(:a, objectives[1]); x0 = xph, iterations = 1, evaluations = 3,
+        optimize_pointing(pph, in_phase(:a, objectives[1]); x0 = xph, iterations = 10, evaluations = 3,
                           constraints = (in_phase(:a, ceilc), in_phase(:b, gatec)))
         nc = _inf_body_instances(Briareus._constrained_pointing)
-        optimize_pointing(pph, ev -> dobj(ev[:b]); x0 = xph, iterations = 1, evaluations = 3, callback = st -> false,
+        optimize_pointing(pph, ev -> dobj(ev[:b]); x0 = xph, iterations = 10, evaluations = 3, callback = st -> false,
                           constraints = [in_phase(:a, clf), in_phase(:b, dfl)])
         @test _inf_body_instances(Briareus._constrained_pointing) == nc
         # VisRad's hard cut (`smooth_cut`): the tapered run and its report under the cut,
@@ -317,7 +317,7 @@ end
         rv = optimize_pointing(sv, objectives[1]; x0, iterations = 1, evaluations = 2)
         @test isfinite(rv.tapered_value)
         n, nh = _inf_body_instances(optimize_pointing), _inf_instances(Briareus._hard_cut_result)
-        optimize_pointing(sv, dobj; x0, iterations = 1, evaluations = 3, callback = st -> false,
+        optimize_pointing(sv, dobj; x0, iterations = 10, evaluations = 3, callback = st -> false,
                           constraints = (ceilc, gatec))
         @test _inf_body_instances(optimize_pointing) == n && _inf_instances(Briareus._hard_cut_result) == nh
 
@@ -709,7 +709,7 @@ end
                 @test _inf_jet_clean(JET.report_opt, (e, c) -> mode_departure(e, c; m = :nonzero), flux_ylm(ev[:a]), c_ref)
             end
             # a warm restart from a constrained result
-            r1 = optimize_pointing(s, objectives[1]; x0, iterations = 1, evaluations = 2, constraints = (ceilc, gatec))
+            r1 = optimize_pointing(s, objectives[1]; x0, iterations = 10, evaluations = 2, constraints = (ceilc, gatec))
             @test _inf_jet_clean(JET.report_call, (s, o, r, c) -> optimize_pointing(s, o; from = r, constraints = c,
                                                                                      inner_reltol = 1e-12, inner_evaluations = 2),
                                  s, objectives[1], r1, (ceilc, gatec))

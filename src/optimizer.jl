@@ -1,6 +1,13 @@
 # This file runs the pointing optimization: `optimize_pointing`, the L-BFGS-B driver with
 # its threaded ForwardDiff gradients, and the `PointingResult` with its report.
 
+# The least `iterations` of a constrained run. On the closed forms of `test/constraints.jl`,
+# inner runs capped at 2 to 4 iterations ended on the value tolerance under a grown
+# penalty, and the run reported convergence up to 23% from the KKT point. Caps of 5 and 7
+# ended 5.6e-3 and 5.3e-4 from it, and caps of 10 and more matched the default run
+# (reference/notes/optimization_defaults.md).
+const _MIN_INNER_ITERATIONS = 10
+
 """
     optimize_pointing(scenario, objective; from = nothing,
                       x0 = initial_parameters(scenario.param),
@@ -87,10 +94,18 @@ infeasibility–complementarity measure halved?) requires a solved one. After a 
 run that ends above the limits, the multipliers are updated, while the penalty, the
 inner tolerance and the reference of the test are held. A cap therefore never grows the
 penalty toward the infeasible verdict. The usual test is applied to a capped run that
-ends within the limits. `capped` in the result counts both kinds. A run that ends above its limits,
-infeasible or stopped by a budget, the time limit or the callback, returns its iterate
-of least violation instead of its last (the `least_violation` and `last_feasible` fields
-of [`PointingResult`](@ref)).
+ends within the limits. `capped` in the result counts both kinds. A run that ends above
+its limits, infeasible or stopped by a budget, the time limit or the callback, returns
+its iterate of least violation instead of its last (the `least_violation` and
+`last_feasible` fields of [`PointingResult`](@ref)).
+
+On a constrained run, `iterations` must be at least 10, and a smaller cap throws an
+`ArgumentError`. A few L-BFGS-B iterations from a fresh start make little progress on a
+subproblem stiffened by a grown penalty, so the value tolerance ends the inner run far
+from its solution. On the closed-form test problems, caps of 2 to 4 iterations reported
+convergence at designs up to 23% from the optimum, in relative distance. Caps of 5 and 7
+ended 5.6e-3 and 5.3e-4 from it, and caps of 10 and more reached the design of the
+default run.
 
 The public cases of up to about a hundred parameters converge with a large cap in about
 a thousand evaluations; the dropped-bundle tutorial passes 1,000. Small early caps were
@@ -240,6 +255,10 @@ Base.@nospecializeinfer function optimize_pointing(
     inner_evaluations === nothing || !isempty(constraints) ||
         throw(ArgumentError("inner_evaluations caps the inner runs of a constrained run; without " *
                             "constraints `evaluations` is the run's budget"))
+    isempty(constraints) || iterations >= _MIN_INNER_ITERATIONS ||
+        throw(ArgumentError("iterations caps each inner run of a constrained run and must be at least " *
+                            "$_MIN_INNER_ITERATIONS: a shorter inner run ends on its value tolerance " *
+                            "far from its solution, and the run can report convergence away from the optimum"))
     isempty(constraints) ||
         return _constrained_pointing(s, objective, Tuple(constraints), x0, xs, lower, upper;
                                      iterations, evaluations, show_trace, g_tol, callback,

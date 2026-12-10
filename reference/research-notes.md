@@ -198,6 +198,7 @@ Optimizer internals, defaults and cost.
 - [Least violation, capped inner runs and phase 1's budget (2026-11-20) *measured*](notes/optimization_defaults.md#least-violation-capped-inner-runs-and-phase-1s-budget-2026-11-20-measured)
 - [The ellipse distance of the keep-outs (2026-11-25) *measured*](notes/optimization_defaults.md#the-ellipse-distance-of-the-keep-outs-2026-11-25-measured)
 - [Beam rules of engagement (2026-11-25) *engineering default*](notes/optimization_defaults.md#beam-rules-of-engagement-2026-11-25-engineering-default)
+- [Inner runs of at least 10 iterations on a constrained run (2026-12-09) *measured*](notes/optimization_defaults.md#inner-runs-of-at-least-10-iterations-on-a-constrained-run-2026-12-09-measured)
 
 ## Contents
 

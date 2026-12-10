@@ -1762,3 +1762,76 @@ each a function of an `Evaluation` with a green and an amber threshold.
   Confidence **M** for the per-beam scores: each beam of a quad comes from the quad port
   here, which misplaces the mode-1 direction of one beam by up to the few degrees
   between the ports.
+
+## Inner runs of at least 10 iterations on a constrained run (2026-12-09) *measured*
+
+Under the capped-run rule of "Least violation, capped inner runs and phase 1's budget"
+(§ 2), the quadratic program of `test/constraints.jl` at `iterations = 2` neared its KKT
+point to 2.7e-4 to 3.5e-4. From 3 of 25 starts that differ by up to 1.2e-8 relative, it
+then spent the rest of its 3,000-evaluation budget there. The KKT problem of the
+multipliers testset at `iterations = 3` reported `:interior` (converged) 0.23 from its
+KKT point. The mechanism: capped runs that end within the limits take the usual penalty
+test, so the penalty grows (to 1e12 on the quadratic program). An L-BFGS-B run of two to
+four iterations from a fresh start then takes tiny steps on the stiff subproblem, the
+value tolerance (`inner_reltol`) ends it, and the outer loop counts it as converged at
+the final tolerance. Large penalties also amplify the error of the multiplier update.
+
+Options measured (8 threads; distances relative to the closed-form KKT point):
+
+- *Hold after every capped run* (§ 2's *hold*): it fixes these runs (the quadratic program
+  at 1,000 outer iterations reaches 3.4e-5) but runs the KKT problem at
+  `inner_evaluations = 20` to `outer` in 1,958 evaluations against 97, and ends the
+  dropped-bundle run capped at 30 evaluations 1.3% over its ceiling against 0.76%.
+  Rejected.
+- *A stationarity threshold at convergence*: the legitimate dropped-bundle end has a
+  stationarity of 0.64 of its largest free objective gradient (0.53 with a cap of 100),
+  and the false KKT end at 3 iterations has 0.15. No threshold separates them. Rejected.
+- *A gain probe at convergence*: one step along the objective gradient projected onto the
+  active constraints, a quadratic fit along it, and backtracking to stay within the
+  working limits; the measure is the relative objective gain found. Legitimate ends gave
+  2.7e-11 (quadratic program) to 7.4e-5 (dropped bundle, a real flat family); false ends
+  gave 3.8e-4 to 7.5e-3. The margin is about 5 between the classes. A threshold would refuse
+  convergence to a real flat family with 2e-4 of gain left and run it to `outer`, which on
+  an hour-long multi-phase re-pointing is the expensive failure. The probe also costs a
+  Jacobian and a few evaluations at the end of every run. Rejected.
+- *A least cap* (chosen): the false ends occur only at caps of 2 to 4 iterations.
+
+The cap sweep (`evaluations = 3000`, `outer = 100`):
+
+| `iterations` | KKT problem | quadratic program, 3 starts |
+|---|---|---|
+| 2 | not run | `:interior` or the budget, 2.7e-4 to 3.5e-4 |
+| 3 | `:interior`, 0.23 (gain left 7.5e-3) | not run |
+| 4 | `:interior`, 0.11 (penalty 1e7, gain left 3.0e-3) | at most 2.8e-5 |
+| 5 | `:interior`, 5.6e-3 (gain left 9.3e-6) | `:interior`, 2.7e-5 to 2.8e-5, 11 capped, 145 evaluations |
+| 7 | `:interior`, 5.3e-4 (gain left 8.3e-8) | not run |
+| 8 | not run | `:interior`, 4.4e-6, 1 capped, 70 evaluations |
+| 10, 15 | `:interior`, 7.0e-5, as the default | `:interior`, 3.7e-6, none capped, 65 evaluations |
+| 200 (default) | `:interior`, 7.0e-5 | `:interior`, 1.7e-6, 66 evaluations |
+
+The KKT problem with the inner quads' coefficients not raised by 50% ended within 8.2e-3
+of its KKT point at every cap from 4 (7.9e-3 at the default, along its flat direction).
+Caps on evaluations end honestly: with `inner_evaluations` of 5 or less no run converges,
+and each ends at `outer`. On the quadratic program at the default `iterations`
+(`phase1 = false`, `outer = 100`):
+
+| `inner_evaluations` | outcome | outer | evaluations | capped (above the limits) | distance |
+|---|---|---|---|---|---|
+| 5 | `outer` reached | 100 | 500 | 100 (39) | 2.2e-4 |
+| 8 | `:interior` | 17 | 126 | 14 (4) | 1.6e-4 |
+| 10 | `:interior` | 13 | 110 | 9 (3) | 4.1e-5 |
+| 15 | `:interior` | 7 | 52 | 1 (0) | 1.8e-7 |
+| 20 | `:interior` | 7 | 63 | 1 (0) | 1.0e-6 |
+| 30 | `:interior` | 7 | 65 | 0 | 3.7e-6 |
+
+Chosen: `optimize_pointing` with constraints throws an `ArgumentError` for `iterations`
+below 10 (`_MIN_INNER_ITERATIONS`). This is 2.5 times the largest failing cap, and the
+cap from which the KKT problem matches the default run. Unconstrained runs keep any cap,
+since there `iterations` caps the whole run, and phase 1 has a separate budget. The check
+only throws, so every run at an allowed cap is unchanged. The test of § 2's rule moved
+from `iterations = 2` to `inner_evaluations = 5` on the quadratic program, where the
+rule that escalated the penalty after every capped run gave a false verdict (§ 2 table).
+The phase-1 test moved from a cap of 3 to 10 (phase 1 takes 14 iterations, with the same
+verdict and violations). The constrained compile checks of `test/inference.jl` moved to
+10, and their budgets of 2 or 3 evaluations still end them. Confidence: closed forms
+with one to three starts; the least cap is an engineering default.

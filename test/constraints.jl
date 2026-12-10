@@ -190,13 +190,13 @@
         shown = sprint(show, MIME"text/plain"(), v)
         @test occursin("no design meets every constraint", shown) && occursin("relaxed alone", shown)
         # Phase 1 has a budget separate from the inner runs' `iterations`: with inner runs
-        # capped at 3 iterations it still reaches the verdict, at the same violations
-        # (before, it stopped at 3 iterations without one and the main run began at the
-        # start). Stopped by the run's evaluation budget first, it says so.
-        v3 = optimize_pointing(s, f; x0 = P0, lower = lo, upper = hi, constraints = (cap120, above),
-                               feasibility = 1e-8, iterations = 3, evaluations = 3000)
-        @test v3.phase1.verdict && v3.outer == 0 && v3.phase1.reason in (:converged, :stalled)
-        @test [r.violation for r in v3.constraints] ≈ [r.violation for r in v.constraints] rtol = 1e-4
+        # capped at 10 iterations it takes 14 and reaches the verdict, at the same
+        # violations. Stopped by the run's evaluation budget first, it says so.
+        v10 = optimize_pointing(s, f; x0 = P0, lower = lo, upper = hi, constraints = (cap120, above),
+                                feasibility = 1e-8, iterations = 10, evaluations = 3000)
+        @test v10.phase1.verdict && v10.outer == 0 && v10.phase1.reason in (:converged, :stalled)
+        @test v10.phase1.iterations > 10
+        @test [r.violation for r in v10.constraints] ≈ [r.violation for r in v.constraints] rtol = 1e-4
         v5 = optimize_pointing(s, f; x0 = P0, lower = lo, upper = hi, constraints = (cap120, above),
                                feasibility = 1e-8, evaluations = 5)
         @test !v5.phase1.verdict && v5.phase1.reason === :evaluations && v5.outcome === :evaluations
@@ -234,16 +234,17 @@
         @test Briareus._restart_x(cut) == cut.state.x
 
         # Inner runs ended by their cap above the limits hold the penalty (the result's
-        # `capped` counts the capped runs). With two iterations per inner run, the feasible
-        # quadratic program still reaches the KKT point. Escalating the penalty after every
-        # capped run once ended it at the penalty's ceiling with a false verdict. The run
-        # nears the KKT point to about 3e-4, and from some starts it then spends the rest
-        # of its budget there, so the outcome may be the budget.
-        two = optimize_pointing(s, f; x0 = P0, lower = lo, upper = hi, constraints = cs2, feasibility = 1e-8,
-                                iterations = 2, evaluations = 3000, outer = 100, phase1 = false)
-        @test two.outcome in (:interior, :evaluations) && two.capped > 0
-        @test norm(two.x - Pstar) / norm(Pstar) < 1e-3
+        # `capped` counts the capped runs). With every inner run capped at 5 evaluations,
+        # 39 of the 100 end above the limits. Escalating the penalty after every capped run
+        # once ended this feasible quadratic program at the penalty's ceiling with a false
+        # verdict. The run now ends at `outer` without one, 2.2e-4 from the KKT point.
+        capped = optimize_pointing(s, f; x0 = P0, lower = lo, upper = hi, constraints = cs2, feasibility = 1e-8,
+                                   inner_evaluations = 5, outer = 100, phase1 = false)
+        @test capped.outcome === :iterations && capped.outer == capped.capped == 100
+        @test norm(capped.x - Pstar) / norm(Pstar) < 1e-3
         @test res.capped == 0 && res.last_feasible.x == res.x == res.state.x
+        # Inner runs of a few iterations end on the value tolerance far from their solution.
+        @test_throws ArgumentError optimize_pointing(s, f; x0 = P0, constraints = cs2, iterations = 9)
 
         # a drive floor active at the solution: the least total power that keeps 0.9 of the
         # start's drive, a fill of the quads in decreasing `m`

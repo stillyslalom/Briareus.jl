@@ -733,7 +733,10 @@ phases of a pulse (the public example is the pointing-design tutorial,
       ending the run at the penalty's ceiling after nine, and on a feasible closed form with
       a false verdict), and a run that ends above its limits returns its iterate of least
       violation, with `least_violation`, `last_feasible` and `capped` in the result ("Least
-      violation, capped inner runs and phase 1's budget");
+      violation, capped inner runs and phase 1's budget"). Since 2026-12-09 a constrained
+      run takes `iterations` of at least 10: caps of 2 to 4 reported convergence up to 0.23
+      from the KKT point of a closed form ("Inner runs of at least 10 iterations on a
+      constrained run");
     - the engineering defaults `feasibility = 1e-3`, `p = 64`, `outer = 30` (user review);
     - the scales of the ready-made constraints (`clearance_floor`: 1 mm; `light_ceiling`
       and `light_floor`: the limit, at least 1e-3 of the delivered power) are engineering
