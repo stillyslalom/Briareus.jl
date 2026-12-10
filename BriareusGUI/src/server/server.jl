@@ -223,11 +223,11 @@ _text_response(status::Integer, text::String) = _response(status, text, "Content
 
 function _respond(s::SessionServer, request, path::AbstractString, query)
     if s.page !== nothing && path != "/session" && !startswith(path, "/layer/")
-        request.method == "GET" || return _text_response(405, "this server answers GET requests")
+        request.method == "GET" || return _text_response(405, "this server accepts only GET requests")
         return _page_file(s.page, path)
     end
     _authorized(s, request, query) || return _text_response(401, "the token is missing or wrong")
-    request.method == "GET" || return _text_response(405, "this server answers GET requests")
+    request.method == "GET" || return _text_response(405, "this server accepts only GET requests")
     if startswith(path, "/layer/")
         name = Symbol(path[8:end])
         name in SCENE_LAYERS || return _text_response(404, "no scene layer \"$(path[8:end])\"")

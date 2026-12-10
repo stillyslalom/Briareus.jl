@@ -103,7 +103,7 @@ end
         # with nothing marked, a tick refreshes nothing; a failing callback marks every domain
         @test sh.dirty[] == B._DIRTY_NONE
         B.br_set_color("no such mode")
-        @test sh.dirty[] == B._DIRTY_ALL && startswith(s.status[], "error")
+        @test sh.dirty[] == B._DIRTY_ALL && startswith(s.status[], "Error")
     finally
         B.use_presenter!(nothing)
     end

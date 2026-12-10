@@ -97,7 +97,7 @@ function _with_shell(f, dirty::UInt16 = _DIRTY_ALL)
     try
         f(sh)
     catch err
-        sh.sess.status[] = "error: " * Controllers._errmsg(err)
+        sh.sess.status[] = "Error: " * Controllers._errmsg(err)
         @error "BriareusGUI callback failed" exception = (err, catch_backtrace())
     end
     _mark!(sh.dirty, dirty)
@@ -325,8 +325,8 @@ function br_new_target(starter)
         s = _sym(starter)
         new_target!(sh.sess, s === :empty ? :none : s) || return
         select!(sh.sess.view, "target")
-        sh.sess.status[] = s === :empty ? "new target: empty (Insert adds parts)" :
-                           "new target: " * STARTER_LABELS[s] * ", " * Controllers.beams_label(sh.sess.beams)
+        sh.sess.status[] = s === :empty ? "New target: empty (Insert adds parts)" :
+                           "New target: " * STARTER_LABELS[s] * ", " * Controllers.beams_label(sh.sess.beams)
     end
 end
 # Return the selection's frame, where Insert places a starter. For a selected part,
@@ -386,9 +386,9 @@ function br_add_part(kind)
         if add_part!(ts, _sym(kind))
             "target" in sh.sess.view.expanded[] || toggle_expanded!(sh.sess.view, "target")
             select!(sh.sess.view, "part:" * String(ts.parts[][end].name))
-            sh.sess.status[] = "inserted " * String(ts.parts[][end].name) * " at TCC"
+            sh.sess.status[] = "Inserted " * String(ts.parts[][end].name) * " at TCC"
         else
-            sh.sess.status[] = "not inserted: " * ts.error[]
+            sh.sess.status[] = "Not inserted: " * ts.error[]
         end
     end
 end
@@ -404,14 +404,14 @@ function br_add_stl(url)
             if n == 1
                 name = String(new[1].name)
                 select!(sh.sess.view, "part:" * name)
-                sh.sess.status[] = "added $name from $(basename(path)): set its scale (mm per file unit) and place in Properties"
+                sh.sess.status[] = "Added $name from $(basename(path)); set its scale (mm per file unit) and position in Properties"
             else
                 a = new[end]
                 id = part_node_id(a)
                 id in sh.sess.view.expanded[] || toggle_expanded!(sh.sess.view, id)
                 select!(sh.sess.view, id)
-                sh.sess.status[] = "added $n parts from $(basename(path)), one per solid, in assembly $(a.name): " *
-                                   "set their scale (mm per file unit) and place them in Properties"
+                sh.sess.status[] = "Added $n parts from $(basename(path)), one per solid, in assembly $(a.name); " *
+                                   "set their scale (mm per file unit) and positions in Properties"
             end
         end
     end
@@ -488,23 +488,9 @@ function _frame_label(f::Symbol, ts = (sh = current_presenter(); sh === nothing 
         p !== nothing && p.kind === :assembly && return "Assembly: " * s
         return "Part: " * s
     end
-    return _piece_frame_label(s, i)
+    return Controllers._piece_frame_label(s, i)
 end
-# Format a piece frame's name, such as "frustraum ▸ bottom LEH and cap" for
-# `frustraum.leh_bottom`. `i` is the index of the dot.
-function _piece_frame_label(s::AbstractString, i::Integer)
-    piece = s[i+1:end]
-    return s[1:i-1] * " ▸ " * get(_PIECE_FRAME_LABELS, piece, replace(piece, "_" => " "))
-end
-# Format a frame name for the Frame column in the Beams tab. The name is "chamber", a part
-# name, or a piece frame name as formatted by `_frame_label`.
-function _frame_column_label(f::Symbol)
-    f === :tcc && return "chamber"
-    s = String(f)
-    i = findfirst('.', s)
-    return i === nothing ? s : _piece_frame_label(s, i)
-end
-const _PIECE_FRAME_LABELS = Dict("leh_top" => "top LEH and cap", "leh_bottom" => "bottom LEH and cap")
+const _frame_column_label = Controllers._frame_column_label
 # A part's frame and its pieces' (`piece_frame_defs`), in order.
 _with_piece_frames(ps) = Symbol[n for q in ps for n in (q.name, first.(piece_frame_defs(q))...)]
 # The parts in menu order: the user frames first, then the parts.
@@ -553,7 +539,7 @@ function br_new_assembly()
             e in sess.view.expanded[] || toggle_expanded!(sess.view, e)
         end
         select!(sess.view, id)
-        sess.status[] = "added assembly $(a.name)" * (isempty(members) ? "" : " of " * join(String.(members), ", "))
+        sess.status[] = "Added assembly $(a.name)" * (isempty(members) ? "" : " containing " * join(String.(members), ", "))
     end
 end
 # Move the selected parts and assemblies into the assembly of `assemblyChoices`, where 0 is
@@ -568,9 +554,9 @@ function br_move_into_assembly(index)
         a = k == 0 ? TOP_LEVEL : as[k].name
         names = [ts.parts[][i].name for i in _selected_parts(sh)]
         isempty(names) && return
-        move_into_assembly!(ts, names, a) || (sess.status[] = ts.error[]; return)
+        move_into_assembly!(ts, names, a) || (sess.status[] = uppercasefirst(ts.error[]); return)
         a === TOP_LEVEL || (id = "assembly:" * String(a); id in sess.view.expanded[] || toggle_expanded!(sess.view, id))
-        sess.status[] = "moved " * join(String.(names), ", ") * (a === TOP_LEVEL ? " to the top level" : " into $a")
+        sess.status[] = "Moved " * join(String.(names), ", ") * (a === TOP_LEVEL ? " to the top level" : " into $a")
     end
 end
 # Ungroup the selected assembly; its members stay in its parent.
@@ -579,8 +565,8 @@ function br_ungroup_assembly()
         sess = sh.sess
         kind, key = selection_kind(sess.view.selection[])
         kind === :assembly || return
-        ungroup_assembly!(sess.target, Symbol(key)) || (sess.status[] = sess.target.error[]; return)
-        sess.status[] = "ungrouped $key"
+        ungroup_assembly!(sess.target, Symbol(key)) || (sess.status[] = uppercasefirst(sess.target.error[]); return)
+        sess.status[] = "Ungrouped $key"
     end
 end
 # Rename the selected part, assembly or frame (what refers to it follows).
@@ -594,7 +580,7 @@ function br_rename_node(text)
         if edit_part!(sess.target, i, :name, string(text))
             select!(sess.view, part_node_id(sess.target.parts[][i]))
         else
-            sess.status[] = "not renamed: " * sess.target.error[]
+            sess.status[] = "Not renamed: " * sess.target.error[]
         end
     end
 end
@@ -619,7 +605,7 @@ end
 function _step_ref_options(sess, p, st)
     frames = [f for f in _move_frame_choices(sess) if f !== p.name]
     labels = _frame_label.(frames)
-    st isa Roll && return [Symbol(""); frames], ["(relative: from the current roll)"; labels]
+    st isa Roll && return [Symbol(""); frames], ["(relative to the current roll)"; labels]
     st isa Offset && return [Symbol(""); frames], ["(the part axes)"; labels]
     return frames, labels
 end
@@ -677,13 +663,13 @@ function _step_rows(sess, i)
         if hasfield(typeof(st), :axis) && !(st isa Roll && st.ref === nothing)
             j = findfirst(a -> st.axis == Briareus.GUIAPI.step_axis(Symbol(a)), _STEP_AXES)
             choices = j === nothing ? [_STEP_AXES...; "(" * join(_num.(st.axis), ", ") * ")"] : [_STEP_AXES...]
-            label = st isa Rotate ? "About its axis" : st isa Roll ? "Reference axis" : "Axis of the frame"
+            label = st isa Rotate ? "About its axis" : st isa Roll ? "Reference axis" : "Frame axis"
             push!(rows, StepRow(k, "choice", "axis", label, "", "", join(choices, "|"),
                                 something(j, length(choices)) - 1))
         end
         st isa Union{OnAxis,Distance} &&
             push!(rows, StepRow(k, "number", "distance", st isa OnAxis ? "Distance along the axis" : "Distance",
-                                st isa OnAxis ? "mm; blank: the nearest point of the axis" : "mm",
+                                st isa OnAxis ? "mm; leave blank for the nearest point on the axis" : "mm",
                                 st.distance === nothing ? "" : _num(st.distance), "", 0))
         hasfield(typeof(st), :angle) &&
             push!(rows, StepRow(k, "number", "angle", "Angle", "°", _num(st.angle), "", 0))
@@ -694,7 +680,7 @@ function _step_rows(sess, i)
     end
     r === nothing && return rows, ""
     nt, nr = length(r.free_translation), length(r.free_rotation)
-    note = nt + nr == 0 ? "The steps fix the part's place and orientation." :
+    note = nt + nr == 0 ? "The steps fix the part's position and orientation." :
            "Free: $nt translation" * (nt == 1 ? "" : "s") * ", $nr rotation" * (nr == 1 ? "" : "s") *
            " (the placement fields above set them)."
     return rows, note
@@ -754,8 +740,8 @@ function br_nudge_part(sign)
         for i in idx
             nudge_part!(ts, i, Δ; frame, axis)
         end
-        sh.sess.status[] = @sprintf("moved %s by %+g mm along %s of %s", ts.parts[][idx[1]].name, Δ, axis,
-                                    _frame_label(frame))
+        sh.sess.status[] = @sprintf("Moved %s by %+g mm along %s in %s", ts.parts[][idx[1]].name, Δ, axis,
+                                    Controllers._frame_phrase(frame))
     end
 end
 # The placement triad of the part named `part`, for a consumer that draws the handles: the
@@ -872,7 +858,7 @@ function br_piece_role(index)
             sh.sess.status[] = "$name: " * lowercase(PIECE_ROLE_LABELS[role])
             _mark!(sh.dirty)
         else
-            sh.sess.status[] = sh.sess.target.error[]
+            sh.sess.status[] = uppercasefirst(sh.sess.target.error[])
         end
         delete!(sh.shown, "pieceRole")
     end
@@ -884,7 +870,7 @@ function br_active_foil(index)
         k = Int(index) + 1
         1 <= k <= length(fs) || return
         set_active_foil!(sh.sess.target, fs[k]) &&
-            (sh.sess.status[] = "the foil analyses take $(fs[k])")
+            (sh.sess.status[] = "Foil analyses use $(fs[k])")
         delete!(sh.shown, "activeFoil")
     end
 end
@@ -928,8 +914,8 @@ function br_add_frame()
         p = sess.target.parts[][end]
         "frames" in sess.view.expanded[] || toggle_expanded!(sess.view, "frames")
         select!(sess.view, part_node_id(p))
-        sess.status[] = "added frame $(p.name) " * (frame === :tcc ? "at TCC" : "in " * _frame_label(frame)) *
-                        ": place it in Properties"
+        sess.status[] = "Added frame $(p.name) " * (frame === :tcc ? "at TCC" : "in " * Controllers._frame_phrase(frame)) *
+                        "; position it in Properties"
     end
 end
 function br_add_port_frame(index)
@@ -943,7 +929,7 @@ function br_add_port_frame(index)
         p = sess.target.parts[][end]
         "frames" in sess.view.expanded[] || toggle_expanded!(sess.view, "frames")
         select!(sess.view, part_node_id(p))
-        sess.status[] = @sprintf("added port frame %s: z toward port %s (θ %.4g°, φ %.4g°), origin at TCC",
+        sess.status[] = @sprintf("Added port frame %s: z toward port %s (θ %.4g°, φ %.4g°), origin at TCC",
                                  p.name, q.name, q.theta, q.phi)
     end
 end
@@ -1024,7 +1010,7 @@ function br_tf_create()
         p = sess.target.parts[][end]
         "frames" in sess.view.expanded[] || toggle_expanded!(sess.view, "frames")
         select!(sess.view, part_node_id(p))
-        sess.status[] = "added frame $(p.name) in " * _frame_label(st["to"])
+        sess.status[] = "Added frame $(p.name) in " * Controllers._frame_phrase(st["to"])
         _refresh_transform!(sh)
     end
 end
@@ -1035,15 +1021,15 @@ function br_remove_selected()
         sess = sh.sess
         r = Controllers.remove_nodes!(sess)
         if isempty(r.removed)
-            sess.status[] = r.ok ? "nothing to remove: select parts, assemblies, frames, or windows (a piece can be hidden)" :
-                            "not removed: " * sess.target.error[]
+            sess.status[] = r.ok ? "Nothing to remove; select parts, assemblies, frames, or windows (a piece can be hidden)" :
+                            "Not removed: " * sess.target.error[]
             return
         end
         n = length(r.removed)
         what = n <= 4 ? join(r.removed, ", ") : "$n items"
         kept = isempty(r.replaced) ? "" :
-               "; " * join(String.(r.replaced), ", ") * (length(r.replaced) == 1 ? " keeps its place" : " keep their places")
-        sess.status[] = "removed " * what * kept * (r.ok ? "" : "; " * sess.target.error[])
+               "; " * join(String.(r.replaced), ", ") * (length(r.replaced) == 1 ? " stays in place" : " stay in place")
+        sess.status[] = "Removed " * what * kept * (r.ok ? "" : "; " * sess.target.error[])
     end
 end
 # Beams
@@ -1077,7 +1063,7 @@ function br_set_cluster(name)
             g = strip(string(name))
             "group:" * g in sess.view.expanded[] || toggle_expanded!(sess.view, "group:" * g)
             select!(sess.view, "group:" * g)
-            sess.status[] = "moved $(length(idx)) beam$(length(idx) == 1 ? "" : "s") to group $g"
+            sess.status[] = "Moved $(Controllers.counted(length(idx), "beam")) to group $g"
         end
     end
 end
@@ -1096,8 +1082,8 @@ function br_aim_frame(index)
         isempty(idx) && return
         f = _aim_choices(sh.sess)[Int(index)+1]
         set_aim_frame!(sh.sess, idx, f)
-        sh.sess.status[] = f === :tcc ? "the beams aim in the chamber frame" :
-                           "the beams aim in the frame of " * _frame_label(f) * " and follow it"
+        sh.sess.status[] = f === :tcc ? "The beams aim in the chamber frame" :
+                           "The beams aim in " * Controllers._frame_phrase(f) * " and move with it"
     end
 end
 # Aim the selected beams at their frame's point (a part's centroid, a template frame's origin).
@@ -1108,7 +1094,8 @@ function br_aim_at_frame()
         fs = unique(sh.sess.beams.aim_frame[][idx])
         length(fs) == 1 || throw(ArgumentError("the beams aim in different frames: choose one first"))
         set_aim_frame!(sh.sess, idx, fs[1]; keep = false)
-        sh.sess.status[] = "the beams aim at the center of " * _frame_label(fs[1])
+        sh.sess.status[] = "The beams aim at the center of " *
+                           (fs[1] === :tcc ? "the chamber (TCC)" : _frame_column_label(fs[1]))
     end
 end
 function br_set_facility(f)
@@ -1117,7 +1104,7 @@ function br_set_facility(f)
         f = _sym(f)
         f === s.beams.facility[] && return
         set_facility!(s.beams, f; target = s.target)
-        s.status[] = "facility: " * FACILITY_LABELS[f] * "; " *
+        s.status[] = "Facility: " * FACILITY_LABELS[f] * "; " *
                      (isempty(s.beams.beams[]) ? "no built-in beams: import a beam table (File)" : beams_summary(s.beams))
     end
 end
@@ -1157,10 +1144,10 @@ function br_split_quads(id)
         quads = String[bt.beams[][i].quad for i in Controllers.quads_to_split(bt, idx)]
         ids = selected_ids(sess.view)
         n = Controllers.split_quads!(bt, idx)
-        n == 0 && (sess.status[] = bt.error[]; return)
+        n == 0 && (sess.status[] = uppercasefirst(bt.error[]); return)
         _reselect_quads!(sh, ids, quads, true)
-        sess.status[] = (n == 1 ? "split $(quads[1]) into its four beams" : "split $n quads into their beams") *
-                        ": the quad stays the unit of pointing and power; compute the drive again"
+        sess.status[] = (n == 1 ? "Split $(quads[1]) into its four beams" : "Split $n quads into their beams") *
+                        " (the quad remains the unit of pointing and power); compute the drive again"
     end
 end
 function br_merge_quads(id)
@@ -1171,15 +1158,15 @@ function br_merge_quads(id)
         quads = Controllers.quads_to_merge(bt, idx)
         ids = selected_ids(sess.view)
         n = Controllers.merge_quads!(bt, idx)
-        n == 0 && (sess.status[] = bt.error[]; return)
+        n == 0 && (sess.status[] = uppercasefirst(bt.error[]); return)
         _reselect_quads!(sh, ids, quads, false)
-        sess.status[] = (n == 1 ? "merged $(quads[1]) into one beam" : "merged $n quads into one beam each") *
+        sess.status[] = (n == 1 ? "Merged $(quads[1]) into one beam" : "Merged $n quads into one beam each") *
                         "; compute the drive again"
     end
 end
 # Session files and undo
-br_undo() = _with_shell(sh -> undo!(sh.sess) || (sh.sess.status[] = "nothing to undo"))
-br_redo() = _with_shell(sh -> redo!(sh.sess) || (sh.sess.status[] = "nothing to redo"))
+br_undo() = _with_shell(sh -> undo!(sh.sess) || (sh.sess.status[] = "Nothing to undo"))
+br_redo() = _with_shell(sh -> redo!(sh.sess) || (sh.sess.status[] = "Nothing to redo"))
 function br_open_session(url)
     _with_shell() do sh
         path = _url_to_path(String(url))
@@ -1207,7 +1194,7 @@ function _relink_part(sh, newfile)
     i === nothing && return
     file = sh.sess.target.parts[][i].file
     relink_cad!(sh.sess, file, newfile) &&
-        (sh.sess.status[] = "read the parts of $(basename(cad_source(sh.sess, file))) from $newfile")
+        (sh.sess.status[] = "Loaded the parts that use $(basename(cad_source(sh.sess, file))) from $newfile")
 end
 br_relink_part(url) = _with_shell(sh -> _relink_part(sh, _url_to_path(String(url))))
 function br_part_from_source()
@@ -1217,9 +1204,9 @@ function br_part_from_source()
     end
 end
 br_import_beams(url) = _with_shell(sh -> (import_beams!(sh.sess.beams, _url_to_path(String(url)));
-                                          sh.sess.status[] = "imported " * basename(sh.sess.beams.path[])))
+                                          sh.sess.status[] = "Imported " * basename(sh.sess.beams.path[])))
 br_export_beams(url) = _with_shell(sh -> (export_beams(sh.sess.beams, _url_to_path(String(url)));
-                                          sh.sess.status[] = "exported " * basename(sh.sess.beams.path[])))
+                                          sh.sess.status[] = "Exported " * basename(sh.sess.beams.path[])))
 function _visrad_io(f, url, verb)
     _with_shell() do sh
         path = _url_to_path(String(url))
@@ -1227,10 +1214,10 @@ function _visrad_io(f, url, verb)
         sh.sess.status[] = verb * " " * basename(path)
     end
 end
-br_import_sst(url) = _visrad_io(import_visrad_sst!, url, "applied VisRad pointing from")
-br_import_summary(url) = _visrad_io(import_visrad_summary!, url, "applied the VisRad beam summary")
-br_export_sst(url) = _visrad_io(export_visrad_sst, url, "wrote VisRad pointing to")
-br_export_summary(url) = _visrad_io(export_visrad_summary, url, "wrote the VisRad beam summary to")
+br_import_sst(url) = _visrad_io(import_visrad_sst!, url, "Applied VisRad pointing from")
+br_import_summary(url) = _visrad_io(import_visrad_summary!, url, "Applied the VisRad beam summary from")
+br_export_sst(url) = _visrad_io(export_visrad_sst, url, "Wrote VisRad pointing to")
+br_export_summary(url) = _visrad_io(export_visrad_summary, url, "Wrote the VisRad beam summary to")
 # Start an analysis (a `TASKS` id: the model tree's Run, the Compute commands); the sweep
 # shows its panel.
 br_run_task(id) = _with_shell(sh -> (k = _sym(id); run_task!(sh.sess, k); k === :sweep && request_tab("sweep")))
@@ -1244,8 +1231,8 @@ function br_xray_image()
         width = 2 * norm(Briareus.Vec3(c.lookat...) - Briareus.Vec3(c.eye...)) * tand(c.fov / 2)
         current = Controllers._drive_current(sh.sess)
         xray_image!(sh.sess; direction = Tuple(f), up = Tuple(u), center = Tuple(c.lookat), width)
-        current || (sh.sess.status[] = "computing the drive for the x-ray image…")
-        current && sh.sess.drive.image[] !== nothing && (sh.sess.status[] = "x-ray image along the view")
+        current || (sh.sess.status[] = "Computing the drive for the x-ray image…")
+        current && sh.sess.drive.image[] !== nothing && (sh.sess.status[] = "X-ray image from the current view")
     end
 end
 br_cavity(on) = _with_shell(sh -> set_cavity!(sh.sess.drive, Bool(on)))
@@ -1332,7 +1319,7 @@ function br_retune(table, out, by, cap, stay, on, target, level, load)
                                  target = _sym(target), level = _sym(target) === :uniform ? lv : nothing, on = which,
                                  load = Bool(load))
         catch err
-            sh.sess.drive.retune_status[] = "retune failed: " * Controllers._errmsg(err)
+            sh.sess.drive.retune_status[] = "Retune failed: " * Controllers._errmsg(err)
         end
     end
 end
@@ -1398,7 +1385,7 @@ br_cm_show(on) = _with_shell(sh -> show_corridor!(sh.sess, Bool(on)))
 function br_cm_radius(text)
     _with_shell() do sh
         r = tryparse(Float64, strip(string(text)))
-        r === nothing || r <= 0 || !isfinite(r) ? (sh.sess.status[] = "the radius of the keep-out map is a positive length in mm") :
+        r === nothing || r <= 0 || !isfinite(r) ? (sh.sess.status[] = "The keep-out map radius must be a positive length in mm") :
                                                   set_corridor_radius!(sh.sess, r)
     end
 end
@@ -1506,7 +1493,7 @@ function br_tl_review(url)
         review = omega1_review(inp.target, inp.beams; threshold = sess.talis.tight[], inp.kw...)
         paths = write_omega1_review(dir, review; title = "1ω review")
         n = length(review.items)
-        sess.status[] = string("wrote the 1ω review (", n == 0 ? "no approach" : n == 1 ? "1 approach" : "$n approaches",
+        sess.status[] = string("Wrote the 1ω review (", n == 0 ? "no approaches" : Controllers.counted(n, "approach", "approaches"),
                                ") to ", paths[1])
     end
 end
@@ -1613,7 +1600,7 @@ function br_cut_through_selected()
         v = sh.sess.view
         cut_through_component!(v, sh.sess.target.target[], name)
         Controllers._assign!(v.cutaway, true)
-        sh.sess.status[] = "cut plane through $(component_text(sh.sess.target.target[], name))" *
+        sh.sess.status[] = "Cut plane through $(component_text(sh.sess.target.target[], name))" *
                            (v.cut_line[] == (0.0, 0.0, 0.0) ? "" : ", containing the line of sight")
     end
 end
@@ -1657,7 +1644,7 @@ function br_look_from_port(theta, phi)
         θ, φ = _parse(theta, "the polar angle θ"), _parse(phi, "the azimuth φ")
         _show_scene!(sh)
         view_command!(sh.view, :look_from_port, θ, φ)
-        sh.sess.status[] = @sprintf("looking from the port at θ = %g°, φ = %g°", θ, φ)
+        sh.sess.status[] = @sprintf("Looking from the port at θ = %g°, φ = %g°", θ, φ)
     end
 end
 # The diagnostics the view can look from, as "id<TAB>name" (the dialog's list).
@@ -1706,8 +1693,8 @@ function br_cad_prep(step)
         if k == 0
             rows = cad_prep_rows(sess.target)
             isempty(rows) && return "No STL part yet. Choose Insert ▸ Mesh from STL file… to add one."
-            return join((@sprintf("%-24s %-24s %7d facets  %d piece%s", r.name, r.file, r.facets, r.pieces,
-                                  r.pieces == 1 ? "" : "s") for r in rows), "\n")
+            return join((@sprintf("%-24s %-24s %7d facets  %s", r.name, r.file, r.facets,
+                                  Controllers.counted(r.pieces, "piece")) for r in rows), "\n")
         elseif k == 1
             return suggest_cad_roles(sess).text
         else
@@ -1719,7 +1706,7 @@ function br_cad_prep(step)
         end
     catch err
         err isa ArgumentError || rethrow()
-        return "not available: " * sprint(showerror, err)
+        return "Not available: " * Controllers._errmsg(err)
     end
 end
 function br_cad_prep_act(step)
@@ -1732,9 +1719,9 @@ function br_cad_prep_act(step)
         for r in reverse(cad_prep_rows(sess.target))          # from the last, so the indices hold
             r.pieces > 1 || continue
             split_cad_part!(sess.target, r.index) ? (n += 1) :
-                (sess.status[] = "not split: " * sess.target.error[])
+                (sess.status[] = "Not split: " * sess.target.error[])
         end
-        n > 0 && (sess.status[] = "split $n STL part$(n == 1 ? "" : "s") into their pieces")
+        n > 0 && (sess.status[] = "Split " * Controllers.counted(n, "STL part") * " into pieces")
     elseif k == 2
         failed = apply_cad_roles!(sess)
         sess.status[] = isempty(failed) ? "assigned the suggested roles" : "roles not assigned: " * join(failed, "; ")

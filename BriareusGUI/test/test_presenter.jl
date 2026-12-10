@@ -77,7 +77,7 @@ end
         P.br_edit_window(n, "z", "not a number")
         @test n > 0 && any(c -> c.kind === :row && c.key === :windowModel && c.value == n, P.take_changes!(sh))
         P.br_set_color("no such mode")
-        @test sh.dirty[] == P._DIRTY_ALL && startswith(s.status[], "error")
+        @test sh.dirty[] == P._DIRTY_ALL && startswith(s.status[], "Error")
 
         # without a view, a view command does nothing and a camera command reports the missing camera
         s.status[] = ""
@@ -86,7 +86,7 @@ end
         @test s.status[] == "" && P.view_command!(nothing, :fit_all) === nothing && P.view_camera(nothing) === nothing
         @test s.view.camera[] === nothing
         P.br_cut_toward_view()
-        @test startswith(s.status[], "error")
+        @test startswith(s.status[], "Error")
         # the session's saved pose serves as the camera, with the 3D view's 30° field of view
         s.view.camera[] = (; eye = (9.0, 0.0, 0.0), lookat = (0.0, 0.0, 0.0), up = (0.0, 0.0, 1.0), ortho = false,
                            turntable = true)
@@ -124,7 +124,7 @@ end
         P._refresh!(sh)
         @test sh.shown["triadSubject"] == ""
         P.br_triad_move("hohlraum", "move", 3, 0.3)
-        @test P.br_triad_frame("hohlraum")[1:3] ≈ F[1:3] + [0, 0, 0.3] && occursin("moved hohlraum by +0.3 mm along z", s.status[])
+        @test P.br_triad_frame("hohlraum")[1:3] ≈ F[1:3] + [0, 0, 0.3] && occursin("Moved hohlraum by +0.3 mm along z", s.status[])
         P.br_triad_move("hohlraum", "plane", 3, 0.1, -0.2)
         @test P.br_triad_frame("hohlraum")[1:3] ≈ F[1:3] + [0.1, -0.2, 0.3]
         P.br_triad_move("hohlraum", "spin", 3, 1.0)                   # logs the error
@@ -134,13 +134,13 @@ end
         P._refresh!(sh)
         parts0, status0, origin0 = s.target.parts[], s.status[], P.br_triad_frame("hohlraum")[1:3]
         pv = P.br_triad_preview("hohlraum", "move", 3, 0.25)
-        @test pv["ok"] && pv["moved"] && pv["text"] == "+0.25 mm along z of hohlraum" &&
+        @test pv["ok"] && pv["moved"] && pv["text"] == "+0.25 mm along z in the hohlraum frame" &&
               all(m -> isapprox(m["matrix"], [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.25]; atol = 1e-12), pv["moves"]) &&
               issubset(["hohlraum_wall", "capsule"], reduce(vcat, [m["components"] for m in pv["moves"]]))
         @test s.target.parts[] === parts0 && s.status[] == status0 && P.br_triad_frame("hohlraum")[1:3] == origin0
         # the entry box of a handle sends text, which the session parses
         turn = P.br_triad_preview("hohlraum", "turn", 3, "90")
-        @test turn["text"] == "+90° about z of hohlraum" &&
+        @test turn["text"] == "+90° about z in the hohlraum frame" &&
               isapprox(turn["moves"][1]["matrix"][1:9], [0, 1, 0, -1, 0, 0, 0, 0, 1]; atol = 1e-12)
         still = P.br_triad_preview("hohlraum", "plane", 1, "0", 0)
         @test still["ok"] && !still["moved"] && isempty(still["moves"])
@@ -148,20 +148,20 @@ end
         @test !bad["ok"] && occursin("the move must be a number", bad["text"]) &&
               !P.br_triad_preview("nowhere", "move", 1, 0.1)["ok"]
         P.br_triad_move("hohlraum", "move", 3, "0.25")
-        @test P.br_triad_frame("hohlraum")[1:3] ≈ origin0 + [0, 0, 0.25] && occursin("by +0.25 mm along z of hohlraum", s.status[])
+        @test P.br_triad_frame("hohlraum")[1:3] ≈ origin0 + [0, 0, 0.25] && occursin("by +0.25 mm along z in the hohlraum frame", s.status[])
         # The triad axes choice applies to the drawn frame, preview, and move.
         @test sh.shown["triadAxes"] == 0 && sh.shown["triadAxesLabels"] == ["Part", "Parent frame", "Chamber"]
         P.br_triad_axes(2)
-        @test sh.shown["triadAxes"] == 2 && P.br_triad_preview("hohlraum", "move", 1, 0.1)["text"] == "+0.1 mm along x of tcc"
+        @test sh.shown["triadAxes"] == 2 && P.br_triad_preview("hohlraum", "move", 1, 0.1)["text"] == "+0.1 mm along x in the chamber frame"
         P.br_triad_move("hohlraum", "move", 1, 0.1)
-        @test occursin("by +0.1 mm along x of tcc", s.status[])
+        @test occursin("by +0.1 mm along x in the chamber frame", s.status[])
         P.br_triad_axes(0)
 
         # a plot exported by name: the status reports the file, or the reason for none
         use_pulse_shape!(s; step = 3.0)
         csv = joinpath(mktempdir(), "pulses.csv")
         P.br_export_plot("time_chart", "file:///" * replace(csv, "\\" => "/"), "pulses")
-        @test s.status[] == "exported the time chart to pulses.csv" && readlines(csv)[4] == "series,axis,x,y"
+        @test s.status[] == "Exported the time chart to pulses.csv" && readlines(csv)[4] == "series,axis,x,y"
         P.br_export_plot("corridor", joinpath(dirname(csv), "map.svg"))   # logs the error
         @test occursin("no keep-out map to export: show the map first", s.status[]) && !isfile(joinpath(dirname(csv), "map.svg"))
     finally

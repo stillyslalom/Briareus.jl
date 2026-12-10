@@ -34,7 +34,7 @@ function window_page()
 end
 
 const _NO_PAGE = "the window page is missing: build it with `npm run build` in BriareusGUI/frontend, " *
-                 "or set BRIAREUS_PAGE to a folder that holds a built page"
+                 "or set BRIAREUS_PAGE to a folder that contains a built page"
 
 """
     open_browser(url) -> Bool

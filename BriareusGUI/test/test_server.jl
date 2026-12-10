@@ -546,7 +546,7 @@ end
         cmd("br_cm_show", true)
         see(:slice, shown() do
             p = c.properties
-            occursin("\"window\":[", p["tlSlice"]) && p["tlSliceText"] != "" && p["cmShown"] && startswith(p["cmText"], "sphere of 40 mm")
+            occursin("\"window\":[", p["tlSlice"]) && p["tlSliceText"] != "" && p["cmShown"] && startswith(p["cmText"], "Sphere of 40 mm")
         end)
         see(:plots, haskey(cmd("plot", "slice"), "window") && haskey(cmd("plot", "corridor"), "fills") &&
                     layer(:corridor)[1]["fields"]["triangles"]["positions"]["length"] > 0)
@@ -609,7 +609,7 @@ end
         cmd("br_cut_width", 180)
         cmd("br_look_from_port", "80", "225")                  # into the cut
         see(:port, c.views[end]["command"] == "look_from_port" && c.views[end]["args"] == [80.0, 225.0] &&
-                   startswith(c.properties["status"], "looking from the port") &&
+                   startswith(c.properties["status"], "Looking from the port") &&
                    truth(() -> s.view.cut_width[] == 180 && s.view.cutaway[]))
 
         # a retune to a reference drive with bundle 31 down, on a worker

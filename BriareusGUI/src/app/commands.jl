@@ -162,7 +162,7 @@ function roe_command(sess::DesignSession, out::AbstractString; json::Bool = fals
     sess.spawn[] = false
     build_scenario!(sess)
     s = sess.drive.scenario[]
-    s === nothing && throw(ArgumentError("the drive could not be computed: " * sess.drive.status[]))
+    s === nothing && throw(ArgumentError("the drive could not be computed: " * lowercasefirst(sess.drive.status[])))
     beams = display_beams(sess.beams)
     foils = [f for f in foil_names(sess.target) if f in parts(s.target)]
     choice = roe_default_criteria(s, beams; foils)
@@ -229,12 +229,12 @@ throws an `ArgumentError` with the reason.
 function optimize_command(sess::DesignSession, out::AbstractString; json::Bool = false)
     sess.spawn[] = false
     build_scenario!(sess)
-    sess.drive.scenario[] === nothing && throw(ArgumentError("the drive could not be computed: " * sess.drive.status[]))
+    sess.drive.scenario[] === nothing && throw(ArgumentError("the drive could not be computed: " * lowercasefirst(sess.drive.status[])))
     st = sess.optimize
     st.result[] = nothing
     start_optimize!(sess; spawn = false)
     r = st.result[]
-    r === nothing && throw(ArgumentError("the optimization did not run: " * (isempty(st.error[]) ? st.status[] : st.error[])))
+    r === nothing && throw(ArgumentError("the optimization did not run: " * lowercasefirst(isempty(st.error[]) ? st.status[] : st.error[])))
     accept_optimum!(sess)
     mkpath(out)
     paths = String[save_session(joinpath(out, "optimized.briar"), sess), export_visrad_sst(sess.beams, joinpath(out, "pointing.csv"))]
@@ -358,9 +358,10 @@ function compare_design(sess::DesignSession, reference::DesignSession)
     end
     n(f) = count(f, d.parts)
     io = IOBuffer()
-    @printf(io, "against the reference: %d parts moved, %d changed, %d removed, %d added; %d beams changed",
-            n(p -> p.status === :moved), n(p -> p.status === :changed), n(p -> p.status === :removed),
-            n(p -> p.status === :added), count(x -> x.status !== :same, d.beams))
+    print(io, "Compared with the reference: ", Controllers.counted(n(p -> p.status === :moved), "part"), " moved, ",
+          n(p -> p.status === :changed), " changed, ", n(p -> p.status === :removed), " removed, and ",
+          n(p -> p.status === :added), " added; ", Controllers.counted(count(x -> x.status !== :same, d.beams), "beam"),
+          " changed")
     isempty(d.talis) || @printf(io, "; TaLIS: %d newly failing, %d fixed, %d worse, %d improved",
                                 count(x -> x.change === :newly_failing, d.talis), count(x -> x.change === :fixed, d.talis),
                                 count(x -> x.change === :worse, d.talis), count(x -> x.change === :improved, d.talis))

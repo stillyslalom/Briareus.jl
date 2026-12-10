@@ -331,7 +331,7 @@ function _refresh_panels!(sh::Presenter, mask::UInt16)
     _set!(sh, "cadPrompt", isempty(changed) ? "" :
                            "These CAD files changed on disk since the session was saved:\n\n" *
                            join(cad_source.(Ref(sess), changed), "\n") *
-                           "\n\nThe design reads the copies saved in the session. Read the changed files instead?")
+                           "\n\nThe design reads the copies saved in the session. Reload the changed files instead?")
     _set!(sh, "status", sess.status[])
     # the projection and the orbit mode follow the camera, which a session file also sets
     pose = something(view_camera(sh.view), sess.view.camera[], (; ortho = false, turntable = true))
@@ -420,7 +420,7 @@ function _refresh_view!(sh::Presenter)
     tl.running[] && push!(busy, "TaLIS")
     tm = sh.sess.time
     tm.running[] && push!(busy, "drive history $(tm.progress[][1])/$(tm.progress[][2])")
-    _set!(sh, "busy", join(busy, "; "))
+    _set!(sh, "busy", uppercasefirst(join(busy, "; ")))
     return
 end
 
@@ -506,7 +506,7 @@ function _refresh_beams!(sh::Presenter)
                      r.enabled === missing ? 2 : r.enabled ? 1 : 0,
                      f === nothing ? "mixed" : _frame_column_label(f),
                      f === nothing ? "The row's beams aim in different frames" :
-                     "Aims held in " * (f === :tcc ? "the chamber (TCC)" : _frame_label(f))))
+                     "Aims are given in " * (f === :tcc ? "the chamber frame (TCC)" : _frame_label(f))))
             for i in beam_row_order(br, col, desc)]
     _sync_rows!(sh, :beamModel, rows)
     return
@@ -551,9 +551,10 @@ function _refresh_component_props!(sh::Presenter)
         # a part made in pieces (a hohlraum part): its pieces together
         es = elements(tc, name)
         np = count(c -> c.part === name, tc.components)
-        _set!(sh, "compInfo", @sprintf("%d pieces, %d elements, %.4g mm²%s", np, length(es),
+        _set!(sh, "compInfo", @sprintf("%s, %s, %.4g mm²%s", Controllers.counted(np, "piece"),
+                                               Controllers.counted(length(es), "element"),
                                        sum(tc.elem_area[e] for e in es; init = 0.0),
-                                       tc === t ? "" : ", not in the calculations"))
+                                       tc === t ? "" : ", excluded from calculations"))
         _set!(sh, "compDisplay", findfirst(==(display_mode(sess.view, name)), DISPLAY_MODES) - 1)
         _set!(sh, "selTitle", String(name))
     elseif ci !== nothing
@@ -565,13 +566,14 @@ function _refresh_component_props!(sh::Presenter)
         what = li !== nothing ?
                @sprintf("closing entrance hole (rays pass; its outer lip lets x-rays escape until %.3g ns, then re-emits them)",
                         tc.components[li].material.albedo.closure) :
-               c.kind === :aperture ? "aperture (transparent: rays pass, x-rays escape)" :
+               c.kind === :aperture ? "transparent aperture (rays pass and x-rays escape)" :
                c.two_sided ? "two-sided surface" : "one-sided surface"
         mat = c.kind === :aperture ? "" :
               @sprintf(", albedo %.3g, conversion %.3g", albedo(c.material), c.material.conversion)
-        surf = c.surface === nothing ? "faceted" : "exact " * replace(string(nameof(typeof(c.surface))), "Surface" => "") * " surface"
-        _set!(sh, "compInfo", @sprintf("%s, %d elements, %.4g mm², %s%s%s", what, length(es), A,
-                                       surf, mat, tc === t ? "" : ", not in the calculations"))
+        surf = c.surface === nothing ? "faceted" :
+               "exact " * lowercase(replace(string(nameof(typeof(c.surface))), "Surface" => "")) * " surface"
+        _set!(sh, "compInfo", @sprintf("%s, %s, %.4g mm², %s%s%s", what, Controllers.counted(length(es), "element"), A,
+                                       surf, mat, tc === t ? "" : ", excluded from calculations"))
         _set!(sh, "compDisplay", findfirst(==(display_mode(sess.view, name)), DISPLAY_MODES) - 1)
         _set!(sh, "selTitle", String(name))
     end
@@ -769,7 +771,7 @@ function _refresh_drive!(sh::Presenter)
                           @sprintf("%.3g W/cm², Tr %.1f eV", to_Wcm2(cavs[k].flux), cavs[k].Tr))
     s = res === nothing ? nothing : res.spot
     _set!(sh, "spotText", s === nothing ? "" :
-                          @sprintf("in r ≤ %.3g mm: mean %.2e W/cm², peak %.2e W/cm², rms nonuniformity %.1f%%, %.1f%% of the delivered power",
+                          @sprintf("in r ≤ %.3g mm: mean %.2e W/cm², peak %.2e W/cm², RMS nonuniformity %.1f%%, %.1f%% of the delivered power",
                                    s.radius, s.mean, s.peak, 100 * s.rms, 100 * s.fraction))
     modes = res === nothing ? ModeRow[] :
             [ModeRow(m.l, _pct(m.epsilon), _pct(m.legendre), "", "") for m in res.modes]
@@ -840,7 +842,7 @@ function _refresh_time!(sh::Presenter)
     _set!(sh, "timeChart", String(ch.chart))
     _set!(sh, "timeRunning", tm.running[])
     k, n = tm.progress[]
-    _set!(sh, "timeProgress", tm.running[] ? @sprintf("step %d of %d, %s", k, n,
+    _set!(sh, "timeProgress", tm.running[] ? @sprintf("Step %d of %d, %s", k, n,
                                                        Controllers._seconds(time() - tm.started[])) : "")
     _set!(sh, "timeFraction", n > 0 ? k / n : 0.0)
     _set!(sh, "timeStatus", tm.status[])
@@ -931,10 +933,10 @@ function _refresh_optimize!(sh::Presenter)
                                       r.before.capsule_clearance, r.after.capsule_clearance) : ""))
     _set!(sh, "optSpot", r === nothing ? "" :
                          r.after.spot !== nothing ?
-                         @sprintf("spot rms nonuniformity %.1f%% → %.1f%%", 100 * r.before.spot.rms,
+                         @sprintf("spot RMS nonuniformity %.1f%% → %.1f%%", 100 * r.before.spot.rms,
                                   100 * r.after.spot.rms) :
                          get(r.after, :face, nothing) !== nothing ?
-                         @sprintf("face rms nonuniformity %.2f%% → %.2f%%, mean flux %.3g → %.3g W/cm²",
+                         @sprintf("face RMS nonuniformity %.2f%% → %.2f%%, mean flux %.3g → %.3g W/cm²",
                                   100 * r.before.face.rms, 100 * r.after.face.rms,
                                   to_Wcm2(r.before.face.mean), to_Wcm2(r.after.face.mean)) : "")
     modes = r === nothing || isempty(r.after.modes) ? ModeRow[] :
