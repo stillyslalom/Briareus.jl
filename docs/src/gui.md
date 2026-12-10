@@ -568,9 +568,9 @@ The *Role* of a part marks it for the analyses and leaves the part name unchange
   but no capsule modes. In the calculations, a sphere fitted to a CAD capsule
   (`fit_sphere`) replaces the capsule, so a fill tube does not count.
 - *Backlighter foil* marks a flat part or a mesh as a foil.
-- *Wall* marks a re-emitting cavity surface. The surface enters the wall temperature of
-  the drive history, and the clearance and TaLIS checks treat it as a surface that the
-  beams land on, as for the wall of a hohlraum part.
+- *Wall* marks a re-emitting cavity surface. The surface enters the drive history's wall
+  temperature, and the clearance and TaLIS checks treat it as a surface that the beams
+  strike, as they treat a hohlraum part's wall.
 - *Thin film* leaves the part out of the drive cavity (see CAD workspaces and large
   targets below).
 
@@ -578,8 +578,8 @@ Any number of parts can be foils or walls. Choose the *active foil* with *Active
 the Drive page, or with the check box in the part properties, which appears when there
 are two or more foils. The drive and the optimization use the spot statistics, map, and
 objective of the active foil, and the sweep checks its line of sight and captured power.
-The clearance and TaLIS checks treat every foil as a surface that the beams land on. The
-model tree marks the foils, and the active one among several.
+The clearance and TaLIS checks treat every foil as a surface that the beams strike. The
+model tree marks every foil and, when there are several, the active one.
 
 #### User frames
 
