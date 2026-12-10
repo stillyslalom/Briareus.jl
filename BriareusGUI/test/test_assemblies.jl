@@ -38,8 +38,8 @@ _drive_bits(sess) = (r = (build_scenario!(sess); sess.drive.result[]);
     @test ts.parts[][part_index(ts, :cavity)].assembly === :outer
     @test [p.name for p in assembly_children(ts.parts[], TOP_LEVEL)] == [:outer, :shield]
     @test assembly_members(ts.parts[], :outer) == [:cavity, :hohlraum, :capsule]
-    # The tree shows the assemblies expanded, the pieces of the hohlraum under it and the
-    # disk at the top.
+    # The tree shows expanded assemblies, with the hohlraum's pieces under the hohlraum
+    # and the disk at the top level.
     v.expanded[] = union(v.expanded[], ("assembly:outer", "assembly:cavity"))
     rows = model_tree(s)
     depth(id) = only(r for r in rows if r.id == id).depth
@@ -136,8 +136,8 @@ end
     p = ts.parts[][part_index(ts, :shield)]
     @test p.assembly === :addon && p.frame === :addon
     @test isapprox(part_frames(ts)[:shield], F; atol = 1e-14)
-    # Renaming updates the membership and placement of the member, the beams aimed in
-    # it, and the selection.
+    # Renaming the assembly updates its member's assembly and frame, beams aimed in the
+    # assembly's frame, and the selection.
     idx = findall(==(:outer50), bt.cluster[])[1:2]
     set_aim_frame!(s, idx, :addon)
     select!(v, "assembly:addon")

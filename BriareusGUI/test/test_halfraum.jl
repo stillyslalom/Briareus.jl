@@ -510,9 +510,9 @@ end
     @test Controllers._retune_kind(s, nothing, :auto) === :face
     @test_throws ArgumentError Controllers._make_objective(Controllers._objective_settings(sess.optimize; observed = cap),
                                                            s, nothing, 0.5)
-    # The drive history gives the Tr of the face per step, the Tr of the cavity from its
-    # walls, and the energy kept apart for the cap, checked against core histories on the
-    # same scenario.
+    # The drive history gives the per-step face Tr, cavity Tr from the cavity walls, and
+    # energy tracked separately for the cap, checked against core histories on the same
+    # scenario.
     use_pulse_shape!(sess; step = 1.0)
     start_history!(sess)
     h = sess.time.history[]

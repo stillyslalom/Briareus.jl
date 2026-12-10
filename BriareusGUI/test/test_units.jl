@@ -1,6 +1,10 @@
-# Quads as the unit of pointing and power, facilities, instruments and their
-# configurations, published pulse shapes, the drive history's export, the TaLIS notes
-# and the window's rows for them (no GL).
+# This file tests these features without GL:
+#
+# - quads as the unit of pointing and power
+# - facilities, instruments, and instrument configurations
+# - published pulse shapes
+# - drive history export
+# - TaLIS notes and the window's rows for them
 
 @testset "quads split and merged together; power per quad (no GL)" begin
     s = DesignSession(resolution = :coarse)

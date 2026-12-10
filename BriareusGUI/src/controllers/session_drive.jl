@@ -1,5 +1,6 @@
-# This file covers the drive of a session, with the scenario and its cavities, the evaluation,
-# the parts left out of the calculations, and the VisRad workspace, STL and results files.
+# This file covers a session's drive. It contains the scenario with its cavities, the
+# evaluation, parts left out of the calculations, and the VisRad workspace, STL, and results
+# files.
 
 # ---------------------------------------------------------------- drive
 
@@ -195,8 +196,8 @@ end
 # balanced)`, `leak` the fraction of its diffuse rays that leave it (core
 # `open_fraction(t; cavity)`: they meet nothing, or an element outside it first), and
 # `balanced` whether the drive balances it: no element of its boundary left out, and
-# `leak` at most `CAVITY_MAX_LEAK` (an opening without an aperture, an open end that no
-# part closes, or an element the selection missed shows as a leak). The rays check the
+# `leak` at most `CAVITY_MAX_LEAK` (openings without an aperture, open ends that no part
+# closes, and elements that the selection missed all show as a leak). The rays check the
 # geometric selection.
 function _closed_cavities(t::Target, vs::AbstractVector{_CavityVolume})
     map(zip(vs, _cavity_elements(t, vs))) do (v, es)

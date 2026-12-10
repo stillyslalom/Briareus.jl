@@ -427,9 +427,9 @@ export class ViewportController {
       }
       case "look_along_beam":
       case "look_from_sight": {
-        // The view along a beam from its port, or along a line of sight from its
-        // instrument: the server sends the direction, the point to look at, and the
-        // radius of the sphere to fit.
+        // Look along a beam from its port, or along a line of sight from its
+        // instrument. The server sends the view direction, look-at point, and radius
+        // of the sphere that the view fits.
         const direction = message.options.direction as Vec3 | undefined;
         const center = message.options.center as Vec3 | undefined;
         const radius = Number(message.options.radius);

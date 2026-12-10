@@ -1,5 +1,5 @@
-# This file tests the `briareus` command without a window: the entry point, the argument
-# parser, and the headless commands, which are checked against the core calls they make.
+# This file tests the `briareus` command without a window: the entry point, argument
+# parser, and headless commands, which are checked against the core calls they make.
 const A = BriareusGUI
 
 @testset "briareus command (no window)" begin
@@ -115,7 +115,7 @@ const A = BriareusGUI
             @test session_state(m.session)["beams"] == session_state(s1)["beams"]
 
             # the optimization saved in a design, run without a window for a few evaluations:
-            # the optimized session, its SST pointing and the summary carry the optimum
+            # the optimized session, its SST pointing, and the summary carry the optimum
             so = DesignSession(resolution = :coarse)
             so.optimize.max_evaluations[] = 3
             osrc = joinpath(dir, "opt.briar.toml")

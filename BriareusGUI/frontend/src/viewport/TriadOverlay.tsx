@@ -5,9 +5,9 @@ import type { TriadEntry, TriadReadout } from "./triadMode";
 import { stopTriad, triadStore } from "./triadStore";
 
 /**
- * The page elements drawn over the 3D view in the triad mode. They are the bar that shows
- * the moved part's name and ends the mode, the text beside the pointer during a drag, and
- * the entry box for a clicked handle.
+ * The page elements drawn over the 3D view in the triad mode. They are a bar that shows
+ * the moved part's name and ends the mode, pointer text during a drag, and an entry box
+ * for a clicked handle.
  */
 export function TriadOverlay({
   readout,

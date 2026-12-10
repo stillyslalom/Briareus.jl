@@ -369,7 +369,7 @@ end
 """
     review_stale(sess::DesignSession) -> Bool
 
-Whether the target, the enabled beams or a setting changed since the clearance or TaLIS
+Whether the target, the enabled beams, or a setting changed since the clearance or TaLIS
 check.
 """
 function review_stale(sess::DesignSession)
@@ -430,8 +430,9 @@ end
 """
     clear_design!(sess::DesignSession) -> sess
 
-Clear the session's results and display modes before a new design is loaded. A new
-target, an opened session file, and an imported VisRad workspace each call this function.
+Clear the session's results and display modes before a new design is loaded. The
+commands that create a new target, open a session file, and import a VisRad workspace each
+call this function.
 Running jobs are stopped, and their results are discarded on arrival. The cleared results
 are listed below.
 

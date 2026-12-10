@@ -81,8 +81,8 @@ starts from ([`TargetSetup`](@ref)).
 Background work: `spawn[]` (`false` by default; a window sets it) runs the scenario
 build and its evaluations on worker tasks, handing their results to
 `deliver[]` (a window queues them for its GUI thread). Without it they run inline.
-The optimization, the clearance check and the TaLIS checks take an explicit `spawn`
-keyword.
+The functions that run the optimization, clearance check, and TaLIS checks accept an
+explicit `spawn` keyword.
 """
 struct DesignSession
     target::TargetSetup
@@ -292,7 +292,7 @@ function _connect!(sess::DesignSession)
         c === nothing || c in names || select!(sess.view, "target")
         _drive_inputs_changed!(sess)
     end
-    # a beam selection whose beams went away, after a preset, a split or a regrouping
+    # a beam selection whose beams went away, after a preset, split, or regrouping
     onany(bt.beams, bt.cluster) do _...
         kind, _ = selection_kind(sess.view.selection[])
         kind in (:beam, :quad, :group) || return

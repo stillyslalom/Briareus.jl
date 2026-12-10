@@ -1,6 +1,10 @@
-# This file meshes the parts and keeps the results in caches. It covers the components of each
-# part, the CAD read from VisRad workspaces and STL files and remeshed, the parts meshed on
-# workers, and the targets built from the components.
+# The functions in this file mesh the parts and store the results in caches. The caches
+# contain these results:
+#
+# - components of each part
+# - CAD geometry read from VisRad workspaces and STL files, then remeshed
+# - parts meshed on workers
+# - targets built from the components
 
 # A cache that keeps its `kept` most recently used entries, as the cache of built targets
 # did with a dictionary and a separate list of keys. Looking an entry up (`get`, `getindex`)

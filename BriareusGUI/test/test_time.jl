@@ -1,6 +1,11 @@
-# The time panel's data (no GL): the pulses plotted, the drive history and the fields it
-# keeps per step, the time cursor and its step, staleness, the background job, and the
-# retune's power histories.
+# This file tests the time panel's data without GL:
+#
+# - plotted pulses
+# - drive history and the fields stored per step
+# - time cursor and its step
+# - staleness
+# - background job
+# - retune power histories
 
 @testset "time panel: pulses and charts (no GL)" begin
     sess = DesignSession(resolution = :coarse)

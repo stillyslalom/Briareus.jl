@@ -92,8 +92,8 @@ writes the entry again whenever it rewrites `Project.toml` (`add`, `rm`, or `upd
 this environment). To keep the entry out, run `git checkout BriareusGUI/Project.toml`
 after such a change, or check `git diff` before committing it.
 
-The Julia tests drive every controller, the presenter, and the session server without a
-window or a graphics context. `test/test_app.jl` checks the `briareus` command and the
+The Julia tests drive the controllers, presenter, and session server without a window or
+a graphics context. `test/test_app.jl` checks the `briareus` command and the
 commands without a window. `test/test_server.jl` drives a window scenario through a
 WebSocket client. `test/test_boundary.jl` runs last and checks that the package calls no
 private Briareus name outside `Briareus.GUIAPI` and that no graphics package was loaded.
@@ -216,8 +216,8 @@ The menu bar above the panes contains the commands that act on the whole session
 Compute, Tools, and Help. `appMenu.ts` defines the menus as data from the session's
 properties, so a menu always shows the current state when it opens. The menu bar also
 handles Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Z, Ctrl+Y, Delete, Ctrl+R, Ctrl+K, and F1.
-Ctrl+Z, Ctrl+Y, and Delete edit the text in a text box instead. The retune, the CAD
-preparation, the coordinate transform, and the cut settings open as floating panels. A
+Ctrl+Z, Ctrl+Y, and Delete edit the text in a text box instead. The retune, CAD
+preparation, coordinate transform, and cut settings open as floating panels. A
 session whose CAD files changed on disk opens a dialog that loads the new files or retains
 the saved copies.
 
@@ -305,9 +305,9 @@ windows at the next start. A window whose saved title bar lies on no attached mo
 for example after a second monitor is detached, reopens at the center of the primary
 monitor.
 
-The placement triad is a mode of the 3D view. The G key, the node menu's *Move with
-triad* line, or the button in a part's Placement section starts the mode for one part,
-and Esc or *Done* ends it. `viewport/triad.ts` defines the handle geometry and the drag
+The placement triad is a mode of the 3D view. Pressing G, choosing *Move with
+triad* in the node menu, or clicking the button in a part's Placement section starts the
+mode for one part, and Esc or *Done* ends it. `viewport/triad.ts` defines the handle geometry and the drag
 arithmetic as pure functions, and `triadGizmo.ts` draws the handles in a second scene
 after a depth clear, so neither the target nor a beam volume hides them.
 
@@ -335,8 +335,8 @@ texts that the server formats. The scale's menu locks the range, sets it from ty
 limits, and switches to a logarithmic scale (`br_color_limits` and `br_color_log`), and
 the layer's `log` field selects the mapping from values to colors. While the pointer
 rests on the view, the client sends a `pick` request with the `describe` option, and the
-readout at the bottom left shows the returned text: the component and its value, the
-1ω verdict, or the beam and its port.
+readout at the bottom left shows the returned text. The text gives a component with its
+value, a beam with its port, or the 1ω verdict.
 
 The session server builds the scene layers with `clip = false`, so the body and the
 highlight arrive as whole triangles, and the `cut` layer describes the removed sector or
@@ -350,8 +350,8 @@ a drag along that arrow moves the plane. During the drag the shader tracks the p
 and `br_cut_offset` then updates the cut's edge segments.
 
 *Cut settings…*, in the cutaway menu and in the View menu, opens a floating panel with
-every cut setting. The panel adds sliders for the sector's azimuth and width, the plane's
-offset, and the rotation about a line of sight. It also accepts the plane's normal as
+every cut setting. The panel adds sliders for sector azimuth and width, plane offset, and
+rotation about a line of sight. It also accepts the plane's normal as
 port angles θ and φ and the plane's point as coordinates. Under *Line of sight*, the
 panel cuts with the plane that contains the line from the chamber center or from the
 selected component toward a direction, which a beam port can supply. A slider sends only

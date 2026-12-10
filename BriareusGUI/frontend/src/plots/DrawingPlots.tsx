@@ -1,5 +1,5 @@
-// SVG panes for the three engineering drawings: the 1ω beamlet slice, the keep-out map,
-// and the chamber port map. The presenter publishes each drawing as a property, so these
+// SVG panes for the three engineering drawings: the 1ω beamlet slice, keep-out map, and
+// chamber port map. The presenter publishes each drawing as a property, so these
 // panes update on every change without a plot request. Colors are set as SVG attributes
 // instead of CSS rules, so a saved file renders without a style sheet.
 

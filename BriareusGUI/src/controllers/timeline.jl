@@ -471,8 +471,8 @@ function _history_job(s::Scenario, beams, enabled, src, times; diags = NamedTupl
         legendre = Matrix{Float64}(undef, 0, length(h.time))
         label = "Face Tr"
     elseif isempty(observe)
-        # Without an observed surface, such as in a shock tube, an opacity-sample
-        # halfraum, or a CAD target whose capsule has no role, the headline is the wall Tr
+        # Without an observed surface, as in shock tubes, opacity-sample halfraums, and
+        # CAD targets whose capsule has no role, the headline is the wall Tr
         # (the core history's `wall_Tr`). Without walls, it is the Tr of the area-mean
         # incident flux on every surface.
         face = nothing

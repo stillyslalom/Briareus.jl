@@ -50,7 +50,7 @@ const CORRIDOR_OPACITY = (0.55, 0.55, 0.55, 0.4, 0.12, 0.3)
     corridor_kwargs(rv::ReviewState, tl::TaLISState) -> NamedTuple
 
 The keyword arguments of the `corridor_map` call of a session: the error stack of the
-clearance check, and the rule tolerance, its pivot and the 1ω switch of the TaLIS checks.
+clearance check, and the rule tolerance, its pivot, and the 1ω switch of the TaLIS checks.
 """
 function corridor_kwargs(rv::ReviewState, tl::TaLISState)
     e = rv.errors[]

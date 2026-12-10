@@ -1,5 +1,5 @@
-// The window's pane layout: the 3D view in the central group, and the model tree, the
-// properties, and the results in collapsible groups at the left, right, and bottom edges.
+// The window's pane layout places the 3D view in the central group, and the model tree,
+// properties, and results in collapsible groups at the left, right, and bottom edges.
 // The layout is view state, so it stays on the user's machine and never enters a session
 // file.
 

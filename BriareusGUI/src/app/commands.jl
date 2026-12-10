@@ -30,14 +30,19 @@ usage:
 """
     parse_command(args) -> (; command, files, out, threshold, port, json, browser, rest, exit_on_eof)
 
-Parse the arguments of the `briareus` command. `command` is `"run"`, `"serve"`, `"talis"`,
-`"review-1w"`, `"roe"`, `"diff"`, or `"optimize"`, or `""` for the window. `files` holds
-the arguments that are not options. `out`, `threshold`, and `port` hold the values of
-`--out`, `--threshold`, and `--port`, or `nothing` for an absent option. `json` and
-`exit_on_eof` report whether `--json` and `--exit-on-eof` were given, `browser` is `false`
-after `--no-browser`, and `rest` holds every argument after the script of `run`. An option
-without a value, a `--threshold` that is not a number, or a `--port` that is not a port
-number throws an `ArgumentError`.
+Parse the arguments of the `briareus` command into a named tuple with these fields:
+
+- `command`: `"run"`, `"serve"`, `"talis"`, `"review-1w"`, `"roe"`, `"diff"`, or
+  `"optimize"`, or `""` to open the window.
+- `files`: the arguments that are not options.
+- `out`, `threshold`, `port`: the values of `--out`, `--threshold`, and `--port`, or
+  `nothing` when an option is absent.
+- `json`, `exit_on_eof`: whether `--json` and `--exit-on-eof` were given.
+- `browser`: `false` after `--no-browser`.
+- `rest`: every argument after the `run` script.
+
+The function throws an `ArgumentError` when an option has no value, when `--threshold` is
+not a number, or when `--port` is not a port number.
 """
 function parse_command(args::AbstractVector{<:AbstractString})
     command = !isempty(args) && args[1] in ("run", "serve", "talis", "review-1w", "roe", "diff", "optimize") ?

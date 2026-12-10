@@ -1,5 +1,5 @@
-// Plot panes drawn by Plotly: the flux map and the x-ray image as heat maps, and the time
-// charts, the diagnostics, and the placement sweep as line charts. Each pane requests its
+// Plotly draws these plot panes. The flux map and the x-ray image are heat maps, and the
+// time charts, diagnostics, and placement sweep are line charts. Each pane requests its
 // payload from the session server and requests it again when the plot's domains change.
 
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";

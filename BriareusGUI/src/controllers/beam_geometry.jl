@@ -167,8 +167,8 @@ has_unconverted(b::Beam) = Briareus.GUIAPI.is_nif(b)
 
 The beamlets of beam `b` whose unconverted light `unconverted_deposition` deposits and
 `talis_check` checks, as (k, 3ω
-focus, ô): the beamlet's direction, its 3ω best focus and the direction its footprint
-is displaced in (a NIF quad-level beam gives its four beamlets; empty for a beam
+focus, ô): the beamlet's direction, its 3ω best focus, and the displacement direction of
+its footprint (a NIF quad-level beam gives its four beamlets; empty for a beam
 without a footprint, [`has_unconverted`](@ref)).
 """
 function unconverted_beamlets(b::Beam)
@@ -245,9 +245,8 @@ The drawing shows only the side or sides of the 1ω beamlet nearest the hardware
 
 - `outline`: segments around those sides of the 10% contour at the approach focal plane,
   cut to `span` mm on either side of the hardware-point station.
-- `vertices`, `faces`: the same sides moved out by the transverse errors, the rule
-  tolerance at the hardware point, and the required clearance, with faces as index
-  triples. This is the plane that hardware must stay outside in the worst case.
+- `vertices`, `faces`: the same sides moved outward by the transverse errors, rule
+  tolerance at the hardware point, and required clearance, with faces as index triples. This is the plane that hardware must stay outside in the worst case.
 - `caliper`: the segment from the hardware point to the closest contour point, in the
   plane across the beamlet where the rule measures.
 - `budget`: lines of text from the nominal distance to the margin, one per term.

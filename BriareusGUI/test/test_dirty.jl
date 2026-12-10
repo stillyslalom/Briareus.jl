@@ -95,7 +95,7 @@ end
         @test narrow(() -> B.br_toggle_expand("target")) == ((:tree,), true)
         @test narrow(() -> B.br_tree_filter("wall")) == ((:tree,), true)
         @test narrow(() -> B.br_tree_filter("")) == ((:tree,), true)
-        # a job's progress: its panel, the tree and the running jobs
+        # a job's progress updates its panel, the tree, and the running jobs
         @test narrow(() -> (s.review.progress[] = (3, 7))) == ((:tree, :review, :view), true)
         @test narrow(() -> (s.sweep.progress[] = (1, 5))) == ((:tree, :sweep, :view), true)
         @test narrow(() -> (s.time.progress[] = (2, 9))) == ((:tree, :time, :view), true)

@@ -1,5 +1,5 @@
-// The command palette (Ctrl+K): a search box over the menu commands, the model tree's rows,
-// the beam ports, and the diagnostics' views. `palette.ts` builds and ranks the entries.
+// The command palette (Ctrl+K) is a search box over menu commands, model tree rows, beam
+// ports, and diagnostic views. `palette.ts` builds and ranks the entries.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { rankEntries, type PaletteEntry } from "./palette";

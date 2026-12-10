@@ -1,7 +1,9 @@
-# This file covers the beam rules of engagement in the window: the scan of the drive
-# scenario against the default criteria of the design, the tier of each beam for the 3D
-# view, the line about a selected beam, and the port map of the Outages tab with the
-# hypothetical outage of the units picked on it.
+# This file covers the beam rules of engagement in the window:
+#
+# - scan of the drive scenario against the design's default criteria
+# - per-beam tiers for the 3D view
+# - summary line for a selected beam
+# - Outages tab port map, with the hypothetical outage of units picked on the map
 
 """
     ROEState

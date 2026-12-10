@@ -334,8 +334,8 @@ export class SceneView {
   }
 
   // Mark the positions that the cut applies to, on the body's objects and the highlight.
-  // The marks come from three layers (the body's components, the cut's components, and the
-  // highlight's triangles), so each of them sets the marks again when it arrives.
+  // The marks come from three layers (body components, cut components, and highlight
+  // triangles), so each layer sets the marks again when it arrives.
   private flagCut(): void {
     const body = this.layers.get("body");
     const component = field(body, "component", "array")?.data;
@@ -511,8 +511,8 @@ export class SceneView {
   }
 
   /**
-   * The current view as a PNG image, without the page's overlays (the bar, the cube, the
-   * scale, and the text labels). The scene is drawn first, because the browser clears the
+   * Return the current view as a PNG image, without the page's overlays (the bar, cube,
+   * scale, and text labels). The scene is drawn first, because the browser clears the
    * drawing buffer after each frame.
    */
   picture(): Promise<Blob | null> {

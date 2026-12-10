@@ -1,5 +1,5 @@
-// The parts of a Properties page: collapsible sections, and rows with a label, a control,
-// and a unit. A row is a two-column grid, and a unit that does not fit beside its box
+// The parts of a Properties page: collapsible sections, and rows that each contain a
+// label, control, and unit. A row is a two-column grid, and a unit that does not fit beside its box
 // wraps under it, so no text and no box is clipped at the pane's smallest width.
 
 import { hint, has } from "../help/entries";

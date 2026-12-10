@@ -196,8 +196,8 @@ function TreeSearch() {
 }
 
 /**
- * The model tree: the target's components under their parts and assemblies, the frames,
- * the beams by group and quad, and the analyses. A click selects a row, in the 3D view
+ * The model tree lists the target's components under their parts and assemblies, followed
+ * by frames, beams by group and quad, and analyses. A click selects a row, in the 3D view
  * too. Ctrl + click adds to the selection, Shift + click adds a range, a double click fits
  * the view to the row, and a right click opens the row's commands. A part dragged onto an
  * assembly joins it with the other selected parts, and one dragged onto the target row

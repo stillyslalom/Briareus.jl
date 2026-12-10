@@ -1,6 +1,6 @@
 // Which part the placement triad moves. The triad is a mode of the 3D view that the user
-// enters on request, so a selection alone never shows it. The Properties pane, the menus,
-// and the G key start the mode, and the 3D view draws the triad and ends the mode.
+// enters on request, so a selection alone never shows it. The Properties pane, menus, and
+// G key start the mode, and the 3D view draws the triad and ends the mode.
 
 import { createStore } from "zustand/vanilla";
 

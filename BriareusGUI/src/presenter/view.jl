@@ -1,6 +1,5 @@
 # This file defines the presenter's interface to its consumer: the changes that the
-# presenter reports, the commands that it sends to the consumer's 3D view, and the command
-# list.
+# presenter reports, commands for the consumer's 3D view, and the command list.
 
 """
     Change(kind, key, value)

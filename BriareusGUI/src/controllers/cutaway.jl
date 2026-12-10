@@ -5,9 +5,9 @@
 # remains is a union and one set of GPU clip planes cannot express it. The triangles
 # are split instead: every triangle of a cut component is split by each plane that
 # bounds the removed region (the sector's two half-planes extended through the axis,
-# the bounds along the axis, or the cut plane). The removed region is a Boolean
+# bounds along the axis, or a cut plane). The removed region is a Boolean
 # combination of those planes' sides, so each convex cell of the split lies wholly in
-# it or wholly out of it, and the cell's centroid decides which. The kept cells carry
+# it or wholly out of it, and the cell's centroid determines which. The kept cells carry
 # their triangle's element (its color), the cut's edges are known exactly (for section
 # lines), and picking tests the hit point against the same region.
 

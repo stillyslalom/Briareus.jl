@@ -137,8 +137,8 @@ end
     @test_throws ArgumentError Controllers._check_grouping(bt.beams[], :quad)   # the optimizer's check
 end
 
-# The beam table's aim-frame column and its display order: sorting changes the order the
-# rows are shown in, never the beams' order, the rows' numbers or the session.
+# The beam table's aim-frame column and its display order. Sorting changes only the display
+# order of the rows. It never changes the beam order, row numbers, or session.
 @testset "beam table: aim frames and sorting (no GL)" begin
     sess = DesignSession(resolution = :coarse)
     bt, v = sess.beams, sess.view

@@ -422,8 +422,8 @@ end
 """
     target_summary(ts::TargetSetup) -> String
 
-Summarize the target as the hohlraum parts with their windows, the other parts, and the
-element count.
+Summarize the target by listing the hohlraum parts with their windows and the other parts,
+followed by the element count.
 """
 function target_summary(ts::TargetSetup)
     t = ts.target[]

@@ -1,6 +1,6 @@
-# The target consists of parts placed anywhere, the starters that insert assemblies of them,
-# and the mesh element sizes. The parts are hohlraums, spheres, disks, washers, rectangles,
-# cylinders and cones, as in the VisRad target components, and CAD meshes and VisRad
+# The target consists of parts placed anywhere, starters that insert assemblies of those
+# parts, and mesh element sizes. The parts are hohlraums, spheres, disks, washers,
+# rectangles, cylinders, and cones, as in the VisRad target components, and CAD meshes and VisRad
 # objects. Every edit rebuilds the `Target`; meshing takes milliseconds, and the view
 # factors are computed on request.
 

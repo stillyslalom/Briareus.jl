@@ -473,8 +473,8 @@ function br_part_flag(flag, on)
         end
     end
 end
-# Return a frame's name in the menus: the TCC label, a user frame name, a part name, or a
-# piece frame name (part ▸ piece). `ts` is the design that contains the frames, which is
+# Return a frame's name in the menus: the TCC label, or the name of a user frame, part, or
+# piece frame (part ▸ piece). `ts` is the design that contains the frames, which is
 # the window's design by default.
 function _frame_label(f::Symbol, ts = (sh = current_presenter(); sh === nothing ? nothing : sh.sess.target))
     haskey(FRAME_LABELS, f) && return FRAME_LABELS[f]

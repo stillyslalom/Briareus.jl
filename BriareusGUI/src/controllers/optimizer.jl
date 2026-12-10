@@ -53,8 +53,8 @@ A finished or canceled optimization, with the fields `names` (parameter names), 
   so far.
 - `applied`: set by [`accept_optimum!`](@ref), and set by an undo or redo to whether the
   table contains the optimized beams.
-- `key`: the design that the optimization ran on, made of the drive's scenario key, the
-  spot radius, and the foil, or `nothing` when unknown. A result whose key differs from
+- `key`: the design that the optimization ran on, identified by the spot radius, foil,
+  and drive scenario key, or `nothing` when unknown. A result whose key differs from
   the current design is out of date ([`optimize_stale`](@ref)), and it becomes current
   again when an undo restores that design.
 """

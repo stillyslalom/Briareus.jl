@@ -347,9 +347,9 @@ end
 """
     disposition_info(tl::TaLISState, target, beams, triangle) -> String
 
-Return the 1ω check result at mesh triangle `triangle` of `target`. The text gives the
-verdict, the worst-case margin with the beam and beamlet that set it, and the radii of
-curvature used for the verdict. It also gives the open port nearest to the reflection,
+Return the 1ω check result at mesh triangle `triangle` of `target`. The text states the
+verdict and the worst-case margin, with the beam and beamlet that set the margin, and it
+lists the radii of curvature used for the verdict. It also gives the open port nearest to the reflection,
 with its angle, and whether other hardware shadows the triangle. The text is empty
 without a disposition for `target`.
 """
@@ -445,8 +445,9 @@ end
 """
     slice_text(slice, t = nothing) -> String
 
-The caption of the slice of the TaLIS tab: the beam and part, the worst-case 1ω margin, the
-axial station of the plane and the focus offset at which the footprint is closest. With
+Return the caption for the TaLIS tab's slice. The caption gives the beam and part and the
+worst-case 1ω margin. It also gives the plane's axial station and the focus offset at which
+the footprint is closest. With
 target `t`, the part is labeled by [`component_text`](@ref).
 """
 slice_text(sl, t = nothing) =

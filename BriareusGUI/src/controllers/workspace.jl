@@ -59,8 +59,8 @@ Return the design as plain data, ready for TOML. The state contains these sectio
   drive shows the 3D view, map, or x-ray image (and the image camera), and the Time tab
   chart. The edit history excludes this section, because it is not an undo step.
 
-Results are not stored and are computed again. The selection, the model tree's expanded
-nodes, and the beam table's sort order are not stored either. Restore the state with
+Results are not stored and are computed again. The selection, expanded model tree
+nodes, and beam table sort order are not stored either. Restore the state with
 [`restore!`](@ref); the edit history ([`record!`](@ref)) stores the same snapshots.
 """
 function session_state(sess::DesignSession)

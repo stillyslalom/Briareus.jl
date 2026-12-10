@@ -1,5 +1,5 @@
-# This file tests the presenter without a window: the change log, the commands on the
-# calling task's presenter, the view commands, and the tick.
+# This file tests the presenter without a window: the change log, commands on the calling
+# task's presenter, view commands, and tick.
 
 # A view that records the presenter's commands and reports a fixed camera.
 struct RecordingView

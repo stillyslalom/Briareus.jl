@@ -92,8 +92,8 @@ include("session_fixture.jl")
     @test nelements(ts.target[]) == nelements(s.target.target[]) && !can_undo(s2)
 end
 
-# The window as it was left (the camera, the drive's view and the Time chart): saved with
-# the session and restored, never an undo step.
+# The window state as the user left it (the camera, drive view, and Time chart) is saved
+# with the session and restored, and it is never an undo step.
 @testset "the window saved with the session (no GL)" begin
     s = DesignSession(resolution = :coarse)
     reset_history!(s)
@@ -178,7 +178,7 @@ end
     set_diagnostic!(s, first(ids), true)
     @test redo!(s) && s.view.beams[] === :volumes && Set(s.time.diagnostics[]) == Set(ids)
     @test undo!(s)
-    # Undo walks back through the power, the window and the length.
+    # Undo reverts the power, window, and length edits in turn.
     @test undo!(s) && s.beams.beams[][1] == b0
     @test undo!(s) && isempty(hohlraum_windows(s.target))
     @test can_redo(s)
@@ -707,8 +707,8 @@ end
     @test r !== nothing && length(ec) >= 4 && nelements(tv) == 4
     @test r[ec] ≈ mine[ec] .- theirs rtol = 1e-9
     @test all(isnan, r[setdiff(1:nelements(t), ec)])
-    # the summary of the Drive tab: the object, its powers on both sides and the element
-    # agreement, as the core comparison gives them
+    # the Drive tab summary gives the object, its powers on both sides, and the element
+    # agreement, as the core comparison computes them
     row = only(visrad_parity_rows(s))
     @test row.object == "CAD_0" && row.n == length(ec)
     @test isapprox(row.power_briareus, sum(res.evaluation.deposition.element[ec]); rtol = 1e-12)
@@ -739,9 +739,9 @@ end
     @test assembly_parts(ts.parts[], :work) == [p.name for p in objs] && part_frames(ts)[:work] ≈ CHAMBER
     @test "assembly:work" in s.view.expanded[]
     names = component_names(ts.target[])
-    # the foil, the hohlraum's five components and the CAD tetrahedron take part; the
-    # reference cone (not meshed) is skipped and the marker sphere, which VisRad leaves
-    # out of its calculations, is a ghost
+    # the calculations include the foil, five hohlraum components, and the CAD
+    # tetrahedron; the reference cone (not meshed) is skipped, and the marker sphere,
+    # which VisRad excludes from its calculations, is a ghost
     @test :Rectangle_0 in names && :Cyl_Hohlraum_0_wall in names && :CAD_0 in names
     @test :Marker in all_component_names(ts) && !(:Marker in names)
     @test length(s.beams.beams[]) == 3 && s.beams.enabled[] == [true, true, false]

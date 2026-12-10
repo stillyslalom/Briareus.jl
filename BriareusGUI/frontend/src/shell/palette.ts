@@ -1,6 +1,6 @@
-// The command palette's entries and search. The palette lists every enabled menu line, every
-// model tree row with the rows of collapsed nodes, the view from each beam's port, and the
-// view from each diagnostic. A query matches an entry when each word of the query occurs in
+// The command palette's entries and search. The palette lists every enabled menu line and
+// every model tree row, including rows of collapsed nodes. It also lists the views from
+// each beam's port and from each diagnostic. A query matches an entry when each word of the query occurs in
 // the entry's text in order, with gaps allowed, and the best matches come first.
 
 import type { MenuItem } from "./overlays";

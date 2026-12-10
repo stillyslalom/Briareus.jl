@@ -94,8 +94,9 @@ end
 The 3D view that a session server gives to its presenter. `view_command!` sets the sight
 and comparison overlays in `layers`, because no session observable holds them. Every other
 view command becomes a `view` message for the clients, which own the cameras. The
-`look_along_beam` and `look_from_sight` messages carry the view as options: the view
-`direction`, the `center` to look at, and the `radius` (mm) of the sphere to fit.
+`look_along_beam` and `look_from_sight` messages carry the view as the options `direction`
+(view direction), `center` (look-at point), and `radius` (radius of the sphere that the
+view fits, in mm).
 `view_camera` returns the pose that a client last sent with the `camera` method.
 """
 struct ServerView

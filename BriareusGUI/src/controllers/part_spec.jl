@@ -282,7 +282,7 @@ const PART_FIELDS = ((:x, "x", "mm", 0.0), (:y, "y", "mm", 0.0), (:z, "z", "mm",
 
 """
 Labels of the named frames that do not belong to a part. `:tcc` is the target chamber
-frame. It is the VisRad reference frame, the default base frame for parts, and the beam
+frame. It serves as the VisRad reference frame, default base frame for parts, and beam
 aim frame. Every part also has a frame named after the part, and a hohlraum part
 also has a frame for each piece ([`part_frames`](@ref)). A part placed in another part's
 frame moves and turns with that part.
@@ -514,8 +514,8 @@ function _with(p::PartSpec; name = p.name, values = p.values, frame = p.frame, c
     return _port_checked(PartSpec(p.kind, name, values, frame, coords, object, steps, assembly, g))
 end
 
-# A part with the frame named `old` renamed `new`: the frame it is placed in, the frames
-# its placement steps refer to, and the assembly it is a member of.
+# Return the part `p` with the frame named `old` renamed `new`. The rename applies to the
+# part's parent frame, the reference frames in its placement steps, and its assembly.
 _renamed(p::PartSpec, old::Symbol, new::Symbol) =
     _with(p; frame = p.frame === old ? new : p.frame,
           steps = PlacementStep[_rename_step(st, old, new) for st in p.steps],

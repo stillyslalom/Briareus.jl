@@ -209,7 +209,7 @@ set_side_view!(dr::DriveState, on::Bool) = (_assign!(dr.side, on); dr)
 """
     set_view!(dr::DriveState, view::Symbol)
 
-Show the 3D target (`:scene`), the flux map (`:map`) or the x-ray image (`:image`, see
+Show the 3D target (`:scene`), flux map (`:map`), or x-ray image (`:image`, see
 [`xray_image!`](@ref)).
 """
 function set_view!(dr::DriveState, view::Symbol)
@@ -417,7 +417,7 @@ cavity_sealed(dr::DriveState) = dr.enclosure[] !== nothing && _sealed(dr.enclosu
 _sealed(enc) = enc.escape < 1e-3 && length(Briareus.parts(enc.target)) <= 2
 
 # The cavity around a point and, when films seal it into a pocket, the part of the pocket
-# whose omission opens the largest cavity. That part is the film, a tent or a window, tried
+# whose omission opens the largest cavity. That part is the film (a tent or a window), tried
 # among the three largest parts of the pocket. Returns (enclosure, index, film or nothing).
 function _open_cavity(t::Target, point, films)
     enc, index = _cavity(t, point, films)
@@ -941,13 +941,22 @@ end
 """
     drive_summary(res::DriveResult; short = false) -> String
 
-The drive in a line: capsule mean flux, radiation temperature, and ε₂/ε₄; or a flat
-observed face's mean flux, radiation temperature and nonuniformity; or the foil spot
-irradiance and nonuniformity; or, without any of them, the delivered power and the
-radiation temperature of the first hohlraum part's walls (`cavities`), or without one
-that of the area-mean incident flux on every surface. `short`: the model tree's detail,
-the capsule's radiation temperature and ε₂, the observed face's radiation temperature
-and nonuniformity, the foil spot's nonuniformity, or the wall or mean Tr.
+Return the drive as one line of text. The contents depend on the observed surface:
+
+- capsule: mean flux, radiation temperature, and ε₂/ε₄
+- flat observed face: mean flux, radiation temperature, and nonuniformity
+- foil: spot irradiance and nonuniformity
+- none of these: delivered power and the wall radiation temperature of the first
+  hohlraum part (`cavities`), or, without hohlraum walls, the radiation temperature that
+  corresponds to the area-mean incident flux over all surfaces
+
+With `short = true`, the function returns the model tree's detail instead, which gives
+one of these values:
+
+- capsule radiation temperature and ε₂
+- observed-face radiation temperature and nonuniformity
+- foil spot nonuniformity
+- wall or mean Tr
 """
 function drive_summary(res::DriveResult; short::Bool = false)
     if res.face !== nothing
@@ -973,8 +982,8 @@ function drive_summary(res::DriveResult; short::Bool = false)
         return _nobreak(@sprintf("spot %.3g W/cm², rms %.1f%%, %.0f%% of the power in r ≤ %.2g mm",
                                  s.mean, 100 * s.rms, 100 * s.fraction, s.radius))
     end
-    # Without an observed surface, such as in a shock tube, an opacity-sample halfraum, or a
-    # CAD target whose capsule has no role, the x-ray drive is the wall temperature. Without
+    # Without an observed surface, as in shock tubes, opacity-sample halfraums, and CAD
+    # targets whose capsule has no role, the x-ray drive is the wall temperature. Without
     # hohlraum walls, it is the temperature of the mean flux on every surface.
     d = res.evaluation.deposition
     res.solution === nothing &&

@@ -312,7 +312,7 @@ _power_pct(x::Real) = isfinite(x) && abs(x) < 5e-5 ? "< 0.01%" : _pct(x)
     _refresh!(sh::Presenter, mask = _DIRTY_ALL)
 
 Set the presenter's properties and rows from the session. Every call updates the title,
-the status, and the undo state. The panels update for the domains in `mask`
+status, and undo state. The panels update for the domains in `mask`
 (`DIRTY_DOMAINS`), which contains every domain by default. `sh` is the current presenter
 during the refresh.
 """

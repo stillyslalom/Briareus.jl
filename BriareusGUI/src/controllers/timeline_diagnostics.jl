@@ -286,10 +286,11 @@ function _recorded_definitions(sess::DesignSession)
     return out
 end
 
-# The instrument of each recorded definition on a target with components `names`
-# (worker): `(; id, name, view, note)`, `view` nothing (and `note` why) when it records
-# nothing in a history: a kind recorded neither as a power history nor as images, a
-# view through an aperture the target lacks, or a field centered on a part it lacks.
+# Return the instrument for each recorded definition on a target with components `names`
+# (worker), as `(; id, name, view, note)`. `view` is `nothing`, with the reason in `note`,
+# when the definition records nothing in a history. This occurs for kinds recorded neither
+# as power histories nor as images, views through an aperture that the target lacks, and
+# fields centered on a part that the target lacks.
 function _diagnostic_views(diags, names)
     out = NamedTuple[]
     for d in diags

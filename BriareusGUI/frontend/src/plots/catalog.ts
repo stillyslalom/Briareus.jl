@@ -4,7 +4,7 @@
 
 import type { Domain } from "../protocol";
 
-/** The rendering type of a plot, which is a line chart, an image with a color scale, or an SVG drawing. */
+/** The rendering type of a plot. Plots are drawn as line charts, images with a color scale, or SVG drawings. */
 export type PlotKind = "chart" | "image" | "drawing";
 
 export interface PlotSpec {

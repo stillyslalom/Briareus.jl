@@ -1,5 +1,5 @@
-// The client's copy of the presenter's state: the properties, the rows of every model,
-// and the revision of every scene layer. The server's messages are the only source of
+// The client's copy of the presenter's state contains the presenter's properties, the rows
+// for every model, and a revision number for every scene layer. The server's messages are the only source of
 // this state, so no panel edits it directly.
 
 import { createStore, type StoreApi } from "zustand/vanilla";

@@ -1,5 +1,5 @@
-// Layout functions for the three engineering drawings: the 1ω beamlet slice, the keep-out
-// map, and the chamber port map. The session server sends each drawing as data with
+// Layout functions for the three engineering drawings: the 1ω beamlet slice, keep-out map,
+// and chamber port map. The session server sends each drawing as data with
 // formatted labels (`Controllers.slice_drawing`, `corridor_drawing`, `roe_port_drawing`).
 // These functions convert that data to pixel coordinates for a pane of a given size.
 

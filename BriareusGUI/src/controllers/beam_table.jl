@@ -1094,7 +1094,7 @@ end
 
 Whether beam `i`'s light of `harmonic` takes part in the calculations: 3 (the 3ω
 drive) is its enabled flag; 1 and 2 (unconverted 1ω, 2ω light) are its `unconverted`
-flags, which the drive, its histories and the retune read with the drive's ratios
+flags, which the drive, its histories, and the retune read with the drive's ratios
 ([`unconverted_ratios`](@ref)).
 """
 function participates(bt::BeamTable, i::Integer, h::Integer)
@@ -1264,9 +1264,9 @@ end
 """
     merge_quad!(bt::BeamTable, quad) -> Bool
 
-Replace the four beams of a NIF quad by the quad as one beam (`nif_quads`). The quad beam
-gets the mean aim and defocus, the total power, and the first beam's spot, group, enabled
-flag, and unconverted-light participation.
+Replace the four beams of a NIF quad by the quad as one beam (`nif_quads`). The quad beam's
+aim and defocus are the means over the four beams, and its power is their total. Its spot,
+group, enabled flag, and unconverted-light participation come from the first beam.
 """
 function merge_quad!(bt::BeamTable, quad::AbstractString)
     try

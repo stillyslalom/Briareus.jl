@@ -57,7 +57,8 @@ end
     @test_throws ArgumentError("no chart to export: No pulses yet") write_chart_csv(joinpath(dir, "none.csv"), none)
     @test !isfile(joinpath(dir, "none.csv"))
 
-    # An image file contains a comment line, a line of x coordinates, and a row per y.
+    # An image file starts with a comment line and an x-coordinate line, followed by one
+    # row per y.
     img = (; x = [-1.0, 0.0, 1.0], y = [10.0, 20.0], values = [1.0 4.0; 2.0 5.0; 3.0 6.0], title = "Image", unit = "W/cm²")
     @test readlines(write_image_csv(joinpath(dir, "image.csv"), img)) ==
           ["# Image, W/cm²; rows: y_mm, columns: x_mm", "y_mm\\x_mm,-1,0,1", "10,1,2,3", "20,4,5,6"]

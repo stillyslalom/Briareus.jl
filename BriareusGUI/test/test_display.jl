@@ -223,8 +223,8 @@ end
     @test length(g.outline) == 4 && all(abs(dist(p)) < 1e-9 for s in g.outline for p in s)
     ss = [dot(p - a.beamlet[2] - a.focus_shift * k, k) for s in g.outline for p in s]
     @test minimum(ss) ≈ a.s_star - 6 && maximum(ss) ≈ a.s_star + 6
-    # the clearance plane lies outside the contour by the errors, the tolerance and the
-    # required clearance, and the hardware point is `margin` beyond it
+    # the clearance plane lies outside the contour by the errors, tolerance, and required
+    # clearance, and the hardware point is `margin` beyond it
     grow = a.budget.pointing + a.budget.target_offset + a.budget.rotation_tol + a.budget.required
     @test length(g.vertices) == 4 && g.faces == [(1, 2, 3), (1, 3, 4)]
     @test isapprox(dist((g.vertices[1] + g.vertices[2]) / 2), grow; atol = 1e-9) &&
@@ -242,7 +242,7 @@ end
     @test dv.direction == k && dv.center ≈ (a.x_hw + a.x_beam) / 2 && abs(dot(dv.up, k)) < 1e-12
     @test dv.width ≈ max(4 * abs(a.distance), 1.0) && abs(dot(dv.up, a.x_hw - a.x_beam)) < 1e-9
     @test gv.up == k && abs(dot(gv.direction, k)) < 1e-12 && abs(dot(gv.direction, a.x_hw - a.x_beam)) < 1e-9
-    # the cone of a reflection: its axis, its half-angle and its rim
+    # a reflection cone's axis, half-angle, and rim
     x = Omega1Reflection("b", :c, 1, k, Briareus.Vec3(1, 2, 3), -k, -k, bl.port, 1, 4.0, 3.0, 0.0, -20.0, 16.0, 16.0, 0.03)
     rc = reflection_cone(x; length = 10.0, n = 16)
     @test rc.half_angle == 20 + 1 + 3 && rc.incident == (x.point - 10 * k, x.point) && rc.reflected[2] ≈ x.point - 10 * k

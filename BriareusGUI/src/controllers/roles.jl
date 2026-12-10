@@ -302,8 +302,8 @@ foil_names(ts::TargetSetup) = Symbol[p.name for p in ts.parts[] if p.foil && !(p
 """
     active_foil(ts::TargetSetup) -> Union{Symbol,Nothing}
 
-Return the foil that the foil analyses use. These are the drive's spot statistics and
-foil map, the foil objective, and the sweep's line of sight and captured power. The
+Return the foil that the foil analyses use. These analyses are the foil objective, drive
+spot statistics and foil map, and sweep line of sight and captured power. The
 result is the foil chosen with [`set_active_foil!`](@ref) if it is still a foil in the
 calculations, or the first of [`foil_names`](@ref) otherwise, or `nothing` without
 foils. A part given the foil role when the design has no foil becomes the chosen foil.
@@ -624,7 +624,7 @@ function _capsule_fitted!(ts::TargetSetup, p::PartSpec, job::Integer, out, done 
     return ok
 end
 
-# Drop the capsule fits in flight, as after an undo, a loaded session or a closed window.
+# Drop the capsule fits in flight, as after an undo, session load, or window close.
 function _cancel_fits!(ts::TargetSetup)
     empty!(ts.fit_jobs)
     _assign!(ts.fitting, Set{Symbol}())

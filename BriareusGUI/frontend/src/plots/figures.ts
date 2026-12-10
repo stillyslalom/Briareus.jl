@@ -78,8 +78,8 @@ export interface ChartOptions {
 }
 
 /**
- * Build a chart figure with one line per series, an overlaid right axis when the payload
- * has one, and a vertical line at the cursor. A hidden series remains in the legend, and
+ * Build a chart figure that draws one line per series and a vertical line at the cursor,
+ * and that overlays a right axis when the payload has one. A hidden series remains in the legend, and
  * clicking its legend entry shows it again.
  */
 export function chartFigure(chart: ChartPayload, options: ChartOptions = {}): Figure {

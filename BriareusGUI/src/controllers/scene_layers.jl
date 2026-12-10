@@ -518,8 +518,8 @@ end
 """
     scale_texts(limits; log = false) -> Vector{String}
 
-The texts of a color scale with the limits `(lo, hi)`: the low end, the middle, and the
-high end ([`scale_text`](@ref)). The middle of a logarithmic scale (`log`, which needs
+Return the texts for the low end, middle, and high end of a color scale with the limits
+`(lo, hi)` ([`scale_text`](@ref)). The middle of a logarithmic scale (`log`, which needs
 positive limits) is the geometric mean.
 """
 scale_texts((lo, hi); log::Bool = false) =

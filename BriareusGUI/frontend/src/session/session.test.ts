@@ -4,8 +4,9 @@ import { endpointFromQuery } from "./client";
 import { decodeLayer, field, value } from "./layers";
 import { applyChanges, applyState, initialState } from "./store";
 
-// Encode a layer as `encode_layer` in `src/server/buffers.jl` does: the magic, the header's
-// byte count, the JSON header padded to four bytes, and the little-endian arrays.
+// Encode a layer as `encode_layer` in `src/server/buffers.jl` does. The buffer starts with
+// the magic number and the header's byte count, followed by the JSON header padded to four
+// bytes and the little-endian arrays.
 function encode(header: object, data: ArrayBuffer): ArrayBuffer {
   let text = JSON.stringify(header);
   text += " ".repeat((4 - ((8 + text.length) % 4)) % 4);
