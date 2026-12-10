@@ -51,8 +51,9 @@
     @test isapprox(dB, [dS1, α2 * fx * dS1] ./ (1 - α1 * α2 * fx^2); rtol = 1e-12)
     @test_throws ArgumentError solve(m, P; unconverted = (omega1 = u.omega1, colors = uc))
     @test_throws DimensionMismatch solve(m, P; unconverted = (omega1 = [1.0], omega2 = [1.0], colors = uc))
-    # the conversions are those of the colors the light comes with: none, an error;
-    # an entry for no color, an error; other conversions (0.5) change the source by hand
+    # The conversions come from the colors given with the light. Omitting the colors is
+    # an error, and so is an entry whose color is missing from the list. Other
+    # conversions (0.5) change the source as computed by hand.
     @test_throws ArgumentError solve(m, P; unconverted = (omega1 = u.omega1, omega2 = u.omega2))
     @test_throws ArgumentError solve(m, P; unconverted = (u..., omega3 = u.omega1))
     half = [UnconvertedColor(c.name; footprint = c.footprint, edge = c.edge, focal_shift = c.focal_shift,

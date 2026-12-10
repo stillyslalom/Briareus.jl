@@ -61,6 +61,10 @@ fragments. Repeat the verb in parallel clauses rather than gapping it out.
   `GROUP_COLORS`", not "Parts use `PART_COLORS`, beam groups `GROUP_COLORS`".
 - **No "else" as a conjunction.** Write "the chosen frame if the design has it, or the
   chamber otherwise", not "the chosen one while the design has it, else the chamber's".
+- **No "for no Y".** Write "`false` when no cavity is present" or "`false` without a
+  cavity", not "`false` for no cavity". The short form treats "no cavity" as a thing and
+  can be misread: "an entry for no color" can mean an entry that names no color or the
+  case in which no color is given.
 
 ### 4. Make the actor clear without using "we" or "you"
 Keep user-facing prose free of first- and second-person pronouns ("we", "us", "our", "you",
