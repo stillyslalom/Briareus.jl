@@ -57,9 +57,9 @@ key to its vector of multipliers per phase, or, with `phases` (the phases in ord
 Keys of a dictionary are sorted (by their string) for a deterministic order. Every
 multiplier must be positive.
 
-`class` is a function of the key, a dictionary or a vector aligned with the keys, and
-`nothing` means one class. It separates keys that never share a shape, such as the quads
-of the inner and the outer cones, which follow different base pulses. Each class is
+`class` is a key function, dictionary, or key-aligned vector, and
+`nothing` means one class. It separates keys that never share a shape, such as the
+inner- and outer-cone quads, which follow different base pulses. Each class is
 grouped separately, with at least one shape and at most one per key, and the `shapes` are
 split between the classes by the smallest total squared error over every admissible split
 (ties to the first in order).
@@ -83,10 +83,10 @@ Stirling number S(n, k)), and dynamic programming over the sorted values is used
 there is a single phase (an optimal one-dimensional grouping is contiguous). Otherwise the
 best of `restarts` k-means++ seedings is taken, each refined by single-key transfers until
 no transfer lowers the squared error (Hartigan's rule, which reaches a local optimum at
-least as good as Lloyd's). The seedings are drawn from a SplitMix64 stream started at
-`seed`, so the result is the same on every Julia version and machine. Restarts are a
-heuristic: the result is the global optimum only with high probability (it matched
-exhaustive enumeration on every small case tested).
+least as good as Lloyd's algorithm). The seedings are drawn from a SplitMix64 stream
+started at `seed`, so the result is the same on every Julia version and machine.
+Restarts are a heuristic: the result is the global optimum only with high probability
+(it matched exhaustive enumeration on every small case tested).
 
 [`shape_pulses`](@ref) writes the shapes out as pulses, and the `assignment` is used to
 tie the power scales of a re-optimization per shape ([`PowerScales`](@ref) with
@@ -435,8 +435,8 @@ which is left unscaled. The pulse is sampled only at the phase times, and the ra
 the last phase and the peak is an assumption of this function (it is not fitted).
 
 `power_max` (TW per beam) checks the result against the laser limit: a pulse above it
-anywhere (at the table points, where its maximum lies) is an `ArgumentError` naming the
-time, the power and the excess. Multipliers within the limit at the phase times can still
+anywhere (at the table points, where its maximum lies) is an `ArgumentError` that reports
+the time, power, and excess. Multipliers within the limit at the phase times can still
 exceed it between them, where the base pulse rises.
 [`pulse_ceiling`](@ref)`(scenario; pulses, times, power_max, peak)` holds this pulse
 within the limit as a constraint of a phased design, and
@@ -480,7 +480,7 @@ The pulse of each shape of `groups` ([`pulse_shape_groups`](@ref)), keyed by the
 name. Each pulse is [`scaled_pulse`](@ref) of the base pulse of its class with the
 multipliers of the shape at the phase `times` (and `peak`). `base` is one
 [`PulseShape`](@ref) for every class, or a dictionary or function from class to pulse
-(e.g. the pulses of the inner and the outer cones). [`write_pulse_table`](@ref) writes the
+(e.g. the inner- and outer-cone pulses). [`write_pulse_table`](@ref) writes the
 result as a table, one column per shape, and [`with_pulses`](@ref) applies it to beams
 keyed by `groups.assignment`. `power_max` (a number, or like `base` one per class) checks
 every shape against the laser limit as `scaled_pulse` does.

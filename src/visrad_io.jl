@@ -669,10 +669,11 @@ Conversions:
   comes from an "R0 Def" column if present, and otherwise from `spot_definition`. With
   `:auto`, the level of a recognized built-in phase plate is used (`VISRAD_PHASE_PLATES`;
   NIF CPP radii are HWHM), and 1/e otherwise. 1/e is the VisRad default for Custom
-  Supergaussian and an *assumption* for other models. `:e`, `:hwhm`, `:pct5` or a number
-  set the level explicitly. The exponent `n` comes from an "SG Exponent" column, else
-  from the phase-plate table, else from the template beam. A "Uniform" profile (flat
-  across R0 at focus) is approximated by n = 50 with 1/e radius R0.
+  Supergaussian and an *assumption* for other models. `:e`, `:hwhm`, `:pct5`, or a number
+  set the level explicitly. The exponent `n` is taken from an "SG Exponent" column when
+  present, otherwise from the phase-plate table, and otherwise from the template beam. A
+  "Uniform" profile (flat across R0 at focus) is approximated by n = 50 with 1/e radius
+  R0.
 - **Rotation.** "Rot Angle" is the minor-axis rotation ρ (degrees, clockwise from
   vertical; ρ = 0 puts the major axis "nearly horizontal"). The Briareus `angle` of the
   major axis from θ̂ toward φ̂ is `90° − ρ` for `rotation_sense = :beam` (the spot seen

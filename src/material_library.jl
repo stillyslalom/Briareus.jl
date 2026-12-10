@@ -1,4 +1,4 @@
-# This file holds a registry of named material defaults, each quantity with its data
+# This file contains a registry of named material defaults, each quantity with its data
 # source and uncertainty (research notes, "Material defaults and their sources
 # (2026-11-18)").
 
@@ -7,7 +7,7 @@
 
 One quantity of a [`MaterialDefault`](@ref) with its sources. The fields are `value` (a
 number, an `AlbedoModel` or a [`Conversion`](@ref)), `basis` (how the value was
-obtained, one of [`MATERIAL_BASES`](@ref)), `source` (the citation or the derivation)
+obtained, one of [`MATERIAL_BASES`](@ref)), `source` (the citation or derivation),
 and `uncertainty` (the stated or estimated
 spread, or the published values around it). `source` must not be empty, since a value
 without a source does not enter the library.
@@ -28,8 +28,8 @@ end
     MATERIAL_BASES
 
 How a [`SourcedValue`](@ref) was obtained:
-- `:published`: a measured value, a published scaling, or the input of a published model,
-  as published;
+- `:published`: a measured value, published scaling, or published-model input, used as
+  published;
 - `:range`: a round value inside a published range, which is not itself a published
   number;
 - `:calibrated`: fitted in Briareus to the published data that the source names;
@@ -182,8 +182,8 @@ function material_library()
 end
 
 # Foils. Gold uses the static equivalent of `:gold_disk`. A `Material` used on every
-# path needs one number, since the flux response, the scenarios and the Monte Carlo
-# reference take a conversion independent of intensity, and a constant albedo keeps the
+# path needs one number, since the flux response, scenarios, and Monte Carlo reference
+# take a conversion independent of intensity, and a constant albedo keeps the
 # solve linear. Mid-Z elements use suggested ranges, with their midpoints as the values
 # (research notes, "Material defaults and their sources (2026-11-18)", "Decisions of
 # 2026-11-18").

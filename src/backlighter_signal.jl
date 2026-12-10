@@ -1,4 +1,4 @@
-# This file holds the backlighter physics: the He-α conversion efficiency CE(hν, I) with
+# This file contains the backlighter physics: the He-α conversion efficiency CE(hν, I) with
 # its uncertainty, filter attenuation, and the photometric chain from the laser power on a
 # foil to photons at a detector. See the research notes, "Backlighter conversion
 # efficiency and the photometric chain (2026-10-24)".
@@ -590,7 +590,7 @@ toward the detector. The chain has six steps:
      the setup is an imager of the object. The detector is at `distance`, so
      q = distance − p behind the pinhole. The fluence at each image point is
      `R · A_pinhole / q²`, where `R = E_e f / (4π A_e cos θ)` is the radiance of the foil
-     element seen through the pinhole and the object disk. The disk has radius `radius`,
+     element seen through the pinhole and object disk. The disk has radius `radius`,
      by default the projected radius of `object`, and is sampled as in
      [`line_of_sight`](@ref). `fluence` is the mean over the image points of the disk.
 5. **Filters.** The fluence is multiplied by the [`filter_transmission`](@ref) of

@@ -436,7 +436,7 @@ function _stl_facet(m::Mesh, t::Integer, s::Float64)
 end
 
 function _write_stl_binary(io::IO, solids, s::Float64)
-    # 80 header bytes, not starting with "solid", with the units and the names of the solids
+    # 80 header bytes, not starting with "solid", with the units and solid names
     header = Vector{UInt8}("Briareus.jl binary STL (units: mm/$s): " * join(first.(solids), ", "))
     nh = length(header)
     resize!(header, 80)

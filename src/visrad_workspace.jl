@@ -91,7 +91,7 @@ function _vrw_kv(line::AbstractString)
 end
 
 # A numeric parameter of VisRad object `name`. Without `default` the key is required: a
-# missing, empty or malformed value throws, naming the key and the object. With
+# missing, empty, or malformed value throws an error with the key and object names. With
 # `default`, a missing or empty value is replaced by it; a malformed one still throws.
 function _vrw_float(d, k, name)
     v = strip(get(d, k, ""))
@@ -449,15 +449,15 @@ end
 # to Blue Cone Power. Only under model 2 is the power column the total, and the blue cone
 # then carries 1 - f_G - f_R of it; the fractions apply whether or not those cones are
 # on.
-# The numbering and the on/off rule are read off the foil workspace, where four 1 TW
+# The numbering and on/off rule were measured on the foil workspace, where four 1 TW
 # beams with f_G = f_R = 0.05 (green off) deposit 3.60 TW.
 _vrw_blue_fraction(r) = round(Int, r.rg_model) == 2 ? 1 - r.power_green - r.power_red : 1.0
 
 # The power (TW) in the green (2ω) and red (1ω) cones of a raw beam row, 0 for a cone that
 # is off. Under model 1 the color column is the power, under model 2 a fraction of the
 # power column (the total) and under model 3 a fraction of the blue-cone power, which is
-# then the power column. The multiplier of the color and the random multiplier of the
-# beam apply as they do to the blue cone.
+# then the power column. The color multiplier and beam random multiplier apply as
+# they do to the blue cone.
 function _vrw_unconverted_power(r)
     model = round(Int, r.rg_model)
     ref = model == 1 ? 1.0 : model in (2, 3) ? r.power_blue : 0.0
@@ -479,10 +479,10 @@ A quad of a template collects the beams of the file that it stands for.
 VisRad gives the red and green powers under one of four models per beam: none, an
 absolute power (TW), a fraction of the total beam power (the rest is then in the 3ω
 cone, as `read_visrad_workspace` imports it) or a fraction of the blue-cone power. The
-power multiplier of each color and the random multiplier of the beam are applied as to
-the blue cone. The numbering of the models and the blue fraction of the third are
-measured on a workspace, and the treatment of the multipliers is assumed. A beam with unconverted light and no 3ω power has ratio 0 and a
-warning, since a ratio cannot carry its power.
+color power multiplier and beam random multiplier are applied as for the blue cone. The
+model numbering and the third model's blue fraction were measured on a workspace, and
+the multiplier treatment is assumed. A beam with unconverted light and no 3ω power gets
+ratio 0 and a warning, since a ratio cannot carry its power.
 """
 function visrad_unconverted(ws::VisRadWorkspace)
     byname = Dict(_vr_key(r.name) => _vrw_unconverted_power(r) for r in ws.rows)
@@ -565,7 +565,7 @@ chamber or to another component. The parameters that set the geometry and materi
 an object (its position, coordinate type and orientation angles, the lengths and mesh
 counts its primitive uses, the albedo, conversion and reflectivity values, and the
 radiosity and laser-deposition flags) are required: a missing or malformed one throws
-an `ArgumentError` naming the key and the object. Flags that only modify (normals
+an `ArgumentError` with the key and object names. Flags that only modify (normals
 flipped, wall thickness, time-dependent models, the key-point reference) default to 0,
 visibility to on and the color to gray; a malformed value of any key throws.
 
@@ -951,7 +951,7 @@ end
 VisRad's absorbed laser power per element of `target` (TW), from the direct laser power
 source of a computed workspace (`visrad_power_sources`). Each value is the source of a
 VisRad surface element (TW/cm²) times its area. This is the convention of
-`deposit(...).element`, so VisRad's and Briareus's depositions on the same target compare
+`deposit(...).element`, so the VisRad and Briareus depositions on the same target compare
 per element and per component (`sum(P[elements(target, :wall)])`).
 
 `target` must hold the workspace objects as `visrad_target(workspace)` or

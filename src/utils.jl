@@ -114,7 +114,7 @@ function _nnls(A::Matrix{Float64}, b::Vector{Float64})
     tol = 10 * eps() * max(m, n) * max(opnorm(A, 1), 1e-300) * max(norm(b, Inf), 1e-300)
     w = A' * b
     # Columns whose entry left the solution unchanged are skipped until the solution
-    # moves. For such a column the least-squares entry came out nonpositive at once, a
+    # moves. For such a column the least-squares entry was nonpositive from the start, a
     # gain at the rounding level.
     blocked = falses(n)
     for _ in 1:3n

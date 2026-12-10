@@ -527,9 +527,9 @@ function _group_albedos(t::Target, α::Vector{Float64}, spec, G::Integer)
     return A
 end
 
-# A cached factorization of the model to solve or precondition with. It is the one for `α`
-# when cached (`exact = true`), and otherwise the iterative preconditioner or the most
-# recent one.
+# A cached factorization of the model, used to solve or precondition. It is the
+# factorization for `α` when cached (`exact = true`), and otherwise the iterative
+# preconditioner or the most recent factorization.
 function _cached_lu(m::RadiationModel, α::Vector{Float64})
     c = m.cache
     lock(c.lock) do

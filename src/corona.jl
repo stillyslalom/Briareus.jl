@@ -1,7 +1,7 @@
 # Laser absorption in a static, spherically symmetric corona, for Stage 1 of polar direct
 # drive (reference/litreview/polar_direct_drive.md, decision 3b; research notes, "Corona
 # absorption operator"). Rays are refracted and absorbed by inverse bremsstrahlung; the
-# ray paths depend only on the profile and the impact parameter, so they are integrated
+# ray paths depend only on the profile and impact parameter, so they are integrated
 # once per profile, by radial quadrature, as harmonic kernels. A pointing change then
 # only reweights a fixed lattice of rays per beam and f-cone direction.
 
@@ -287,9 +287,9 @@ the point where it is absorbed (projected radially). In a spherical corona every
 stays in its plane and is fixed by its impact parameter, so the paths are integrated
 once, by radial quadrature (`panels` per pass), into harmonic kernels at the impact
 parameters of a square lattice of rays (`spacing`, mm) across each sub-beam, out to the
-outer radius of the profile. These depend on the profile, the lattice and the ports
-only, so one operator is valid for every aim, defocus, spot and power; the beam ports
-and f-numbers must not change after construction.
+outer radius of the profile. These depend only on the profile, lattice, and ports, so
+one operator is valid for every aim, defocus, spot, and power; the beam ports and
+f-numbers must not change after construction.
 
 `shells`, increasing radii (mm) from at most the first radius of the profile to at least
 its outer radius, resolves the absorption in radius as well: `deposit` then also gives the
@@ -419,7 +419,7 @@ per steradian and radius) and `radial[s]` the power absorbed in it (TW, the radi
 deposition profile); `sum(eachcol(shell_ylm)) ≈ ylm` and `sum(radial) ≈ sum(per_beam)`
 within round-off, and `√(4π) shell_ylm[1, s] ≈ radial[s]`. Without shells both are empty.
 
-The function is generic in the number type of the beams (aims, powers, defocus and spot
+The function is generic in the number type of the beams (aims, powers, defocus, and spot
 axes may be ForwardDiff duals); threads share the beams and the sums are taken in a fixed
 order, so the result does not depend on the number of threads.
 """

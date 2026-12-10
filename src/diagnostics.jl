@@ -627,7 +627,7 @@ end
 """
     diagnostic_table(def::DiagnosticDefinition; csv = identity) -> Dict{String,Any}
 
-The resolved definition as one standalone table, with no `extends`. It is the table of
+The resolved definition as a single standalone table, with no `extends`. It is the table of
 a definition file that [`diagnostic_definition`](@ref) converts back to the same
 definition. A session embeds its diagnostics this way, and `TOML.print` writes the table
 as a file. Each CSV path (absolute in `def`) is replaced by `csv(path)`, e.g. the name of
@@ -863,7 +863,7 @@ _peak_energy(c::DanteResponse) =
                                     c.response, c.solid_angle, c.E, c.R, c.field_of_view) : c
 
 # Channels are built once per content, since the responses are costly to build. The cache
-# is keyed on a copy of the channel tables, compared by content, and holds at most
+# is keyed on a copy of the channel tables, compared by content, and stores at most
 # `_CHANNEL_CACHE_SIZE` sets. A full cache is emptied.
 const _CHANNEL_CACHE = Dict{Any,Vector{DanteResponse}}()
 const _CHANNEL_CACHE_LOCK = ReentrantLock()

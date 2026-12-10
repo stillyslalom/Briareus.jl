@@ -153,7 +153,7 @@ only as finely as the mesh: a coarser mesh averages the hottest spot over more a
 reports a lower peak (on the dropped-bundle hohlraum, 8% lower at 0.45 mm than at 0.2 mm).
 
 `weight`, a function of a beam, counts the deposition of each beam times `weight(beam)`
-instead of all beams at their own powers: `0` leaves a beam out, so
+instead of counting every beam with weight 1: `0` leaves a beam out, so
 `weight = b -> b.group in (:outer44, :outer50) ? 1.0 : 0.0` gives the irradiance of the
 outer cones, and a picket energy over the beam power gives a fluence map (the deposition
 is linear in the power of each beam). The weighted deposition is one more deposit per
@@ -224,14 +224,15 @@ of the reference, the irradiance is held at that of the reference design, for ex
 pointing before a bundle was dropped; a
 number in TW/mm² sets another, measured on the same scale. The reference evaluation must be
 on the same target as the optimized scenario (a `subset` of it shares the target), with the
-same laser–plasma model (`lpi`, compared on every field, so that a model built alike passes)
-at the same time; otherwise evaluating the ceiling throws an `ArgumentError`. A reference
-evaluated without the CBET model of the scenario gives the peak and the stand-in scale of
-another quantity, and the ceiling would hold the design to a limit on that quantity, so the
-mismatch throws an error. Evaluate the reference in a scenario with the
-same model, e.g. `evaluate(remake(reference_scenario; lpi = scenario.lpi), beams)`. `weight`
-selects and weighs the beams that count, as in [`peak_irradiance`](@ref) (the outer cones
-only, or picket energies for a fluence ceiling), for the reference and the design alike.
+same laser–plasma model (`lpi`, compared on every field, so that an identically built
+model passes) at the same time; otherwise evaluating the ceiling throws an
+`ArgumentError`. A reference evaluated without the scenario's CBET model gives the peak
+and stand-in scale of another quantity, and the ceiling would hold the design to a limit
+on that quantity, so the mismatch throws an error. Evaluate the reference in a scenario
+with the same model, e.g. `evaluate(remake(reference_scenario; lpi = scenario.lpi),
+beams)`. `weight` selects and weighs the beams that count, as in
+[`peak_irradiance`](@ref) (the outer cones only, or picket energies for a fluence
+ceiling), in both the reference and design evaluations.
 
 The ceiling is on an absolute irradiance: where the power can fall (power scales,
 [`PowerScales`](@ref), or powers among the parameters) the optimizer can meet it by
@@ -332,8 +333,8 @@ end
 # Check that the reference evaluation of a constraint and the optimized scenario share the
 # laser–plasma model and, with a model, its time. Otherwise throw an `ArgumentError` that
 # names `who`. The models are compared on every field (`_same_model`) at each evaluation,
-# and identical models are equal at once. The check keeps no state, so the evaluations of
-# concurrent gradient chunks share nothing through it.
+# and identical models compare equal without a field comparison. The check keeps no
+# state, so the evaluations of concurrent gradient chunks share nothing through it.
 _check_model(::Nothing, who, ev::Evaluation) = nothing
 function _check_model(m::_ReferenceModel{L}, who::String, ev::Evaluation) where {L}
     s = ev.scenario
@@ -355,11 +356,12 @@ end
 # One method on an untyped argument, so the messages add no dispatch to the checks.
 Base.@nospecializeinfer _model_name(@nospecialize(m)) = m === nothing ? "none" : string(typeof(m)::DataType)
 
-# Test two laser–plasma models for structural equality, so that two models built alike
-# are the same model. They are equal when they are identical, or when they have one type
-# and equal fields, with arrays compared by their entries and dictionaries, strings,
-# numbers and symbols by `isequal`. The field comparison is generated per type, so models
-# of one concrete type with concretely typed fields are compared without dispatch.
+# Test two laser–plasma models for structural equality, so that two identically built
+# models count as the same model. They are equal when they are identical, or when they
+# have one type and equal fields, with arrays compared by their entries and dictionaries,
+# strings, numbers, and symbols by `isequal`. The field comparison is generated per type,
+# so models of one concrete type with concretely typed fields are compared without
+# dispatch.
 function _same_model(a, b)
     a === b && return true
     typeof(a) === typeof(b) || return false
@@ -398,7 +400,7 @@ of the evaluation, labeled by the beam name. The keep-out is any
 [`AbstractKeepOut`](@ref), such as an [`ApertureKeepOut`](@ref), a
 [`SphereKeepOut`](@ref) or a [`HardwareKeepOut`](@ref). A beam the keep-out does not
 apply to (clearance `Inf`) gives a component that is always met; a clearance of `-Inf` or
-`NaN` throws an `ArgumentError` naming the keep-out and the beam, as in
+`NaN` throws an `ArgumentError` with the keep-out and beam names, as in
 [`keepout_penalty`](@ref). The constraint replaces the penalty of the keep-out, so pass
 the keep-out to the `keepout` keyword of the objective or as a constraint, and to one of
 the two only.
@@ -409,15 +411,14 @@ than the keep-out accuracy against [`clearance`](@ref), a few micrometers). Give
 each of several keep-outs a distinct `name`.
 
 Where the limits conflict, `scale` is also the weight of the keep-out against the other
-constraints, because phase 1, the augmented Lagrangian and the least-violation design of
-[`PointingResult`](@ref) all trade normalized violations. At 1 mm, a beam 0.1 mm inside
-the keep-out weighs as much as a mode gate exceeded by 10% of itself or a ceiling 10% over
-its limit, with one component per beam. A smaller scale, e.g. a pointing tolerance of
-0.05 mm, makes the same shortfall weigh twenty times more. On a re-pointing whose
-gates conflicted with the keep-out and a ceiling, that change moved the violation from the
-keep-out onto the gates and the ceiling, and each of them ended several times further
-over. The
-scale should be chosen for the trade the design accepts.
+constraints, because the phase-1 search, augmented Lagrangian solver, and
+[`PointingResult`](@ref) least-violation design all trade normalized violations. At
+1 mm, a beam 0.1 mm inside the keep-out weighs as much as a mode gate exceeded by 10% of
+itself or a ceiling 10% over its limit, with one component per beam. A smaller scale,
+e.g. a pointing tolerance of 0.05 mm, makes the same shortfall weigh twenty times more.
+On a re-pointing whose gates conflicted with the keep-out and a ceiling, that change
+moved the violation from the keep-out onto the gates and ceiling, and each of them ended
+several times further over. The scale should be chosen for the trade the design accepts.
 
 The floor applies to each beam separately. In the augmented Lagrangian each beam
 component has a separate multiplier, which stays zero for a beam clear of its minimum, and
@@ -479,7 +480,7 @@ A ceiling on the laser light the named parts or components receive, the
 [`Constraint`](@ref) `light_fraction(ev, names...) ≤ limit`, labeled by the names.
 [`light_fraction`](@ref) is the light absorbed on the parts plus the light striking their
 outside, as a fraction of the delivered power. With a `reference` evaluation the limit is
-the light of the reference on the parts, so that a window or a shield receives no more
+the light of the reference on the parts, so that a window or shield receives no more
 light than in an accepted design. A number sets the fraction directly.
 
 `scale` sets the units of the violation: relative to the limit (the default) when the

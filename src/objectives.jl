@@ -183,7 +183,7 @@ separately. Penalties for clipping, missing and direct capsule illumination and 
 the mean flux `c_00/√(4π)`.
 
 With `reference` (a coefficient vector from `flux_ylm`, e.g. of a tuned design before a
-change to the target or the beams), the modes and components measure the departure of
+change to the target or beams), the modes and components measure the departure of
 `c_lm/c_00` from `c_lm/c_00` of the reference instead of from zero, so the objective
 restores a known-good drive shape.
 
@@ -323,7 +323,7 @@ nonuniformity at the start as 1.
 """
 face_nonuniformity(ev::Evaluation) = _face_terms(ev)[2]
 
-# The area mean and the RMS nonuniformity of the observed face's flux.
+# Returns the area mean and RMS nonuniformity of the observed face's flux.
 function _face_terms(ev::Evaluation)
     H = face_flux(ev)
     A = ev.scenario.target.elem_area[ev.scenario.observed]

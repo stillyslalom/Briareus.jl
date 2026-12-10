@@ -40,8 +40,8 @@ The connected pieces of a mesh, largest area first, where patches that share a v
 belong to one piece. Vertices are first welded by position, to `tol` times the extent of
 the mesh, as [`orient_mesh`](@ref) welds them. A piece whose file duplicates the
 vertices along a seam therefore stays whole. The patches of each piece are kept, in their
-order. A CAD assembly stored as one mesh, such as a target holder with its shields,
-sombreros and arms, splits into its parts this way, where [`split_mesh`](@ref) needs a
+order. A CAD assembly stored as a single mesh, such as a target holder with its shields,
+sombreros, and arms, splits into its parts this way, where [`split_mesh`](@ref) needs a
 position test.
 """
 function connected_pieces(m::Mesh; tol = 1e-9)
@@ -105,8 +105,8 @@ function _triangle_patch(m::Mesh)
 end
 
 # Returns the edges between patches, as undirected welded edge => [(patch, +1 if traversed
-# from the lower to the higher vertex id, else -1)], over every triangle edge that is not
-# interior to its patch.
+# from the lower to the higher vertex id and -1 otherwise)], over every triangle edge that
+# is not interior to its patch.
 function _patch_edges(m::Mesh, id)
     owner = _triangle_patch(m)
     edges = Dict{Tuple{Int,Int},Vector{Tuple{Int,Int}}}()
@@ -345,9 +345,9 @@ cannot shorten such strips, since it only groups whole facets. The steps are:
    CAD faces, are split there, so faces that meet along an edge are connected.
 2. Every facet is split, in its plane, into triangles with edges of at most `size / 3`.
    An edge gets the same points from both facets that share it, so the refined
-   triangulation is conforming. Parallel edges longer than that are the sides of the
-   strips of a wall, the generators of a cylinder or an extrusion to within 0.25°. They
-   and the diagonals of their strips are cut where they cross a common family of planes
+   triangulation is conforming. Edges longer than that and parallel to within 0.25° are
+   wall strip sides, such as the generators of a cylinder or extrusion. These edges and
+   the diagonals of their strips are cut where they cross a common family of planes
    across them. Neighboring strips are therefore cut at the same places, and a cut
    across a strip is one straight chord. Other edges are divided equally.
 3. The refined triangles are clustered. Seeds `0.85 size` apart (a Poisson-disk sample)
@@ -373,7 +373,7 @@ Facets of zero area (height below 1e-12 of their longest edge) and triangles out
 every patch are dropped. Slivers thinner than 1e-6 of their length have no orientation
 to keep and join any neighboring element. The patches of the input do not constrain the
 elements, but its windings do, so the input should be oriented first. Faces narrower
-than `size`, such as the end of a wall or a fillet, give elements as narrow. Elements on
+than `size`, such as wall ends or fillets, give elements as narrow. Elements on
 a faceted curved wall keep its faceting, and a facet of width w on radius R lies up to
 w²/8R off the true surface.
 """
@@ -471,7 +471,7 @@ end
 # Cutting planes shared by parallel segments. Segments longer than `h` whose directions
 # lie within `angle` degrees of one another form a family, cut by the planes ⟂ `u` at
 # `s0 + k g` (g ≤ h). These are the long sides of the strips of a wall, since the
-# generators of a cylinder or an extrusion are parallel. The diagonals of the strips are
+# generators of a cylinder or extrusion are parallel. The diagonals of the strips are
 # cut in the same way (below). Each such segment gets its points where it crosses the
 # planes, so neighboring strips are cut at the same places whatever their lengths and
 # ends. A cut across a strip is then one straight chord, since the long sides and the
@@ -479,7 +479,7 @@ end
 # line up. The diagonal of a strip is longer than its sides and can take one point more,
 # which staggers every cut across the strips. The tolerance is tight: the diagonals of
 # neighboring strips of a 48-sided can are 0.5° apart and must not form separate
-# families. Converging strips, such as a fan or a cone, keep equal spacing, which lines
+# families. Converging strips, such as fans or cones, keep equal spacing, which lines
 # up when their edges are equally long.
 struct _PlaneFamily
     u::Vec3
@@ -798,7 +798,7 @@ end
 # (`_cluster_elements`), so their cuts across the strips follow the planes. The cuts are
 # then straight and shared by the elements on either side, whereas nearest-seed growth
 # staggers them by a plane or two between neighboring strips. Returns the zones and, per
-# zone, the direction of the family and the length of the band.
+# zone, the family direction and band length.
 function _band_zones(P, tris, chains, rtris, parent, fam, families, size)
     zone = zeros(Int, length(rtris))
     bands = [(u = F.u, len = F.m * F.g) for F in families for _ in 1:F.nb]
@@ -1064,7 +1064,7 @@ function _cluster_elements(P, rtris, size::Float64, angle::Float64; iterations::
     end
     # The piece of a sliver strip in a band (its refined triangles in one zone, with
     # `unit` giving the strip of each, narrower than size/5 on average) goes whole to the
-    # element that holds most of its area. Element sides then run along strip edges and
+    # element that contains most of its area. Element sides then run along strip edges and
     # do not cut through strips. The pieces of wider strips stay divided.
     if !isempty(unit)
         strip = unit
@@ -1332,7 +1332,7 @@ function _on_segment(p, v, q)
     return norm(cross(d, v - p)) <= 1e-10 * sum(abs2, d) && dot(v - p, q - v) > 0
 end
 
-# Returns the outline of a set of triangles as one counterclockwise vertex loop, or
+# Returns the outline of a set of triangles as a single counterclockwise vertex loop, or
 # `nothing` when it is not a single simple loop.
 function _outline(rtris, ts)
     edges = Set{Tuple{Int,Int}}()

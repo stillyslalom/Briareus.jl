@@ -37,16 +37,16 @@ beams in the volume.
 
 `normalize` sets the factors ``\\lambda``. With `:none` they are 1, and the gains are those
 of the zones as calibrated for the reduced model, a different geometry. With
-`:reference` (set by passing `reference`, a vector of beams that holds every beam by
-name), the factors of each pair of groups (cones) and each of the two regions are solved,
-with the beams at the aims of the reference pointing and the powers, Δλ and plasma of the
-call, so that each region exchanges between each pair of groups what the corresponding
+`:reference` (set by passing `reference`, a vector of beams that contains every beam by
+name), the factors for each group (cone) pair and each of the two regions are solved with
+the beams at the reference-pointing aims and with the call's powers, Δλ, and plasma, so
+that each region exchanges between each pair of groups what the corresponding
 zone of `zones` exchanges in the reduced model (to `rtol`). The factors then apply to the
 beams at the aims of the call. A pair of groups that the reduced zone does not exchange
 (below 10⁻⁹ of the power), or exchanges the other way at unit factors, keeps the factor 1:
 with a throat, for example, the outer cones of equal Δλ exchange in the inside region,
-where the flow reaches and the stagnant inside zone has no exchange to match. Each cell's exchange takes at most `1 / nsteps` of the layer per
-RK4 step.
+where the flow reaches and the stagnant inside zone has no exchange to match. Each cell's
+exchange takes at most `1 / nsteps` of the layer per RK4 step.
 
 `polarization` is `nothing` (the zones' polarization, smoothed by default: the average
 ``(1 + \\cos^2\\theta)/4`` of two beams of random linear polarizations at angle ``\\theta``)

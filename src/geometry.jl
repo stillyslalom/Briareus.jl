@@ -51,7 +51,7 @@ end
 """
     add_polygon!(mesh, poly; facing = nothing)
 
-Appends the convex planar polygon `poly` as one fan-triangulated patch. If `facing` is
+Appends the convex planar polygon `poly` as a single fan-triangulated patch. If `facing` is
 a vector, the winding is reversed when needed so the front normal of the patch points along
 `facing`.
 """
@@ -199,9 +199,9 @@ DiskSurface(; center = (0.0, 0.0, 0.0), normal = (0.0, 0.0, 1.0)) =
     surface_point(surface, p) -> (point, normal)
 
 Returns the projection of `p` onto the surface and the outward unit normal at that
-point. The projection is radial from the center or the axis. On a torus it is radial
+point. The projection is radial from the center or axis. On a torus it is radial
 from the spine inside the tube and from the axis outside it. The normal points away from
-the center, the axis or the spine.
+the center, axis, or spine.
 """
 function surface_point(s::SphereSurface, p)
     d = normalize(p - s.center)
@@ -481,7 +481,7 @@ end
 # measured from the equator outward (`_torus_foot`). The surface element is
 # r (R + r cos ψ) dψ dφ, so by Green's theorem the patch has area
 # r |∮ (R ψ + r sin ψ) dφ|. Along a straight edge, dφ/dt = C/|u|² as on the cylinder. ψ is
-# smooth wherever the edge stays off the spine and the axis and on one side of the tube
+# smooth wherever the edge stays off the spine and axis and on one side of the tube
 # circle, and pieces are split where the edge crosses it. ∮ is computed by Gauss–Legendre
 # on pieces no longer than half the smaller of r and the distance of the edge from the
 # axis. On such a piece the nearest singularity lies outside the Bernstein ellipse of
@@ -570,7 +570,7 @@ end
 
 Splits a mesh by patch. `keep(centroid)` is called with the area-weighted centroid of
 each patch, and the patch goes to `selected` when it returns true and to `rest`
-otherwise. Use it to cut a port or a window out of a surface and make it an `aperture`.
+otherwise. Use it to cut a port or window out of a surface and make it an `aperture`.
 """
 function split_mesh(m::Mesh, keep)
     a, b = Mesh(), Mesh()

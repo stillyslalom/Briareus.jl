@@ -85,10 +85,10 @@ function BeamEnvelope(b::Beam; intensity = nothing, peak_fraction = nothing,
                         ρ * ForwardDiff.value(b.spot.b), 1 / (2b.fnumber), Float64(margin))
 end
 
-# The envelope of one beam as the keep-outs and the design rules use it, in the number
-# type `T` of the quantities that carry derivatives. It holds the best focus, the unit
-# axis `k`, the spot axes, the semi-axes `A` and `B` of the contour at best focus, the
-# slope `cone` of the f-cone and the `margin`.
+# The envelope of one beam as used by the keep-outs and design rules, in the number type
+# `T` of the quantities that carry derivatives. The fields are the best focus, unit axis
+# `k`, spot axes, best-focus contour semi-axes `A` and `B`, f-cone slope `cone`, and
+# `margin`.
 struct _BeamConeFrame{T}
     focus::SVector{3,T}
     k::Vec3
@@ -312,8 +312,8 @@ end
 """
     ClearanceRow
 
-One pair of a beam and a hardware component. "Worst" values are taken over the error set
-of pointing, target offset, hardware tolerance and focus:
+One (beam, hardware component) pair. "Worst" values are taken over the error set
+of pointing, target offset, hardware tolerance, and focus:
 
 - `clearance` — worst-case signed distance to the beam envelope (mm), negative for
   overlap
@@ -342,7 +342,7 @@ end
 """
     ClearanceReport
 
-The result of `clearance`. It holds one `ClearanceRow` per beam and hardware component
+The result of `clearance`. It contains one `ClearanceRow` per beam and hardware component
 and the envelope, error-set and threshold settings; see `violations` and
 `min_clearance`. `canceled` is true when a `clearance` callback stopped the check early.
 `rows` then hold only the beams completed before the cancel, which are the leading beams
@@ -461,7 +461,7 @@ is given, the core power comes from it.
 **Progress and cancel.** With a `callback`, beams are checked in batches of `batch` in
 input order. `callback((; done, total))` is called with the number of beams completed,
 once with `done = 0` before any work and then after each batch. Returning `true`
-cancels the check. `clearance` then returns at once with the rows of the completed beams
+cancels the check. `clearance` then returns immediately with the rows of the completed beams
 and `canceled = true` in the report. A `true` returned after the last batch is
 ignored. The
 callback always runs on the calling task, never on a worker thread, so it may touch
@@ -704,8 +704,8 @@ function _cone_mean_intensity(f::BeamFrame, ds, x)
     return acc / length(ds)
 end
 
-# Returns the core envelope, the contour at thr/N for N spot components, and the wing
-# contour radii.
+# Returns the core envelope, wing contour radii, and contour at thr/N for N spot
+# components.
 function _envelopes(b::Beam, wings; intensity, peak_fraction, enclosed, margin)
     N = 1 + length(wings)
     P = b.power
@@ -720,7 +720,7 @@ function _envelopes(b::Beam, wings; intensity, peak_fraction, enclosed, margin)
     return [core], wingc
 end
 
-# Returns the signed distance to the union of the core envelope and the wing disks. Each
+# Returns the signed distance to the union of the core envelope and wing disks. Each
 # wing disk is grown by the f-cone and by the margin of the core envelope.
 function _envelope_union_distance(envs, wingc, x)
     env = envs[1]

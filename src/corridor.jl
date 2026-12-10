@@ -226,7 +226,7 @@ end
 """
     CorridorMap
 
-The keep-outs of a shot sampled over a sphere or a plane, as [`corridor_map`](@ref)
+The keep-outs of a shot sampled over a sphere or plane, as [`corridor_map`](@ref)
 returns them.
 
 - `surface` — `:sphere` or `:plane`
@@ -360,7 +360,7 @@ and with the same keywords and defaults:
 
 A beam distance is measured in the plane through the sample normal to the beam, as the
 rules measure it, and a sight-line distance in three dimensions. A margin is the distance
-less the errors and the required clearance, so a sample is open where its margin is
+less the errors and required clearance, so a sample is open where its margin is
 positive. Beams upstream and downstream of best focus both count. The map is computed
 without a target and applies to any kind of experiment. `beams` may be empty.
 
@@ -577,11 +577,11 @@ A vector drawing (SVG) of a [`CorridorMap`](@ref). A sphere is drawn as two pola
 on the right. The radius on a disk is proportional to the angle from the pole of that
 hemisphere, and the azimuth runs counterclockwise from the right on both, so the right
 disk shows its hemisphere as seen through the sphere from the side of the polar axis. A
-plane is drawn as one square with `p` to the right and `q` up. The samples are filled by
-[`corridor_fills`](@ref): 3ω light, 1ω light, a line of sight, and the open region in two
-shades, the darker one where the margin is below `tight` (mm). Rings mark every 30° of
-polar angle. The text of the drawing is the same for the same map: coordinates are written
-with two decimals.
+plane is drawn as a single square with `p` to the right and `q` up. The samples are
+filled by [`corridor_fills`](@ref): 3ω light, 1ω light, a line of sight, and the open
+region in two shades, the darker one where the margin is below `tight` (mm). Rings mark
+every 30° of polar angle. The drawing text is the same for the same map, because
+coordinates are written with two decimals.
 """
 function corridor_map_svg(m::CorridorMap; size::Integer = 480, tight::Real = 1.0)
     size >= 100 || throw(ArgumentError("size must be at least 100 pixels"))

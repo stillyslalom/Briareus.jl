@@ -727,7 +727,7 @@ end
 # Equal-weight points on the unit disk, the center plus rings of 6, 12, 18, … points,
 # with each ring at the rms radius of its equal-area annulus. The radii are then scaled
 # so that the set reproduces the second moment of the disk, ⟨r²⟩ = 1/2, exactly. The
-# defocused spot of the deposition operator and the ray trace, a sum over these
+# defocused spot in the deposition operator and ray trace, a sum over these
 # directions, then grows at the exact geometric-optics rate.
 function _disk_quadrature(n)
     n <= 1 && return [(0.0, 0.0)]

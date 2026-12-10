@@ -1,5 +1,5 @@
 # This file parameterizes pointing in frames. Each aim is given in the local coordinates
-# (u, v, w) of a frame per beam, such as the frame of a foil, an entrance hole or a port.
+# (u, v, w) of a frame per beam, such as a foil, entrance-hole, or port frame.
 # The non-aim fields are those of `GroupPointing`.
 
 const _FRAME_FIELDS = (:u, :v, :w, :defocus, :power, :spot, :dlambda)

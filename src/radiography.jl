@@ -25,7 +25,7 @@ image.
 
 The optic is one of:
 - **Pinhole imaging** (`pinhole`, diameter mm, at `pinhole_distance` p mm from
-  `center`): each image point views the foil through the pinhole and the object point,
+  `center`): each image point views the foil through the pinhole and object point,
   at magnification `M = (distance − p)/p`. The point-spread function is that of the
   x-ray imager ([`XrayImager`](@ref)). It combines the penumbra `d(1 + 1/M)` and a
   Gaussian of the diffraction at the line energy and the detector pixel, on the object
@@ -45,8 +45,8 @@ of sight, `tan α = ρ/p`, with radiance `R`. The étendue between the pinhole a
 detector area `dA_d` at the end of the ray is `A cos α · dA_d cos α / D²`, with
 `D = (L − p)/cos α` the pinhole–detector distance along the ray. The fluence is
 therefore `R A cos⁴α/(L − p)²`, the on-axis value times `cos⁴α`. The factor combines the
-projected pinhole area, the inverse square of the longer distance and the incidence
-cosine on the detector. In point projection, the fluence `E_e f(cos θ)/(4π r²)` of each
+projected pinhole area, inverse-square falloff over the longer distance, and detector
+incidence cosine. In point projection, the fluence `E_e f(cos θ)/(4π r²)` of each
 foil element, at its distance `r` from the detector point, is multiplied by the
 incidence cosine of the ray on the detector, `r̂ · d̂`. On the axis the pinhole factor
 is exactly 1. In point projection the incidence cosines differ from 1 by the angular

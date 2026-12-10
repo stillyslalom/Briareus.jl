@@ -1,5 +1,6 @@
-# This file solves the constrained pointing problem: the augmented Lagrangian loop, the
-# multiplier fit at the solution, phase 1 on the infeasibility and the relaxations.
+# The functions in this file solve the constrained pointing problem with an augmented
+# Lagrangian loop. They also fit the multipliers at the solution, run phase 1 on the
+# infeasibility, and compute the relaxations.
 
 # Concatenate the normalized violations of all constraints at `ev`, as Float64.
 _all_violations(cs::Tuple, ev) =
@@ -53,14 +54,14 @@ end
 # subproblem, which is the premise of the penalty test (ALGENCAN's step 1, and the inner
 # tolerance ω_k of Conn, Gould and Toint, SIAM J. Numer. Anal. 28, 545, 1991). After a
 # capped run that ends above the limits, the multipliers are updated as after any inner
-# run, but the penalty, the inner tolerance and the reference V of the penalty test are
-# held, so that a cap never grows the penalty toward the infeasible verdict. A capped run
+# run, but the penalty, inner tolerance, and penalty-test reference V are held, so that a
+# cap never grows the penalty toward the infeasible verdict. A capped run
 # that ends within the limits takes the usual test, and `capped` counts both kinds.
 #
 # The largest normalized violation of the reported rows is recorded at the start, at
 # phase 1's design and after every inner run. A run that ends with a violation above
 # `feasibility` returns the iterate of least violation (`least_violation`), whether the
-# penalty ceiling, `outer`, the budget, the time limit or the callback stopped it. The
+# penalty ceiling, `outer`, budget, time limit, or callback stopped it. The
 # latest iterate within the limits is kept as `last_feasible`.
 Base.@nospecializeinfer function _constrained_pointing(
         s::_AbstractScenario, @nospecialize(objective), @nospecialize(cs::Tuple), x0, xs, lower, upper;
@@ -104,7 +105,7 @@ Base.@nospecializeinfer function _constrained_pointing(
         rec1.violation <= feasibility && (feas = rec1)
         if r1.verdict || (r1.stopped && !r1.feasible)
             # The problem is infeasible, because phase 1 converged above `feasibility`, or
-            # the budget, the time limit or the callback stopped phase 1 before it reached a
+            # the budget, time limit, or callback stopped phase 1 before it reached a
             # design within the limits. The result is the design of least violation, which
             # is the phase-1 design unless the start has less violation.
             xr = least.x
@@ -187,7 +188,7 @@ Base.@nospecializeinfer function _constrained_pointing(
         end
         # An inner run ended by its cap (`iterations`, `inner_evaluations`) leaves its
         # subproblem unsolved. Above the limits, the multipliers are updated, and the
-        # penalty, the tolerance and the reference of the penalty test are held. A V that
+        # penalty, tolerance, and penalty-test reference are held. A V that
         # has not halved after such a run measures the cap, and a growing penalty would
         # lead to the infeasible verdict. Within the limits the usual test applies, since V
         # is then the complementarity and no verdict can follow.
@@ -320,8 +321,8 @@ Base.@nospecializeinfer function _active_set_multipliers(s::_AbstractScenario, @
     return (; λ, gradients = (gf, gL), stationarity = maximum(i -> abs(gL[i]), free; init = 0.0))
 end
 
-# Stack the objective and the normalized violations of the constraints at `ev`. These are
-# the rows of the Jacobian of `_active_set_multipliers`.
+# Stack the objective and normalized constraint violations at `ev`. They form the rows of
+# the `_active_set_multipliers` Jacobian.
 struct _KKTValues{O,C<:Tuple}
     objective::O
     constraints::C

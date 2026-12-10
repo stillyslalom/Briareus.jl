@@ -1,6 +1,7 @@
-# Review packets: the 1ω review of a target and the rules-of-engagement sheet of a shot,
-# each as one self-contained HTML page with its tables and vector drawings, and as a
-# folder of files (HTML, CSV, SVG, JSON) for a reviewer without the package.
+# The functions in this file write review packets for the 1ω review of a target and the
+# rules-of-engagement sheet of a shot. Each packet is written both as a single
+# self-contained HTML page with its tables and vector drawings and as a folder of files
+# (HTML, CSV, SVG, JSON) for a reviewer without the package.
 
 const _OMEGA1_RULES = (:clearance_1w, :management_1w, :diagnostic_1w)
 const _DISPOSITION_ORDER = (:fail, :review, :specular_clear, :curved_safe, :tight, :clear)
@@ -101,13 +102,19 @@ _packet_setting(v) = v isa AbstractVector || v isa Tuple ? join(v, " ") : string
 """
     omega1_review_html(review; title = "1ω review", generated = nothing, images = Dict()) -> String
 
-The 1ω review ([`Omega1Review`](@ref)) as one self-contained HTML page: the counts of the
-check by rule and status, the 1ω checks of each part (counts by status and the least
-margin, with its beam), each failing or tight approach with the drawing of its slice
-([`omega1_slice_svg`](@ref)) and its margin terms, the reflection records, the
-disposition of the hardware per component, every row of the check in a table that sorts
-on a click of a column head, and the settings and the checks that were not made. The
-page refers to no other file and to nothing on the network.
+Return the 1ω review ([`Omega1Review`](@ref)) as a single self-contained HTML page. The
+page contains:
+
+- check counts by rule and status;
+- 1ω checks per part, with counts by status and the least margin with its beam;
+- every failing or tight approach, with its slice drawing ([`omega1_slice_svg`](@ref))
+  and margin terms;
+- reflection records;
+- hardware disposition per component;
+- all check rows, in a table that sorts on a click of a column head;
+- settings, and the checks that were not made.
+
+The page refers to no other file and to nothing on the network.
 
 `images` maps the index of an approach in `review.items` to the `src` of a picture shown
 beside its slice, such as a rendered view as a `data:` URI. Such a picture needs a
@@ -323,16 +330,20 @@ _roe_tier_rank(t::Symbol) = t === :red ? 0 : t === :amber ? 1 : 2
     roe_html(report, beams = nothing; title = "Beam rules of engagement", notes = String[],
              generated = nothing) -> String
 
-The rules-of-engagement sheet of a report ([`ROEReport`](@ref)) as one self-contained
-HTML page: the criteria with their thresholds and nominal values, a summary of each role
-and kind (the units in each tier, the green units that may drop together and the
-criterion that binds most of the units held back), the chamber port map
-colored by tier ([`port_map_svg`](@ref), drawn when the `beams` of the scan are given),
-and for each role the multiple-outage budget and a table of the units from critical to
-auto-drop with the binding criterion, its score against the thresholds, the scores on
-every criterion, the companion drop and the pair caveats. The tables sort on a click of a
-column head. `notes` are lines shown under the criteria, such as how the criteria were
-chosen. `generated` is a line for the foot of the page. Without it the page of the same
+Return the rules-of-engagement sheet of a report ([`ROEReport`](@ref)) as a single
+self-contained HTML page. The page contains:
+
+- criteria with their thresholds and nominal values;
+- summary for each role and kind, with tier units, green units that may drop together,
+  and the criterion that binds most held-back units;
+- chamber port map colored by tier ([`port_map_svg`](@ref)), drawn when the scan
+  `beams` are given;
+- multiple-outage budget and unit table for each role, from critical to auto-drop.
+
+Each table row lists a unit's binding criterion and threshold score, per-criterion
+scores, companion drop, and pair caveats. The tables sort on a click of a column head.
+`notes` are lines shown under the criteria, such as how the criteria were chosen.
+`generated` is a line for the foot of the page. Without it the page of the same
 report is the same text. The page refers to no other file and to nothing on the network.
 """
 function roe_html(r::ROEReport, beams::Union{Nothing,AbstractVector{<:Beam}} = nothing;

@@ -1,7 +1,7 @@
 # This file defines capture and clearance rules as quantities of an evaluation, for
 # objectives and constraints written by hand. Each rule is a pure function of the
 # evaluation or of its beams, generic in the number type and thread-safe. Each has a
-# natural limit, such as a ceiling or a floor on a fraction, or a minimum clearance.
+# natural limit, such as a ceiling or floor on a fraction, or a minimum clearance.
 
 """
     direct_fraction(ev) -> Real
@@ -102,14 +102,15 @@ best focus the distance is convex (a convex function of the transverse position 
 linear one of the axial), and it has no stationary point inside the triangle except on
 the medial strip, where it is not differentiable: the segment of the major axis between
 `±(A² − B²)/A` (the axis itself for a round spot) swept along the beam, at least
-`B²/A` inside the envelope. So the minimum lies on the triangle edges, their crossings
-with the medial strip, or their cuts by the landing plane, each split at best focus:
-line segments on which the distance is convex. The triangles are grouped in spatially
-compact clusters of up to 16; clusters and segments are taken best first by a lower
-bound (the circumscribed circle and the homothetic ellipse through the center of a cluster
-or the midpoint of a segment, less the Lipschitz constant `√(1 + 1/(2F)²)` times its radius
-or half length), and each segment is minimized by a safeguarded root search on the
-derivative, until the bound reaches the smallest value found. The result is the exact
+`B²/A` inside the envelope. So the minimum lies on a line segment of one of three kinds:
+triangle edges, edge crossings with the medial strip, and edge cuts by the landing plane.
+Each segment is split at best focus, and the distance is convex on every piece. The
+triangles are grouped in spatially compact clusters of up to 16; clusters and segments
+are taken best first by a lower bound (the circumscribed circle and the homothetic
+ellipse through the center of a cluster or the midpoint of a segment, less the Lipschitz
+constant `√(1 + 1/(2F)²)` times its radius or half length), and each segment is
+minimized by a safeguarded root search on the derivative, until the bound reaches the
+smallest value found. The result is the exact
 minimum to about 1e-12 mm.
 
 The tolerance term `−r·tan α` is concave in the point. With it the minimum still lies off
@@ -324,8 +325,8 @@ function _hardware_closest(clusters::Vector{_TriangleCluster}, τ::_TaLISTol, ef
                            s_stop::Float64, aim::Vec3)
     L = sqrt(1 + ef.cone^2)
     # Search best first over the clusters, bounded by their spheres, and the segments of
-    # the opened clusters. Each heap entry contains the bound, the ends, the balancing
-    # direction, whether the entry is a medial-strip crossing, and the cluster.
+    # the opened clusters. Each heap entry contains the bound, ends, balancing direction,
+    # medial-strip crossing flag, and cluster.
     heap = Tuple{Float64,Vec3,Vec3,Vec3,Bool,Int}[]
     for (i, c) in enumerate(clusters)
         _axial(ef, c.center) - c.radius > s_stop && continue
@@ -382,8 +383,7 @@ end
 
 # Push onto `segs` the segments of cluster `c` on which the minimum of the envelope
 # distance over its triangles upstream of `s_stop` lies (see `HardwareKeepOut`). Each
-# entry contains the bound, the ends, the balancing direction, and whether the segment is
-# a medial-strip crossing.
+# entry contains the bound, ends, balancing direction, and medial-strip crossing flag.
 function _cluster_segments!(segs, cl::_TriangleCluster, ef::_BeamConeFrame{Float64}, s_stop)
     for (p, q) in cl.edges
         _segment_pieces!(segs, ef, s_stop, p, q, q - p, false)

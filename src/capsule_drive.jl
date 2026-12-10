@@ -136,7 +136,7 @@ function (d::CapsuleDrive)(t::Real)
             mband_flux = mf, mband_modes = mm, mband_ylm = my)
 end
 
-# Returns the flux and the ratios at t, interpolating the moments a₀ × ratio.
+# Returns the flux and ratios at t, interpolating the moments a₀ × ratio.
 function _drive_ratios(time, flux, R, t)
     a = [_interp(time, view(R, q, :) .* flux, t) for q in axes(R, 1)]
     f = _interp(time, flux, t)

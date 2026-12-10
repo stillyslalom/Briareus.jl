@@ -158,8 +158,8 @@ _box_corners(lo, hi) = (Vec3(lo[1], lo[2], lo[3]), Vec3(hi[1], lo[2], lo[3]), Ve
 # Returns what occludes the shaft between clusters a and b, as an `_HOcc`. The result is
 # one of:
 # - nothing that could occlude a segment between them;
-# - only facets of up to 8 components with a certificate. The certificates are the balls
-#   of a convex part, a planar part, and the axisymmetric bounds of a cylinder or cone.
+# - only facets of up to 8 components with a certificate. The certificates cover
+#   convex parts (balls), planar parts, and cylinders or cones (axisymmetric bounds).
 #   `_hcert_verdict` decides each segment or leaves it to the ray;
 # - a facet of another component.
 #
@@ -288,7 +288,7 @@ function _hball_whole(opts, c, a::_HCluster, b::_HCluster)
     return _box_distance(ctr, a.bmin, a.bmax) > rout && _box_distance(ctr, b.bmin, b.bmax) > rout
 end
 
-# A planar component, such as a washer, a disc or a foil. Every facet lies within `tp` of
+# A planar component, such as a washer, disc, or foil. Every facet lies within `tp` of
 # the plane n·(x - c) = 0, with in-plane basis (u, v) and in-plane distances from c within
 # [rlo, rhi]. Its facets as seen in the plane (inward edge lines, radial range) are binned
 # on a polar grid (nθ × nρ from ρ0 by dρ, CSR `start`/`idx`). Each facet is placed in the

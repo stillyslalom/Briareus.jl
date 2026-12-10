@@ -185,8 +185,8 @@ function line_of_sight(t::Target, los; foil::Symbol = :backlighter,
     isempty(foil_tris) && throw(ArgumentError("the foil :$foil has no triangles"))
 
     disk = _disk_samples(c, d, a, nrings)
-    # Each ray holds its origin on the foil, direction, tmax and whether it leaves the
-    # front.
+    # Each ray stores its origin on the foil, direction, tmax, and a flag for whether it
+    # leaves the front.
     rays = Tuple{Vec3,Vec3,Float64,Bool}[]
     far = 4 * (t.scale + norm(c)) + 1
     covered = 0

@@ -55,8 +55,9 @@ nif_gold(; albedo = WallLossAlbedo(), conversion = nif_conversion()) = Material(
 """
     nif_uranium(; albedo = du_wall_loss(), conversion = nif_conversion())
 
-The Au-lined depleted-uranium wall of a NIF drive history (HYBRID-E's):
-[`du_wall_loss`](@ref)`()` and the rising [`nif_conversion`](@ref)`()` of its gold liner.
+The Au-lined depleted-uranium wall used in NIF drive histories such as HYBRID-E. It
+combines [`du_wall_loss`](@ref)`()` with the rising [`nif_conversion`](@ref)`()` of the
+gold liner.
 """
 nif_uranium(; albedo = du_wall_loss(), conversion = nif_conversion()) = Material(:DU; albedo, conversion)
 """

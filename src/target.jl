@@ -1,4 +1,4 @@
-# This file defines target components and the assembled `Target`, which holds the elements
+# This file defines target components and the assembled `Target`, which stores the elements
 # and a ray-casting BVH.
 
 """

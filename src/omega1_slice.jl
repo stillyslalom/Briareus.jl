@@ -71,11 +71,17 @@ end
 """
     omega1_slice_svg(slice; size = 480) -> String
 
-A vector drawing (SVG, `size` pixels square) of an [`omega1_slice`](@ref): the 10% contour
-of the 1ω footprint as a solid outline, the worst-case square dashed over a tint, the
-cross-section of the hardware in black, the caliper with its length, and a scale bar. `p`
-runs to the right and `q` up. The text of the drawing is the same for the same slice:
-coordinates are written with three decimals.
+Return a vector drawing (SVG, `size` pixels square) of an [`omega1_slice`](@ref). The
+drawing contains:
+
+- 10% contour of the 1ω footprint, as a solid outline;
+- worst-case square, dashed over a tint;
+- hardware cross-section, in black;
+- caliper and its length;
+- scale bar.
+
+`p` runs to the right and `q` up. The drawing text is the same for the same slice,
+because coordinates are written with three decimals.
 """
 function omega1_slice_svg(sl; size::Integer = 480)
     size >= 100 || throw(ArgumentError("size must be at least 100 pixels"))

@@ -42,7 +42,7 @@ function mode_sensitivity(s::Scenario, beams::AbstractVector{<:Beam}; lmax::Inte
 end
 
 # Returns the derivatives of the shape c_i/c_1 with respect to the three errors of each
-# beam, and the shape. The shape holds the first `nm` coefficients of the contracted
+# beam, and the shape. The shape contains the first `nm` coefficients of the contracted
 # response `R`, which is the `ylm_response` or `moment_response` of the scenario. The
 # function is generic in the number type of the beams, so robust objectives can pass
 # nested duals. With `axial`, each beam gets a fourth column for the aim moved along the
@@ -367,9 +367,9 @@ components, measured, predicted, residual, sources, resolved, beams, J, c)`:
   `Vec3` in mm;
 - `positioning`: the inferred common displacement of every aim relative to the target.
   The target therefore lies at minus this vector from where the beams are aimed.
-- `x`, `sigma`, `prior_sigma`, `covariance`, `names`: all errors as one vector, with
-  their posterior and prior rms, the posterior covariance and labels. The vector holds
-  the beam `a`, `b` and `power`, then the group errors, then x, y and z.
+- `x`, `sigma`, `prior_sigma`, `covariance`, `names`: all errors as a single vector,
+  with their posterior and prior rms, posterior covariance, and labels. The vector
+  contains the beam `a`, `b`, and `power`, then the group errors, then x, y, and z.
 - `predicted = J x̂` and `residual = Δc − J x̂`, over the `(l, m)` list `components`;
 - `sources`: the `fraction` of `Δc` reproduced by the share of `J x̂` from each error
   source, `dot(J_s x̂_s, Δc)/|Δc|²`, sorted descending. A source is the pointing or power
@@ -401,7 +401,7 @@ end
 # Computes the inverse for measured departures Δc of the components `comps`, with
 # measurement covariance Σm. A `nuisance` of the form (; columns, variances, names, label)
 # adds error sources after the positioning. These sources act on the measured components
-# directly, and `columns` holds their δc per unit error.
+# directly, and `columns` contains their δc per unit error.
 function _infer_errors(s::Scenario, beams::AbstractVector{<:Beam}, comps, Δc, Σm;
                        pointing::Real = 0.05, power::Real = 0.0, group_pointing::Real = 0.0,
                        group_power::Real = 0.0, groups = :quad, positioning = 0.0,

@@ -47,8 +47,8 @@ Maps a parameter vector to beams. Beams are grouped by `by`: `:group` (e.g. a co
   A positive split therefore opens the aims of a quad in the sense of its ports, and a
   negative one crosses them. The `s` of [`hybride_mock_pointing`](@ref Briareus.Benchmarks.hybride_mock_pointing) is
   `split = -s`. The field sets the tangential offset of each beam from the mean
-  template aim of its quad, or shifts that offset with `relative`. A quad held as one
-  beam is not split. The field needs `unit = :quad` and `quad` names.
+  template aim of its quad, or shifts that offset with `relative`. A quad held as a
+  single beam is not split. The field needs `unit = :quad` and `quad` names.
 - `:defocus` — focal-plane offset along the beam (mm, see `Beam`).
 - `:power` — power per beam (TW).
 - `:spot` — multiplier on the best-focus spot semi-axes.
@@ -74,8 +74,8 @@ Yeamans et al., Nucl. Fusion 61, 046031, 2021, Table 1; Hohenberger et al., PoP 
   hemisphere when mirrored. Beams counterclockwise of the quad port take `+split_phi`.
   Positive values therefore open the aims of a quad in the sense of its ports. This is
   the split-quad pointing of Cok et al. (PoP 15, 082705, 2008) and Yeamans et al. 2021
-  (left/right `Δφ`) as angles on the sphere. A quad given as one beam, or a beam level
-  with the mean port of its quad, is not split. The fields need `quad` names; other
+  (left/right `Δφ`) as angles on the sphere. A quad given as a single beam, or a beam
+  level with the mean port of its quad, is not split. The fields need `quad` names; other
   per-beam aims come from `by`, e.g. one group per sub-ring.
 
 The aim is the surface point itself, `aim = center + R * port_vector(θ, φ)`, which the
@@ -92,9 +92,9 @@ By default (`unit = :quad`), the unit of pointing for the hohlraum fields is a q
 `:r`, `:phi` and `:split` are then measured in the azimuth of the quad port, which is
 the mean port of the beams that share its `quad` name, instead of the port of each beam.
 The beams of a quad that share their values then share one aim point, whether the table
-contains the quad as one beam or as four. A NIF pointing given per cone or per quad thus
-stays one aim per quad while the deposition is computed per beam. The beams of a quad
-are pointed apart about its aim point as follows:
+contains the quad as a single beam or as four beams. A NIF pointing given per cone or per
+quad thus stays one aim per quad while the deposition is computed per beam. The beams of
+a quad are pointed apart about its aim point as follows:
 
 ```julia
 p = GroupPointing(nif_beams(); by = :quad, fields = (:z, :r, :phi, :split))
@@ -107,8 +107,8 @@ are kept under one shift per quad. An as-shot SST export,
 `read_visrad_sst(path; template = nif_beams(quads))`, is such a table. `unit = :beam`
 measures `:r` and `:phi` of each beam in the beam port azimuth instead. The four beams
 of a quad with the same `r` then aim `r sin Δφ` apart, where Δφ is the azimuth of a beam
-from that of its quad, up to 5.7° on the NIF 23.5° cone. A quad held as one beam, and a
-beam without a quad name, give identical results either way.
+from that of its quad, up to 5.7° on the NIF 23.5° cone. A quad held as a single beam,
+and a beam without a quad name, give identical results either way.
 
 `relative = true` makes the aim fields (`:z`, `:r`, `:phi`, `:split`, or the spherical
 ones) shifts added to the template aim of each beam, instead of values shared by the
@@ -185,9 +185,9 @@ end
 
 # Returns, per template beam, the side of its quad that it splits to and its tangential
 # offset. The side is the sign of the beam port azimuth measured from the mean port of
-# the quad. It is 0 for a beam level with that port and for a quad held as one beam. The
-# offset is that of the beam aim from the mean aim of the quad beams, along the quad φ̂
-# (the second vector of `radial`).
+# the quad. It is 0 for a beam level with that port and for a quad held as a single beam.
+# The offset is that of the beam aim from the mean aim of the quad beams, along the quad
+# φ̂ (the second vector of `radial`).
 function _quad_split(tmpl, radial)
     qsum, asum, n = Dict{String,Vec3}(), Dict{String,Vec3}(), Dict{String,Int}()
     for b in tmpl
@@ -338,8 +338,8 @@ The parameter vector of `p` with named values: each keyword (for `Symbol` group 
 such as NIF's cones `:inner23` … `:outer50`) or `key => (; field = value, ...)` pair (for
 any key, such as a quad name) sets those fields of that group. Fields and groups not
 named keep [`initial_parameters`](@ref), so only the values that differ from the
-template beams need to be given. An unknown group or a field that is not a parameter of
-`p` is an `ArgumentError`.
+template beams need to be given. Unknown groups and fields that are not parameters of `p`
+throw an `ArgumentError`.
 
 ```julia
 pointing = GroupPointing(nif_quads(); fields = (:z, :r, :power))

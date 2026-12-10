@@ -543,8 +543,8 @@ mirrored top to bottom. The aim lies at `±z` (mm, the bottom hemisphere at `-z`
 `r` along the port azimuth of the quad (negative across the axis, toward the opposite
 wall) and, for the outer cones, at `±s` along φ̂ of the quad. Each beam aims to the side
 opposite its port (`-sign(φ_beam − φ_quad) s`), so the beams of the quad cross. The quad
-azimuth is that of the mean port of its beams in `beams`, so a quad given as one beam
-(`nif_quads()`) is not split.
+azimuth is that of the mean port of its beams in `beams`, so a quad given as a single
+beam (`nif_quads()`) is not split.
 
 | cone | z | r | s |
 |---|---|---|---|

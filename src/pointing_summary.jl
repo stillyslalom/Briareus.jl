@@ -108,7 +108,7 @@ pointing floor. Both need degrees `1:lmax`.
 `moved`, aim shifts in mm (e.g. `(0.1, 0.2, 0.3)`), counts the groups of beams whose
 largest shift exceeds each threshold. Groups are formed by `moved_by`, a `Beam` field
 (`:quad`, the default; `:group` for cones, `:name` for beams) or a function of a beam.
-The beams of a quad re-aimed as a unit move alike, so the count per quad is the number
+The beams of a quad re-aimed as a unit move together, so the count per quad is the number
 of quads whose aim point changes by more than the threshold in a review.
 
 ```julia

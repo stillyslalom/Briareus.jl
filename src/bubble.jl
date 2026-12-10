@@ -534,7 +534,7 @@ The bubble at time `t` (ns) and its effect on `beams`. The fields are `depth` ``
 and per beam `clipped` (f, zero for beams that are not inner) and `absorbed`
 (``f (1 - T_b)``). Of the power of an inner beam, `absorbed` goes to the footprint beams,
 and g(1 − absorbed) stops at the ridge. `azimuthal` is `(nothing, nothing)` for the
-axisymmetric bubble. With a finite `azimuthal_width` it holds the depth x(φ) (mm) of the
+axisymmetric bubble. With a finite `azimuthal_width` it contains the depth x(φ) (mm) of the
 upper and lower hemispheres on 1° bins of φ from 0 (`nothing` for a hemisphere without
 footprint beams, or before the launch); `depth` and `transmission` are then those of the
 mean picket ratio E, and `absorbed` is integrated over the spot of each beam with the

@@ -59,7 +59,7 @@ a candidate for low rank, decided block by block:
   Other leaf pairs take the visibility ray of every pair. Wholly hidden pairs give zero,
   wholly visible ones a cross approximation, and partly visible ones, such as at a rim
   or with `:sampled` fractions, stay dense. With `visibility = :sampled` the
-  certificates resolve the whole bundle of sample rays of a pair at once, with margins
+  certificates resolve a pair's whole bundle of sample rays in one test, with margins
   grown by the spread of the samples, and otherwise each of its rays. The fractions are
   those of `view_factors`.
 - Pairs that the facing slack admits, whose rays start farther off curved facets, are
@@ -563,11 +563,10 @@ function _hrecompress(Us, Vs, tol)
 end
 
 # Returns the estimated Frobenius error of U Vᵀ against the block, from `ns` sampled
-# entries, plus the error of the entries where the quadrature tier of a row or a column
+# entries, plus the error of the entries where the quadrature tier of a row or column
 # switches (`_htier_entries`). G jumps there by the difference of the quadrature rules.
 # An isolated jump, such as one pair of a polar sliver of a capsule past the far
-# boundary, is missed by the pivots of the cross approximation and the random samples
-# alike.
+# boundary, is missed by both the cross-approximation pivots and the random samples.
 function _hcheck(ctx, perm, rows, cols, U, V, ns, seed, free)
     m, n = length(rows), length(cols)
     rng = Xoshiro(seed)

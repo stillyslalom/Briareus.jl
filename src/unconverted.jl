@@ -536,8 +536,8 @@ end
 _fractions_of(ratio, names, key, beams) =
     [Tuple(_fraction_of(ratio[nm], key, b, i, length(beams)) for nm in names) for (i, b) in enumerate(beams)]
 
-# Returns the schedule of beam `b`, `p[key(b)]` of a keyed collection, or else `p` itself
-# as one function of time for all beams.
+# Returns the schedule of beam `b`: `p[key(b)]` for a keyed collection, and otherwise `p`
+# itself, a single function of time for all beams.
 _schedule_of(p, key, b) = p isa Union{AbstractDict,NamedTuple} ? _beam_pulse(p, key, b) : p
 
 # Returns the power of a color per beam (TW) at the times `ts`. It is `r` (a number or a
@@ -588,7 +588,7 @@ varies. The light is linear in the power of each beam, so the whole history cost
 [`unconverted_deposition`](@ref). The beams are grouped by their (pulse, prepulse,
 fraction) schedule (equal numbers or the same function), and each group is deposited
 once at unit power. The history is that pattern times the power of the group at each
-time. A pointing or a target that changes in time needs a deposition per configuration,
+time. A pointing or target that changes in time needs a deposition per configuration,
 which this function does not cover.
 
 The irradiance is the light incident on each surface, with the `absorption` of each

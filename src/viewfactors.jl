@@ -35,9 +35,9 @@ triangle when near, one per triangle out to three times that distance, and the p
 centroid beyond. Onto a planar partner the integral uses the exact polygon. Elements of a
 `DiskSurface` are exact polar sectors, planar receivers whose arcs are divided finely.
 Some near pairs lie about one axis and wholly in front of each other: a sector with
-another sector or with a chord rectangle of a cylinder seen from inside. Examples are an
-end cap and the wall at its corner, the annuli and slot of a waist gap, and an LEH disk
-and its bore. Such a pair takes the double contour above with the arcs exact, to about
+another sector or with a chord rectangle of a cylinder seen from inside. Examples include
+end caps and the wall at their corners, waist-gap annuli and slots, and LEH disks and
+their bores. Such a pair takes the double contour above with the arcs exact, to about
 1e-12, where the point rule left 1e-3 to 4e-2. A curved concave element also has a
 view of itself, which gives the diagonal `Fᵢᵢ`. Flat facets standing in for a curved wall
 misrepresent the exchange between nearby elements by an amount of order one relative to

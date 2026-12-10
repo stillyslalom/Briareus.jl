@@ -45,14 +45,15 @@ _nslots(n::Integer) = max(min(Threads.nthreads(), n), 1)
 struct _DepositPlan
     boff::Matrix{Int}                     # (nblock+1) × nb: first point of each element block; last row: first back-side point
     back::Vector{Tuple{Int,UnitRange{Int}}}  # back-side pieces (beam, points)
-    order::Vector{Int}                    # units by decreasing size; ≤ nblock: element block, else back-side piece
+    order::Vector{Int}                    # units by decreasing size; ids ≤ nblock are element blocks, and the rest are back-side pieces
     tiles::Vector{Vector{NTuple{4,Float64}}}  # per beam, per run of `_TILE` points: ball center and radius
 end
 
 const _TILE = 8
 
-# Returns the balls of `_DepositPlan.tiles` for the points of one beam. Each ball has the
-# center of the bounding box and the largest distance from it, grown by 1e-12 relative.
+# Returns the balls of `_DepositPlan.tiles` for the points of one beam. Each ball is
+# centered on the points' bounding box, and its radius is the largest distance from that
+# center, grown by 1e-12 relative.
 # The ball is a bound and is not the least enclosing ball.
 function _point_tiles(P::Vector{Vec3})
     tiles = Vector{NTuple{4,Float64}}(undef, cld(length(P), _TILE))
@@ -88,8 +89,8 @@ used where the beam can land:
 
 `reach` is the aim motion over which the operator stays accurate. Beyond it, deposition is
 resolved only at `level`. The defaults conserve the power of each beam to 1e-4 when nothing
-clips and to 2e-3 when an entrance-hole lip clips several percent of it, on fine and coarse
-hohlraum meshes alike.
+clips and to 2e-3 when an entrance-hole lip clips several percent of it, on both fine and
+coarse hohlraum meshes.
 
 Unmodeled back sides, such as the outside of a hohlraum, carry the clipped `backside`
 loss. Only their total per component is needed, and the open edges that the light passes
@@ -109,10 +110,11 @@ On the NIF hohlraum, the clipped power then matches ray traces, averaged over ns
 241–361, to 1% from 1e-4 to 5% of a beam, 2.5% at 1e-6, and 0.6% up to 50%. It is also
 smooth in the aim. Element values do not depend on these two keywords.
 
-Each point stores its area weight, the lit side of its triangle, and a bitmask of which of
-the `ncone` f-cone directions reach it from the lens without hitting another surface.
+Each point stores its area weight and the lit side of its triangle. A bitmask per point
+records which of the `ncone` f-cone directions reach it from the lens without hitting
+another surface.
 These depend only on the target and the beam *directions*, so the operator stays valid
-as pointing, defocus, spot size and power change. Deposition is then a smooth function of
+as pointing, defocus, spot size, and power change. Deposition is then a smooth function of
 those parameters (see `deposit`).
 
 The beam is the superposition of `ncone` collimated sub-beams, one per f-cone
@@ -229,7 +231,7 @@ function DepositionOperator(t::Target, beams::AbstractVector{<:Beam}; level::Int
     geo = [_operator_beam(b, ndir, profile) for b in beams]
     flags, rimdist = _open_boundary(t)
     back = (; resolution, coarse = backside_resolution, edge = edge_resolution, flags, rimdist)
-    # Work units are pairs of a beam and a triangle range. Beams differ in cost, and the
+    # Work units are (beam, triangle range) pairs. Beams differ in cost, and the
     # triangles near the footprint of a beam are refined, so units are small and handed
     # out dynamically. The points of each unit are stored apart and joined in order, so
     # the result does not depend on scheduling. Each task keeps its scratch space across
@@ -265,7 +267,7 @@ const _OperatorPoints = @NamedTuple{P::Vector{Vec3}, W::Vector{Float64}, S::Vect
 
 _no_points() = _OperatorPoints((Vec3[], Float64[], Int32[], UInt16[], Int32[]))
 
-# Scratch space of one task of the operator build. It holds the points and visibility of
+# Scratch space of one task of the operator build. It stores the points and visibility of
 # one triangle (`_visible_directions`), the rule and panel ends of a back side
 # (`_backside_points!`), and the lit points of the work unit that the task runs.
 struct _OperatorScratch
@@ -403,8 +405,8 @@ end
 # Returns the quadrature points of a triangle and, for each point, the bitmask of cone
 # directions that reach it unobstructed. These are the directions that face the lit side
 # and whose ray toward the lens hits nothing. `any_hit` is called for all points and
-# directions as one packet. `cache` holds the reversed directions and keeps the last
-# blocking leaf of each direction across a work unit. The two vectors returned are the
+# directions as a single packet. `cache` stores the reversed directions and, across a
+# work unit, the last blocking leaf of each direction. The two vectors returned are the
 # scratch space `cache.sc`, which the next call overwrites.
 function _visible_directions(t::Target, bary, v0, e1, e2, side_n, ds, ε, cache)
     n = length(bary)
@@ -892,8 +894,8 @@ _screen_frame(f::BeamFrame{Float64}, b) = f
 _screen_frame(::BeamFrame, b) = BeamFrame(_value_beam(b))
 
 # Deposits the points `r` of beam `bi` into the elements `Ec` and back sides `Lc` and
-# returns their sum. Most points of a beam lie off its spot, and a bound on all cone
-# directions at once skips them. For dual beams, each remaining direction is screened on
+# returns their sum. Most points of a beam lie off its spot, and a single bound over all
+# cone directions skips them. For dual beams, each remaining direction is screened on
 # values. Skipped points and directions would contribute exact zeros.
 function _deposit_points!(Ec::AbstractVector{T}, Lc::AbstractVector{T}, op::DepositionOperator,
                           bi, f::BeamFrame, fv::BeamFrame{Float64}, slopes, r, η = nothing) where {T}

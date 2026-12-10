@@ -109,15 +109,15 @@ under `hybride_cbet`). The factors of a pair of groups apply to all its beam pai
 LEH, so moving one beam away from its partners raises the factors, and thus the exchange,
 of the other beam pairs of the two groups, wherever they are.
 
-With `normalize = :reference` (set by passing `reference`, a vector of beams that holds
-every beam by name), both steps run with the beams at the aims of the reference pointing
-(the pointing of a calibration, or a symmetric design) and the powers, Δλ and plasma of
-the call, and the factors then apply to the beams at their own aims. At the reference
-pointing the exchange of each pair of groups is that of the reduced model; away from it,
-the overlaps change the total exchange between the groups as well as its distribution
-over their beams, and the factors of a pair of groups do not depend on the pointing.
-Only the aims of the reference beams are used; a beam of the call missing from the
-reference is an error. With `normalize = :none` the overlaps act unscaled, and a
+With `normalize = :reference` (set by passing `reference`, a vector of beams that
+contains every beam by name), both steps run with the beams at the reference-pointing
+aims (the pointing of a calibration, or a symmetric design) and with the call's powers,
+Δλ, and plasma, and the factors then apply to the beams at their actual aims. At the
+reference pointing the exchange of each pair of groups is that of the reduced model; away
+from it, the overlaps change the total exchange between the groups as well as its
+distribution over their beams, and the factors of a pair of groups do not depend on the
+pointing. Only the aims of the reference beams are used; a beam of the call missing from
+the reference is an error. With `normalize = :none` the overlaps act unscaled, and a
 calibrated model is no longer calibrated.
 
 The factors of step 2 are found on the values of the inputs. With ForwardDiff duals, they
@@ -186,7 +186,7 @@ Without a `reference`, beams whose axes meet on the plane (one plane) couple as 
 reduced model, and beams that cross away from it couple less. A calibrated model
 ([`hybride_cbet`](@ref Briareus.Benchmarks.hybride_cbet)) fixes the transfer between cones
 at the pointing of its shots, where the beams cross the LEH plane up to 1 mm apart. With
-`reference`, a vector of beams that holds every beam by name (the pointing of the
+`reference`, a vector of beams that contains every beam by name (the pointing of the
 calibration), the factors are normalized per pair of beam groups (`Beam.group`, the
 cones): each group pair's factors are divided by their mean over its pairs at the
 reference pointing, weighted by the pair gains ``|K|``, for both the gain and the clamped
@@ -371,9 +371,10 @@ function _beam_at_plane(b::Beam, zL)
     return 2 * sqrt(a * bb), _sg_norm(sp.order) * a * bb
 end
 
-# The Gaussian of beam b on the plane z (`GaussianOverlap`): the center (x, y) where its
-# axis crosses the plane and the covariance (xx, xy, yy) of its defocused core, the
-# moments of `_beam_at_plane`'s spot along the spot axes, projected along the beam.
+# Return the Gaussian of beam b on the plane z (`GaussianOverlap`). It consists of the
+# center (x, y) where the beam axis crosses the plane and the covariance (xx, xy, yy) of
+# the defocused core. The covariance comes from the moments of `_beam_at_plane`'s spot
+# along the spot axes, projected along the beam.
 function _plane_gaussian(b::Beam, z)
     k = direction(b)
     τ = (z - b.aim[3]) / k[3]
@@ -768,7 +769,8 @@ function _bypass_exchange!(x::AbstractVector, K::AbstractMatrix{Tk}, D, Aeff, bs
     xT = Tk.(x)
     S = _bypass_setup(Tk, bs, zL, rb, threaded)
     Ab = [sqrt(Aeff[p] * Aeff[q]) for p in 1:n, q in 1:n]
-    # The normalization runs on the cells of the beams at the reference aims, or at their own.
+    # The normalization uses the beam cells at the reference aims, or at the current aims
+    # when `normalize` is not `:reference`.
     Sr, Kr, Dr, Aeffr = rb.normalize === :reference ?
         (_bypass_setup(Tk, ref.bs, zL, rb, threaded), ref.K, ref.D, ref.Aeff) : (S, K, D, Aeff)
     Abr = Sr === S ? Ab : [sqrt(Aeffr[p] * Aeffr[q]) for p in 1:n, q in 1:n]
@@ -1244,8 +1246,8 @@ end
                    penalty = nothing, iterations = 200) -> (model, result)
 
 Joint multi-shot calibration, in which one `model` (shared plasma physics) is fitted to
-the post-transfer power fractions of several shots at once. Each entry of `shots` is a
-NamedTuple `(; beams_at, data, delay = 0.0)`: `beams_at(t)` gives the setup beams of
+the post-transfer power fractions of several shots simultaneously. Each entry of `shots`
+is a NamedTuple `(; beams_at, data, delay = 0.0)`: `beams_at(t)` gives the setup beams of
 that shot (its powers and detuning) and `data` its `(t, fraction[, weight])` rows, as
 in the multi-epoch method. `delay` (ns) shifts the shot against the time tables of the
 model: the model is evaluated at `t - delay`, so a shot whose rise to peak comes 0.2 ns

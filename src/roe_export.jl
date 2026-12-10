@@ -86,11 +86,11 @@ _roe_number(x) = "(" * join((_roe_number(y) for y in x), ", ") * ")"
 """
     roe_markdown(report; title = "Beam rules of engagement", kind = nothing) -> String
 
-The rules-of-engagement sheet of a report as Markdown: the criteria with their thresholds
-and nominal values, then for each role the budget and a table of the units from critical
-to auto-drop, with the binding criterion, its score against the thresholds, the scores on
-every criterion, the companion drop and the pair caveats. [`write_roe_markdown`](@ref)
-writes it to a file.
+Return the rules-of-engagement sheet of a report as Markdown. The sheet contains the
+criteria with their thresholds and nominal values, and for each role the budget and a
+table of units from critical to auto-drop. Each table row lists a unit's binding
+criterion and threshold score, per-criterion scores, companion drop, and pair caveats.
+[`write_roe_markdown`](@ref) writes it to a file.
 """
 function roe_markdown(r::ROEReport; title::AbstractString = "Beam rules of engagement",
                       kind::Union{Nothing,Symbol} = nothing)

@@ -140,7 +140,7 @@ solve, or from the Briareus deposition. Three comparisons are made:
   needs the "Flux In" of that object over all its elements. A table that VisRad fits
   itself (Analysis | Statistics) fits element centroids by least squares
   (`visrad_ylm_fit`). The weights in `compare_visrad` integrate the solid angle of each
-  element exactly, so both sides are analyzed alike.
+  element exactly, so both sides are analyzed in the same way.
 
 Returns `rows` and `elements`. `rows` holds
 `(; quantity, unit, briareus, visrad, difference, relative)` entries, as the kit form of

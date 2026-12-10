@@ -175,7 +175,7 @@ wall element with that loss, so an intact window equals the wall around it. Acro
 transition and after it, `α_before` comes from the history, and the stored energy that
 it re-emits (below) is that of the wall element scaled by `α/α_before` (`1 − s f`). Its
 heat front does not depend on this. `wall_history = false` evaluates the albedo at `t`,
-for walls and foils alike. This was the behavior before 2026-10-24, and for foils before
+for both walls and foils. This was the behavior before 2026-10-24, and for foils before
 2026-11-19.
 
 **Wall re-emission.** The self-similar loss never gives energy back: when `T` falls,
@@ -477,7 +477,7 @@ Base.@nospecializeinfer function _solve_history_step!(cx, st::_MarchState, @nosp
     mτ = model_at(τ)
     uc = ulight === nothing ? nothing : _unconverted_at!(ulight, mτ.target, b0, τ)
     ucs = uc === nothing ? nothing : _with_colors(uc, ulight.colors)   # as `solve` takes it
-    # The per-element state used by the albedos holds the burnthrough times and the
+    # The per-element state used by the albedos contains the burnthrough times and
     # wall-loss history of the `lossy` elements (`_WallHistory`).
     hist = Dict(e => (τ0 === nothing ? _WallHistory(0.0, max(τ, 0.0)) :
                       !wall_release ? _WallHistory(Iw[e] + Δ * ratew[e] / 2, Δ / 2) :

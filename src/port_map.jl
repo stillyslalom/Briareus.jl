@@ -1,5 +1,6 @@
-# The chamber port map: the ports of the beams of a shot on two polar disks, one per
-# hemisphere, as data and as a vector drawing colored by a value or a tier.
+# The functions in this file build the chamber port map, with a shot's beam ports on two
+# polar disks, one per hemisphere. The map is available as data and as a vector drawing
+# colored by a value or tier.
 
 const _PORT_TIER_COLORS = Dict(:green => "#009E73", :amber => "#E69F00", :red => "#D55E00")
 const _PORT_NEUTRAL = "#BBBBBB"

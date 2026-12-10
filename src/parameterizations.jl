@@ -133,14 +133,14 @@ _nparams_shown(h::HeldParameters) = nparams(h)
 The parameterization `p` with a power scale per group of beams after its parameters. The
 parameter vector is `[x; s]`, and `apply(ps, [x; s])` is `apply(p, x)` with the power of
 each beam multiplied by the scale `s` of its group. Groups are keyed by `by` on the beams
-of `p` at its initial parameters. `by` is `:group`, which keys cones, or `:quad`, `:beam`
+of `p` at its initial parameters. `by` is `:group`, which keys cones, or `:quad`, `:beam`,
 or a function `beam -> key`, such as one with two keys for the inner and outer cones,
 
 ```julia
 cones = PowerScales(pointing; by = b -> b.group in (:inner23, :inner30) ? :inner : :outer)
 ```
 
-With this grouping, the cone fraction and the total power vary beside the pointing.
+With this grouping, the cone fraction and total power vary together with the pointing.
 Beams that share a key share a scale, so a grouping ties them. With the shapes of
 [`pulse_shape_groups`](@ref), keyed by quad,
 `PowerScales(pointing; by = b -> g.assignment[b.quad])` gives one scale per pulse shape
@@ -257,8 +257,8 @@ y0 = parameters(p, "Q15T" => (z = 5.2, power_scale = 0.9))
 ```
 
 Values not named keep [`initial_parameters`](@ref), which are the values of a
-`HeldParameters` at its free parameters and scales of 1. A held parameter, a scale key
-with no scale, an unknown group or a field that is not a parameter throws an
+`HeldParameters` at its free parameters and scales of 1. Held parameters, scale keys
+with no scale, unknown groups, and fields that are not parameters throw an
 `ArgumentError`.
 """
 parameters(h::HeldParameters, values::Pair...; kwargs...) = _with_named(h, (values..., pairs(kwargs)...))

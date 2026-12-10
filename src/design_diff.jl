@@ -278,11 +278,11 @@ const _DIFF_CHANGE_CLASS = Dict(:newly_failing => "fail", :worse => "review", :f
 """
     design_diff_html(diff::DesignDiff; title = "Design diff", generated = nothing, unchanged = false) -> String
 
-The difference of two designs as one self-contained HTML page: the parts and beams that
-differ, the TaLIS rows that changed with the newly failing ones first, and the physics
-of each role. With `unchanged = true` the rows without a change are listed too. The page
-refers to no other file and the same input gives the same text; `generated` is a line
-for the foot of the page, such as a date.
+Return the difference between two designs as a single self-contained HTML page. The page
+lists the parts and beams that differ, the changed TaLIS rows with newly failing rows
+first, and the physics for each role. With `unchanged = true` the rows without a change
+are listed too. The page refers to no other file, and the same input gives the same text.
+`generated` is a line for the foot of the page, such as a date.
 """
 function design_diff_html(d::DesignDiff; title::AbstractString = "Design diff", generated = nothing,
                           unchanged::Bool = false)

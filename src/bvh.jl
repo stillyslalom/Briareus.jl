@@ -188,8 +188,8 @@ them. `cache[j]` is a leaf (node index) that blocked direction `j` before, or 0,
 is tested first and updated.
 
 The packet is traversed once. Interior nodes are culled by a slab test that is
-conservative over the bounding box of the origins and the inverse components of the
-directions, and leaves by one test per direction. Each ray then takes a separate slab
+conservative over the origins' bounding box and the inverse direction components, and
+leaves by one test per direction. Each ray then takes a separate slab
 test and triangle tests. Floating-point subtraction and products are monotone, so the
 conservative tests never cull a node that a ray passes. The slab test is monotone in box
 containment, so a ray passes the test of a leaf only if it passes the test of every

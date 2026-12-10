@@ -416,7 +416,8 @@ function omega_beams(; cones = (:cone1, :cone2, :cone3), power = 0.5, fnumber = 
     return beams_from_table(rows; spot, fnumber, power)
 end
 
-# Whether a beam is a NIF beam or quad, the port of a NIF quad, and the 1ω beamlets of a beam.
+# These helpers test whether a beam is a NIF beam or quad, and return a NIF quad's port
+# and a beam's 1ω beamlets.
 _is_nif(b::Beam) = b.quad in values(NIF_QUAD_NAMES)
 
 function _nif_quad_port(quad)

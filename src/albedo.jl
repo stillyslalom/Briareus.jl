@@ -666,7 +666,7 @@ function _closure_step(m::GapClosure, t)
     return x^2 * (3 - 2x)
 end
 
-# Return the albedo at time t, the closed albedo, and the transmitted fraction.
+# Return the albedo, closed albedo, and transmitted fraction at time t.
 function _closure_split(m::GapClosure, t, T)
     αa = albedo(m.after, t, T)
     s = _closure_step(m, t)
@@ -877,11 +877,11 @@ keyhole from the ablator. It then falls along a cubic Hermite segment to `peak_r
 at `peak_time`, at rest at `start` and with the inward speed `velocity` (km/s) at
 `peak_time`. A second segment takes it to `minimum` (R/R₀) at `bang`, at rest there, and
 the radius stays at that value after bang; the rebound is not modeled.
-`R/R₀` = R/`radius`. The anchors are a keyhole breakout, the bang time and the values that
-HYDRA tables give: the peak implosion velocity, its time and the limb-minimum radius at
-peak velocity. Kritcher et al., PRE 106, 025201 (2022), list these values in Table I.
-Both segments must stay monotone, with the speed at most 3× the segment mean; otherwise
-the constructor throws an `ArgumentError`.
+`R/R₀` = R/`radius`. The curve is anchored to a keyhole breakout, the bang time, and
+three HYDRA table values: the peak implosion velocity, its time, and the limb-minimum
+radius at peak velocity. Kritcher et al., PRE 106, 025201 (2022), list these values in
+Table I. Both segments must stay monotone, with the speed at most 3× the segment mean;
+otherwise the constructor throws an `ArgumentError`.
 
 The schedule is *derived*, an interpolant that does not model ablation physics. It is
 checked against Kritcher 2024 Fig. 1, which was not used to build it. N221204's anchors

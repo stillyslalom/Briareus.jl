@@ -22,7 +22,7 @@ function read_csv(path::AbstractString; comment = '#')
     return header, rows
 end
 
-# Returns the folder that holds the package's data files. The application that
+# Returns the folder that contains the package's data files. The application that
 # dev/release/build.jl compiles has no package folder: there a path built from @__DIR__
 # names the build machine, so the build copies data/ to share/briareus/data beside the
 # launcher, and that copy comes first. Every reader of data/ goes through `_datafile`.

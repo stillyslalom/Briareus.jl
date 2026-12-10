@@ -193,7 +193,7 @@ end
 
 _vr_mode_amp(A, l) = sqrt(sum(abs2, (A[mode_index(l, m)] for m in -l:l))) / abs(A[1])
 
-# Fit-based quantities shared by the kit and the comparison.
+# Returns the fit-based quantities that the kit and comparison share.
 function _vr_fit_quantities(θ, φ, flux, w; terms, lmax)
     q = Pair{String,Tuple{Float64,String}}[]
     A = visrad_legendre_fit(θ, flux; terms, weights = w)
@@ -217,9 +217,9 @@ end
 const _VR_POWER_COLUMNS = ("Surface Area", "Incident Rad Pwr", "Emitted Rad Pwr", "Pwr Src Term",
                            "Laser Pwr Dep")
 
-# Returns the conversion of a component as one number. That is the value itself, or for a
-# `Conversion` model the laser-weighted mean of the solved source. Without laser, it is
-# the model at the time of the solution.
+# Returns the conversion of a component as a single number. That is the value itself, or
+# for a `Conversion` model the laser-weighted mean of the solved source. Without laser, it
+# is the model at the time of the solution.
 _mean_conversion(η::Real, sol, t, es) = η
 function _mean_conversion(m::Conversion, sol, t, es)
     v = ForwardDiff.value
@@ -325,7 +325,7 @@ function write_visrad_kit(dir::AbstractString, target::Target, beams::AbstractVe
     t = target
     v = ForwardDiff.value
     results = Pair{String,Tuple{Float64,String}}[]
-    for p in parts(t)                    # a part split for computation is treated as one
+    for p in parts(t)                    # a split part counts as a single part
         cis = part_pieces(t, p)
         c = t.components[first(cis)]
         es = elements(t, p)

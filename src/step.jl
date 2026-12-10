@@ -1,7 +1,7 @@
 # STEP import. The reader is the package extension BriareusGmshExt, which loads with
-# Gmsh. Gmsh is a weak dependency under the GPL, so the default install of Briareus holds
-# none of it. This file holds the solids that the reader returns, their exact surfaces
-# and the components built from them.
+# Gmsh. Gmsh is a weak dependency under the GPL, so the default install of Briareus includes
+# none of it. This file contains the reader's solid types, with their exact surfaces and
+# the components built from them.
 
 """
     StepFace
@@ -131,8 +131,8 @@ function step_components(s::StepSolid, material::Material; two_sided::Bool = fal
     return curved_components(c; regions = s.regions, kinds, minfraction, maxradius)
 end
 
-# Returns the exact surface model of a face from the type and the real parameters that
-# Gmsh gives for it (`getType`, `getEntityProperties`), or `nothing` for a free-form face.
+# Returns the exact surface model of a face from the type and real parameters that
+# Gmsh reports for it (`getType`, `getEntityProperties`), or `nothing` for a free-form face.
 function _step_model(type::AbstractString, r::AbstractVector{<:Real})
     v(i) = Vec3(r[i], r[i+1], r[i+2])
     if type == "Plane" && length(r) >= 4

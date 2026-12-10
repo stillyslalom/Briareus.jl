@@ -1,6 +1,6 @@
 # This file builds Dante channel responses from their parts, which are filters, grids,
-# grazing-incidence mirrors and x-ray diode cathodes. It also holds the Dante unfold,
-# which turns channel voltages back into a spectrum, a flux and a radiation temperature.
+# grazing-incidence mirrors, and x-ray diode cathodes. It also contains the Dante unfold,
+# which converts channel voltages into a spectrum, flux, and radiation temperature.
 # See the research notes, "Dante channel responses and the unfold (2026-10-24)".
 
 # The energy grid of the responses and of the unfold spans 50 eV – 30 keV in 0.21% steps.

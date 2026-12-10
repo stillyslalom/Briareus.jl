@@ -64,7 +64,7 @@ OnAxis(ref::Symbol; axis = :z, distance = nothing) =
 
 Turn the frame by the smallest rotation so that its `z` axis lies along the `axis` of
 `ref` (against it with `flip`), and move its origin onto that axis line at the nearest
-point. Fixes the two translations and the two rotations across the axis. The position
+point. Fixes the two translations and two rotations across the axis. The position
 along the axis and the roll about it stay free.
 """
 struct Concentric <: PlacementStep
@@ -407,8 +407,8 @@ end
     placement_report(defs, base = Dict(:tcc => CHAMBER)) -> Dict{Symbol,PlacementReport}
 
 A [`PlacementReport`](@ref) for every definition in `defs`, as in
-[`resolve_frames`](@ref), which raises the same errors. The report gives the degrees of
-freedom that each placement step fixes, the redundant steps, the free degrees of
-freedom and the residuals.
+[`resolve_frames`](@ref), which raises the same errors. The report contains the degrees of
+freedom that each placement step fixes. It also contains the redundant steps, free
+degrees of freedom, and residuals.
 """
 placement_report(defs, base::AbstractDict = Dict(:tcc => CHAMBER)) = last(_resolve_frames(defs, base))

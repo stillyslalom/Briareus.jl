@@ -176,9 +176,9 @@ them its nominal axis meets. `leh` lists the components that form the edge of a 
 entrance hole the beams pass through (the end caps or LEH lips of a hohlraum, e.g.
 `(:cap_top, :cap_bottom)` for [`hohlraum`](@ref)); they are checked for 3ω clearance like
 `hardware`, whether or not `hardware` names them. Here and in `hardware`, `leh`,
-`omega1_components`, `diagnostics` and `curvature`, a component may be named by its part:
-a part split for computation (`curved_components`) is checked as one, and its rows are
-listed under the part name.
+`omega1_components`, `diagnostics`, and `curvature`, a component may be named by its
+part. A part split for computation (`curved_components`) is checked as a single
+component, and its rows are listed under the part name.
 
 # Rules
 
@@ -227,7 +227,7 @@ listed under the part name.
   otherwise. The radius of a cone is its distance from the axis over the cosine of the
   half-angle, so a tapered stalk may scatter near its tip and reflect near its base. The
   radii of a torus are its minor radius and `|R/cos ψ + r|` at the tube angle ψ. For a
-  mesh with none of these, such as a CAD solid of a stalk and a flat flange, the
+  mesh with none of these, such as a CAD solid of a stalk and flat flange, the
   radii of each facet are estimated from the turn of the vertex normals along its edges,
   where a vertex normal averages the facets around the vertex within 40° of the facet. A
   facet scatters if its estimate with a quarter added is below a limit, the fit residual
@@ -593,7 +593,7 @@ function _talis_management(t::Target, ci::Integer, b::Beam, bl, cx)
     αw, αn, wp = Inf, Inf, aim
     fw = x -> _omega1_distance(x, bl, cx)[2] - cx.R - cx.tol(x, aim)
     fn = x -> _omega1_distance(x, bl, cx)[1]
-    # On a cone or a torus the radii of curvature vary over the surface, and each
+    # On a cone or torus the radii of curvature vary over the surface, and each
     # sub-triangle in the footprint is judged on the largest radii over it.
     varying = kind === :cone || kind === :torus
     # A mesh without a surface has its radii estimated from the turn of its normals. An
@@ -735,7 +735,7 @@ end
 # shape operator of Rusinkiewicz, 3DPVT 2004). The normal at a vertex of a triangle is the
 # angle-weighted mean of the facet normals around the vertex that lie within `crease`
 # degrees of the normal of that triangle, so a normal does not average across a sharp
-# edge. On a regular mesh of a cylinder or a sphere the vertex normals are the surface
+# edge. On a regular mesh of a cylinder or sphere the vertex normals are the surface
 # normals and the chords of the normals and of the points have the ratio 1/R, so the radii
 # are exact.
 #
@@ -843,8 +843,8 @@ end
 
 # How sub-triangle `i` of a component is judged for 1ω management: `:scatter` (a radius
 # below its limit), `:reflect` (the specular check) or `:review` (a dimpled surface whose
-# spacing is unknown or too fine), with the radii used and the spread of the normals. The
-# radii are those of the component for a sphere, cylinder or dimpled surface, the largest
+# spacing is unknown or too fine), with the radii used and the normal spread. The
+# radii are those of the component for a sphere, cylinder, or dimpled surface, the largest
 # over `tri` on a cone or torus, and the mesh estimate with a quarter added on a mesh
 # without a surface, where an estimate counts only if its fit is good and its facets fine.
 function _leaf_curvature(surface, kind, rc, half, mc, nl, i, tri, spread, cx)
@@ -927,11 +927,16 @@ function _omega1_square(d, k, ô, c0, h0, f1, L)
     return (ox > 0 || oy > 0) ? hypot(max(ox, 0.0), max(oy, 0.0)) : max(ox, oy)
 end
 
-# `_omega1_square` with its witness: the distance, the axial station s, the offset
-# (Δp, Δq) along ô and k × ô from the point to the closest point of the square boundary,
-# and the sides of the square that hold that point. The bits of the mask are 0x01 for the
-# side toward the 3ω axis (−ô), 0x02 for the far side (+ô), 0x04 for −k × ô and 0x08 for
-# +k × ô. A corner sets two bits, as does a point inside the square on a diagonal.
+# Returns `_omega1_square` with its witness:
+# - distance;
+# - axial station s;
+# - offset (Δp, Δq) along ô and k × ô from the point to the closest point on the square
+#   boundary;
+# - mask of the square sides that contain that point.
+#
+# The mask bits are 0x01 for the side toward the 3ω axis (−ô), 0x02 for the far side
+# (+ô), 0x04 for −k × ô, and 0x08 for +k × ô. A corner sets two bits, as does a point
+# inside the square on a diagonal.
 function _omega1_witness(d, k, ô, c0, h0, f1, L)
     s = dot(d, k)
     c = c0 * (1 + s / L)
@@ -974,7 +979,7 @@ rules of [`talis_check`](@ref).
   inside the footprint) at `focus_shift`
 - `nominal` — the same distance from the footprint of that beamlet with the focal
   plane at its nominal position
-- `worst` — `distance` less the transverse errors and the rule tolerance of `budget`
+- `worst` — `distance` less the transverse errors and rule tolerance of `budget`
 - `required`, `margin` — the required clearance and `worst - required`
 - `budget` — the terms between `nominal` and `margin`, each in mm: `pointing`,
   `target_offset`, `hardware_tolerance`, `rotation_tol` (the rule tolerance at `x_hw`),
@@ -1061,7 +1066,7 @@ end
 
 The closest approach of the 1ω footprint of a beam to hardware, with its witness geometry
 (see [`Omega1Approach`](@ref)). `beam` is a beam name or an index into `beams`. The
-keywords and the footprint are those of the 1ω clearance of [`talis_check`](@ref).
+keywords and footprint match the 1ω clearance in [`talis_check`](@ref).
 
 With a part or component name, the hardware point is the point of the part with the
 smallest worst-case clearance, found by the branch and bound of `talis_check` to the same
@@ -1200,8 +1205,8 @@ end
 The 1ω rules of [`talis_check`](@ref) as a field over the hardware: for every mesh
 triangle of `components` (parts or components; all surfaces by default), how it stands
 toward the 1ω footprints of all `beams` together (see [`Omega1Disposition`](@ref)). The
-footprint, the error set, the curvature limits and the reflection check, with their
-keywords, are those of `talis_check`, whose `:clearance_1w` and `:management_1w` rows
+footprint, error set, curvature limits, and reflection check, with their keywords, are
+the same as in `talis_check`, whose `:clearance_1w` and `:management_1w` rows
 give the same verdicts per beam and component. `diagnostics` names the components under
 the diagnostic rule (10 mm from 1ω light at TCC, growing to 25 mm at 1 m), which fail
 where they are closer.
@@ -1394,7 +1399,7 @@ function _talis_stay_in(t::Target, beams, surf, limit, htol)
 end
 
 # Mesh triangles, sub-triangles (a, b, c, centroid) and their normals (exact on sphere,
-# cylinder, cone and torus surfaces) of a component. `spreads` holds, per sub-triangle of
+# cylinder, cone and torus surfaces) of a component. `spreads` contains, per sub-triangle of
 # a curved surface, the largest angle (degrees) between the surface normal at its centroid
 # and at its vertices, which bounds the normals of the surface over it; it is 0 on a flat
 # mesh.
@@ -1443,7 +1448,8 @@ function _talis_reaches(f, s, lip, thr, ε)
     return any(c -> _talis_reaches(f, c, lip, thr, ε), _simplex_split(s))
 end
 
-# The samples of several components (the pieces of a part) as one.
+# Merges the samples of several components, such as the pieces of a part, into a single
+# sample set.
 _merge_samples(gs) = (; tris = reduce(vcat, (g.tris for g in gs)),
                       leaves = reduce(vcat, (g.leaves for g in gs)),
                       normals = reduce(vcat, (g.normals for g in gs)),
@@ -1555,8 +1561,8 @@ Write every row of a TaLIS report as CSV, with margins in the `unit` of each row
 header of `#` comment lines makes the file stand alone. The header contains the source of
 the rules, every setting in `settings`, the requirement of each rule, the checks not
 evaluated (`notes`) and the requirements out of scope (`TALIS_OUT_OF_SCOPE`). The settings
-are the thresholds, the error set, the rule tolerance and pivot, the capture, LEH and
-diagnostic components, and the resolution. CSV readers skip the header with a comment
+include the thresholds, error set, rule tolerance and pivot, resolution, and the capture,
+LEH, and diagnostic components. CSV readers skip the header with a comment
 option, e.g. `CSV.File(path; comment = "#")`.
 """
 function write_talis_csv(path::AbstractString, r::TaLISReport)

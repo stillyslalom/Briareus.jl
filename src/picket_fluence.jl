@@ -1,7 +1,7 @@
-# This file computes the picket fluence of the outer cones on the wall (energy per area),
-# the quantity in which the published gold-bubble scalings are written, and the picket
-# ratio of `BubbleAbsorption` from it. It also provides the picket irradiance as a
-# constraint, the bubble that follows the picket of the beams, and the prediction for a
+# The functions in this file compute the outer-cone picket fluence on the wall (energy per
+# area), in which the published gold-bubble scalings are written, and the
+# `BubbleAbsorption` picket ratio from it. They also provide a picket-irradiance
+# constraint and predict the bubble that follows the beam picket, including for a
 # re-pointed design. See the research notes, "The swing and the bubble without new data
 # (2026-11-18)", §5 "The bubble's speed from the pointing's picket fluence"; the
 # literature is in `reference/litreview/bubble_drivers.md`.
@@ -54,7 +54,7 @@ which Izumi et al. (2021) average the outer picket fluence. The same window shou
 used in a design and its reference. The other beams are deposited at
 zero power. Deposition is linear in power, so F is the deposition of those beams at
 their picket energies over the area of each element. It is the fluence on the wall,
-with the incidence and the overlap of the spots. Backscatter or transfer in the picket
+with the spot incidence and overlap. Backscatter or transfer in the picket
 can be taken off the beams first; Ralph et al. 2018 use the picket energy net of outer
 backscatter.
 
@@ -75,10 +75,10 @@ energy over the effective area (∫F dA)²/∫F² dA, and it also counts the ove
 spots. One isolated spot gives its energy over its effective area. For a flat top that
 is exactly E/A; for a super-Gaussian of order n it is 2^(-2/n) of the peak fluence, and
 half the peak for a Gaussian. k coincident spots give k times the value of one, and
-separated spots the same value as one. `mean` therefore includes the split-quad change
-of Izumi 2021, which a fixed area does not. As an integral, it is smooth in the pointing
-and nearly independent of the mesh. The two measures differ when the picket energies of
-the beams are uneven or their spots move onto one another.
+separated spots give the same value as a single spot. `mean` therefore includes the
+split-quad change of Izumi 2021, which a fixed area does not. As an integral, it is
+smooth in the pointing and nearly independent of the mesh. The two measures differ when
+the picket energies of the beams are uneven or their spots move onto one another.
 `peak` follows one element and the mesh, and it measures neither quantity.
 
 **Mesh.** An element average lowers ∫F² dA by about h²/(6a²) for a Gaussian spot of 1/e
@@ -288,7 +288,7 @@ selects the summary:
 
 The irradiance times the length of the phase is its fluence, so the ratios between
 designs are the fluence ratios. The powers are those of whatever phase the evaluation
-represents: the picket, the trough or the foot.
+represents: the picket, trough, or foot.
 
 **The powers.** With `pulses` (keyed as for [`with_pulses`](@ref), with `by`) and
 `window = (t0, t1)` (ns), the power of each beam is its mean power over the window. With
@@ -492,9 +492,9 @@ end
 A ceiling on the laser irradiance of the beams in `groups` over the elements of the
 named parts or components, as a [`Constraint`](@ref) for [`optimize_pointing`](@ref)
 named `:picket_<measure>`. The irradiance is that of [`picket_irradiance`](@ref), whose
-keywords set the powers, the beams and the measure, the same for the reference and the
-design. By default the limit is the value of the `reference` evaluation; a number in
-TW/mm² sets another limit.
+keywords set the powers, beams, and measure identically for the reference and design.
+By default the limit is the value of the `reference` evaluation; a number in TW/mm² sets
+another limit.
 
 - `measure = :peak`: the maximum irradiance over the elements. The optimizer works on
   the smooth area-weighted `p`-norm of the irradiance, scaled to the peak of the
@@ -543,14 +543,14 @@ evaluation. Inside [`optimize_pointing`](@ref), with the beams at their present 
 kept from the same pass of the deposition in the evaluation, with identical sums. The
 exceptions are a laser–plasma model of the scenario that deposits light itself, and one that
 changes the beams with `lpi = false`. For a phase other than that of the optimized scenario,
-such as a trough or a foot, the powers of the phase are given by `pulses` and `window` or by
+such as a trough or foot, the powers of the phase are given by `pulses` and `window` or by
 `power`, or the constraint is built on an evaluation of that phase.
 
 *Derived*; no facility criterion sets the limit. The picket fluence is the measure of
 the published bubble scalings, and holding it at the value of a reference is a design
 choice for re-pointing. A re-pointing then limits first its peak, as an
 engineering limit on the hottest element of the picket, then the published `:average` in
-the picket, the trough and the second step, with the `:corridor` reported. The model
+the picket, trough, and second step, with the `:corridor` reported. The model
 predicts the bubble of a design from the ratio of the means to the 0.2 power
 ([`PicketLinkedBubble`](@ref), [`bubble_prediction`](@ref)). This prediction is rough.
 """
@@ -602,9 +602,9 @@ struct _PicketValue{F,M<:Union{Nothing,_ReferenceModel}}
     model::M
 end
 
-# Returns the target and elements that the ceiling measures at `ev`. They are the target
-# of the reference and its elements, or, for a measure valid across meshes, the target of
-# the evaluation and the elements of the named parts on it. With `lpi`, the laser–plasma
+# Returns the target and elements that the ceiling measures at `ev`. They are the
+# reference target and its elements, or, for a measure valid across meshes, the
+# evaluation's target and the elements of its named parts. With `lpi`, the laser–plasma
 # model and time of the evaluation must be those of the reference on either target.
 function _picket_parts(c::_PicketValue, ev::Evaluation)
     t = ev.scenario.target

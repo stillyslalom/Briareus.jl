@@ -181,11 +181,11 @@ end
 # Casts the rays of a view over the field `fov` (mm), which is the view field or the
 # field of a channel. The rays cover a disk about the view center. When the view has no
 # field of view, they cover the square about the hole instead, cut to the disk of `fov`
-# when a channel gives one. The result holds:
+# when a channel gives one. The result contains:
 # - `elems`, `lips` and `area`, the visible projected area (mm², normal to the line of
 #   sight) per element and the lip element that its ray crossed, 0 for none;
-# - `hole_area`, `cosv` and `open_area`, the area of the reference hole, the cosine of
-#   the viewing angle and the open area of the hole;
+# - `hole_area`, `cosv`, and `open_area`, the reference-hole area, viewing-angle cosine,
+#   and open hole area;
 # - `lip_elems` and `lip_area`, the lip elements and their areas;
 # - `ref_area` and `ref_cos`, the reference area and its cosine (`DanteView`).
 function _dante_footprint(t::Target, v::DanteView, fov = v.field_of_view)
@@ -244,7 +244,7 @@ end
 
 # Casts the np² rays of a footprint toward the detector and returns the area per pair of
 # first element and first lip element (0 for none). The loop is behind this barrier since
-# the center and the extents of the caller depend on the kind of view.
+# the caller's center and extents depend on the view kind.
 function _footprint_rays(t::Target, lips::BVH, c::Vec3, cf::Vec3, r::Vec3, u::Vec3, d::Vec3,
                          half::Float64, R2::Float64, Rc2::Float64, far::Float64, np::Int)
     px = 2half / np
@@ -307,7 +307,7 @@ end
     dante(view::DanteView, sol::RadiationSolution) -> NamedTuple
     dante(view::DanteView, s::SpectralSolution; unfold = :traditional, kwargs...) -> NamedTuple
 
-Computes the synthetic Dante signal. The result holds:
+Computes the synthetic Dante signal. The result contains:
 
 - `intensity` (TW/sr toward the detector);
 - `Tr` (eV), the brightness temperature over the reference area (see `DanteView`);
@@ -318,9 +318,9 @@ Computes the synthetic Dante signal. The result holds:
   radiation temperature behind the hole that the view samples. It equals `Tr` without
   lips and is `NaN` without `through`.
 
-Without a reference area `Tr` is `NaN`, and the in-group spectrum and the unfold take the
+Without a reference area `Tr` is `NaN`, and the in-group spectrum and unfold use the
 visible projected area instead, which gives a brightness temperature over what is seen.
-For a `SpectralSolution` the result also holds:
+For a `SpectralSolution` the result also contains:
 
 - `spectrum` (TW/sr per group) and `edges`;
 - `channels`, the signal of each channel over its field of view where it has one, with
@@ -333,7 +333,7 @@ With [`DanteResponse`](@ref) channels, the default of `dante1_channels()`, `chan
 the voltages `Ω ∫ (dI/dE) R dE` (V). The spectrum within each group is taken as a
 Planckian at `Tr_open`, the temperature behind the hole. The voltages are then unfolded
 as data are, by [`dante_unfold`](@ref) with `method = unfold` and `kwargs` over the area
-and angle of the view. The result then also holds `unfold`, the result of the unfold,
+and angle of the view. The result then also contains `unfold`, the result of the unfold,
 and `Tr_unfold`, the unfolded radiation temperature to compare with `Tr`.
 `unfold = nothing` skips the unfold. With Gaussian [`DanteChannel`](@ref)s, `channels`
 is ∫ (dI/dE) R(E) dE (TW/sr) with the spectrum flat within each group, and there is no
@@ -369,7 +369,7 @@ function dante(v::DanteView, s::SpectralSolution; unfold = :traditional, kwargs.
     I = sum(spectrum)
     A, c = _reference(v, fp, sol.transmission, sol.time)
     Tr_open = _open_temperature(fp, I, sol.transmission)
-    # Without a reference area, the in-group spectrum and the unfold use the visible
+    # Without a reference area, the in-group spectrum and unfold use the visible
     # projected area, which gives a brightness temperature over what is seen.
     seen = sum(fp.area; init = 0.0)
     Tshape = isfinite(Tr_open) ? Tr_open : radiation_temperature(π * I / seen)

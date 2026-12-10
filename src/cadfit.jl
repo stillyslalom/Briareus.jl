@@ -102,8 +102,8 @@ _model_surface(m::_SurfaceModel) =
 # reference circle, and for a torus it is the minor radius, across its tube.
 _model_radius(m::_SurfaceModel) = m.kind === :cone ? m.R * sqrt(1 + m.k^2) : m.kind === :torus ? m.k : m.R
 
-# Least-squares fits to points X, with the patch normals N and areas W for the axis of
-# the cylinder and the cone. Returns `nothing` when the points do not determine the
+# Least-squares fits to points X, with the patch normals N and areas W for the cylinder
+# and cone axes. Returns `nothing` when the points do not determine the
 # surface, or give a radius beyond 1000 times their extent, which is a plane in
 # disguise. For a cone, an apex that far also gives `nothing`, as a cylinder in disguise.
 function _fit_model(kind::Symbol, X::Vector{Vec3}, N::Vector{Vec3}, W::Vector{Float64}, Cn = nothing)
@@ -350,7 +350,7 @@ end
 # and on a small patch the other can be, since its normals also nearly meet the normal
 # line of the patch. The two candidates of the cone are added: the axis of the circle
 # that the normals trace, and the direction to which they are perpendicular. A torus
-# whose major or minor radius exceeds 1000 extents is left to the cylinder or the cone.
+# whose major or minor radius exceeds 1000 extents is left to the cylinder or cone fits.
 function _fit_torus(X, N, W, Cn, m, ext)
     Cn === nothing && return nothing
     A = zeros(SMatrix{3,3,Float64})
@@ -618,8 +618,8 @@ end
 # curved face is not a sphere of any radius that bends less than `rtol R` across it. The
 # tolerance is `atol` for a plane, since CAD planes are flat within round-off. It is also
 # `atol` for a torus. CAD tori, which are rolling-ball fillets, have their vertices on
-# them within round-off, while strips of the cone and the cylinder that a large torus
-# blends lie within `rtol` of it.
+# them within round-off, while the cone and cylinder strips that a large torus blends
+# lie within `rtol` of it.
 _fit_tol(m::_SurfaceModel, ext, rtol, atol) =
     m.kind === :plane || m.kind === :torus ? atol : max(atol, rtol * min(_model_radius(m), ext))
 
@@ -867,7 +867,7 @@ seed all `kinds` are grown, and the largest region is kept. Among regions within
 the largest, the kind that comes first in the order plane, cylinder, cone, sphere,
 torus is kept. A narrow band with vertices only on its two rims fits a sphere as well,
 and also a cone when its rims differ in radius. The bore of an entrance hole is a
-cylinder, and a conical shield tessellated as one band is a cone, while a tessellator
+cylinder, and a conical shield tessellated as a single band is a cone, while a tessellator
 puts rings of vertices inside a spherical zone that bulges beyond its chord tolerance.
 Only regions with at least `minpatches` patches and `minarea` mm² whose rms distance is
 under a quarter of the tolerance count. On a true surface the residual is the
@@ -936,7 +936,7 @@ end
 const _COVER_MIN = 512
 const _COVER_CHECK = 128
 
-# Tori. A torus has three more parameters than a sphere or a cylinder and bends both
+# Tori. A torus has three more parameters than a sphere or cylinder and bends both
 # ways. It therefore follows a free-form face as closely as the other kinds follow
 # fillets; the patches of a paraboloid fit tori with an rms of 0.23 of the tolerance.
 # Within the relative tolerance of a large torus (r ~ 10 mm) also lie a cone and part of
@@ -947,7 +947,7 @@ const _COVER_CHECK = 128
 # ring is the top band of a torus. A torus within twice the tolerance of a simpler
 # surface across a region of extent L is left to that kind. The conditions are R ≤ 2 tol
 # for a sphere, a spine sagitta L²/8R ≤ 2 tol for a cylinder, and a meridian sagitta
-# L²/8r ≤ 2 tol for a cone or a plane. A torus growth that becomes such a surface at a
+# L²/8r ≤ 2 tol for a cone or plane. A torus growth that becomes such a surface at a
 # checkpoint is given up, since it would otherwise retrace every sphere and cylinder of a
 # part.
 const _TORUS_RMS = 1 / 16

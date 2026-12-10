@@ -1,5 +1,5 @@
-# This file defines the `Scenario`, which holds the precomputed deposition operator and flux
-# response of a target and a parameterization, and the `Evaluation` of beams in it.
+# This file defines the `Scenario`, which stores the precomputed deposition operator and
+# flux response for a target and parameterization, and the `Evaluation` of beams in it.
 
 # ---------------------------------------------------------------------------------------
 # Scenario: precomputed operators + evaluation
@@ -87,9 +87,9 @@ Options of the operators pass through two named tuples:
 `model`, a `RadiationModel` of the target, is used instead of building one. It excludes
 `viewfactor_kw`, and giving both throws an `ArgumentError`.
 
-[`remake`](@ref)`(scenario; ...)` replaces the laser–plasma model, the parameterization,
-the deposition options or the observed elements, time and albedos of the response, and
-rebuilds only what depends on them.
+[`remake`](@ref)`(scenario; ...)` replaces any of these settings and rebuilds only the
+parts that depend on them: the laser–plasma model, parameterization, deposition options,
+and observed elements, time, and albedos of the response.
 """
 struct Scenario{P} <: _AbstractScenario
     target::Target
@@ -322,7 +322,7 @@ For a [`HeldParameters`](@ref) or [`PowerScales`](@ref) scenario, the default wr
 subset of the inner parameterization, so the kept parameters keep their names. The
 result equals the wrappers built by hand on the kept beams:
 
-- For a parameter whose group still contains some of its beams, the value and the held
+- For a parameter whose group still contains some of its beams, the value and held
   or free state are kept. The value applies to the kept beams as it applied to all, as an
   absolute aim or a shift.
 - A parameter whose group contains none of the kept beams is dropped, held or free.
@@ -388,8 +388,8 @@ Evaluation(s::Scenario, beams::Vector, effective::Vector, d::Deposition{T},
 
 # Returns the cached product of the moment (`moment_response`) or Y_lm (`ylm_response`)
 # response of the scenario with the deposition. Each product is computed once per
-# evaluation, and a gate, a drive floor, a ceiling and the objective on one phase all
-# read the same copy.
+# evaluation, and gates, drive floors, ceilings, and the objective on one phase all read
+# the same copy.
 function _cached_product(c::Base.RefValue{Union{Nothing,Vector{T}}}, R::Matrix{Float64},
                          P::Vector{T}) where {T}
     v = c[]

@@ -308,7 +308,7 @@ function hohlraum_counts(; length, radius, leh_radius, h)
 end
 
 # Returns the wall, cap, LEH and fillet counts with which `hohlraum` meshes. They come
-# from the element size `h` when given, with the straight wall and the flat caps shorter
+# from the element size `h` when given, with the straight wall and flat caps shorter
 # by the fillets. Each fillet band is about one wall cell of arc unless `nr_corner` is
 # given.
 function _hohlraum_grid(; length, radius, leh_radius, h, rc, nz, nphi, nr_cap, nr_leh, nr_corner)

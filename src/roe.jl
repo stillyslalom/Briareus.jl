@@ -1,7 +1,7 @@
 # Beam rules of engagement: which beams and quads a shot can lose. An outage is a set of
 # beams at zero power. Every outage is scored against a list of criteria, each a function
-# of an `Evaluation` with a green and an amber threshold, so the engine holds no model of
-# the target: a hohlraum, a halfraum, a foil and a bare sphere differ only in the criteria.
+# of an `Evaluation` with green and amber thresholds, so the engine contains no target
+# model: hohlraums, halfraums, foils, and bare spheres differ only in the criteria.
 
 const _ROE_MEASURES = (:value, :change, :relative, :loss, :rise)
 const _ROE_TIERS = (:green, :amber, :red)
@@ -26,8 +26,8 @@ at most `amber`, and red above that or when the score is not a number. `green â‰
 is required. `case` names the case of the scan that the criterion is evaluated on, by
 default the first. `label` is the unit of the score in the exported tables.
 
-`f` runs on several threads at once and must not write shared state. Any function of an
-evaluation serves, so quantities outside the built-in constructors (`roe_drive`,
+`f` runs on several threads simultaneously and must not write shared state. Any function
+of an evaluation serves, so quantities outside the built-in constructors (`roe_drive`,
 `roe_mode`, `roe_hotspot_velocity`, `roe_face_flux`, `roe_foil_irradiance`, â€¦) enter the
 same scan, tiers and tables.
 """
@@ -77,7 +77,7 @@ A droppable unit of a rules-of-engagement scan: `name`, `kind` (`:beam` or `:qua
 `beams` (indices into the beam list of the scan), `role` and `share`, the fraction of the
 power of those beams that the unit drops. The share is 1 except for one facility beam of
 a beam that stands for several (`stands_for` of [`roe_scan`](@ref)), such as one beam of
-a NIF quad held as one beam, which drops a quarter of it.
+a NIF quad held as a single beam, which drops a quarter of the quad.
 """
 struct ROEUnit
     name::String
@@ -438,8 +438,8 @@ repointing and no power change). The scan covers:
   facility beams, by `stands_for` (a dictionary from beam name to count, or a function
   of the beam), is a quad unit named by its quad (by the beam when `beam.quad` is
   empty), and its beam unit, named such as `"Q31B (1 of 4)"`, drops one of those beams
-  as that fraction of its power: a NIF quad held as one beam (`nif_quads`) stands for 4.
-  The beams of a quad leave from ports within a few degrees of the quad port, so this
+  as that fraction of its power: a NIF quad held as a single beam (`nif_quads`) stands
+  for 4. The beams of a quad leave from ports within a few degrees of the quad port, so this
   beam unit approximates the loss of each of them by a share of the quad;
 - pairs of units, by `pairs`: `:quads`, `:beams`, `:both` or `:none`, and `:auto` for the
   quad pairs when the beams form quads and the beam pairs otherwise. `pair_scope` keeps
@@ -455,9 +455,9 @@ repointing and no power change). The scan covers:
   reflection through the plane normal to `axis`, and pairs of names or a function of the
   unit name give the companions explicitly.
 
-`roles` groups the beams in the tables and the budgets. `:part` gives each beam the part
-that absorbs most of its power, so the drive beams of a hohlraum, the beams of a second
-halfraum and the beams of a backlighter foil separate without input. `:group` uses
+`roles` groups the beams in the tables and budgets. `:part` gives each beam the part
+that absorbs most of its power, so beams that drive a hohlraum, a second halfraum, or a
+backlighter foil separate without input. `:group` uses
 `beam.group`. A vector of symbols, a dictionary from beam name to role (other beams keep
 their part) or a function of the beam assigns roles explicitly. A quad has the role of
 most of its beams.

@@ -112,7 +112,7 @@ in the radiation model `model`, and the level is the area mean
 `H̄ = Σ A_e H_e / Σ A_e`. The shape terms are `uniformity × Σ_e (A_e/ΣA) (H_e/H̄ - ŝ_e)²`,
 times `(H̄/L_t)²` (see `retune_drive`). For the uniform target (`ŝ = 1`) this is the
 square of the RMS nonuniformity of the face, `rms_nonuniformity(H, A)`. The quantity is
-meant for a flat face, such as the face of a package in a halfraum or an opacity sample,
+meant for a flat face, such as a halfraum package face or an opacity sample,
 whose flux has no modes to restore. The reference is a [`drive_history`](@ref) run with
 `observe = face`, `observed_flux = true` and `keep_albedo = true`.
 """
@@ -151,8 +151,8 @@ FoilIrradiance(foil::Symbol; center = nothing, radius::Real = Inf, side::Integer
                    Float64(uniformity))
 
 # `y = X[es, :] ./ A` is the irradiance of a foil spot from per-element absorbed powers.
-# It is the response of `FoilIrradiance`, to the 3ω light and to each unconverted color
-# alike.
+# It is the response of `FoilIrradiance`, applied in the same way to the 3ω light and to
+# each unconverted color.
 struct _SpotRows
     es::Vector{Int}
     A::Vector{Float64}
@@ -297,7 +297,7 @@ the albedos are fixed at the converged albedos of the reference
         + stay Σ_g ((P_g - P_g,nominal)/P_scale)²
 
 at the level `L = L_t`, with the weights `w_i` of the quantity. For a capsule they are
-its modes and components. For a face or a foil they are `uniformity × A_e/ΣA`, and the
+its modes and components. For a face or foil they are `uniformity × A_e/ΣA`, and the
 first sum is then the square of the RMS departure from `ŝ`. The powers lie within the
 bounds `limits` (TW per beam), which are `nothing` (from 0, unbounded above), a `Dict`
 key => `(lo, hi)` (with `(0, Inf)` for missing keys), or a function

@@ -127,7 +127,7 @@ _breakpoints(k::ResponseKernel) = k.t
 # kernel. Two-point Gauss is used on each interval between the merged breakpoints. This
 # is exact for a tabulated kernel, and a function kernel is split into 16 pieces per
 # interval. Y is
-# a vector or a matrix (one integral per row).
+# a vector or matrix (one integral per row).
 function _kernel_integral(t, Y, K, span)
     a, b = span
     pts = sort!(unique!(vcat(a, b, filter(x -> a < x < b, vcat(t, _breakpoints(K))))))
@@ -272,7 +272,7 @@ end
     implosion_metrics(history; kernel, window, per_percent, amplification, kwargs...)
 
 The piston-model metrics for a hot-spot velocity `v` (km/s, a 3-vector; or computed
-with `hotspot_velocity` from an evaluation or a drive history). Returns `(; velocity,
+with `hotspot_velocity` from an evaluation or drive history). Returns `(; velocity,
 speed, f, rke_fraction, rke, yield_factor, alpha_factor, total)`:
 - `f = |v|/vimp`, the shell asymmetry `(ρR_max − ρR_min)/(ρR_max + ρR_min)` (Hurricane
   et al. 2020, Eq. 23); `vimp` defaults to Hurricane's Table I value, 380 km/s, an

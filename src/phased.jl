@@ -391,8 +391,8 @@ The power scales of a phased design per key and phase, from
 [`power_scale_table`](@ref). The table has a row per key (`keys`, the group keys of the
 scales in order of first appearance) and a column per scaled phase (`phases`).
 `scales[i, j]` is the scale of `keys[i]` in `phases[j]`, and `NaN` where that key has no
-scale in the phase. The text display shows the table and the least, mean and largest
-scale of each phase for the log of a study; other reports use the fields.
+scale in the phase. The text display contains the table and the least, mean, and largest
+scale of each phase, for a study log; other reports use the fields.
 """
 struct PowerScaleTable{K}
     keys::Vector{K}
@@ -406,7 +406,7 @@ end
 
 The power scales of a phased design as a [`PowerScaleTable`](@ref) in Float64, with the
 values of any duals. `p` is a [`PhasedScenario`](@ref) or its [`PhasedPointing`](@ref).
-The design is given as a result, a parameter vector, or the evaluations or beams that
+Give the design as a result, parameter vector, or any evaluations or beams that
 [`power_scales`](@ref) accepts.
 """
 power_scale_table(p::PhasedPointing, r::PointingResult) = power_scale_table(p, r.x)
@@ -636,7 +636,7 @@ only if its written pulses stay within `power_max`. The pulse from `peak` on is 
 pulse, which lies outside the constraint; `scaled_pulse(...; power_max)` checks it.
 
 The value of a component is the written power at its point (TW), and its limit is
-`power_max`. The label gives the key and the time (`pulse[outer, 4.35 ns]`), and the
+`power_max`. The label contains the key and time (`pulse[outer, 4.35 ns]`), and the
 default `scale` makes the violation relative to the limit.
 [`bounds`](@ref)`(p.param; power_max, pulses, times, peak)` imposes exactly, as a box,
 the components that bound only one scale. With both, the augmented Lagrangian includes
@@ -808,7 +808,7 @@ end
     PhasedScenario(pointing, phases; by = :group, kwargs...)
     PhasedScenario(pointing, phase::Phase...; by = :group, kwargs...)
 
-Several phases of one pulse under one pointing, such as a picket, a foot, and the peak
+Several phases of one pulse under one pointing, such as the picket, foot, and peak
 before and after the windows burn through. Each [`Phase`](@ref) has a
 [`Scenario`](@ref) with its target (wall albedos, windows), radiation model, deposition
 options, observed elements and laser–plasma model, and its beam powers. The ports and
@@ -828,10 +828,10 @@ evaluation is applied to one phase through [`in_phase`](@ref). Such builders are
 [`picket_ceiling`](@ref), [`light_ceiling`](@ref), [`drive_ceiling`](@ref),
 [`drive_objective`](@ref) and user [`Constraint`](@ref)s. A function of the whole
 `PerPhase` combines phases (`ev -> w1 * f1(ev[:intact]) + w2 * f2(ev[:burned])`). The
-[`clearance_floor`](@ref) of a keep-out depends only on the beams and takes every phase
-at once. [`power_scales`](@ref) extracts the power scales inside such a function. The
-`beams` of the result are a `PerPhase` of beam vectors, and [`pointing_summary`](@ref)
-reports every phase.
+[`clearance_floor`](@ref) of a keep-out depends only on the beams and applies to every
+phase simultaneously. [`power_scales`](@ref) extracts the power scales inside such a
+function. The `beams` of the result are a `PerPhase` of beam vectors, and
+[`pointing_summary`](@ref) reports every phase.
 
 `scenario[:picket]` is the `Scenario` of a phase, and `keys(scenario)` gives the names of
 the phases. [`remake`](@ref)`(scenario; pointing, by, scaled)` replaces the pointing
@@ -869,7 +869,8 @@ Base.propertynames(::PhasedScenario) = (:phases, :scenarios, :param)
 
 # Returns, for each phase, the first phase whose deposition operator has the same points,
 # weights, normals, visibility, destinations, cone directions, ports and profile. That is
-# the same operator, or one built alike on a target that differs only in its materials.
+# the same operator, or an identically built one on a target that differs only in its
+# materials.
 # Phases of one class whose beams differ only in power are deposited in one pass
 # (`_deposit_groups`).
 function _operator_classes(scen::AbstractVector{<:Scenario})
@@ -919,7 +920,7 @@ function _phased(pointing, phases::Vector{Phase}, scen::AbstractVector, by)
 end
 
 # Returns the scenario of a phase on the shared pointing. It is built from the target of
-# the phase with the shared and the per-phase keywords, or it is the ready scenario of the
+# the phase with the shared and per-phase keywords, or it is the ready scenario of the
 # phase with the pointing as parameterization.
 function _phase_scenario(ph::Phase, pointing, shared::NamedTuple)
     ph.source isa Scenario && return remake(ph.source; parameterization = pointing)
@@ -955,8 +956,8 @@ is shared between the evaluations, so concurrent gradient chunks can evaluate th
 independently.
 
 Some phases are deposited in one pass: those whose deposition operators have the same
-points (one operator, or operators built alike on targets that differ only in their
-materials) and whose effective beams differ only in power. The beam profile is then
+points (one operator, or identically built operators on targets that differ only in
+their materials) and whose effective beams differ only in power. The beam profile is then
 evaluated once per point and scaled by the beam powers of each phase, and the deposition
 of each phase equals a separate `deposit` of that phase within rounding. A phase whose
 laser–plasma model deposits light off the operator, as the ridge stop of
@@ -1170,8 +1171,8 @@ function _rebuilt_operators(scen::AbstractVector{<:Scenario}, p, kw)
     end
 end
 
-# Whether two targets have the same mesh, that is, the same triangles, the same elements
-# and components of the triangle sides, the same opacity and the same elements. Materials
+# Return whether two targets have the same mesh, that is, the same triangles,
+# triangle-side elements and components, opacity, and element list. Materials
 # may differ. These are all the parts of a target that the construction of a deposition
 # operator uses.
 _same_mesh(a::Target, b::Target) =
@@ -1220,7 +1221,7 @@ end
     in_phase(phase, constraint::Constraint) -> Constraint
     in_phase(phase, f) -> function
 
-A constraint or an objective of one [`Evaluation`](@ref), applied to the phase `phase`
+A constraint or objective of one [`Evaluation`](@ref), applied to the phase `phase`
 (by name) of the evaluations of a [`PhasedScenario`](@ref). The function and labels of
 the constraint use `ev[phase]` of the [`PerPhase`](@ref) evaluation, and its name
 becomes `"<phase>.<name>"` (e.g. `picket.mode_gate[l = 2]` in the reports). The exact
@@ -1318,13 +1319,14 @@ A [`PointingSummary`](@ref) per phase, of the beams of each phase in its scenari
 the `reference` beams. `reference` is a `PerPhase` of beam vectors, by default the start
 of the scenario `apply(scenario.param, initial_parameters(scenario.param))`, or one beam
 vector for every phase. The drive is compared with `drive_reference[phase]` where given,
-as a `PerPhase`, a named tuple or a dictionary by phase of evaluations or coefficient
-vectors; a phase without one has no drive ratio. The display is one line per phase.
+given as a `PerPhase`, named tuple, or dictionary by phase that contains evaluations or
+coefficient vectors; a phase without one has no drive ratio. The display is one line per
+phase.
 
 `gates` and `floor` show the departure of each phase against its gates and its pointing
-floor, as for one [`Scenario`](@ref). They are given per phase (a `PerPhase`, a named
-tuple or a dictionary by phase), or as one value for every phase (a vector, a
-[`mode_uncertainty`](@ref) result, a [`mode_gate`](@ref)). Nothing is shown for a phase
+floor, as for one [`Scenario`](@ref). They are given per phase (a `PerPhase`, named
+tuple, or dictionary by phase), or as a single value for every phase (a vector,
+[`mode_uncertainty`](@ref) result, or [`mode_gate`](@ref)). Nothing is shown for a phase
 without an entry. `gates` may also be the constraints of the run, a vector or tuple such
 as the `constraints` passed to [`optimize_pointing`](@ref). The summary of each phase
 then shows its `in_phase(phase, mode_gate(...))`, from the reference shape of that gate.

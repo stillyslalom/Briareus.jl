@@ -71,7 +71,7 @@ end
 
 Steps a design through `values` and checks each step. `design(value)` returns a named
 tuple with the `target` and `beams` of the step. When the step is re-optimized, the tuple
-also holds `pointing`, the parameterization whose initial parameters give those beams.
+also contains `pointing`, the parameterization whose initial parameters give those beams.
 It may add `scenario_kw`, keywords of [`Scenario`](@ref) for only that step, which are
 applied after `optimize.scenario_kw`. For instance, `viewfactor_kw = (; closed = cavities)`
 balances the cavities of the step, whose elements move with its target.
@@ -82,8 +82,8 @@ Each check runs when its keyword is given:
 - `los`, a line of sight (θ, φ in degrees or a direction) for [`line_of_sight`](@ref)
   with keywords `los_kw`: whether it is clear, the fraction of its rays blocked and the
   coverage of the object;
-- `capture`, a part name or a tuple of them, such as a backlighter foil: the least fraction
-  of the power of a beam that those parts absorb, from [`beam_component_power`](@ref) on a
+- `capture`, a part name or a tuple of them, such as a backlighter foil: the least beam
+  power fraction that those parts absorb, from [`beam_component_power`](@ref) on a
   [`DepositionOperator`](@ref) built for the step with keywords `capture_kw`.
 
 With `optimize`, a named tuple, the pointing is re-optimized at each step before the
@@ -114,8 +114,8 @@ swept, the frames of followed beams move with them, and it is the `pointing` tha
 re-optimizes. `value` is then the shift (mm) and every other keyword passes to the first
 form.
 
-Each step costs a target rebuild, the clearance check, a deposition operator for the
-capture check, and the optimization when it is on. For long sweeps, give these checks
+Each step costs a target rebuild, clearance check, capture-check deposition operator,
+and, when enabled, optimization. For long sweeps, give these checks
 quick settings, such as `clearance_kw = (; nangles = 8, nspot = 31, ...)` and a coarse
 `capture_kw`.
 """
@@ -276,10 +276,10 @@ end
     write_sweep_csv(path, result) -> path
 
 Writes the rows of a [`SweepResult`](@ref) as CSV, one line per step. Each line contains the
-value, the least clearance (mm) with its beam and part, and the failing and review pairs. It
-also contains the line-of-sight results, which are the clear flag and the blocked and
-covered fractions, the least captured fraction, and the objective before and after
-re-optimization. A check that did not run leaves its cells empty.
+swept value, least clearance (mm) with its beam and part, and failing and review pairs. It
+also contains the line-of-sight clear flag, blocked and covered fractions, least captured
+fraction, and objective before and after re-optimization. A check that did not run
+leaves its cells empty.
 """
 function write_sweep_csv(path::AbstractString, r::SweepResult)
     g(x) = isnan(x) ? "" : @sprintf("%.8g", x)

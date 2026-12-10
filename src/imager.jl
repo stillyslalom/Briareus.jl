@@ -306,8 +306,8 @@ _gate(shape, t0, fwhm) = shape === :square ? (τ -> abs(τ - t0) <= fwhm / 2 ? 1
 The record of a history by the imager. `L` is the detected radiance per element (rows)
 at each time of `time` (ns, columns), the [`detected_radiance`](@ref) of each step, taken
 as linear between the times. The result is `(; images, times)`. For
-`mode = :integrated` it holds one image of the time integral (kJ mm⁻² sr⁻¹, as TW·ns),
-with `times` empty. For `:gated` it holds one frame per gate time, the integral against
+`mode = :integrated` it contains one image of the time integral (kJ mm⁻² sr⁻¹, as TW·ns),
+with `times` empty. For `:gated` it contains one frame per gate time, the integral against
 the gate (peak 1; kJ mm⁻² sr⁻¹), with `times` the gate times.
 
 `transmission` is the open fraction per element (rows) at each time (columns), the

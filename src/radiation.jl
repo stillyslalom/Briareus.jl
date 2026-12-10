@@ -903,7 +903,7 @@ the tolerance of the iteration. The first albedo is not cached in that case.
 
 A large model (`model.iterative`, see [`RadiationModel`](@ref)) is never factored.
 Every iterate is solved by unpreconditioned GMRES to the same 1e-12 relative residual,
-from the previous iterate or from `guess`. Dual-number sources are solved as one block,
+from the previous iterate or from `guess`. Dual-number sources are solved as a single block,
 with the value and partials sharing each product with `F`.
 """
 solve(m::RadiationModel, d::Deposition; kwargs...) = solve(m, d.element; kwargs...)
@@ -1115,7 +1115,7 @@ function flux_response(m::RadiationModel, observed::AbstractVector{<:Integer}; t
     rhs = if weights === nothing
         _rows_transposed(m.F, observed)
     else
-        # (weights F[obs,:])ᵀ as one BLAS product over all elements
+        # (weights F[obs,:])ᵀ as a single BLAS product over all elements
         Wn = zeros(size(weights, 1), nelements(t))
         Wn[:, observed] .= weights
         Matrix(transpose(Wn * m.F))

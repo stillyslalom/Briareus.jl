@@ -95,7 +95,7 @@ run that ends above the limits, the multipliers are updated, while the penalty, 
 inner tolerance and the reference of the test are held. A cap therefore never grows the
 penalty toward the infeasible verdict. The usual test is applied to a capped run that
 ends within the limits. `capped` in the result counts both kinds. A run that ends above
-its limits, infeasible or stopped by a budget, the time limit or the callback, returns
+its limits, infeasible or stopped by the budget, time limit, or callback, returns
 its iterate of least violation instead of its last (the `least_violation` and
 `last_feasible` fields of [`PointingResult`](@ref)).
 
@@ -118,10 +118,10 @@ completed several outer iterations in less time than a cap of 1000 needed for on
 The cap on iterations does not bound the evaluations of an inner run, which line
 searches consume. An inner run can spend hundreds of them on 1e-4 of the objective
 while limits stay violated. `inner_evaluations` (default none) caps the evaluations of
-each inner run. An inner run that reaches it ends at its best design, as one ended by
-`iterations` does, and the outer loop updates the multipliers and the penalty from
-there. Phase 1 is not capped; the runs of the relaxations are. A capped inner run never
-counts as converged, so the run still ends only after an inner run converges within
+each inner run. An inner run that reaches it ends at its best design, as a run ended by
+`iterations` does, and the outer loop updates the multipliers and penalty from there.
+Phase 1 is not capped; the runs of the relaxations are. A capped inner run never counts
+as converged, so the run still ends only after an inner run converges within
 the cap at the final tolerance, and a small cap needs a larger `outer`. A coarse version
 of the run within limits in the dropped-bundle tutorial has 92 parameters, and its
 default run spent 795 of its 1,044 evaluations in one inner run. With a cap of 100, it
@@ -139,7 +139,7 @@ continue it tighter through `from` with a smaller `inner_reltol`.
 
 The `constraints` and `outcome` of the result report each constraint against its limit,
 with the multipliers that best satisfy stationarity at the final design. They also
-report whether the box, the constraints or the budget ended the run
+report whether the box, constraints, or budget ended the run
 ([`PointingResult`](@ref)). The named tuple of the callback then also contains `outer`,
 and its `value` is that of the inner problem, the objective with the constraint terms.
 Without constraints, the run is the plain L-BFGS-B above.
@@ -153,16 +153,16 @@ violation is within `feasibility`, and the main run starts at that design. Phase
 instead converge or stall with a violation above `feasibility`; it stalls when its least
 infeasibility falls by less than 1% over 100 evaluations, an engineering default. The
 run then ends there with `outcome` `:infeasible`, or `:infeasible_box` when parameters
-are at a bound, and no outer iteration. That design is the least infeasible one the
-search reached from this start, a local verdict, and its `constraints` rows show the
-violation of each constraint at that design.
+are at a bound, and no outer iteration. That design is the least infeasible one that
+the search reached from this start, so the verdict is local. Its `constraints` rows
+contain the violation of each constraint at that design.
 
 `relaxation = true` implies `phase1`. After such a verdict, it adds one constrained run
 per constraint violated or active at that design. Each run computes the smallest largest
 violation
 of the components of its constraint with every other constraint met, which is how far
 that one constraint must be relaxed ([`Relaxation`](@ref), in
-`PointingResult.relaxations`). These runs share the budget and the time limit.
+`PointingResult.relaxations`). These runs share the budget and time limit.
 
 `phase1` is on by default and `relaxation` off. A run whose start violates a constraint
 starts its main run from the design of phase 1, and it can end at another design of a
@@ -210,7 +210,7 @@ with `from` resumes the interrupted inner problem. The counts of the new result
 (`iterations`, `evaluations`, `outer`) cover only that run, and its `initial_value` is
 the objective at its start. The constraints must have the same components as those of
 the previous run, or a `DimensionMismatch` is thrown. An unconstrained `from` result
-only sets the start and the box.
+only sets the start and box.
 
 Compared with penalty terms at fixed weights, the weights of the constraints are carried
 by the multipliers from one inner run to the next. The limits are met without stiff weights,
@@ -349,7 +349,7 @@ Base.@nospecializeinfer function _lbfgsb(s::_AbstractScenario, @nospecialize(obj
     best_x, best_value, count, iter = copy(xs), Inf, Ref(0), Ref(0)
     J(x) = objective(evaluate(s, x))
     # Every objective value passed to the optimizer goes through `seen` for the
-    # bookkeeping, the callback and the budget.
+    # bookkeeping, callback, and budget checks.
     function seen(x, v)
         count[] += 1
         v < best_value && ((best_value, best_x) = (v, copy(x)))
@@ -505,7 +505,7 @@ Result of [`optimize_pointing`](@ref). Fields:
 
 The display lists the parameters at a bound with their values and bounds.
 
-What ended the run is recorded in two more fields. `constraints` holds one
+The run's end condition is recorded in two more fields. `constraints` contains one
 [`ConstraintRow`](@ref) per constraint component at `x`, and it is empty without
 `constraints`. The display shows a constraint of more than eight components, such as a
 keep-out per beam, as its worst row and a count by status. `outcome` is one of:
@@ -554,8 +554,8 @@ ended at a stationary point. The inner runs of a drive objective end on their va
 tolerance instead. At a large penalty `μ`, the update then zeroes the multipliers of
 active limits at which the design ends a few 1e-5 inside.
 
-The fit costs one Jacobian of the objective and the constraints after the run, the
-cost of a gradient, which is not counted in `evaluations`. Several sets of multipliers
+After the run, the fit evaluates one Jacobian of the objective and constraints. It costs
+as much as a gradient and is not counted in `evaluations`. Several sets of multipliers
 can fit equally, as for components with the same gradient, such as the clearances of
 beams related by the port symmetry. The fit then returns the one of least norm.
 `stationarity` is the residual of the fit: the largest `|∂L/∂xᵢ|` over the parameters
@@ -612,9 +612,9 @@ is `NaN`.
 - `verdict`, `true` when phase 1 converged or stalled above `feasibility`. The run then
   ended at that design, with `outer` 0;
 - its design `x`;
-- `reason`, the cause of the end of phase 1. It is `:feasible`, `:converged` or
+- `reason`, the cause of the end of phase 1. It is `:feasible`, `:converged`, or
   `:stalled` for a verdict or a design within the limits. Otherwise it is the stop that
-  came first, `:evaluations`, `:time_limit` or `:callback`. No verdict is reached on such
+  came first, `:evaluations`, `:time_limit`, or `:callback`. No verdict is reached on such
   a stop, and the run ends with its design of least violation.
 
 With `relaxation = true`, `relaxations` contains one [`Relaxation`](@ref) per constraint
@@ -647,8 +647,8 @@ records are those of the tapered run.
 
 `capped` counts the outer iterations whose inner run ended on its cap (`iterations` or
 `inner_evaluations`) instead of converging. After each such run that ended above the
-limits, the multipliers were updated, and the penalty, the inner tolerance and the
-reference of the penalty test were held ([`optimize_pointing`](@ref)). The count is
+limits, the multipliers were updated, and the penalty, inner tolerance, and
+penalty-test reference were held ([`optimize_pointing`](@ref)). The count is
 shown in the display.
 """
 struct PointingResult{B}
@@ -689,9 +689,9 @@ function _bound_side(x, lo, hi)
     return x - lo <= tol ? -1 : hi - x <= tol ? 1 : 0
 end
 
-# `x`, the values and the Optim `result` are left unspecialized. The argument types of the
-# calls from the several exits of the constrained run are inferred differently, and the
-# calls share one body.
+# The arguments `x`, values, and Optim `result` are left unspecialized. The argument
+# types of the calls from the several exits of the constrained run are inferred
+# differently, and the calls share one body.
 Base.@nospecializeinfer function _pointing_result(
         s::_AbstractScenario, @nospecialize(x), @nospecialize(value), @nospecialize(initial_value),
         iterations, evaluations, stopped, reason, @nospecialize(result),
@@ -706,7 +706,7 @@ Base.@nospecializeinfer function _pointing_result(
     atb = names[side .!= 0]
     outcome = _outcome(reason, constraints, atb)
     # The derivatives at the bound parameters are computed only when a parameter is at a
-    # bound. A constrained run supplies its gradients of the objective and the Lagrangian
+    # bound. A constrained run supplies its objective and Lagrangian gradients
     # at `x`; otherwise one gradient of the objective is computed.
     gf, gL = Float64[], Float64[]
     at = findall(!=(0), side)
@@ -724,7 +724,7 @@ Base.@nospecializeinfer function _pointing_result(
 end
 
 # Returns what ended a run. This is the reason of the stop or, at convergence, whether the
-# constraints are met and whether parameters are at a bound (`atb` holds their names).
+# constraints are met and whether parameters are at a bound (`atb` contains their names).
 function _outcome(reason::Symbol, rows::Vector{ConstraintRow}, atb)
     reason !== :converged && return reason
     met = all(r -> r.status !== :violated, rows)
@@ -920,7 +920,7 @@ function _relaxation_text(x::Relaxation)
 end
 
 # A display lists all the rows (components) of a constraint up to this many. Beyond it,
-# the display shows the worst row, the one of largest violation, and a count by status.
+# the display is limited to the row of largest violation and a count by status.
 # A keep-out per beam has hundreds of rows, and all of them stay in the vector.
 const _ROWS_SHOWN = 8
 

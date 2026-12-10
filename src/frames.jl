@@ -1,6 +1,6 @@
-# Rigid frames are defined in this file, each a rotation and an origin in the chamber. The
-# file also contains the frames of ports, foils and target parts, coordinates in a frame,
-# and a named graph of frames placed in each other.
+# Rigid frames are defined in this file, each a rotation and origin in the chamber. The
+# file also contains frames for ports, foils, and target parts, coordinates in a frame,
+# and a named graph of nested frames.
 
 """
     Frame(R, origin)
@@ -288,7 +288,8 @@ the `z` axis is the first of these that applies:
    mean is 0.5 long.
 3. The principal axis of its triangle area moments whose moment differs most from the
    other two, which is the symmetry axis of a body of revolution. The axis is signed
-   toward chamber `+z`, else `+x`, else `+y`. When the three moments agree within 1e-6,
+   toward chamber `+z`; an axis perpendicular to `z` is signed toward `+x`, and one also
+   perpendicular to `x` toward `+y`. When the three moments agree within 1e-6,
    as for spheres and cubes, the axis is chamber `z`.
 
 The `x` axis is θ̂ of `z` (see [`Frame`](@ref)). The choice is ambiguous for shapes with

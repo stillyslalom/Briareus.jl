@@ -26,9 +26,9 @@ _rim_point(r::_RimPiece, τ) =
 _rim_tangent(r::_RimPiece, τ) =
     r.arc ? r.ρ * r.Δθ * (-sin(r.θ0 + τ * r.Δθ) * r.e1 + cos(r.θ0 + τ * r.Δθ) * r.e2) : r.q - r.p
 
-# The rim samples of a hole, piece after piece. Each sample holds the rim point, its
-# derivative in τ, τ and the piece. For an arc sample after the first of its piece, it
-# also holds the arc length from the sample before, which bounds the change of s over
+# The rim samples of a hole, piece after piece. Each sample stores the rim point, its
+# derivative in τ, τ, and the piece. For an arc sample after the first of its piece, it
+# also stores the arc length from the sample before, which bounds the change of s over
 # the interval, and the sagitta of that arc. On an edge these are -Inf and 0.
 struct _RimSamples
     x::Vector{Vec3}
@@ -86,7 +86,7 @@ samples to 1e-12 of the interval. An interval is first split at these points:
 - where the cubic through the distances and slopes at the ends turns twice.
 
 The rim of a dual beam is searched on its values. The partials of the result follow from
-its sensitivities to the focus and the semi-axes of the envelope, so their cost does not
+its sensitivities to the focus and envelope semi-axes, so their cost does not
 grow with the number of partials.
 
 The clearance is a smooth minimum of these interval minima, `−softness · log Σ σₖ
@@ -171,7 +171,7 @@ end
 # rim consists of the edges of their triangles that no other of their triangles continues
 # across. An edge that two triangles share is excluded, and so is an edge with another
 # triangle just beyond it, as at a T-junction or a crack between rings. Each rim edge is
-# a straight piece or an arc (see `ApertureKeepOut`), sampled with about `nrim` points.
+# a straight piece or arc (see `ApertureKeepOut`), sampled with about `nrim` points.
 function _hole_rim(t::Target, comps, n, nrim)
     e1, e2 = _ortho_basis(n)
     tris = Tuple{Vec3,Vec3,Vec3,Int}[]
@@ -247,7 +247,7 @@ end
 # lips, with one hole per part and plane. The pieces of a part in one plane form one hole,
 # as when the hole of a CAD part is split into pieces. A part with holes in several
 # planes, such as a hohlraum part (`Component.part` is the part on every piece), has one
-# hole per plane, named by its first piece there. Returns the names and the component
+# hole per plane, named by its first piece there. Returns the name and component
 # indices of each hole.
 function _default_apertures(t::Target, lip)
     cs = [ci for (ci, c) in enumerate(t.components)
@@ -403,10 +403,15 @@ function _SlopeFrame(f::_BeamConeFrame{Float64})
                        f.margin, e > 1 ? 0.25 / sqrt(e^2 - 1) : Inf)
 end
 
-# Returns, at the rim point `x` with tangent `t` (dx/dτ), the distance to the envelope,
-# the slope of its Sampson part in τ, the axial position s and its slope, and the point in
-# envelope units (u/A, v/B, inside the envelope within 1 of the axis). The slope of the
-# distance is S′ − cone·sign(s)·s′, since |s| has a concave kink where s = 0.
+# Returns, at the rim point `x` with tangent `t` (dx/dτ):
+# - distance to the envelope;
+# - τ-slope of the distance's Sampson part;
+# - axial position s;
+# - τ-slope of s;
+# - point in envelope units (u/A, v/B), inside the envelope within 1 of the axis.
+#
+# The slope of the distance is S′ − cone·sign(s)·s′, since |s| has a concave kink where
+# s = 0.
 @inline function _rim_slope(f::_SlopeFrame, x::Vec3, t::Vec3)
     d = x - f.focus
     s, u, v = dot(d, f.k), dot(d, f.e1), dot(d, f.e2)
@@ -837,7 +842,7 @@ number type of the beams (ForwardDiff duals) and thread-safe. A keep-out of anot
 takes part through a `keepout_clearance` method and a `minimum` field.
 
 A clearance of `+Inf`, for a beam to which the keep-out does not apply, adds nothing. A
-clearance of `-Inf` or `NaN` throws an `ArgumentError` naming the keep-out and the beam.
+clearance of `-Inf` or `NaN` throws an `ArgumentError` with the keep-out and beam names.
 `-Inf` marks a beam that fails a rule with no finite margin to continue, such as a
 [`CaptureKeepIn`](@ref) beam whose axis misses every part when no part has a free edge.
 Either value would give the optimizer a non-finite objective, and a large finite
@@ -874,8 +879,9 @@ function keepout_penalty(k, beams::AbstractVector{<:Beam}; weight::Real = _KEEPO
 end
 
 # Checks the clearances `c` of `beams` from a keep-out for values that neither a penalty
-# nor a constraint can take. `-Inf` and `NaN` are an `ArgumentError` naming the keep-out
-# and the first such beam. `+Inf`, for a beam to which the keep-out does not apply, passes.
+# nor a constraint can take. `-Inf` and `NaN` throw an `ArgumentError` with the keep-out
+# and the first such beam in the message. `+Inf`, for a beam to which the keep-out does
+# not apply, passes.
 function _check_clearances(k, beams, c)
     for i in eachindex(c, beams)
         ci = ForwardDiff.value(c[i])

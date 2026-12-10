@@ -69,7 +69,7 @@ end
     roe_face_flux(; green = 0.02, amber = 0.05, name = :face_flux, case = :default) -> ROECriterion
 
 Fractional loss of the area-mean x-ray flux on the observed face
-([`face_mean_flux`](@ref)), such as a package face or a sample. The thresholds are
+([`face_mean_flux`](@ref)), such as a package face or sample. The thresholds are
 engineering defaults and not facility criteria.
 """
 roe_face_flux(; green::Real = 0.02, amber::Real = 0.05, name = :face_flux, case::Symbol = :default) =

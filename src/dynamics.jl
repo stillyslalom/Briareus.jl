@@ -17,7 +17,7 @@ has the form of [`bubble_depth`](@ref). With `saturation = Inf` the wall keeps m
 
 The radius stands for that of the LLNL dynamic view-factor model (Young et al., PoP 27,
 082702, 2020), which is the average of the laser-absorption and x-ray-emission surfaces
-of a 2D HYDRA simulation, as one cylinder. The defaults are *fitted* to the hohlraum
+of a 2D HYDRA simulation, as a single cylinder. The defaults are *fitted* to the hohlraum
 radius of that model for N170827 (Young Fig. 3a, digitized as
 [`young2020_radii`](@ref Briareus.Benchmarks.young2020_radii)). The wall starts moving at the end of the picket, 0.8 ns
 after the turn-on (fit 0.78, range 0.68–0.85). It moves in at 0.185 mm/ns
@@ -119,7 +119,7 @@ the square of the spacing. On a NIF hohlraum whose wall moves at 0.1 mm/ns, keyf
 2, 1 and 0.5 ns apart keep P2/P0 within 0.035, 0.012 and 0.009 percentage points.
 
 Keyframes are built when first needed, and only the `keep` most recently used keyframes
-are held, since the view factors of a fine hohlraum take over 1 GB each. A keyframe holds
+are held, since the view factors of a fine hohlraum take over 1 GB each. A keyframe stores
 its model and, after a call of [`deposition_at`](@ref) at its time, its deposition
 operator. The operator of 192 beams on a NIF hohlraum of 3,600 elements takes about
 0.15 GB. A history advances forward in time, so each keyframe is built once, and a

@@ -86,7 +86,7 @@ the scale of the cavity. `enc.flux` contains `E/E_ref`. On a NIF CAD workspace (
 elements) the selection takes a few seconds on a desktop.
 
 Each element gathers through separate rays, which sample its whole view whatever its size or
-shape. A small patch or a sliver deep in a recess or behind a shield is therefore found
+shape. A small patch or sliver deep in a recess or behind a shield is therefore found
 through the surfaces around it, which have a view of the cavity. Surfaces outside, such as
 outer walls and the far sides of mounts, get no flux at all. A surface with a view of the
 cavity only through an opening, such as mounting structure beyond an entrance hole, gets
@@ -506,8 +506,8 @@ function cad_target(parts; orient::Bool = true, toward = (0.0, 0.0, 0.0), inside
                                 [comps[i]] for i in eachindex(comps)); init = Component[]); closed, visibility)
 end
 
-# Returns a per-part setting from one value, a function of the part name, or a dictionary
-# by name.
+# Returns a per-part setting from a constant, part-name function, or name-keyed
+# dictionary.
 _part_value(x::AbstractDict, name::Symbol, default) =
     haskey(x, name) ? x[name] : get(x, String(name), default)
 _part_value(x::Function, name::Symbol, default) = x(name)
@@ -524,9 +524,9 @@ _survivors(enc::Enclosure) = sort!(unique(enc.source.elem_comp[enc.index]))
 Suggest analysis roles for the parts of a target imported from CAD, as the second step of
 preparing it (after orienting and splitting it, [`orient_mesh`](@ref) and
 [`connected_pieces`](@ref), and before assigning roles and fitting curved surfaces,
-[`curved_components`](@ref)). The suggestions are geometric and serve hohlraums,
-halfraums with several cavities, packages, backlighter foils and free-standing
-hardware alike. They are engineering heuristics, so a user confirms them.
+[`curved_components`](@ref)). The suggestions are geometric and apply equally to
+hohlraums, halfraums with several cavities, packages, backlighter foils, and
+free-standing hardware. They are engineering heuristics, so a user confirms them.
 
 Each part is measured by `rays` rays (a Fibonacci lattice) from the center of its
 bounding box against that part alone. The share of rays that meet it is its enclosure
