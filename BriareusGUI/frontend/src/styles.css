@@ -13,11 +13,14 @@
   color: var(--text);
 }
 
+/* The window never scrolls, not even to bring a focused field into view. A hidden dock
+   overlay can extend past the bottom edge, and a scroll would move the whole layout up. */
 html,
 body,
 #root {
   height: 100%;
   margin: 0;
+  overflow: clip;
 }
 
 button,
@@ -1460,17 +1463,45 @@ button.info:hover {
   text-shadow: 0 0 3px #fff, 0 0 3px #fff;
 }
 
-.hud {
+/* The view bar is laid out left of the view cube, which is at most 141 px wide. */
+.hud-lane {
   position: absolute;
   top: 8px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 8px;
+  right: 160px;
   display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.hud {
+  display: flex;
+  flex: none;
   gap: 2px;
   padding: 3px;
   background: rgba(255, 255, 255, 0.85);
   border: 1px solid var(--border);
   border-radius: 6px;
+  pointer-events: auto;
+}
+
+.hud-tool {
+  display: flex;
+  gap: 2px;
+}
+
+/* Tool widths are measured on this hidden copy of the bar. */
+.hud.hud-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.hud button.hud-overflow {
+  padding: 2px 6px;
 }
 
 .hud button {
@@ -1752,8 +1783,13 @@ button.info:hover {
 .frame-readout {
   position: absolute;
   left: 8px;
-  bottom: 6px;
-  color: var(--muted);
+  bottom: 4px;
+  padding: 0 8px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
@@ -1980,6 +2016,30 @@ button.info:hover {
 
 .plot-note {
   min-height: 1.35em;
+  color: var(--muted);
+}
+
+/* A result summary is shown above a drawing, with wrapped lines. */
+.plot-summary {
+  flex: none;
+  padding: 6px 10px 2px;
+  white-space: pre-line;
+}
+
+/* In a short pane, the port map keeps a usable size and the pane scrolls. */
+.port-map {
+  overflow-y: auto;
+}
+
+.port-map .plot-drawing {
+  flex: 1 0 220px;
+}
+
+.port-legend .tier-swatch {
+  border-radius: 50%;
+}
+
+.port-legend .legend-note {
   color: var(--muted);
 }
 

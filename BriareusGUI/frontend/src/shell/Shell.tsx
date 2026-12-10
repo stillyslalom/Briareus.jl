@@ -173,9 +173,14 @@ export function Shell({ onDock }: { onDock?: (api: DockviewApi) => void }) {
   // The panes that the focus mode collapsed, or `null` outside the focus mode.
   const focus = useRef<readonly Pane[] | null>(null);
 
+  // Panels opened while the start-up layout is restored are not announced to screen
+  // readers. Only changes made by the user are announced.
+  const quiet = useRef(true);
   const onReady = (event: DockviewReadyEvent) => {
     const api = event.api;
     dock.current = api;
+    quiet.current = true;
+    setTimeout(() => (quiet.current = false), 0);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const save = () => {
       clearTimeout(timer);
@@ -309,6 +314,9 @@ export function Shell({ onDock }: { onDock?: (api: DockviewApi) => void }) {
       defaultTabComponent={Tab}
       rightHeaderActionsComponent={PaneActions}
       onReady={onReady}
+      getAnnouncement={() => (quiet.current ? null : undefined)}
+      // A floating panel is dragged by its tab bar, so no blank title bar is drawn above it.
+      floatingGroupDragHandle="tabbar"
     />
   );
 }

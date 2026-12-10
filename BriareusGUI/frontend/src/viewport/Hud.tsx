@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useProperty, useSession } from "../session/session";
 import { useOverlays, type MenuItem } from "../shell/overlays";
 import { formatOffset, rangeBounds } from "./cut";
@@ -38,18 +38,20 @@ const COLOR_MODES = [
   ["incident", "Incident x-ray flux"],
   ["omega1_disposition", "1ω disposition"],
   ["omega1_margin", "1ω clearance margin"],
-  ["visrad_residual", "Laser, Briareus − VisRad"],
+  ["visrad_residual", "Absorbed laser, Briareus − VisRad"],
 ] as const;
 
 const labelOf = (pairs: readonly (readonly [string, string])[], key: string) => pairs.find(([k]) => k === key)?.[1] ?? key;
 
 /**
- * The view bar at the top of the 3D view: fitting, the cutaway, how the beams are drawn,
- * and what colors the target. Each menu lists the presenter's choices and marks the
- * current one. `colorShown` is the color mode drawn on the target, and the color
- * button label uses it. It differs from the chosen mode when a drive field is chosen and
- * no drive is computed.
- * `onPicture` saves the view as an image.
+ * Draw the view bar at the top of the 3D view, with tools for fitting, cutaway, beam
+ * drawing, and target color. Each menu has the presenter's choices, with the current one
+ * checked. `onPicture` saves the view as an image. The bar is kept left of the view cube,
+ * and tools that do not fit there are moved to an overflow menu.
+ *
+ * `colorShown` is the color mode drawn on the target, and the color button's label uses
+ * it. It differs from the chosen mode when a drive field is chosen and no drive is
+ * computed.
  */
 export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: () => void }) {
   const { client } = useSession();
@@ -83,10 +85,9 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
 
   // The views along a direction: the selected beam from its port, and each diagnostic
   // that has a line of sight. The presenter lists those diagnostics as "id<TAB>name".
-  const lookMenu = async (button: HTMLButtonElement) => {
-    const box = button.getBoundingClientRect();
+  const lookItems = async (): Promise<MenuItem[]> => {
     const sights = ((await client.call("br_diagnostic_sights")) as string[] | null) ?? [];
-    const items: MenuItem[] = [
+    return [
       { text: "The selected beam, from its port", enabled: ["group", "quad", "beam"].includes(selKind), run: () => void client.call("br_look_along_beam") },
       null,
       ...sights.map((sight): MenuItem => {
@@ -107,6 +108,10 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
       null,
       { text: "Clear the diagnostic overlay", run: () => void client.call("br_clear_sight") },
     ];
+  };
+  const lookMenu = async (button: HTMLButtonElement) => {
+    const box = button.getBoundingClientRect();
+    const items = await lookItems();
     overlays.openMenu(box.left, box.bottom + 2, items);
   };
 
@@ -204,38 +209,187 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
       : []),
   ];
 
+  const beamsText = `Beams: ${labelOf(BEAM_STYLES, beamStyle)}`;
+  const colorText = `Color: ${labelOf(COLOR_MODES, colorShown)}`;
+  const colorTip = colorShown === colorBy ? "Color by component, by a drive field, or by the 1ω check" : `${labelOf(COLOR_MODES, colorBy)} is drawn after the drive is computed`;
+  // The tools are listed in bar order. Tools with equal `section` values are grouped
+  // between separators, and `overflow` returns a tool's entries in the overflow menu.
+  const tools: { key: string; section: number; buttons: ReactNode; overflow: () => MenuItem[] | Promise<MenuItem[]> }[] = [
+    {
+      key: "fit",
+      section: 0,
+      buttons: (
+        <button title="Fit the whole target" onClick={() => void client.call("br_fit_all")}>
+          Fit
+        </button>
+      ),
+      overflow: () => [{ text: "Fit", run: () => void client.call("br_fit_all") }],
+    },
+    {
+      key: "fitSelection",
+      section: 0,
+      buttons: (
+        <button title="Fit the selection (or double-click it)" onClick={() => void client.call("br_fit_selection")}>
+          Fit selection
+        </button>
+      ),
+      overflow: () => [{ text: "Fit selection", run: () => void client.call("br_fit_selection") }],
+    },
+    {
+      key: "look",
+      section: 0,
+      buttons: (
+        <button title="Look along the selected beam or along a diagnostic's line of sight" onClick={(event) => void lookMenu(event.currentTarget)}>
+          Look from ▾
+        </button>
+      ),
+      overflow: async () => [{ text: "Look from", items: await lookItems() }],
+    },
+    {
+      key: "cutaway",
+      section: 1,
+      buttons: (
+        <>
+          <button className={cutaway ? "pressed" : undefined} title="Cut the target open to see inside" aria-pressed={cutaway} onClick={() => void client.call("br_set_cutaway", !cutaway)}>
+            Cutaway
+          </button>
+          <button className="hud-more" title="Cutaway options" aria-label="Cutaway options" onClick={(event) => below(event, cutMenu())}>
+            ▾
+          </button>
+        </>
+      ),
+      overflow: () => [
+        { text: "Cutaway", checked: cutaway, run: () => void client.call("br_set_cutaway", !cutaway) },
+        { text: "Cutaway options", items: cutMenu() },
+      ],
+    },
+    {
+      key: "beams",
+      section: 2,
+      buttons: (
+        <button title="Draw the beams as rays, as volumes, or not at all" onClick={(event) => below(event, beamMenu())}>
+          {beamsText} ▾
+        </button>
+      ),
+      overflow: () => [{ text: beamsText, items: beamMenu() }],
+    },
+    {
+      key: "color",
+      section: 2,
+      buttons: (
+        <button title={colorTip} onClick={(event) => below(event, colorMenu())}>
+          {colorText} ▾
+        </button>
+      ),
+      overflow: () => [{ text: colorText, items: colorMenu() }],
+    },
+    {
+      key: "picture",
+      section: 3,
+      buttons: (
+        <button title="Save the 3D view as a PNG image" onClick={onPicture}>
+          Picture
+        </button>
+      ),
+      overflow: () => [{ text: "Picture", run: onPicture }],
+    },
+  ];
+
+  // The bar is limited to the space left of the view cube. Tool widths are measured on a
+  // hidden copy of the bar, and tools that do not fit are moved to the overflow menu.
+  const lane = useRef<HTMLDivElement>(null);
+  const measure = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState<readonly boolean[]>(() => tools.map(() => true));
+  useLayoutEffect(() => {
+    const laneBox = lane.current;
+    const measureBox = measure.current;
+    if (laneBox === null || measureBox === null) return;
+    const fit = () => {
+      const widths = Array.from(measureBox.querySelectorAll<HTMLElement>("[data-tool]"), (element) => element.offsetWidth);
+      const more = measureBox.querySelector<HTMLElement>("[data-more]")?.offsetWidth ?? 0;
+      const next = toolsThatFit(widths, TOOL_DROP_ORDER, laneBox.clientWidth - HUD_CHROME, more, HUD_GAP);
+      setShown((current) => (current.length === next.length && current.every((on, k) => on === next[k]) ? current : next));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(laneBox);
+    observer.observe(measureBox);
+    return () => observer.disconnect();
+  }, []);
+
+  const hidden = tools.filter((_, k) => shown[k] === false);
+  const openOverflow = async (button: HTMLButtonElement) => {
+    const box = button.getBoundingClientRect();
+    const items: MenuItem[] = [];
+    let section = -1;
+    for (const tool of hidden) {
+      if (section !== -1 && tool.section !== section) items.push(null);
+      section = tool.section;
+      items.push(...(await tool.overflow()));
+    }
+    overlays.openMenu(box.left, box.bottom + 2, items);
+  };
+  // Place a separator before each shown tool that starts a new section.
+  const row = (keep: (k: number) => boolean) => {
+    let section = -1;
+    return tools.map((tool, k) => {
+      if (!keep(k)) return null;
+      const separator = section !== -1 && tool.section !== section;
+      section = tool.section;
+      return (
+        <span key={tool.key} className="hud-tool" data-tool={tool.key}>
+          {separator && <span className="hud-separator" />}
+          {tool.buttons}
+        </span>
+      );
+    });
+  };
+
   return (
-    <div className="hud">
-      <button title="Fit the whole target" onClick={() => void client.call("br_fit_all")}>
-        Fit
-      </button>
-      <button title="Fit the selection (or double-click it)" onClick={() => void client.call("br_fit_selection")}>
-        Fit selection
-      </button>
-      <button title="Look along the selected beam or along a diagnostic's line of sight" onClick={(event) => void lookMenu(event.currentTarget)}>
-        Look from ▾
-      </button>
-      <span className="hud-separator" />
-      <button className={cutaway ? "pressed" : undefined} title="Cut the target open to see inside" aria-pressed={cutaway} onClick={() => void client.call("br_set_cutaway", !cutaway)}>
-        Cutaway
-      </button>
-      <button className="hud-more" title="Cutaway options" aria-label="Cutaway options" onClick={(event) => below(event, cutMenu())}>
-        ▾
-      </button>
-      <span className="hud-separator" />
-      <button title="Draw the beams as rays, as volumes, or not at all" onClick={(event) => below(event, beamMenu())}>
-        Beams: {labelOf(BEAM_STYLES, beamStyle)} ▾
-      </button>
-      <button
-        title={colorShown === colorBy ? "Color by component, by a drive field, or by the 1ω check" : `${labelOf(COLOR_MODES, colorBy)} is drawn after the drive is computed`}
-        onClick={(event) => below(event, colorMenu())}
-      >
-        Color: {labelOf(COLOR_MODES, colorShown)} ▾
-      </button>
-      <span className="hud-separator" />
-      <button title="Save the 3D view as a PNG image" onClick={onPicture}>
-        Picture
-      </button>
+    <div className="hud-lane" ref={lane}>
+      <div className="hud">
+        {row((k) => shown[k] !== false)}
+        {hidden.length > 0 && (
+          <button className="hud-overflow" title="More view tools" aria-label="More view tools" onClick={(event) => void openOverflow(event.currentTarget)}>
+            ⋯
+          </button>
+        )}
+      </div>
+      <div className="hud hud-measure" ref={measure} aria-hidden inert>
+        {row(() => true)}
+        <button className="hud-overflow" data-more>
+          ⋯
+        </button>
+      </div>
     </div>
   );
+}
+
+// Tools are moved to the overflow menu in this order as the bar narrows. Picture is moved
+// first, then Fit selection, Look from, Fit, Cutaway, Beams, and Color.
+const TOOL_DROP_ORDER = [6, 1, 2, 0, 3, 4, 5];
+// HUD_CHROME is the bar padding plus border width, and HUD_GAP is the gap between bar
+// items, both in pixels.
+const HUD_CHROME = 8;
+const HUD_GAP = 2;
+
+/**
+ * Return which tools stay on a bar `available` pixels wide. `widths` has the tool widths
+ * in bar order, and `drop` has the tool indices in the order that tools are moved to the
+ * overflow menu. The overflow button is `more` pixels wide, and neighboring items are
+ * `gap` pixels apart.
+ */
+export function toolsThatFit(widths: readonly number[], drop: readonly number[], available: number, more: number, gap: number): boolean[] {
+  const shown = widths.map(() => true);
+  const width = () => {
+    const items = widths.filter((_, k) => shown[k]);
+    const overflow = shown.some((on) => !on);
+    const count = items.length + (overflow ? 1 : 0);
+    return items.reduce((sum, w) => sum + w, 0) + (overflow ? more : 0) + Math.max(0, count - 1) * gap;
+  };
+  for (const k of drop) {
+    if (width() <= available) break;
+    shown[k] = false;
+  }
+  return shown;
 }

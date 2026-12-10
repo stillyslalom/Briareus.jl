@@ -4,6 +4,9 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 const PREFIX = "briareus.pref.";
+
+/** Set this flag to show frame statistics in the 3D view, namely triangles, draw calls, and frame time. */
+export const FRAME_STATS = "view.frameStats";
 const listeners = new Set<() => void>();
 // The values for a page whose storage is unavailable, and the cache of every value read.
 const memory = new Map<string, string>();

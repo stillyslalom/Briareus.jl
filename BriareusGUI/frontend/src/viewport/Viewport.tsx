@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useHost } from "../host";
+import { FRAME_STATS, getFlag, useFlag } from "../prefs";
 import { useNodeMenu } from "../panels/useNodeMenu";
 import { useProperty, useSession, type Session } from "../session/session";
 import { benchmark, type BenchmarkResult } from "./benchmark";
@@ -44,6 +45,11 @@ export function Viewport() {
   const [entry, setEntry] = useState<TriadEntry | null>(null);
   const ortho = useProperty("ortho") ?? false;
   const turntable = useProperty("turntable") ?? true;
+  const [frameStats] = useFlag(FRAME_STATS, false);
+  // Frame statistics are reported only when a frame is drawn, so draw one when they are turned on.
+  useEffect(() => {
+    if (frameStats) window.briareus?.view.invalidate();
+  }, [frameStats]);
   // The 3D view outlives a render, so it reaches the current menu function through a ref.
   const menu = useNodeMenu();
   const openMenu = useRef(menu);
@@ -70,8 +76,10 @@ export function Viewport() {
     view.onScale = setScale;
     view.onColorMode = setColorShown;
     view.onFrame = (ms) => {
-      const { calls, triangles } = view.stats();
-      setFrame(`${triangles.toLocaleString("en-US")} triangles, ${calls} draw calls, ${ms.toFixed(1)} ms`);
+      if (getFlag(FRAME_STATS, false)) {
+        const { calls, triangles } = view.stats();
+        setFrame(`${triangles.toLocaleString("en-US")} triangles, ${calls} draw calls, ${ms.toFixed(1)} ms`);
+      }
       // The cube turns with the camera on every frame, without a render of the page.
       if (cube.current !== null) cube.current.style.transform = cubeTransform(view.camera.frame());
     };
@@ -108,7 +116,7 @@ export function Viewport() {
         onCommit={(texts) => void triad.current?.commitEntry(texts)}
         onClose={() => triad.current?.closeEntry()}
       />
-      <div className="frame-readout">{frame}</div>
+      {frameStats && frame !== "" && <div className="frame-readout">{frame}</div>}
     </div>
   );
 }

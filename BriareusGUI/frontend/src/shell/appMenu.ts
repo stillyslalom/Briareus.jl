@@ -3,6 +3,7 @@
 // commands.
 
 import type { FileRequest } from "../host";
+import { FRAME_STATS, getFlag, setFlag } from "../prefs";
 import type { Properties } from "../protocol";
 import type { MenuItem } from "./overlays";
 import type { KeyStroke } from "./layout";
@@ -319,6 +320,7 @@ export function appMenus(properties: Partial<Properties>, a: MenuActions): AppMe
         { text: "Turntable rotation", checked: properties.turntable === true, run: () => a.call("br_turntable", properties.turntable !== true) },
         { text: "Cutaway", checked: properties.cutaway === true, run: () => a.call("br_set_cutaway", properties.cutaway !== true) },
         { text: "Cut settings…", run: () => a.showPanel("cut") },
+        { text: "Frame statistics", checked: getFlag(FRAME_STATS, false), run: () => setFlag(FRAME_STATS, !getFlag(FRAME_STATS, false)) },
         null,
         {
           text: "Beams",
