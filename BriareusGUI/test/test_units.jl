@@ -20,7 +20,7 @@
     @test all(r -> r.power_unit === :quad, r1) && all(r -> r.power_unit === :quad, beam_rows(bt; by = :quad))
     @test all(r -> r.power_unit === :beam && r.power == 2, beam_rows(bt; by = :beam))
     @test split_quads!(bt) == 0 && occursin("no quad", bt.error[])
-    # an edit of a cone's power sets each quad's, shared by its beams
+    # Editing a cone power sets the power of each quad, which its beams share.
     @test edit_beams!(bt, 1, :power, "6") && beam_rows(bt)[1].power == 6
     @test all(i -> bt.beams[][i].power == 1.5, beam_rows(bt)[1].members)
     # a quad's node: per quad; one of its beams: per beam; half a quad: per beam
@@ -40,7 +40,7 @@
     gi = node_beams(bt, "group:" * g)
     @test length(quads_to_merge(bt, gi)) == 8 && merge_quads!(bt, gi) == 8 && length(bt.beams[]) == 192 - 24
     @test quads_to_split(bt, node_beams(bt, "group:" * g)) == node_beams(bt, "group:" * g)
-    @test picked_beam_id(s, 1) == "beam:" * bt.beams[][1].name      # a quad held as one beam
+    @test picked_beam_id(s, 1) == "beam:" * bt.beams[][1].name      # a quad listed as one beam
     @test merge_quads!(bt) == 40 && length(bt.beams[]) == 48 && merge_quads!(bt) == 0
     @test sum(b.power for b in bt.beams[]) ≈ P0 - 16 + 3             # the cone's quads at 6, one of them then at 9
     # single quads still split and merge, with their errors
@@ -73,7 +73,8 @@ end
     cone = [bt.beams[][i].quad for i in beam_rows(bt)[1].members]
     @test all(q -> spread(q) < 1e-12, quads) && beam_rows(bt)[1].r ≈ -1.4 && beam_rows(bt)[1].phi_offset ≈ 0.3
     @test all(q -> Briareus.norm(first(b.aim for b in bt.beams[] if b.quad == q) - aim0[q]) > 0.3, unique(cone))
-    # as the same edits move the quads held as one beam (their ports agree to 0.004°)
+    # The same edits move the quads listed as one beam in the same way, and their ports
+    # agree to 0.004°.
     u = DesignSession(resolution = :coarse)
     @test edit_beams!(u.beams, 1, :r, "-1.4") && edit_beams!(u.beams, 1, :phi, "0.3")
     ua = Dict(b.quad => b.aim for b in u.beams.beams[])
@@ -94,7 +95,7 @@ end
     @test p.unit === :quad
     opt = Briareus.apply(p, Briareus.initial_parameters(p) .+ 0.2)
     @test all(q -> (a = [b.aim for b in opt if b.quad == q]; maximum(Briareus.norm(x - y) for x in a, y in a) < 1e-12), quads)
-    # The Beams label shows what the table holds after a merge of some quads, or of all.
+    # The Beams label shows the table contents after merging some or all quads.
     @test merge_quads!(bt, findall(b -> b.quad == quads[1], bt.beams[])) == 1 &&
           beams_label(bt) == "NIF quads (48) as 189 beams"
     @test merge_quads!(bt) == 47 && beams_label(bt) == "NIF quads (48)"
@@ -298,7 +299,8 @@ end
     row = split(fl[2], ',')
     @test row[1] == "1" && Symbol(row[2]) === t.components[t.elem_comp[1]].name &&
           isapprox(parse.(Float64, row[3:end]), Float64.(h.fields[:incident][1, :]); rtol = 1e-5)
-    # the imager's image: a comment line, the x coordinates, a row per y
+    # The imager's image file contains a comment line, a line of x coordinates, and a row
+    # per y.
     im = readlines(joinpath(dir, "image_nif_sxi_lower_integrated.csv"))
     d = only(x for x in h.diagnostics if x.id == "nif_sxi_lower")
     n = d.view.camera.nx

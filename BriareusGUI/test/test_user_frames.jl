@@ -35,8 +35,8 @@ const U3 = Briareus.Vec3
     @test edit_part!(ts, i, :x, "1.25")
     @test all(i -> isapprox(bt.beams[][i].aim, U3(1.25, 0.2, 0); atol = 1e-15), idx)
     @test part_frames(ts)[:shield].origin ≈ U3(1.75, 0, 0) atol = 1e-15
-    # When the frame is renamed, the part placed in it, the beams aimed in it and its
-    # drawn axes follow.
+    # When the frame is renamed, the parts placed in it, beams aimed in it, and its drawn
+    # axes are updated.
     set_triad!(s.view, :frame_1, true)
     @test edit_part!(ts, i, :name, "mount")
     @test ts.parts[][part_index(ts, :shield)].frame === :mount && all(==(:mount), bt.aim_frame[][idx])
@@ -53,7 +53,7 @@ const U3 = Briareus.Vec3
     @test remove_part!(ts, part_index(ts, :mount))
     @test isempty(user_frames(ts)) && all(==(:tcc), bt.aim_frame[][idx]) && [bt.beams[][i].aim for i in idx] == a
     @test drawn_triads(s) == Symbol[]
-    # a frame in another frame (a hohlraum piece's), and the selection's axes drawn
+    # A frame placed in a hohlraum piece frame, and the drawn axes of the selection.
     @test add_frame!(ts; name = :lip, frame = Symbol("hohlraum.leh_top"), z = 0.4)
     L = ts.parts[][part_index(ts, :hohlraum)].values[:length]
     @test part_frames(ts)[:lip].origin ≈ U3(0, 0, L / 2 + 0.4) atol = 1e-14

@@ -6,7 +6,7 @@
 isdefined(@__MODULE__, :synthetic_workspace) || include(joinpath(pkgdir(Briareus), "test", "vrw_fixture.jl"))
 
 @testset "Run starts a separate job per analysis (no GL)" begin
-    # with no beams every start refuses at once, on the status of its panel
+    # Without beams, every start fails immediately and reports on its panel status.
     sess = DesignSession(resolution = :coarse, beams = Briareus.Beam[])
     status = Dict(:drive => sess.drive.status, :optimize => sess.optimize.status,
                   :clearance => sess.review.status, :sweep => sess.sweep.status,

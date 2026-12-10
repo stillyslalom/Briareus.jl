@@ -1,6 +1,6 @@
 # This file tests the plot payloads and the CSV writers (controllers/plots.jl) on plain
 # data and on a session without results. The tests of each analysis check the plots with
-# content: test_units.jl (the flux map, the time chart, and a diagnostic image),
+# content: test_units.jl (flux map, time chart, and a diagnostic image),
 # test_frames.jl (the sweep chart), and test_talis.jl (the three drawings).
 
 @testset "plots: JSON payloads (no window)" begin
@@ -57,7 +57,7 @@ end
     @test_throws ArgumentError("no chart to export: No pulses yet") write_chart_csv(joinpath(dir, "none.csv"), none)
     @test !isfile(joinpath(dir, "none.csv"))
 
-    # an image: a comment line, the x coordinates, and a row per y
+    # An image file contains a comment line, a line of x coordinates, and a row per y.
     img = (; x = [-1.0, 0.0, 1.0], y = [10.0, 20.0], values = [1.0 4.0; 2.0 5.0; 3.0 6.0], title = "Image", unit = "W/cm²")
     @test readlines(write_image_csv(joinpath(dir, "image.csv"), img)) ==
           ["# Image, W/cm²; rows: y_mm, columns: x_mm", "y_mm\\x_mm,-1,0,1", "10,1,2,3", "20,4,5,6"]

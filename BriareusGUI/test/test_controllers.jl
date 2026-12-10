@@ -421,7 +421,7 @@ end
     # the beams aimed in the removed entrance holes keep their aims, held in the chamber
     @test all(==(:tcc), s.beams.aim_frame[])
     @test undo!(s) || true
-    # several nodes at once, a window among them; a piece and a beam are skipped
+    # Several nodes together, including a window. A piece and a beam are skipped.
     s = DesignSession(resolution = :coarse)
     ts = s.target
     @test add_window!(ts) && add_window!(ts)

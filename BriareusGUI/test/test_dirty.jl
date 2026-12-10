@@ -44,8 +44,8 @@ end
         # the presenter's state: the properties and the rows of every model
         fields(r) = Any[getfield(r, f) for f in fieldnames(typeof(r))]
         snapshot() = (copy(sh.shown), Dict{Symbol,Any}(k => fields.(rows) for (k, rows) in sh.rows))
-        # After `edit`, the domains marked, and whether refreshing them shows what a full
-        # refresh shows.
+        # Return the domains marked after `edit`, and whether refreshing them gives the same
+        # state as a full refresh.
         function narrow(edit)
             edit()
             mask = B._take_dirty!(sh.dirty)

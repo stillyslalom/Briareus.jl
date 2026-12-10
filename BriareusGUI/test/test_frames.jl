@@ -279,7 +279,7 @@ end
     cl = readlines(export_plot(s, :sweep_chart, joinpath(mktempdir(), "sweep.csv")))
     nseries = length(ch.left.series) + (ch.right === nothing ? 0 : length(ch.right.series))
     @test length(cl) == 4 + 3 * nseries && startswith(cl[5], ch.left.series[1].label * ",left,-1,")
-    # the step applied as one edit, and undone as one
+    # The step is applied and undone as a single undoable edit.
     record!(s)
     before = (ts.parts[], bt.beams[])
     @test apply_sweep_step!(s, 3)
@@ -294,7 +294,7 @@ end
     start_sweep!(s; spawn = false)
     @test length(sw.result[].rows) == 3 && apply_sweep_step!(s, 1)
     @test isapprox(part_centroid(ts.target[], :shield), V3(6.5, -1, 0); atol = 1e-12)
-    # In a window the sweep runs on a worker and is canceled at once.
+    # In a window, the sweep runs on a worker and is canceled immediately.
     queue = Channel{Any}(Inf)
     s.deliver[] = f -> put!(queue, f)
     set_sweep!(sw; clearance = false, capture = true)
@@ -311,7 +311,7 @@ end
 end
 
 @testset "sessions: parts and aims in frames round trip (no GL)" begin
-    # a substrate in the foil's frame, a tab in the substrate's, beams aimed in both frames and at TCC
+    # A substrate in the foil frame, a tab in the substrate frame, and beams aimed in both frames and at TCC.
     s = DesignSession(starter = :foil, resolution = :coarse)
     ts, bt = s.target, s.beams
     @test add_part!(ts, :disk; name = :substrate, frame = :foil, z = -0.3, theta = 20, r1 = 0.8)
@@ -431,7 +431,7 @@ end
     @test design isa Controllers._FrameSweepDesign
     @test against_rebuilt(design, (d0 - 1, d0 + 0.7),
                           v -> (edit_part_step!(ts, i, 2, :distance, string(v)); record!(s))) < 1e-12
-    # the sweep runs, and a step applies as one edit
+    # The sweep runs, and a step applies as a single undoable edit.
     start_sweep!(s; spawn = false)
     r = sw.result[]
     @test length(r.rows) == 3 && occursin("distance of step 2 (Distance) of shield (mm)", sweep_chart(s).xlabel)

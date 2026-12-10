@@ -149,13 +149,12 @@ resulting changes before the reply, and each request is one undo step.
 
 The `plot`, `pick`, `camera`, `bounds`, and `shutdown` methods serve the plot payloads,
 pick along a ray, and store the client's camera. Camera commands such as *Fit all* reach
-the clients as `view` messages. `GET /layer/<name>` returns a scene layer as one binary
-buffer of little-endian `Float32` and `Int32` arrays behind a JSON header, with the
+the clients as `view` messages. `GET /layer/<name>` returns a scene layer as a single
+binary buffer of little-endian `Float32` and `Int32` arrays behind a JSON header, with the
 layer's revision as the `ETag`.
 
 `BriareusGUI.write_typescript_protocol()` writes `frontend/src/protocol.ts`, which
-declares the row types, the property keys, the command signatures, and the message
-shapes. Regenerate the file after changing the presenter's rows, properties, or commands.
+declares the row types, property keys, command signatures, and message shapes. Regenerate the file after changing the presenter's rows, properties, or commands.
 `test/test_server.jl` fails while the file differs from the generated source.
 
 ### Frontend
@@ -179,12 +178,12 @@ npm run unused                  # lists presenter commands and properties that n
 Set the environment variable `BRIAREUS_SERVE` to a built `briareus` executable to start
 that executable instead. Both scripts start the server with `--exit-on-eof` and hold the
 other end of its standard input, so the server stops when the script ends for any reason.
-The page reads the server's `port` and `token` from its query parameters. `src/session/`
-holds the protocol client, the state store, and the layer decoder. `src/viewport/` holds
-the camera and the Three.js scene, which draws the server's scene layers and holds no
+The page receives the server's `port` and `token` as query parameters. `src/session/`
+contains the protocol client, state store, and layer decoder. `src/viewport/` contains
+the camera and the Three.js scene, which draws the server's scene layers and defines no
 scene content.
 
-`src-tauri/` holds the desktop window, a Tauri v2 application that shows the same page in
+`src-tauri/` contains the desktop window, a Tauri v2 application that shows the same page in
 the system's webview. The two `window` commands need a Rust toolchain, and on Windows the
 WebView2 runtime. The window's shell process starts `briareus serve --exit-on-eof` in the
 same way as `npm run dev`, reads the line with the port and the token, and passes both to
@@ -206,20 +205,20 @@ position lies on an attached monitor, and the operating system places the window
 otherwise.
 
 `src/shell/` arranges the panes with Dockview. The 3D view occupies the central group,
-and the model tree, the properties, and the results sit in edge groups at the left,
+and the model tree, properties, and results panes occupy edge groups at the left,
 right, and bottom. Ctrl+B, Ctrl+I, and Ctrl+J collapse or open those panes, and
 Shift+Space collapses every open pane and opens the same panes again. The layout is view
-state: the host keeps it, and a session file never contains it. A stored layout that
+state: the host stores it, and a session file never contains it. A stored layout that
 lacks one of the fixed panels is discarded in favor of the default.
 
-The menu bar above the panes holds the commands that act on the whole session: File
+The menu bar above the panes contains the commands that act on the whole session: File
 (sessions, new targets, imports, and exports), Edit, Insert, Target, Beams, View,
 Compute, Tools, and Help. `appMenu.ts` defines the menus as data from the session's
 properties, so a menu always shows the current state when it opens. The menu bar also
 handles Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+Z, Ctrl+Y, Delete, Ctrl+R, Ctrl+K, and F1.
 Ctrl+Z, Ctrl+Y, and Delete edit the text in a text box instead. The retune, the CAD
 preparation, the coordinate transform, and the cut settings open as floating panels. A
-session whose CAD files changed on disk opens a dialog that reads the new files or keeps
+session whose CAD files changed on disk opens a dialog that loads the new files or retains
 the saved copies.
 
 Ctrl+K opens the command palette (`CommandPalette.tsx`), a search box over every enabled
@@ -229,22 +228,22 @@ query matches when the letters of each word occur in order, and `palette.ts` ran
 matches at word starts and in runs of letters first. Enter runs the highlighted line: a
 menu line runs its command, and a tree row is selected and fitted in the 3D view.
 
-`src/panels/` holds the model tree and the beam table. The model tree draws the
-presenter's rows with a display box, a color swatch, and the 1ω, 2ω, and 3ω dots of each
-beam row. The search box passes its text to `br_tree_filter`, and the presenter then
+`src/panels/` contains the model tree and the beam table. The model tree draws the
+presenter's rows with a display box and a color swatch, and it adds the 1ω, 2ω, and 3ω
+dots to each beam row. The search box passes its text to `br_tree_filter`, and the presenter then
 lists the rows that contain every word, with their ancestors, including rows under a
 collapsed node. Dragging a part onto the target row or onto an assembly row moves the
 selected parts there with `br_move_into_assembly`. A right click on a tree row or on a
 part in the 3D view opens the same menu, which `nodeMenu.ts` builds from the node's
 `br_node_menu` flags, and a right click on the empty view opens the view's menu.
 
-`src/results/` holds the results panes, which sit beside the beam table in the bottom
-group: Drive, Time, Diagnostics, Optimization, Clearance, Sweep, and TaLIS. Each pane
+`src/results/` contains the results panes, which share the bottom group with the beam
+table: Drive, Time, Diagnostics, Optimization, Clearance, Sweep, and TaLIS. Each pane
 shows the tables from its analysis's latest result, and its buttons open the matching
 plot tab or export a CSV file. The Time pane loads a pulse table or a published pulse
 shape and runs the drive history and the irradiance checks. The Diagnostics pane selects
 the instruments that the next history records, with a configuration for each, and lists
-the directories that hold diagnostic definitions with the problems found in them.
+the directories that contain diagnostic definitions, with any problems found in them.
 
 A click on a recorded image opens it in the Diagnostics plot tab. A command that starts
 an analysis can set the presenter's `resultsRequest`, and the shell then opens the bottom
@@ -252,27 +251,27 @@ group and activates that analysis's pane. A click on a sweep step selects it, an
 double click applies it. A click on a TaLIS check selects that check for the 1ω slice and
 the daylight and grazing views.
 
-`src/inspector/` holds the Properties pane. `Inspector.tsx` selects one page for the
-selected node: the target, a part, a piece, a window, an assembly, a frame, a beam row,
-or an analysis. Each page groups its fields into collapsible sections, and the browser's
-local storage keeps which sections are closed. A field row places the label beside the
+`src/inspector/` contains the Properties pane. `Inspector.tsx` selects one page for the
+selected node, which can be the target or a part, piece, window, assembly, frame, beam
+row, or analysis. Each page groups its fields into collapsible sections, and the
+browser's local storage records the closed sections. A field row places the label beside the
 control and moves the control below the label when the pane is too narrow for both, so
 the pane shows every field whole at its 320 px minimum width. The ⓘ button beside a
 section title or a label opens that topic in the Help panel.
 
-`src/help/` holds the Help panel and its topics. `topics.ts` defines every topic by page,
+`src/help/` contains the Help panel and its topics. `topics.ts` defines every topic by page,
 with a one-line `tip` for the hover and a Markdown `text` for the panel. The presenter's
 `request_help` opens the panel at a topic key, and `help.test.ts` checks that every topic
 that the page names exists.
 
-`src/timebar/` holds the time bar, which appears under the panes once a drive history
+`src/timebar/` contains the time bar, which appears under the panes once a drive history
 exists. The bar switches the 3D view between the static drive and the history, steps and
 plays through the history, and shows the total laser power as a curve under the slider.
 The slider places each step at its time, because the steps are not evenly spaced.
 
 The bracket keys step back and forward, and the time field accepts a time in ns through
 `br_time_at`. Each change calls `br_time_step`, and the server's one `changes` message
-then updates the 3D coloring, the time charts' cursor, and the diagnostics together.
+then updates the 3D coloring, time-chart cursor, and diagnostics together.
 While a reply is pending, the bar keeps only the newest requested step and sends it when
 the reply arrives, so a slow step builds no queue.
 
@@ -282,13 +281,12 @@ group, so opening a plot never replaces the 3D view. A plot tab docks and splits
 other pane. A command that switches the drive view to the flux map or the x-ray image
 opens the corresponding tab.
 
-Plotly draws the flux map, the x-ray image, the time charts, the diagnostics, and the
-placement sweep. `figures.ts` converts each plot payload to Plotly traces and a layout.
+Plotly draws the flux map, x-ray image, time charts, diagnostics, and placement sweep. `figures.ts` converts each plot payload to Plotly traces and a layout.
 `usePlot.ts` requests a payload again whenever one of the plot's dirty domains changes, so
 an open plot updates during a time scrub and after an edit. Clicking a time chart moves
 the time cursor, and clicking the sweep chart selects the nearest step.
 
-The 1ω slice, the keep-out map, and the port map are SVG drawings. The server publishes
+The 1ω slice, keep-out map, and port map are SVG drawings. The server publishes
 their geometry and formatted labels as presenter properties, and `drawings.ts` converts
 that data to pixel coordinates. Clicking a mark on the port map toggles that port or quad
 in the hypothetical outage. A table under the map scores the picked units together
@@ -309,7 +307,7 @@ monitor.
 
 The placement triad is a mode of the 3D view. The G key, the node menu's *Move with
 triad* line, or the button in a part's Placement section starts the mode for one part,
-and Esc or *Done* ends it. `viewport/triad.ts` holds the handle geometry and the drag
+and Esc or *Done* ends it. `viewport/triad.ts` defines the handle geometry and the drag
 arithmetic as pure functions, and `triadGizmo.ts` draws the handles in a second scene
 after a depth clear, so neither the target nor a beam volume hides them.
 
@@ -323,10 +321,9 @@ without a drag opens a box for an exact amount, which the server parses.
 The heads-up bar at the top of the 3D view fits the view, toggles the cutaway, selects
 the target coloring, and saves the view as a PNG image. Its *Look from* menu lists the
 selected beam, a port at typed angles, and each diagnostic that has a line of sight. Its
-*Beams* menu sets the beam style, the drawn length, the beam coloring, and the 1ω
-contour. For a view along a beam or a line of sight, the server's `view` message carries
-the view direction, the center, and the fit radius, because the client holds no beam
-data.
+*Beams* menu sets the beam style, drawn length, beam coloring, and 1ω contour. For a view
+along a beam or a line of sight, the server's `view` message carries the view direction,
+center, and fit radius, because the client has no beam data.
 
 The view cube turns with the camera. A click on the middle of a face selects that
 standard view, a click near an edge or a corner of a face selects the view toward that

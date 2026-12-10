@@ -61,7 +61,7 @@ end
 
 # A session file of the current schema, kept in the repository: the current code loads it
 # as the design it was saved from, and saves that design as the same file. A change of
-# what a session file holds fails this test until the version and the file change with it.
+# session-file contents fails this test until the version and the file change with it.
 include("session_fixture.jl")
 
 @testset "the session file of the current schema (no GL)" begin
@@ -123,7 +123,7 @@ end
     @test !record!(s2)
     @test undo!(s2) && s2.target.parts[][1].values[:length] == 10.1
     @test s2.view.camera[] == pose2 && s2.drive.view[] === :map && s2.time.chart[] === :energy
-    # an empty window section: the default camera, the 3D view, the Pulses chart
+    # An empty window section restores the default camera, 3D view, and Pulses chart.
     w = session_state(s)
     w["window"] = Dict{String,Any}()
     restore!(s2, w)
@@ -270,7 +270,8 @@ end
     off(f)
     @test s.target.target[] === t0 && s.target.parts[] === p0 && isempty(kinds)
     @test Controllers._history_state(s) == before
-    # the same step restored in full (the target rebuilt from the state) ends alike
+    # The same step restored in full, with the target rebuilt from the state, gives the
+    # same result.
     s2 = DesignSession(resolution = :coarse)
     restore!(s2, session_state(s))
     @test Controllers._history_state(s2) == Controllers._history_state(s)
@@ -1126,7 +1127,7 @@ end
     s.spawn[] = true
     i = part_index(ts, :CAD_0)
     n0 = length(elements(ts.target[], :CAD_0))
-    # For an element size not meshed yet, the edit is committed at once, and the part is
+    # For an element size not meshed yet, the edit is committed immediately, and the part is
     # drawn from the facets of its file (4) until it is remeshed on a worker. A drive
     # requested meanwhile waits for it.
     @test edit_part!(ts, i, :h, "0.31")
@@ -1158,7 +1159,7 @@ end
     s.deliver[] = f -> f()
     ref = build_target(ts)
     @test n2 == count(==(findfirst(c -> c.name === :CAD_0, ref.components)), ref.elem_comp)
-    # a session saved with a size not meshed yet loads at once in a window
+    # A session saved with a size not meshed yet loads immediately in a window.
     f = joinpath(dir, "cad.briar.toml")
     edit_part!(ts, i, :h, "0.19")
     save_session(f, s)
@@ -1239,8 +1240,8 @@ end
     s.spawn[] = true
     BACKGROUND_TRIANGLES[] = 0                                # every new target on a worker
     try
-        # an edit commits its inputs at once; the target follows from a worker, and the
-        # drive asked for meanwhile waits for it
+        # An edit commits its inputs immediately, and the target arrives later from a
+        # worker. A drive requested before that waits for the target.
         j = part_index(ts, :Marker)
         t0, g0 = ts.target[], ts.ghost[]
         @test edit_part!(ts, j, :x, "0.7")
@@ -1318,7 +1319,8 @@ end
         drain_until(() -> target_ready(ts), queue)
         cap2 = ts.parts[][end]
         @test cap2.name === :capsule && cap2.values[:x] ≈ cap.values[:x] + 0.5 && cap2.values[:r1] ≈ cap.values[:r1]
-        # a window closed while a target builds: the session holds the design's target
+        # When a window closes during a target build, the session still contains the
+        # design's target.
         @test edit_part!(ts, j, :x, "0.9") && ts.building[]
         Controllers._abandon_jobs!(s)
         s.spawn[] = false

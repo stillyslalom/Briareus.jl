@@ -34,8 +34,8 @@
     @test length(s.cavities) == 1 && s.cavities[1].walls == [k for (k, v) in names if v === :wall]
     @test all(r -> r.role === Dict(:wall => :wall, :capsule => :observed, :foil => :foil)[names[r.name]], s.rows)
     @test all(r -> r.current === :none, s.rows) && occursin("cavity 1 at (0, 0, 0) mm", s.text)
-    # step 3: the roles are given, the capsule fitted with a sphere, and the wall shows
-    # its cylinder in the preview
+    # Step 3 applies the roles and fits the capsule with a sphere, and the preview shows the
+    # wall cylinder.
     @test isempty(apply_cad_roles!(sess, s.rows))
     @test all(r -> part_role(ts.parts[][part_index(ts, r.name)]) === r.role || names[r.name] === :capsule, s.rows)
     @test observed_name(ts) === :capsule && :foil in [names[n] for n in foil_names(ts)]

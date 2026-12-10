@@ -99,7 +99,7 @@ layer_array(data, d, T) = collect(reinterpret(T, data[d["offset"]+1:d["offset"]+
 
 @testset "server: messages, layer buffers, and generated types (no socket)" begin
     G = BriareusGUI
-    # a layer buffer: the header, the alignment, and the arrays
+    # A layer buffer: its header, alignment, and arrays.
     square = SceneTriangles(ScenePoint[(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)], NTuple{3,Int32}[(1, 2, 3), (1, 3, 4)],
                             SceneColor[(1, 0, 0, 1)])
     loose = SceneTriangles(ScenePoint[(0, 0, 0), (0, 2, 0), (0, 0, 2)])
@@ -444,7 +444,7 @@ end
         see(:remove, truth(() -> length(s.target.parts[]) == n_parts - 1 && s.view.selection[] == "target" &&
                                  !any(p -> String(p.name) == name, s.target.parts[])))
 
-        # a quad from the tree, the table per group, and a VisRad round trip
+        # Select a quad from the tree, show the table per group, and run a VisRad round trip.
         cmd("br_toggle_expand", "group:inner23")
         cmd("br_select", "group:inner23")
         cmd("br_edit_node", "z", "3.0")
@@ -531,7 +531,7 @@ end
         settled(() -> !s.review.running[] && s.review.report[] !== nothing)
         see(:clearance, shown(() -> length(c.rows["clearModel"]) == 2 * truth(() -> length(s.review.hardware[]))) &&
                         truth(() -> s.view.beam_color[] === :clearance))
-        # TaLIS: the rows, a 1ω row's slice, and the keep-out map
+        # TaLIS rows, the slice for a 1ω row, and the keep-out map.
         cmd("br_select", "task:talis")
         cmd("br_tl_edit", "tolerance", "0.4")
         cmd("br_tl_start")

@@ -137,8 +137,8 @@ end
 @testset "display modes and the beam matrix (no GL)" begin
     sess = DesignSession(resolution = :coarse)
     v, bt = sess.view, sess.beams
-    # Display modes are set per component and for several at once, and opaque is the
-    # default.
+    # Display modes are set per component and for several components together, and opaque
+    # is the default.
     @test display_mode(v, :hohlraum_wall) === :opaque
     set_display!(v, [:hohlraum_wall, :hohlraum_cap_top], :transparent)
     set_display!(v, :capsule, :wireframe)

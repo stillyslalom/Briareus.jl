@@ -277,9 +277,9 @@ end
 end
 
 @testset "per-cavity wall temperature (no GL)" begin
-    # The default design has one cavity. Its drive and drive history are identical to
-    # those computed without cavities, the path before them, and the wall temperature of
-    # the cavity is the wall temperature of the history.
+    # The default design has one cavity. Its drive and drive history are identical to the
+    # results computed without cavities, and the cavity wall temperature equals the history
+    # wall temperature.
     sess = DesignSession(resolution = :coarse)
     ts = sess.target
     @test cavity_walls(ts) == [:hohlraum => [:hohlraum_wall, :hohlraum_cap_top, :hohlraum_cap_bottom]]
@@ -331,7 +331,7 @@ end
     @test all(isapprox(c.Tr, direct(r.solution.H, last(w)); rtol = 1e-12) for (c, w) in zip(r.cavities, walls))
     @test r.cavities[1].Tr > r.cavities[2].Tr + 1     # the lit halfraum is the hotter
     @test all(c -> isapprox(c.Tr, radiation_temperature(c.flux); rtol = 1e-12), r.cavities)
-    # the panel's cavity: the observed surface's, until another is chosen
+    # The panel shows the cavity of the observed surface until another cavity is chosen.
     @test drive_cavity(st) === :halfraum_top
     @test set_drive_cavity!(st, :halfraum_bottom) && drive_cavity(st) === :halfraum_bottom
     @test !set_drive_cavity!(st, :package) && drive_cavity(st) === :halfraum_bottom
@@ -386,8 +386,8 @@ end
     @test all(c -> maximum(abs.(rows(F0, c.elements) .- 1)) > 1e-5, cs)
     @test all(c -> maximum(abs.(rows(F, c.elements) .- 1)) < 1e-10, cs)
     # Energy balances exactly per cavity. With a source only in the wall of the upper
-    # halfraum, its power equals what its elements absorb and its hole lets out, Σ (1 − α) H
-    # A over them, and the lower cavity receives nothing.
+    # halfraum, its power equals the power absorbed by its elements plus the power escaping
+    # through its hole, Σ (1 − α) H A over them, and the lower cavity receives nothing.
     P = zeros(nelements(t))
     P[elements(t, :halfraum_top_wall)] .= 1.0
     sol = solve(s.model, P)
@@ -448,8 +448,8 @@ end
 
     # Drive ▸ Cavity on a hohlraum with a black plate beyond its upper entrance hole: the
     # enclosure around TCC reaches the plate through the hole; the hohlraum is balanced
-    # separately and the plate keeps its raw rows (balancing the enclosure as one forced
-    # them to one)
+    # separately, and the plate keeps its raw rows. Balancing the whole enclosure would force
+    # those rows to sum to one.
     @test add_part!(sess.target, :disk; name = :plate, z = 6.5, r1 = 2.0, inward = true)
     set_cavity!(sess.drive, true; point = (0, 0, 0))
     build_scenario!(sess)

@@ -361,7 +361,8 @@ end
           pc.lead ≈ pc.arrival - pc.onset
     rows = irradiance_checks(f)
     @test [x.check for x in rows] == [:specular, :preplasma] && !rows[2].pass && occursin("foil", rows[2].text)
-    # the chart's 3ω line: the foil's peak 3ω irradiance at each time (the core's)
+    # The chart's 3ω line is the peak 3ω irradiance on the foil at each time, as computed by
+    # the core.
     t = s.target
     els = [e for e in 1:nelements(t) if t.components[t.elem_comp[e]].part === :foil]
     peak3 = vec(maximum(ac.element[:omega3][els, :]; dims = 1))

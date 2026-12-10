@@ -8,8 +8,8 @@
     @test all(n -> layer_revision(s, n) == 1 && scene_layer(s, n) isa NamedTuple, SCENE_LAYERS)
     @test_throws KeyError scene_layer(s, :nowhere)
     body, col = scene_layer(s, :body), scene_layer(s, :coloring)
-    # the body holds every opaque triangle whole, each with its index in the target, and the
-    # cut layer holds the cutaway
+    # The body contains every opaque triangle whole, each with its target index, and the
+    # cut layer describes the cutaway.
     nopaque = count(t.tri_opaque)
     @test length(body.opaque_source) == nopaque && length(body.opaque.positions) == 3 * nopaque
     @test body.target === t && body.components == [c.name for c in t.components]
@@ -45,7 +45,7 @@
     @test col.kind === :values && col.colorbar && col.label == Controllers.DRIVE_FIELD_LABELS[:laser]
     @test col.colormap === :inferno && col.limits == (0.0, maximum(filter(isfinite, col.values[used])))
     @test col.limits[2] > 1e13 && length(col.values) == length(t.tri_area)
-    # the scale's texts: the low end, the middle, and the high end
+    # The scale texts label the low end, middle, and high end.
     @test col.scale == Controllers.scale_texts(col.limits) && col.scale[1] == "0" && occursin("×10¹", col.scale[3])
     @test Controllers.scale_text.((0.0, 2.5e14, -1.25e-5, 9999.0, 12345.0, 0.001, 9.996e14, 1.0, -0.25)) ==
           ("0", "2.5×10¹⁴", "-1.25×10⁻⁵", "1×10⁴", "1.23×10⁴", "0.001", "1×10¹⁵", "1", "-0.25")
@@ -172,7 +172,7 @@ end
         end
         return pts
     end
-    # the body holds every drawn triangle whole, and the cut layer holds the region
+    # The body contains every drawn triangle whole, and the cut layer describes the region.
     @test length(body.opaque_source) == count(t.tri_opaque)
     @test cut.kind === :sector && cut.region.kind === :sector && cut.width == v.cut_width[]
     @test cut.axis == (0.0, 0.0, 1.0) && cut.from == (1.0, 0.0, 0.0) && cut.toward == (0.0, 1.0, 0.0)
@@ -191,7 +191,7 @@ end
     set_cut!(v; width = 180)
     @test seen == [(:cut,)] && layer_revision(s, :body) == 1 && layer_revision(s, :highlight) == 1
     @test scene_layer(s, :cut).width == 180 && scene_layer(s, :cut).sections.positions == clipped_sections()
-    # a plane cut: the normal, the offset, and the edges
+    # A plane cut sets the normal, offset, and edges.
     empty!(seen)
     set_cut_plane!(v; normal = (1.0, 0.0, 0.0), point = (0.0, 0.0, 0.0), offset = 0.5)
     cut = scene_layer(s, :cut)

@@ -127,8 +127,8 @@ using LinearAlgebra: dot, cross
 end
 
 @testset "1ω disposition of the TaLIS check (no GL)" begin
-    # one NIF beamlet, a plate that faces it in its 1ω footprint, a small plate just
-    # outside the near edge of the footprint and one on the dark side
+    # One NIF beamlet, with three plates: one facing the beamlet in its 1ω footprint, a
+    # small plate just outside the near footprint edge, and one on the dark side.
     bl = first(nif_beams())
     k = direction(bl)
     pq = Briareus.nif_quads()[findfirst(q -> q.quad == bl.quad, Briareus.nif_quads())].port
@@ -159,14 +159,14 @@ end
     @test_throws ArgumentError set_disposition_filter!(tl; tight = 6.0)
     set_disposition_filter!(tl; tight = 1.0, hide_curved = true)
     @test tl.hide_curved[] && !(:curved_safe in disposition_status(tl, t))
-    # what a facet reports
+    # Facet reports.
     info = disposition_info(tl, t, [bl], first(of(:near)))
     @test startswith(info, "tight; 1ω margin +") && occursin(bl.name, info) && occursin("beamlet 1", info)
     im = disposition_info(tl, t, [bl], first(of(:mirror)))
     @test occursin("radii of curvature flat, flat", im) && occursin("from open port", im)
     @test occursin("above 5 mm", disposition_info(tl, t, [bl], first(of(:far))))
-    # a row under inspection: the approach of a clearance row with what the view draws of
-    # it, the reflection and cone of a management row decided on reflection
+    # A row under inspection: the approach of a clearance row with its 3D-view drawing, and
+    # the reflection and cone of a management row decided on reflection.
     rows = talis_rows(tl)
     @test tl.focus[] === nothing && talis_focus_text(tl) == ""
     focus_talis_row!(tl, findfirst(x -> x.rule === :clearance_1w && x.component === :near, rows))
