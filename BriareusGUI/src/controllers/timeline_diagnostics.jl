@@ -263,7 +263,7 @@ end
 function _view_part_warning(sess::DesignSession)
     miss = _missing_view_parts(sess)
     isempty(miss) && return ""
-    return "the design has no part " * join(["$name ($id's $k)" for (id, k, name) in miss], ", ") *
+    return "The design has no part " * join(["$name ($id's $(get(_VIEW_PART_LABELS, k, k)))" for (id, k, name) in miss], ", ") *
            ": the diagnostic records nothing (rename the part back, or edit its definition)"
 end
 
@@ -297,13 +297,13 @@ function _diagnostic_views(diags, names)
         view, note = nothing, d.note
         if d.def !== nothing
             if !(d.def.kind in (:xray_power, :xray_imager))
-                note = "a $(d.def.kind) diagnostic is not recorded in a drive history"
+                note = "a drive history records no $(replace(String(d.def.kind), "_" => " ")) diagnostic"
             else
                 v = _view_on(diagnostic(d.def), names)
                 if v isa DanteView && !(v.through === nothing || v.through in names)
-                    note = "the target has no $(v.through) to look through"
+                    note = "the view passes through $(v.through), which the target lacks"
                 elseif v.center isa Symbol && !(v.center in names)
-                    note = "the target has no $(v.center) to center the field on"
+                    note = "the field is centered on $(v.center), which the target lacks"
                 else
                     view = v
                 end
@@ -327,7 +327,7 @@ function _record_diagnostic!(v, sol)
         return (; Tr = Float64(r.Tr), intensity = Float64(r.intensity), L = nothing)
     catch err
         err isa ArgumentError || rethrow()
-        isempty(v.note[]) && (v.note[] = sprint(showerror, err))
+        isempty(v.note[]) && (v.note[] = _errmsg(err))
         return (; Tr = NaN, intensity = NaN, L = nothing)
     end
 end
@@ -593,11 +593,11 @@ Add the folder `dir` to the diagnostic search path and keep it for later session
 added; otherwise the status line gives the reason.
 """
 function add_diagnostic_folder!(sess::DesignSession, dir::AbstractString)
-    isdir(dir) || (sess.time.status[] = "no such folder: $dir"; return false)
+    isdir(dir) || (sess.time.status[] = "Folder not found: $dir"; return false)
     add_diagnostic_path(dir; save = true)
     rows = refresh_diagnostics!(sess)
     n = count(r -> r.origin === :user && startswith(normpath(r.file), normpath(abspath(dir))), rows)
-    sess.time.status[] = "diagnostic folder added: $n definition$(n == 1 ? "" : "s") in $(basename(normpath(dir)))"
+    sess.time.status[] = "Added the diagnostic folder $(basename(normpath(dir))) with " * counted(n, "definition")
     return true
 end
 
@@ -670,7 +670,7 @@ function look_from_diagnostic(sess::DesignSession, id::AbstractString)
     observed = Symbol[r.part for r in rows if holds(r.part)]
     hardware = [r for r in rows if r.intrudes && !(r.part in observed)]
     io = IOBuffer()
-    @printf(io, "looking from %s (field of view %g mm", l.name, 2 * l.radius)
+    @printf(io, "Looking from %s (field of view %g mm", l.name, 2 * l.radius)
     isfinite(l.distance) && @printf(io, ", pinhole at %g mm", l.distance)
     print(io, "): ")
     isempty(observed) || print(io, "observing ", join(observed, ", "), "; ")

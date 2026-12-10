@@ -126,7 +126,7 @@ end
 Make a component a beam `:target`, checked `:hardware`, or neither (`:none`).
 """
 function set_role!(rv::ReviewState, name::Symbol, role::Symbol)
-    role in (:target, :hardware, :none) || throw(ArgumentError("role must be :target, :hardware or :none"))
+    role in (:target, :hardware, :none) || throw(ArgumentError("role must be :target, :hardware, or :none"))
     tg = filter(!=(name), rv.targets[])
     hw = filter(!=(name), rv.hardware[])
     role === :target && push!(tg, name)
@@ -135,6 +135,10 @@ function set_role!(rv::ReviewState, name::Symbol, role::Symbol)
     _assign!(rv.hardware, hw)
     return rv
 end
+
+# The error-stack entries as the Clearance page labels them, for error messages.
+const _REVIEW_ERROR_LABELS = Dict(:pointing => "the pointing error", :target_offset => "the target positioning",
+                                  :hardware_tolerance => "the hardware tolerance", :focus => "the focus error")
 
 """
     edit_review!(rv::ReviewState, key::Symbol, text) -> Bool
@@ -150,7 +154,7 @@ function edit_review!(rv::ReviewState, key::Symbol, text)
             v < 1 || throw(ArgumentError("the contour level is a fraction of the peak, below 1"))
             _assign!(rv.peak_fraction, v)
         elseif haskey(rv.errors[], key)
-            v = _parse_number(text, "the $(replace(String(key), '_' => ' ')) error"; nonnegative = true)
+            v = _parse_number(text, get(_REVIEW_ERROR_LABELS, key, "the error"); nonnegative = true)
             e = copy(rv.errors[]); e[key] = v; _assign!(rv.errors, e)
         else
             throw(ArgumentError("unknown review setting :$key"))
@@ -194,14 +198,14 @@ function start_clearance!(rv::ReviewState, t::Target, beams::AbstractVector;
     msg = isempty(beams) ? "no beams are enabled" :
           isempty(rv.targets[]) ? "choose the components that intercept the beams" :
           isempty(rv.hardware[]) ? "choose hardware to check" : nothing
-    msg === nothing || (rv.status[] = msg; return rv)
+    msg === nothing || (rv.status[] = uppercasefirst(msg); return rv)
     kw = clearance_kwargs(rv)
     bs = collect(beams)
     rv.cancel[] = false
     rv.inputs[] = (t, bs, kw)
     rv.progress[] = (0, length(bs))
     rv.started[] = time()
-    rv.status[] = "checking…"
+    rv.status[] = "Checking…"
     rv.running[] = true
     job = function ()
         # runs on the job's task between batches: report progress, poll the cancel flag
@@ -221,15 +225,15 @@ function _finish_clearance!(rv::ReviewState, out)
     rv.running[] || return rv                         # the check was canceled by `clear_design!`
     rep = out.value
     if out.err !== nothing
-        rv.status[] = "failed: " * _errmsg(out.err)
+        rv.status[] = "Failed: " * _errmsg(out.err)
     elseif rep.canceled
         # Nothing has been checked yet, so no report is kept.
         rv.report[] = isempty(rep.rows) ? nothing : rep
         done, total = rv.progress[]
-        rv.status[] = "canceled after $done of $total beams"
+        rv.status[] = "Canceled after $done of " * counted(total, "beam")
     else
         rv.report[] = rep
-        rv.status[] = "done: " * review_brief(rv)
+        rv.status[] = "Done: " * review_brief(rv)
     end
     rv.running[] = false
     return rv
@@ -276,7 +280,7 @@ function review_brief(rv::ReviewState)
     nr = count(x -> x.status === :review, r.rows)
     worst = minimum(x -> x.clearance, r.rows)
     nb = length(unique(x.beam for x in r.rows))
-    return @sprintf("%d beams%s: %d fail, %d review; worst clearance %.3f mm", nb,
+    return @sprintf("%s%s: %d fail, %d review; worst clearance %.3f mm", counted(nb, "beam"),
                     r.canceled ? " (canceled, partial)" : "", nf, nr, worst)
 end
 
@@ -288,7 +292,7 @@ Write the report with `write_clearance_csv`.
 function export_clearance(rv::ReviewState, path::AbstractString)
     rv.report[] === nothing && throw(ArgumentError("run the clearance check first"))
     write_clearance_csv(path, rv.report[])
-    rv.status[] = "wrote $(basename(path))"
+    rv.status[] = "Wrote $(basename(path))"
     return path
 end
 

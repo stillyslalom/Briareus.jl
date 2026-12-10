@@ -227,14 +227,18 @@ function _follow_view_parts!(sess::DesignSession, rn::AbstractDict)
             new = get(rn, Symbol(name), nothing)
             new === nothing && continue
             get!(vp, id, Dict{String,String}())[k] = String(new)
-            push!(moved, "$id's $k → $new")
+            push!(moved, "$id's " * _VIEW_PART_LABELS[k] * " → $new")
         end
     end
     isempty(moved) && return sess
     _assign!(tm.view_parts, vp)
-    tm.status[] = "the diagnostics follow the rename in this session, their files unchanged: " * join(moved, ", ")
+    tm.status[] = "Updated the diagnostics for the rename in this session; their definition files are unchanged: " *
+                  join(moved, ", ")
     return sess
 end
+
+# Labels for `_VIEW_PART_KEYS` in messages.
+const _VIEW_PART_LABELS = Dict("center_part" => "view center part", "area_part" => "view area part")
 
 # The parts definition `def`'s view names, `key => name`, with the session `vp`
 # (`time.view_parts[id]`, or `nothing`) in place of the file's.
@@ -394,7 +398,7 @@ function _connect!(sess::DesignSession)
         dr.image_request[] === nothing && return
         dr.image[] = _render_image(dr)
         res !== nothing && res.solution === nothing &&
-            (sess.status[] = "no x-ray image: the drive is laser only" * _radiation_note(sess))
+            (sess.status[] = "No x-ray image: the drive is laser only" * _radiation_note(sess))
     end
     return sess
 end
@@ -448,10 +452,10 @@ function set_color!(sess::DesignSession, mode::Symbol)
     _assign!(sess.view.color, mode)
     if mode in DISPOSITION_MODES
         disposition_of(sess.talis, sess.target.target[]) === nothing &&
-            (sess.status[] = "run the TaLIS check (Review) to color the hardware by its 1ω disposition")
+            (sess.status[] = "Run the TaLIS check to color the hardware by its 1ω disposition")
     elseif mode === :visrad_residual
         isempty(sess.visrad_source[]) ?
-            (sess.status[] = "the comparison with VisRad needs a design imported from a VisRad workspace") :
+            (sess.status[] = "The VisRad comparison needs a design imported from a VisRad workspace") :
             (_drive_current(sess) || sess.drive.building[] || build_scenario!(sess))
     elseif mode !== :component
         set_field!(sess.drive, mode)
@@ -482,7 +486,7 @@ function xray_image!(sess::DesignSession; direction, up = (0.0, 0.0, 1.0), cente
     if _drive_current(sess) && sess.drive.result[] !== nothing
         sess.drive.image[] = _render_image(sess.drive)
         sess.drive.result[].solution === nothing &&
-            (sess.status[] = "no x-ray image: the drive is laser only" * _radiation_note(sess))
+            (sess.status[] = "No x-ray image: the drive is laser only" * _radiation_note(sess))
     else
         sess.drive.image[] = nothing
         sess.drive.building[] || build_scenario!(sess)
@@ -502,64 +506,64 @@ function task_status(sess::DesignSession, task::Symbol)
     if task === :drive
         dr = sess.drive
         sess.build_queued[] && return (:busy, dr.status[])
-        dr.building[] && return (:busy, "computing view factors… " * _seconds(time() - dr.started[]))
-        dr.scenario[] === nothing && return (:todo, isempty(dr.status[]) ? "not computed" : dr.status[])
-        drive_stale(sess) && return (:attention, "out of date: compute again")
-        dr.evaluating[] && return (:busy, "evaluating…")
-        dr.result[] === nothing && return (:attention, isempty(dr.status[]) ? "no evaluation" : dr.status[])
+        dr.building[] && return (:busy, "Computing view factors… " * _seconds(time() - dr.started[]))
+        dr.scenario[] === nothing && return (:todo, isempty(dr.status[]) ? "Not computed" : dr.status[])
+        drive_stale(sess) && return (:attention, "Out of date: compute again")
+        dr.evaluating[] && return (:busy, "Evaluating…")
+        dr.result[] === nothing && return (:attention, isempty(dr.status[]) ? "No evaluation" : dr.status[])
         return (:ok, drive_summary(dr.result[]; short = true))
     elseif task === :optimize
         st = sess.optimize
         st.running[] && return (:busy, optimize_progress(st))
         r = st.result[]
-        r === nothing && return (:todo, isempty(st.status[]) ? "not run" : st.status[])
+        r === nothing && return (:todo, isempty(st.status[]) ? "Not run" : st.status[])
         txt = @sprintf("%.3g → %.3g", r.initial_value, r.value)
-        optimize_stale(sess) && return (:attention, "out of date: " * txt)
+        optimize_stale(sess) && return (:attention, "Out of date: " * txt)
         r.applied && return (:ok, txt * ", applied")
         return (:attention, txt * ", not applied")
     elseif task === :clearance
         rv = sess.review
-        rv.running[] && return (:busy, "checking: $(rv.progress[][1]) of $(rv.progress[][2]) beams")
-        rv.report[] === nothing && return (:todo, isempty(rv.status[]) ? "not run" : rv.status[])
+        rv.running[] && return (:busy, "Checking: $(rv.progress[][1]) of " * counted(rv.progress[][2], "beam"))
+        rv.report[] === nothing && return (:todo, isempty(rv.status[]) ? "Not run" : rv.status[])
         rows = rv.report[].rows
         txt = _counts_brief(rows) *
               (isempty(rows) ? "" : @sprintf("; worst %.3f mm", minimum(x -> x.clearance, rows)))
-        rv.report[].canceled && (txt = "partial: " * txt)
+        rv.report[].canceled && (txt = "Partial: " * txt)
         review_stale(rv, sess.target.target[], active_beams(sess.beams)) &&
-            return (:attention, "out of date: " * txt)
+            return (:attention, "Out of date: " * txt)
         bad = rv.report[].canceled || any(x -> x.status !== :pass, rv.report[].rows)
         return (bad ? :attention : :ok, txt)
     elseif task === :sweep
         sw = sess.sweep
-        sw.running[] && return (:busy, "step $(sw.progress[][1]) of $(sw.progress[][2])")
+        sw.running[] && return (:busy, "Step $(sw.progress[][1]) of $(sw.progress[][2])")
         r = sw.result[]
-        r === nothing && return (:todo, isempty(sw.status[]) ? "not run" : sw.status[])
+        r === nothing && return (:todo, isempty(sw.status[]) ? "Not run" : sw.status[])
         nf = count(w -> w.fails > 0 || w.los_clear === false, r.rows)
-        txt = "$(length(r.rows)) steps" * (nf == 0 ? "" : ", $nf with a failure or blocked")
-        r.canceled && (txt = "partial: " * txt)
-        sweep_stale(sess) && return (:attention, "out of date: " * txt)
+        txt = counted(length(r.rows), "step") * (nf == 0 ? "" : ", $nf with a failure or blocked")
+        r.canceled && (txt = "Partial: " * txt)
+        sweep_stale(sess) && return (:attention, "Out of date: " * txt)
         return (nf > 0 || r.canceled ? :attention : :ok, txt)
     else
         tl = sess.talis
-        tl.running[] && return (:busy, "checking… " * _seconds(time() - tl.started[]))
-        tl.report[] === nothing && return (:todo, isempty(tl.status[]) ? "not run" : tl.status[])
+        tl.running[] && return (:busy, "Checking… " * _seconds(time() - tl.started[]))
+        tl.report[] === nothing && return (:todo, isempty(tl.status[]) ? "Not run" : tl.status[])
         txt = _counts_brief(tl.report[].rows)
         talis_stale(tl, sess.review, sess.target.target[], active_beams(sess.beams)) &&
-            return (:attention, "out of date: " * txt)
+            return (:attention, "Out of date: " * txt)
         bad = any(x -> x.status !== :pass, tl.report[].rows)
         return (bad ? :attention : :ok, txt)
     end
 end
 
-# A check's outcome in a few words, for the model tree: "8 fail, 48 review", "all pass".
+# A check's outcome in a few words, for the model tree: "8 fail, 48 review", "All pass".
 function _counts_brief(rows)
-    isempty(rows) && return "no checks"
+    isempty(rows) && return "No checks"
     nf = count(x -> x.status === :fail, rows)
     nr = count(x -> x.status === :review, rows)
     parts = String[]
     nf > 0 && push!(parts, "$nf fail")
     nr > 0 && push!(parts, "$nr review")
-    return isempty(parts) ? "all pass" : join(parts, ", ")
+    return isempty(parts) ? "All pass" : join(parts, ", ")
 end
 
 # An optimization result no longer describes the beam table: its beams left the table

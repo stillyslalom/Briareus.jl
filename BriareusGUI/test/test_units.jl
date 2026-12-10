@@ -174,7 +174,7 @@ end
     @test occursin("split or merge them all", st.status[]) && occursin(String(mixed[drop[1]].group), st.status[])
     st.by[] = :quad
     start_optimize!(s2; spawn = false)
-    @test occursin("compute the drive first", st.status[]) && !st.running[]
+    @test occursin("Compute the drive first", st.status[]) && !st.running[]
 end
 
 @testset "facilities and the starters' beams (no GL)" begin
@@ -188,12 +188,12 @@ end
     @test isempty(bt.beams[]) && bt.facility[] === :omega_ep && bt.preset[] === :custom && beams_label(bt) == "OMEGA EP"
     @test any(r -> r.id == "beams" && r.label == "Beams: OMEGA EP", model_tree(s))
     build_scenario!(s)
-    @test occursin("no beams", s.drive.status[])
+    @test occursin("No beams", s.drive.status[])
     # imported beams stay when the facility changes, and say whose they are
     set_beams!(bt, nif_quads()[1:4]; preset = :custom)
     @test beams_label(bt) == "OMEGA EP (imported)"
     set_facility!(bt, :custom)
-    @test length(bt.beams[]) == 4 && beams_label(bt) == "imported table"
+    @test length(bt.beams[]) == 4 && beams_label(bt) == "Imported table"
     set_facility!(bt, :nif; target = s.target)
     @test bt.preset[] === :nif_quads && length(bt.beams[]) == 48
     # a new target takes its facility's beams; imported beams and an empty target keep theirs
@@ -324,7 +324,7 @@ end
     @test pf["kind"] == String(fm.kind) && pf["x"] == fm.x && pf["title"] == fm.title &&
           length(pf["values"]) == length(fm.y) && pf["values"][2] == fm.values[:, 2]
     fl = readlines(export_plot(s, :flux_map, joinpath(dir, "flux.csv")))
-    @test s.status[] == "exported the flux map to flux.csv" && length(fl) == length(fm.y) + 2 &&
+    @test s.status[] == "Exported the flux map to flux.csv" && length(fl) == length(fm.y) + 2 &&
           startswith(fl[1], "# " * fm.title) && startswith(fl[2], fm.ylabel * "\\" * fm.xlabel * ",")
     @test isapprox(parse.(Float64, split(fl[4], ',')), [fm.y[2]; fm.values[:, 2]]; rtol = 1e-5)
     pd = plot_payload(s, :diagnostic_image; id = "nif_sxi_lower", frame = 1)

@@ -71,7 +71,7 @@ end
     H = res.solution.H[s.observed]
     A = s.target.elem_area[s.observed]
     @test res.mean_flux ≈ sum(H .* A) / sum(A) rtol = 1e-12
-    @test occursin("observed face", drive_summary(res)) && occursin("rms", drive_summary(res; short = true))
+    @test occursin("observed face", drive_summary(res)) && occursin("RMS", drive_summary(res; short = true))
     mp = flux_map(sess.drive)
     @test mp.kind === :face && size(mp.values) == (length(mp.x), length(mp.y)) && all(isfinite, mp.values)
     @test extrema(mp.values) == extrema(to_Wcm2.(H))

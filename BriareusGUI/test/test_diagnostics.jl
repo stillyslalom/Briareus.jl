@@ -77,7 +77,7 @@ end
         h = tm.history[]
         @test [d.id for d in h.diagnostics] == tm.diagnostics[]
         fov, blind, d1, sxi = h.diagnostics
-        @test all(isnan, blind.Tr) && blind.note == "the target has no no_such_hole to look through"
+        @test all(isnan, blind.Tr) && blind.note == "the view passes through no_such_hole, which the target lacks"
         @test isempty(fov.note) && isempty(d1.note) && all(isfinite, d1.Tr)
         # Independent of the definition path, a 12 mm field about TCC and the 60 mm field of
         # Dante 1 over the whole target see the same emission, since the walls radiate only
@@ -139,7 +139,7 @@ end
         s2 = DesignSession(resolution = :coarse)
         load_session!(s2, file)
         @test s2.time.diagnostics[] == tm.diagnostics[]
-        @test occursin("differ from the search path's (the saved ones are used): group_dante1_fov", s2.status[])
+        @test occursin("differ from the definitions on the search path: group_dante1_fov", s2.status[])
         r2 = Dict(r.id => r for r in s2.time.catalog[])
         @test r2["group_dante1_fov"].changed == ["view.field_of_view_mm"] && isempty(r2["nif_dante1"].changed)
         @test isempty(diagnostic_diff(Controllers._definition(s2, "group_dante1_fov"), orig))
@@ -182,7 +182,7 @@ end
         record!(sess)
         @test edit_part!(ts, part_index(ts, :capsule), :name, "ball")
         @test tm.view_parts[] == Dict(id => Dict("center_part" => "ball"))
-        @test occursin("$id's center_part → ball", tm.status[])
+        @test occursin("$id's view center part → ball", tm.status[])
         @test read(file, String) == text && Controllers._definition(sess, id).data["view"]["center_part"] == "capsule"
         @test only(d for d in Controllers._recorded_definitions(sess) if d.id == id).def.data["view"]["center_part"] == "ball"
         @test isempty(Controllers._missing_view_parts(sess))
@@ -207,7 +207,7 @@ end
         _defn(dir, "dante_on_bead", "extends = \"nif_dante1\"\n[view]\nfield_of_view_mm = 3\ncenter_part = \"bead\"\n")
         refresh_diagnostics!(sess)
         set_diagnostic!(sess, "dante_on_bead")
-        @test occursin("the design has no part bead (dante_on_bead's center_part)", sess.status[])
+        @test occursin("The design has no part bead (dante_on_bead's view center part)", sess.status[])
         @test Controllers._missing_view_parts(sess) == [("dante_on_bead", "center_part", "bead")]
     end
 end

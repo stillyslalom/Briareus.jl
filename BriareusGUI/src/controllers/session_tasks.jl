@@ -20,7 +20,7 @@ function start_optimize!(sess::DesignSession; spawn::Bool = true)
                            "or free the power per quad or per beam"; return sess)
     end
     if !_drive_current(sess)
-        st.status[] = "compute the drive first (Compute ▸ Drive)"
+        st.status[] = "Compute the drive first (Compute ▸ Drive)"
         return sess
     end
     s = sess.drive.scenario[]
@@ -29,21 +29,21 @@ function start_optimize!(sess::DesignSession; spawn::Bool = true)
     foil = active_foil(sess.target)
     if st.objective[] === :irradiance
         _has_part(s.target, foil) ||
-            (st.status[] = "the foil objective needs a foil: a foil target, or a part with the role " *
+            (st.status[] = "The foil objective needs a foil: a foil target or a part with the role " *
                            "Backlighter foil (Properties ▸ Role)"; return sess)
     elseif s.model === nothing
-        st.status[] = (st.objective[] === :face ? "the face objective" : "capsule symmetry") *
+        st.status[] = (st.objective[] === :face ? "The face objective" : "Capsule symmetry") *
                       " needs the x-ray drive, and this target's drive is laser only" * _radiation_note(s.target)
         return sess
     elseif st.objective[] === :face
         _observed_flat(s) ||
-            (st.status[] = "the face objective needs a flat observed face: a disk or rectangle part with " *
+            (st.status[] = "The face objective needs a flat observed face: a disk or rectangle part with " *
                            "the role Observed (Properties ▸ Role)"; return sess)
     elseif isempty(s.observed) || _observed_flat(s)
         _observed_flat(s) &&
-            (st.status[] = "the observed surface is a flat face: choose the objective Observed face uniformity";
+            (st.status[] = "The observed surface is a flat face: choose the objective Observed face uniformity";
              return sess)
-        st.status[] = "capsule symmetry needs a hohlraum with a capsule, or a sphere part with the " *
+        st.status[] = "Capsule symmetry needs a hohlraum with a capsule, or a sphere part with the " *
                       "role Observed (Properties ▸ Role)" *
                       (isempty(s.observed) ? "" : ": the observed surface is a flat face")
         return sess
@@ -77,7 +77,7 @@ function accept_optimum!(sess::DesignSession)
     _set_aims!(bt, bs)
     r.applied = true
     notify(sess.optimize.result)
-    sess.status[] = "applied the optimized pointing to $(length(r.indices)) beams"
+    sess.status[] = "Applied the optimized pointing to " * counted(length(r.indices), "beam")
     return sess
 end
 
@@ -202,18 +202,18 @@ function edit_corridor!(sess::DesignSession, key::Symbol, text)
     cs = sess.corridor
     try
         if key === :extent
-            v = _parse_number(text, "the half-width of the plane")
-            v > 0 && isfinite(v) || throw(ArgumentError("the half-width of the plane is a positive length in mm"))
+            v = _parse_number(text, "the plane half-width")
+            v > 0 && isfinite(v) || throw(ArgumentError("the plane half-width must be a positive length in mm"))
             _assign!(cs.extent, v)
         elseif key === :point || key === :normal
-            what = key === :point ? "the point of the plane" : "the normal of the plane"
+            what = key === :point ? "the plane point" : "the plane normal"
             parts = split(strip(string(text)), r"[\s,;]+"; keepempty = false)
-            length(parts) == 3 || throw(ArgumentError("$what is three numbers x, y, z, got \"$text\""))
+            length(parts) == 3 || throw(ArgumentError("$what must be three numbers x, y, z, not \"$text\""))
             v = Tuple(_parse_number(p, what) for p in parts)
-            key === :normal && !(hypot(v...) > 0) && throw(ArgumentError("the normal of the plane must not be zero"))
+            key === :normal && !(hypot(v...) > 0) && throw(ArgumentError("the plane normal must not be zero"))
             _assign!(key === :point ? cs.point : cs.normal, v)
         else
-            throw(ArgumentError("unknown setting :$key of the keep-out map"))
+            throw(ArgumentError("unknown keep-out map setting :$key"))
         end
         cs.error[] = ""
         cs.shown[] && show_corridor!(sess, true)
@@ -280,7 +280,7 @@ function start_roe!(sess::DesignSession)
     s = sess.drive.scenario[]
     if s === nothing
         rs.report[] = nothing
-        rs.status[] = "the drive could not be computed: " * sess.drive.status[]
+        rs.status[] = "The drive could not be computed: " * lowercasefirst(sess.drive.status[])
         return sess
     end
     beams = display_beams(sess.beams)
@@ -647,8 +647,8 @@ function _abandon_jobs!(sess::DesignSession)
     # drive and the checks finish them inline (`await_target!`); capsule fits are dropped
     sess.target.mesh_job[] += 1
     isempty(sess.target.fitting[]) ||
-        (sess.status[] = "the capsule fit of " * join(sort!(String.(collect(sess.target.fitting[]))), ", ") *
-                         " was abandoned when the window closed: give the role again")
+        (sess.status[] = "The capsule fit for " * join(sort!(String.(collect(sess.target.fitting[]))), ", ") *
+                         " was abandoned when the window closed; set the role again")
     _cancel_fits!(sess.target)
     sess.build_queued[] = false
     sess.drive.generation[] += 1
@@ -661,14 +661,14 @@ function _abandon_jobs!(sess::DesignSession)
         job.running[] || continue
         cancel!(job)                       # the worker stops at its next check
         job.running[] = false
-        job.status[] = "abandoned when the window closed"
+        job.status[] = "Abandoned when the window closed"
     end
     tm = sess.time
     tm.queued[] = false
     tm.check_queued[] = false
     tm.running[] && (tm.generation[] += 1; tm.cancel[] = true; tm.running[] = false;
-                     tm.status[] = "abandoned when the window closed")
+                     tm.status[] = "Abandoned when the window closed")
     tm.checking[] && (tm.check_generation[] += 1; tm.checking[] = false;
-                      tm.status[] = "abandoned when the window closed")
+                      tm.status[] = "Abandoned when the window closed")
     return sess
 end

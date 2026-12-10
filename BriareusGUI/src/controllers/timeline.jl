@@ -151,7 +151,7 @@ function _set_pulses!(sess::DesignSession, src)
     tm = sess.time
     tm.pulses[] = src
     tm.history[] === nothing && _assign!(tm.chart, :pulses)
-    tm.status[] = "pulses: " * src.label
+    tm.status[] = "Pulses: " * src.label
     return sess
 end
 
@@ -253,8 +253,8 @@ function _prepulse_schedules(pp, beams, by)
             k = key(bm)
             s = get!(() -> PulseShape([a, b], [v[i], v[i]]), shapes, v[i])
             haskey(d, k) && d[k] !== s &&
-                throw(ArgumentError("the beams of $k carry different prepulses (the light of some of them " *
-                                    "only takes part): retune by beam"))
+                throw(ArgumentError("the beams of $k carry different prepulses because the unconverted light " *
+                                    "of only some of them participates; retune by beam"))
             d[k] = s
         end
         out[c] = d
@@ -342,21 +342,21 @@ function start_history!(sess::DesignSession)
     tm, dr = sess.time, sess.drive
     tm.running[] && return sess
     src = tm.pulses[]
-    src === nothing && (tm.status[] = "load a pulse table first (or use N221204's pulse shape)"; return sess)
+    src === nothing && (tm.status[] = "Load a pulse table first (or use N221204's pulse shape)"; return sess)
     if !_drive_current(sess)
         tm.queued[] = true
-        tm.status[] = "computing the drive first…"
+        tm.status[] = "Computing the drive first…"
         dr.building[] || build_scenario!(sess)
         return sess
     end
     tm.queued[] = false
     s = dr.scenario[]
-    s.model === nothing && (tm.status[] = "no drive history: the drive is laser only" * _radiation_note(s.target);
+    s.model === nothing && (tm.status[] = "No drive history: the drive is laser only" * _radiation_note(s.target);
                             return sess)
     beams, enabled = sess.beams.beams[], sess.beams.enabled[]
     pp = _history_prepulse(sess)
     times = _history_times(src, pp, beams, enabled)
-    isempty(times) && (tm.status[] = "the pulses fire no enabled beam"; return sess)
+    isempty(times) && (tm.status[] = "The pulses fire no enabled beam"; return sess)
     light = _light_kw(_history_unconverted(sess), pp, beams)
     key = _history_key(sess)
     g = (tm.generation[] += 1)
@@ -365,7 +365,7 @@ function start_history!(sess::DesignSession)
     tm.running[] = true
     tm.progress[] = (0, n)
     tm.started[] = time()
-    tm.status[] = "computing the drive history: $n steps…"
+    tm.status[] = "Computing the drive history: " * counted(n, "step") * "…"
     diags = _recorded_definitions(sess)
     w = _view_part_warning(sess)
     isempty(w) || (sess.status[] = w)
@@ -381,9 +381,9 @@ function start_history!(sess::DesignSession)
         g == tm.generation[] || return
         tm.running[] = false
         if out.err isa _HistoryCanceled
-            tm.status[] = "drive history canceled"
+            tm.status[] = "Drive history canceled"
         elseif out.err !== nothing
-            tm.status[] = "drive history failed: " * _errmsg(out.err)
+            tm.status[] = "Drive history failed: " * _errmsg(out.err)
         else
             h = out.value
             tm.history[] = h
@@ -608,14 +608,14 @@ function start_irradiance!(sess::DesignSession)
     tm, dr = sess.time, sess.drive
     tm.checking[] && return sess
     src = tm.pulses[]
-    src === nothing && (tm.status[] = "load a pulse table first (or use N221204's pulse shape)"; return sess)
+    src === nothing && (tm.status[] = "Load a pulse table first (or use N221204's pulse shape)"; return sess)
     ratio, pp = _history_unconverted(sess), _history_prepulse(sess)
     ratio === nothing && pp === nothing &&
-        (tm.status[] = "no unconverted light takes part: set a 1ω or 2ω ratio or prepulse (Drive properties) " *
-                       "and turn on the beams' 1ω or 2ω dots"; return sess)
+        (tm.status[] = "No unconverted light participates: set a 1ω or 2ω ratio or prepulse (Drive properties) " *
+                       "and enable the beams' 1ω or 2ω dots"; return sess)
     if !_drive_current(sess)
         tm.check_queued[] = true
-        tm.status[] = "computing the drive first…"
+        tm.status[] = "Computing the drive first…"
         dr.building[] || build_scenario!(sess)
         return sess
     end
@@ -627,21 +627,21 @@ function start_irradiance!(sess::DesignSession)
     threshold = tm.threshold[]
     g = (tm.check_generation[] += 1)
     tm.checking[] = true
-    tm.status[] = "computing the irradiance histories…"
+    tm.status[] = "Computing the irradiance histories…"
     t0 = time()
     runner = _runner(sess.spawn, sess.deliver)
     runner(() -> _irradiance_job(s, beams, enabled, src, ratio, pp, foil; key, threshold), function (out)
         g == tm.check_generation[] || return
         tm.checking[] = false
         if out.err !== nothing
-            tm.status[] = "irradiance checks failed: " * _errmsg(out.err)
+            tm.status[] = "Irradiance checks failed: " * _errmsg(out.err)
             return
         end
         r = out.value
         tm.threshold[] == r.threshold || (r = _with_checks(r, tm.threshold[]))
         tm.irradiance[] = r
         _assign!(tm.chart, :irradiance)
-        tm.status[] = @sprintf("irradiance histories at %d times in %s", length(r.history.time),
+        tm.status[] = @sprintf("Irradiance histories at %d times in %s", length(r.history.time),
                                _seconds(time() - t0))
     end)
     return sess
@@ -904,7 +904,7 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
     h = tm.history[]
     k = time_step(tm)
     cursor = k === nothing ? NaN : h.time[k]
-    stale = h !== nothing && history_stale(sess) ? " (out of date: run it again)" : ""
+    stale = h !== nothing && history_stale(sess) ? " (out of date)" : ""
     none(title, msg) = (; chart, title, xlabel = "t (ns)", left = (; label = "", series = NamedTuple[]),
                         right = nothing, legend = NamedTuple[], cursor = NaN, empty = msg)
     if chart === :pulses
@@ -966,7 +966,7 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
                  for (j, d) in enumerate(h.diagnostics) if any(isfinite, d.intensity)]
         notes = [d.name * ": " * d.note for d in h.diagnostics if !isempty(d.note)]
         isempty(left) && isempty(right) &&
-            return none("Diagnostics", "No recorded diagnostic sees the target: " * join(notes, "; "))
+            return none("Diagnostics", "The target is outside every recorded diagnostic's view: " * join(notes, "; "))
         return (; chart, title = "Synthetic diagnostics" * stale, xlabel = "t (ns)",
                 left = (; label = "Tr (eV)", series = left),
                 right = isempty(right) ? nothing : (; label = "Intensity (TW/sr)", series = right),
@@ -984,7 +984,7 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
         series = [_series(ENERGY_LABELS[s.name], h.time, s.values, color[s.name];
                           style = s.name === :laser ? :dash : s.name in (:omega1, :omega2) ? :dot : :solid)
                   for s in h.energy]
-        return (; chart, title = "Energy by each time" * stale, xlabel = "t (ns)",
+        return (; chart, title = "Energy history" * stale, xlabel = "t (ns)",
                 left = (; label = "Energy (kJ)", series), right = nothing,
                 legend = [_key(s) for s in series], cursor, empty = "")
     elseif chart === :irradiance
@@ -993,7 +993,7 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
                                                    "No checks yet: Run checks")
         lit = sort(filter(p -> maximum(p.values; init = 0.0) > 0, r.peaks); by = p -> -maximum(p.values))
         isempty(lit) && r.arrival_peak === nothing &&
-            return none("Irradiance", "The unconverted light reaches no surface of the drive's target")
+            return none("Irradiance", "The unconverted light reaches no surface of the drive target")
         ts = r.history.time
         lo = r.threshold * _IRRADIANCE_FLOOR
         cc = component_colors(r.history.target)
@@ -1007,7 +1007,7 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
             push!(series, _series("3ω on " * String(r.foil), ts, max.(r.arrival_peak, lo), _INK; style = :dot))
         push!(series, _series("threshold " * _irr_text(r.threshold), [ts[1], ts[end]], [r.threshold, r.threshold],
                               _GRAY; style = :dash))
-        st = irradiance_stale(sess) ? " (out of date: run it again)" : ""
+        st = irradiance_stale(sess) ? " (out of date)" : ""
         return (; chart, title = "Peak irradiance of the unconverted light" * st, xlabel = "t (ns)",
                 left = (; label = "Irradiance (W/cm²)", series), right = nothing,
                 legend = [_key(s) for s in series], cursor, empty = "", scale = :log)

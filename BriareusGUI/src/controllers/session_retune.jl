@@ -93,7 +93,7 @@ function retune_pulses(s::Scenario, beams::AbstractVector{<:Beam}, enabled::Abst
                        spot_radius::Real = 0.5, on::Symbol = :auto)
     kind = _retune_kind(s, foil, on)
     kind === nothing && throw(ArgumentError(_RETUNE_NONE))
-    by in (:quad, :group, :beam) || throw(ArgumentError("retune by :quad, :group or :beam, not :$by"))
+    by in (:quad, :group, :beam) || throw(ArgumentError("retune by :quad, :group, or :beam, not :$by"))
     target in (:reference, :uniform) || throw(ArgumentError("the retune's target is :reference or :uniform, not :$target"))
     level === nothing || (isfinite(level) && level > 0) || throw(ArgumentError("the level must be positive"))
     cap > 0 || throw(ArgumentError("the power limit must be positive"))
@@ -186,7 +186,7 @@ end
 # `kind`) for `on` set to `:auto`, `:observed`, or `:foil`. Return `nothing` when the
 # scenario has neither an observed surface under a radiation model nor the foil `foil`.
 function _retune_kind(s::Scenario, foil, on::Symbol)
-    on in (:auto, :observed, :foil) || throw(ArgumentError("retune on :auto, :observed or :foil, not :$on"))
+    on in (:auto, :observed, :foil) || throw(ArgumentError("retune on :auto, :observed, or :foil, not :$on"))
     observed = s.model !== nothing && !isempty(s.observed) ? (_observed_flat(s) ? :face : :capsule) : nothing
     hasfoil = _has_part(s.target, foil) ? :foil : nothing
     on === :observed && return observed
@@ -221,7 +221,7 @@ function _retune_level(kind::Symbol, text::AbstractString)
 end
 
 # The status shown when a drive has no quantity for the retune to keep constant.
-const _RETUNE_NONE = "the retune keeps an observed surface's x-ray drive or a backlighter foil's laser " *
+const _RETUNE_NONE = "The retune keeps an observed surface's x-ray drive or a backlighter foil's laser " *
                      "irradiance constant: observe a part (Properties ▸ Role), or make one a backlighter foil"
 
 # A face's statistics per step of a drive history recorded with `_face_stats`.
@@ -268,7 +268,7 @@ _mean_departure(f, level, solved, ref) =
     level === nothing ? f.mean ./ ref.mean .- 1 : [s ? m / to_Wcm2(level) - 1 : NaN for (m, s) in zip(f.mean, solved)]
 
 # Return the retune level as text, either the reference level or the set level.
-_level_text(v) = v.level === nothing ? "the reference's level" :
+_level_text(v) = v.level === nothing ? "the reference level" :
                  v.kind === :capsule ? @sprintf("Tᵣ %.1f eV", radiation_temperature(v.level)) :
                  @sprintf("%.3g TW/mm²", v.level)
 
@@ -316,14 +316,15 @@ function retune_to_reference!(sess::DesignSession, table::AbstractString, out::A
     dr = sess.drive
     dr.retune_running[] && return sess
     if !_drive_current(sess)
-        dr.retune_status[] = "compute the drive first: the retune reuses its operator and radiation model"
+        dr.retune_status[] = "Compute the drive first: the retune reuses its operator and radiation model"
         return sess
     end
     s = dr.scenario[]
     foil = active_foil(sess.target)
     kind = _retune_kind(s, foil, on)
     kind === nothing && (dr.retune_status[] = on === :auto ? _RETUNE_NONE :
-                                              "the design has no $(on === :foil ? "foil" : "observed surface") to hold"; return sess)
+                                              "The design has no $(on === :foil ? "foil" : "observed surface") to keep constant";
+                                              return sess)
     # the unconverted light of every beam (the reference fires them all)
     unconverted = _history_unconverted(sess, eachindex(sess.beams.beams[]))
     prepulse = _history_prepulse(sess, eachindex(sess.beams.beams[]))
@@ -333,14 +334,14 @@ function retune_to_reference!(sess::DesignSession, table::AbstractString, out::A
     out = String(out)
     spot_radius = dr.spot_radius[]
     dr.retune_running[] = true
-    dr.retune_status[] = "retuning to $(basename(table))…"
+    dr.retune_status[] = "Retuning to $(basename(table))…"
     runner = _runner(sess.spawn, sess.deliver)
     wall = Tuple(wall_names(sess.target))
     runner(() -> retune_pulses(s, beams, enabled, pulses; by, cap, stay, unit, target, level, wall, unconverted,
                                prepulse, foil, spot_radius, on), function (res)
         dr.retune_running[] = false
         if res.err !== nothing
-            dr.retune_status[] = "retune failed: " * _errmsg(res.err)
+            dr.retune_status[] = "Retune failed: " * _errmsg(res.err)
             return
         end
         v = res.value

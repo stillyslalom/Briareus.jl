@@ -399,13 +399,13 @@ function cavity_summary(dr::DriveState)
     head = @sprintf("Cavity around (%.3g, %.3g, %.3g) mm: %d of %d elements, %.4g mm², open area %.3g mm²",
                     enc.point..., n, nelements(enc.source), A, enc.open_area)
     sealed = cavity_sealed(dr) ?
-             "\nSealed: nothing escapes, and few components bound it. A thin film modeled as a solid " *
-             "(a capsule tent, an entrance-hole window) closes the point in: mark it as a thin film " *
-             "(Properties)." : ""
+             "\nSealed: nothing escapes, and few components bound it. A thin film modeled as a solid, " *
+             "such as a capsule tent or an entrance-hole window, encloses the point. Mark that film as a " *
+             "thin film (Properties)." : ""
     lines = [@sprintf("%s: %d of %d elements, %.3g of %.3g mm²", r.name, r.kept, r.elements,
                       r.area_kept, r.area) for r in rows if r.kept > 0]
     dropped = [String(r.name) for r in rows if r.kept == 0]
-    isempty(dropped) || push!(lines, "dropped whole: " * join(dropped, ", "))
+    isempty(dropped) || push!(lines, "Outside the cavity: " * join(dropped, ", "))
     return head * sealed * "\n" * join(lines, "\n")
 end
 
@@ -962,13 +962,13 @@ function drive_summary(res::DriveResult; short::Bool = false)
     if res.face !== nothing
         f = res.face
         Tr = radiation_temperature(res.mean_flux)
-        short && return _nobreak(@sprintf("Tr %.0f eV, rms %.1f%%", Tr, 100 * f.rms))
-        return _nobreak(@sprintf("observed face %s W/cm² (Tr %.0f eV), rms %.1f%%, %s to %s W/cm²",
+        short && return _nobreak(@sprintf("Tr %.0f eV, RMS %.1f%%", Tr, 100 * f.rms))
+        return _nobreak(@sprintf("observed face %s W/cm² (Tr %.0f eV), RMS %.1f%%, %s to %s W/cm²",
                                  _wcm2(res.mean_flux), Tr, 100 * f.rms, _wcm2(f.low / to_Wcm2(1.0)),
                                  _wcm2(f.peak / to_Wcm2(1.0))))
     end
     if short && (!isempty(res.modes) || res.spot !== nothing)
-        isempty(res.modes) && return _nobreak(@sprintf("spot rms %.1f%%", 100 * res.spot.rms))
+        isempty(res.modes) && return _nobreak(@sprintf("spot RMS %.1f%%", 100 * res.spot.rms))
         e2 = only(r.epsilon for r in res.modes if r.l == 2)
         return _nobreak(@sprintf("Tr %.0f eV, ε₂ %.2f%%", radiation_temperature(res.mean_flux), 100 * e2))
     end
@@ -979,7 +979,7 @@ function drive_summary(res::DriveResult; short::Bool = false)
                                  100 * get(m, 2, NaN), 100 * get(m, 4, NaN)))
     elseif res.spot !== nothing
         s = res.spot
-        return _nobreak(@sprintf("spot %.3g W/cm², rms %.1f%%, %.0f%% of the power in r ≤ %.2g mm",
+        return _nobreak(@sprintf("spot %.3g W/cm², RMS %.1f%%, %.0f%% of the power in r ≤ %.2g mm",
                                  s.mean, 100 * s.rms, 100 * s.fraction, s.radius))
     end
     # Without an observed surface, as in shock tubes, opacity-sample halfraums, and CAD
@@ -987,7 +987,7 @@ function drive_summary(res::DriveResult; short::Bool = false)
     # hohlraum walls, it is the temperature of the mean flux on every surface.
     d = res.evaluation.deposition
     res.solution === nothing &&
-        return _nobreak(@sprintf("%.4g TW delivered (laser only: no x-ray drive)", d.delivered))
+        return _nobreak(@sprintf("%.4g TW delivered (laser only, no x-ray drive)", d.delivered))
     Tr, what = isempty(res.cavities) ? (_mean_surface_Tr(res.solution), "mean Tr") :
                                        (first(res.cavities).Tr, "wall Tr")
     short && return _nobreak(@sprintf("%s %.0f eV", what, Tr))

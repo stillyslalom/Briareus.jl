@@ -131,7 +131,7 @@ Make a component a `:capture` surface, checked `:hardware`, `:diagnostic` hardwa
 """
 function set_talis_role!(tl::TaLISState, name::Symbol, role::Symbol)
     role in (:capture, :hardware, :diagnostic, :none) ||
-        throw(ArgumentError("role must be :capture, :hardware, :diagnostic or :none"))
+        throw(ArgumentError("role must be :capture, :hardware, :diagnostic, or :none"))
     cp = filter(!=(name), tl.capture[])
     hw = filter(!=(name), tl.hardware[])
     dg = filter(!=(name), tl.diagnostics[])
@@ -179,7 +179,7 @@ function edit_talis!(tl::TaLISState, key::Symbol, text)
         elseif key === :pivot_point
             parts = split(strip(string(text)), r"[\s,;]+"; keepempty = false)
             length(parts) == 3 ||
-                throw(ArgumentError("the pivot point is three coordinates x, y, z (mm), got \"$text\""))
+                throw(ArgumentError("the pivot point must be three coordinates x, y, z (mm), not \"$text\""))
             _assign!(tl.pivot_point, Tuple(_parse_number(p, "a pivot coordinate") for p in parts))
         else
             throw(ArgumentError("unknown TaLIS setting :$key"))
@@ -228,13 +228,13 @@ function start_talis!(tl::TaLISState, rv::ReviewState, t::Target, beams::Abstrac
     tl.running[] && return tl
     msg = isempty(beams) ? "no beams are enabled" :
           isempty(tl.capture[]) ? "choose the capture components that intercept the beams" : nothing
-    msg === nothing || (tl.status[] = msg; return tl)
+    msg === nothing || (tl.status[] = uppercasefirst(msg); return tl)
     kw = talis_kwargs(tl, rv)
     bs = collect(beams)
     g = (tl.generation[] += 1)
     tl.inputs[] = (t, bs, kw)
     tl.started[] = time()
-    tl.status[] = "checking…"
+    tl.status[] = "Checking…"
     tl.running[] = true
     job = function ()
         out = _try_job(() -> (talis_check(t, bs; kw...),
@@ -251,9 +251,9 @@ function _finish_talis!(tl::TaLISState, out, g::Integer)
         clear_talis_focus!(tl)
         tl.disposition[] = last(out.value)
         tl.report[] = first(out.value)
-        tl.status[] = @sprintf("done in %s: ", _seconds(time() - tl.started[])) * talis_brief(tl)
+        tl.status[] = @sprintf("Done in %s: ", _seconds(time() - tl.started[])) * talis_brief(tl)
     else
-        tl.status[] = "failed: " * _errmsg(out.err)
+        tl.status[] = "Failed: " * _errmsg(out.err)
     end
     tl.running[] = false
     return tl
@@ -278,6 +278,10 @@ Hex colors of the 1ω verdicts.
 const DISPOSITION_COLORS = Dict(:unchecked => "#D9D9D9", :clear => "#9E9E9E", :tight => "#E69F00",
                                 :curved_safe => "#009E73", :specular_clear => "#E69F00",
                                 :review => "#E69F00", :fail => "#D55E00")
+
+# Labels of the 1ω verdicts in the status line and the 3D view's labels.
+const _DISPOSITION_LABELS = Dict(:clear => "clear", :tight => "tight", :curved_safe => "safe by curvature",
+                                 :specular_clear => "clear by reflection", :review => "review", :fail => "fail")
 
 "Largest margin (mm) that the disposition tracks, which is also the largest tight threshold."
 const DISPOSITION_RANGE = 5.0
@@ -359,7 +363,7 @@ function disposition_info(tl::TaLISState, t::Target, beams::AbstractVector, k::I
     st = d.status[k]
     st === :unchecked && return "not covered by the 1ω check"
     io = IOBuffer()
-    print(io, replace(String(st), "_" => " "))
+    print(io, get(_DISPOSITION_LABELS, st, String(st)))
     if isfinite(d.margin[k])
         b = d.beam[k]
         @printf(io, "; 1ω margin %+.3f mm (%s, beamlet %d)", d.margin[k],
@@ -553,9 +557,10 @@ function talis_focus_text(tl::TaLISState)
         push!(lines, "also within the tight threshold: " *
                      join((@sprintf("%s %+.3f mm", p.approach.beam, p.approach.margin) for p in f.pinch), ", "))
     x === nothing ||
-        push!(lines, @sprintf("reflection %.1f° from open port %d (θ %.1f°, φ %.1f°, ringed in the view), less %.1f° of normal spread; %.3g of %.3g mm² within the required angle, %.3g of the 1ω power of the beam",
+        push!(lines, @sprintf("reflection %.1f° from open port %d (θ %.1f°, φ %.1f°, circled in the 3D view), minus %.1f° normal spread; %.3g of %.3g mm² within the required angle, carrying %.3g%% of the beam's 1ω power",
                               x.angle, x.port_index, acosd(clamp(x.port[3] / norm(x.port), -1, 1)),
-                              mod(atand(x.port[2], x.port[1]), 360), x.spread, x.offending_area, x.exposed_area, x.reflected_fraction))
+                              mod(atand(x.port[2], x.port[1]), 360), x.spread, x.offending_area, x.exposed_area,
+                              100 * x.reflected_fraction))
     return join(lines, "\n")
 end
 
@@ -590,7 +595,7 @@ function cancel_talis!(tl::TaLISState)
     tl.running[] || return tl
     tl.generation[] += 1
     tl.running[] = false
-    tl.status[] = "canceled"
+    tl.status[] = "Canceled"
     return tl
 end
 
@@ -699,7 +704,7 @@ Write the report with `write_talis_csv`.
 function export_talis(tl::TaLISState, path::AbstractString)
     tl.report[] === nothing && throw(ArgumentError("run the TaLIS checks first"))
     write_talis_csv(path, tl.report[])
-    tl.status[] = "wrote $(basename(path))"
+    tl.status[] = "Wrote $(basename(path))"
     return path
 end
 

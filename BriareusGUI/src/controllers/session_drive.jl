@@ -50,9 +50,9 @@ only the laser deposition, and `status` gives the cause and the remedy.
 function build_scenario!(sess::DesignSession)
     dr = sess.drive
     beams = sess.beams.beams[]
-    isempty(beams) && (dr.status[] = "no beams: load a preset or import a beam table first"; return sess)
+    isempty(beams) && (dr.status[] = "No beams: load a preset or import a beam table first"; return sess)
     ts = sess.target
-    isempty(ts.parts[]) && (dr.status[] = "the target is empty: insert a part first"; return sess)
+    isempty(ts.parts[]) && (dr.status[] = "The target is empty: insert a part first"; return sess)
     # parts left remeshing, or a target left building, when a window closed: now
     sess.spawn[] || await_target!(ts)
     if !target_ready(ts)
@@ -61,8 +61,8 @@ function build_scenario!(sess::DesignSession)
         dr.building[] = false
         pend = ts.pending[]
         dr.status[] = !isempty(pend) ?
-                      "waiting for " * join(sort!(String.(collect(pend))), ", ") * " to be remeshed, then computing" :
-                      "waiting for the target (" * target_waiting(ts) * "), then computing"
+                      "Waiting for " * join(sort!(String.(collect(pend))), ", ") * " to be remeshed, then computing" :
+                      "Waiting for the target (" * target_waiting(ts) * "), then computing"
         return sess
     end
     t = ts.target[]
@@ -72,9 +72,9 @@ function build_scenario!(sess::DesignSession)
     profile = _deposition_profile(dr)
     dr.building[] = true
     dr.started[] = time()
-    dr.status[] = cavity !== nothing ? "selecting the cavity, then its view factors…" :
-                  radiation_size(t).feasible ? "computing view factors…" :
-                  "computing the laser deposition (too many elements for the x-ray view factors)…"
+    dr.status[] = cavity !== nothing ? "Selecting the cavity, then computing its view factors…" :
+                  radiation_size(t).feasible ? "Computing view factors…" :
+                  "Computing the laser deposition (too many elements for the x-ray view factors)…"
     dr.status[] *= _facet_note(t)
     runner = _runner(sess.spawn, sess.deliver)
     t0 = time()
@@ -90,7 +90,7 @@ function build_scenario!(sess::DesignSession)
         g == dr.generation[] || return
         dr.building[] = false
         if out.err !== nothing
-            dr.status[] = "failed: " * _errmsg(out.err)
+            dr.status[] = "Failed: " * _errmsg(out.err)
             return
         end
         (; s, lookup, enc, index, film, escape, leak) = out.value
@@ -103,16 +103,16 @@ function build_scenario!(sess::DesignSession)
         dr.enclosure[] = enc
         dr.cavity_index[] = index
         dr.scenario[] = s
-        dr.status[] = @sprintf("built in %s: %d elements, %s", _seconds(dr.build_seconds[]),
+        dr.status[] = @sprintf("Built in %s: %d elements, %s", _seconds(dr.build_seconds[]),
                                nelements(s.target), counted(length(beams), "beam")) *
-                      (enc === nothing ? "" : @sprintf(" (the cavity: %d of the target's %d elements)",
+                      (enc === nothing ? "" : @sprintf(" (%d of the target's %d elements in the cavity)",
                                                        nelements(s.target), nelements(t))) *
                       (cavity !== nothing && enc === nothing ?
-                       @sprintf("; on the whole target: the cavity point is in the open (%.0f%% of its rays escape)",
+                       @sprintf("; computed on the whole target because the cavity point is in the open (%.0f%% of its rays escape)",
                                 100escape) : "") *
                       (film === nothing ? "" :
-                       "; $film sealed the point in a pocket (a capsule tent or window modeled as a solid): " *
-                       "left out of the cavity as a thin film (Properties)") *
+                       "; $film sealed the point in a pocket (a capsule tent or window modeled as a solid), " *
+                       "so the cavity excludes it as a thin film (Properties)") *
                       (enc !== nothing && cavity_sealed(dr) ?
                        "; the cavity is a sealed pocket: mark the film that closes it (Properties ▸ Thin film)" : "") *
                       (enc === nothing || s.model === nothing ? "" : _closure_note(leak, out.value.closed)) *
@@ -230,7 +230,7 @@ function _cavities_note(cs; enclosure::Bool = false)
     for c in cs
         c.balanced && continue
         out *= "; $(c.name) not balanced: " *
-               (c.holed ? "a piece of its boundary is left out of the calculations" :
+               (c.holed ? "a piece of its boundary is excluded from calculations" :
                 @sprintf("%.2g%% of its rays leave it (an opening without an aperture, or an open end)", 100c.leak))
     end
     return out
@@ -303,7 +303,7 @@ function _radiation_note(t::Target)
     who = join(("$(ps[i]) ($(counts[i]))" for i in big if counts[i] > 0), ", ")
     return "; laser only: x-ray view factors for $(r.elements) elements would need " *
            "$(_gb(r.bytes)) (limit $(r.limit) elements); most are in $who. " *
-           "Leave the mounting hardware out of the calculations (right-click ▸ Include in calculations) " *
+           "Exclude the mounting hardware from calculations (right-click ▸ Include in calculations) " *
            "or give the CAD parts a larger element size"
 end
 _radiation_note(sess::DesignSession) = _radiation_note(sess.target.target[])
@@ -332,8 +332,8 @@ function _facet_note(t::Target)
             if c.surface === nothing && c.kind === :surface && ne[i] > 0 && nt[i] / ne[i] > SLOW_FACETS_PER_ELEMENT]
     isempty(slow) && return ""
     return "; slow view factors: " * join((@sprintf("%s (%.0f facets per element)", n, f) for (n, f) in slow), ", ") *
-           ": a curved face tessellated in slivers on the flat path (the drive fits cylinders, cones and " *
-           "spheres to CAD parts; this face is none of them, or the fit is off)"
+           ": a curved face tessellated in slivers on the flat path (the drive fits cylinders, cones, and " *
+           "spheres to CAD parts, and this face matches none of them or the fit failed)"
 end
 
 """
@@ -384,7 +384,7 @@ function _request_evaluation!(sess::DesignSession)
             dr.result[] = out.value
         else
             dr.result[] = nothing
-            dr.status[] = "evaluation failed: " * _errmsg(out.err)
+            dr.status[] = "Evaluation failed: " * _errmsg(out.err)
         end
     end)
     return sess
@@ -451,7 +451,7 @@ function include_components!(sess::DesignSession, names, include::Bool; spawn::B
     g = (sess.mesh_generation[] += 1)
     deliver = sess.deliver[]
     label = join(string.(names), ", ")
-    sess.meshing[] = "meshing $label for the calculations…"
+    sess.meshing[] = "Meshing $label for the calculations…"
     report(msg) = deliver(() -> g == sess.mesh_generation[] && _assign!(sess.meshing, msg))
     job = function ()
         back = [p for p in parts if p.name in names]
@@ -463,12 +463,12 @@ function include_components!(sess::DesignSession, names, include::Bool; spawn::B
         _assign!(sess.meshing, "")
         if out.err !== nothing
             ts.error[] = _errmsg(out.err)
-            sess.status[] = "could not put $label back: " * ts.error[]
+            sess.status[] = "Could not include $label in calculations: " * ts.error[]
             return
         end
         same = ts.mesh[] == mesh && ts.parts[] === parts
         _try_build!(ts; excluded = ex, prebuilt = same ? out.value : nothing) &&
-            (sess.status[] = "$label back in the calculations" * _radiation_note(sess))
+            (sess.status[] = "Included $label in calculations" * _radiation_note(sess))
     end
     _run_job(() -> _deliver_compiled(deliver, commit, _try_job(job)), true)
     return sess
@@ -544,7 +544,7 @@ Base.@nospecializeinfer function import_visrad_workspace!(
     g = (sess.mesh_generation[] += 1)
     deliver = sess.deliver[]
     file = basename(path)
-    sess.meshing[] = "reading $file…"
+    sess.meshing[] = "Reading $file…"
     report(msg) = spawn && deliver(() -> g == sess.mesh_generation[] && _assign!(sess.meshing, msg))
     job = function ()
         ws = _visrad_workspace(path)
@@ -575,7 +575,7 @@ Base.@nospecializeinfer function import_visrad_workspace!(
         g == sess.mesh_generation[] || return
         _assign!(sess.meshing, "")
         if out.err !== nothing
-            sess.status[] = "import of $file failed: " * _errmsg(out.err)
+            sess.status[] = "Import of $file failed: " * _errmsg(out.err)
             spawn || throw(out.err)
             return
         end
@@ -584,7 +584,7 @@ Base.@nospecializeinfer function import_visrad_workspace!(
         same = ts.mesh[] == mesh
         if !_try_build!(ts; parts, excluded = names,
                         prebuilt = same ? built : nothing)
-            sess.status[] = "the workspace's target was rejected: $(ts.error[])"
+            sess.status[] = "The workspace target was rejected: $(ts.error[])"
             spawn || throw(ArgumentError(sess.status[]))
             return
         end
@@ -613,7 +613,7 @@ Base.@nospecializeinfer function import_visrad_workspace!(
         # names come from VisRad.
         obs = observed_name(ts)
         set_cut!(sess.view; components = [n for n in surface_names(ts.target[]) if n !== obs])
-        sess.status[] = "imported $file: $(length(parts) - 1) objects, $(length(bs)) beams" *
+        sess.status[] = "Imported $file: " * counted(length(parts) - 1, "object") * ", " * counted(length(bs), "beam") *
                         (isempty(far) ? "" :
                          "; drawn only, far from the target (Include in calculations restores one " *
                          "for the laser, clearance, and drive): " * join(far, ", ")) *
@@ -642,7 +642,7 @@ function _set_visrad_ratio!(dr::DriveState, uc, beams)
         lo, hi = extrema(v[on])
         P = [beams[i].power for i in on]
         r[j] = hi - lo <= 1e-9 * hi ? hi : sum(v[on] .* P) / sum(P)
-        note *= "; $label light on $(length(on)) beams at " *
+        note *= "; $label light on " * counted(length(on), "beam") * " at " *
                 (hi - lo <= 1e-9 * hi ? string(round(r[j]; sigdigits = 4)) :
                  "$(round(lo; sigdigits = 3)) to $(round(hi; sigdigits = 3)) (the drive uses the power-weighted mean $(round(r[j]; sigdigits = 4)))") *
                 " of the 3ω power"
@@ -670,8 +670,8 @@ function visrad_parity(sess::DesignSession)
     (isempty(sess.visrad_source[]) || sess.drive.result[] === nothing) && return nothing
     r = _visrad_comparison(sess)
     if r === nothing || all(isnan, r.visrad)
-        sess.status[] = "no comparison with VisRad: the workspace saves no laser deposition for the parts of the drive" *
-                        (r === nothing || isempty(r.skipped) ? "" : " (left out: " * join(r.skipped, ", ") * ")")
+        sess.status[] = "No VisRad comparison: the workspace saves no laser deposition for the drive parts" *
+                        (r === nothing || isempty(r.skipped) ? "" : "; skipped " * join(r.skipped, ", "))
         return nothing
     end
     return to_Wcm2.(r.residual)
@@ -734,7 +734,7 @@ function export_visrad_workspace(sess::DesignSession, path::AbstractString)
     isempty(src) && throw(ArgumentError("import a VisRad workspace first: the export writes into a copy of it"))
     bs = [on ? b : remake(b; power = 0.0) for (b, on) in zip(sess.beams.beams[], sess.beams.enabled[])]
     write_visrad_workspace(path, src, bs)
-    sess.status[] = "wrote the beams into a copy of $(basename(src)): $(basename(path))"
+    sess.status[] = "Wrote the beams into a copy of $(basename(src)): $(basename(path))"
     return path
 end
 
@@ -753,7 +753,7 @@ function export_target_stl(sess::DesignSession, path::AbstractString; binary::Bo
     await_target!(sess.target)
     t = sess.target.target[]
     write_stl(path, t; binary, apertures)
-    sess.status[] = "wrote the target ($(length(t.components)) components, $(length(t.tri_area)) " *
+    sess.status[] = "Wrote the target ($(length(t.components)) components, $(length(t.tri_area)) " *
                     "triangles, mm) to $(basename(path))"
     return path
 end
@@ -790,8 +790,8 @@ function export_results(sess::DesignSession, dir::AbstractString)
     img = dr.image[]
     img === nothing || push!(files, write_image_csv(joinpath(dir, "image.csv"), img))
     push!(files, save_session(joinpath(dir, "session.briar.toml"), sess))
-    sess.status[] = "exported the results to $(basename(normpath(dir)))" *
+    sess.status[] = "Exported the results to $(basename(normpath(dir)))" *
                     (with_history ? ", with the drive history" :
-                     h === nothing ? "" : " (the drive history is out of date: not exported)")
+                     h === nothing ? "" : " (the drive history is out of date and was not exported)")
     return files
 end

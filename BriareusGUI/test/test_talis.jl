@@ -26,7 +26,7 @@ using LinearAlgebra: dot, cross
     @test kw.tolerance == 0.5 && kw.pivot === :tcc && kw.pointing == 0.05 && kw.level == 1
     start_talis!(tl, rv, t, [b]; spawn = false)
     r = tl.report[]
-    @test r isa TaLISReport && !tl.running[] && startswith(tl.status[], "done")
+    @test r isa TaLISReport && !tl.running[] && startswith(tl.status[], "Done")
     ref = talis_check(t, [b]; kw...)
     key(rep) = [(x.beam, x.rule, x.component, x.status, x.margin) for x in rep.rows]
     @test key(r) == key(ref)
@@ -74,7 +74,7 @@ using LinearAlgebra: dot, cross
     start_talis!(tl, rv, t, [b]; spawn = false)                    # on the current settings
     path = export_talis(tl, joinpath(mktempdir(), "talis.csv"))
     lines = readlines(path)
-    @test count(!startswith("#"), lines) == 1 + length(tl.report[].rows) && tl.status[] == "wrote talis.csv"
+    @test count(!startswith("#"), lines) == 1 + length(tl.report[].rows) && tl.status[] == "Wrote talis.csv"
     @test "# setting pivot = aim" in lines && any(startswith("# out of scope: "), lines)
     @test_throws ArgumentError export_talis(TaLISState(), path)
     # stale on the target, the beams, or any setting the check used
@@ -105,7 +105,7 @@ using LinearAlgebra: dot, cross
     start_talis!(tl2, rv, t, [b]; spawn = false)
     @test occursin("capture", tl2.status[]) && tl2.report[] === nothing
     start_talis!(tl2, rv, t, Beam{Float64}[]; spawn = false)
-    @test tl2.status[] == "no beams are enabled"
+    @test tl2.status[] == "No beams are enabled"
 
     # On a worker the result arrives through the queue, and a cancel drops it.
     q = Channel{Any}(Inf)
@@ -114,13 +114,13 @@ using LinearAlgebra: dot, cross
     start_talis!(tl3, rv, t, [b]; deliver = f -> put!(q, f), spawn = true)
     @test tl3.running[]
     cancel_talis!(tl3)
-    @test !tl3.running[] && tl3.status[] == "canceled"
+    @test !tl3.running[] && tl3.status[] == "Canceled"
     t0 = time()
     while !isready(q) && time() - t0 < 120
         sleep(0.02)
     end
     take!(q)()
-    @test tl3.report[] === nothing && tl3.status[] == "canceled"
+    @test tl3.report[] === nothing && tl3.status[] == "Canceled"
     start_talis!(tl3, rv, t, [b]; deliver = f -> put!(q, f), spawn = true)
     drain_until(() -> !tl3.running[], q)
     @test tl3.report[] isa TaLISReport
@@ -192,13 +192,13 @@ end
     q.talis.focus[] = tl.focus[]
     @test plot_payload(q, :slice) == json_ready(sd) && plot_payload(q, :slice)["window"] == collect(sl.window)
     svg = read(export_plot(q, :slice, joinpath(mktempdir(), "slice.svg")), String)
-    @test svg == omega1_slice_svg(sl) && q.status[] == "exported the 1ω slice to slice.svg"
+    @test svg == omega1_slice_svg(sl) && q.status[] == "Exported the 1ω slice to slice.svg"
     @test occursin("1ω margin", slice_text(sl)) && startswith(slice_text(sl), tl.focus[].approach.beam)
     im = findfirst(x -> x.rule === :management_1w && x.component === :mirror, rows)
     focus_talis_row!(tl, im)
     @test tl.focus[].index == im && tl.focus[].reflection.component === :mirror
     @test tl.focus[].cone.half_angle == 20 + 2 * 0.5 && occursin("reflection", talis_focus_text(tl)) &&
-          occursin("ringed in the view", talis_focus_text(tl)) && length(tl.focus[].cone.ring) == 32
+          occursin("circled in the 3D view", talis_focus_text(tl)) && length(tl.focus[].cone.ring) == 32
     focus_talis_row!(tl, findfirst(x -> x.rule === :capture_3w, rows))
     @test tl.focus[].approach === nothing && tl.focus[].surface === nothing && talis_focus_text(tl) == ""
     @test tl.focus[].slice === nothing
@@ -305,7 +305,7 @@ end
     m = cs.map[]
     ref = corridor_map([b]; sight_lines = sl, radius = 50.0, kw...)
     @test m.margin == ref.margin && m.sources == [(:omega3, "b"), (:omega1, "b"), (:sight, "cam")]
-    @test startswith(cs.status[], "sphere of 50 mm about TCC: ") && occursin("1 beam, 1 line of sight", cs.status[])
+    @test startswith(cs.status[], "Sphere of 50 mm about TCC: ") && occursin("1 beam, 1 line of sight", cs.status[])
     @test occursin("widest margin", cs.status[]) && !occursin(" %", cs.status[])
     @test !corridor_stale(cs, rv, tl, [b], sl) && corridor_stale(cs, rv, tl, Beam[], sl) &&
           corridor_stale(cs, rv, tl, [b], SightLine[])
@@ -365,12 +365,12 @@ end
     @test !corridor_stale(cm, sess.review, sess.talis, active_beams(sess.beams), lines; target = sess.target.target[])
     cm.shadows[] = true
     # a ticked diagnostic that gives no line of sight is named in the status line
-    @test isempty(corridor_omitted(sess)) && !occursin("left out", cm.status[])
+    @test isempty(corridor_omitted(sess)) && !occursin("omitted", cm.status[])
     sess.time.diagnostics[] = ["nif_dante1", "no_such_camera"]
     @test length(corridor_sight_lines(sess)) == 1
     @test corridor_omitted(sess) == ["no_such_camera (not on the diagnostic search path)"]
     show_corridor!(sess)
-    @test endswith(cm.status[], "; left out, no line of sight: no_such_camera (not on the diagnostic search path)")
+    @test endswith(cm.status[], "; omitted without a line of sight: no_such_camera (not on the diagnostic search path)")
     @test count(s -> s[1] === :sight, cm.map[].sources) == 1
     sess.time.diagnostics[] = String[]
     @test corridor_stale(cm, sess.review, sess.talis, active_beams(sess.beams), corridor_sight_lines(sess))
@@ -391,13 +391,13 @@ end
     ref = corridor_map(active_beams(sess.beams); sight_lines = corridor_sight_lines(sess), plane = ((0, 0, 8), (0, 0, 2)),
                        extent = 6.0, corridor_kwargs(sess.review, sess.talis)...)
     @test cm.map[].surface === :plane && cm.map[].margin == ref.margin
-    @test startswith(cm.status[], "plane through (0, 0, 8) mm, normal (0, 0, 1), ±6 mm: ")
+    @test startswith(cm.status[], "Plane through (0, 0, 8) mm, normal (0, 0, 1), ±6 mm: ")
     @test edit_corridor!(sess, :extent, "4") && cm.map[].u[end] == 4.0
     @test !corridor_stale(cm, sess.review, sess.talis, active_beams(sess.beams), corridor_sight_lines(sess);
                           target = sess.target.target[])
     path = export_plot(sess, :corridor, joinpath(mktempdir(), "map.svg"))
     @test read(path, String) == corridor_map_svg(cm.map[]; tight = sess.talis.tight[])
-    @test sess.status[] == "exported the keep-out map to map.svg"
+    @test sess.status[] == "Exported the keep-out map to map.svg"
     @test plot_payload(sess, :corridor) == json_ready(corridor_drawing(cm.map[]; tight = sess.talis.tight[]))
     @test_throws ArgumentError set_corridor_surface!(sess, :cylinder)
     set_corridor_surface!(sess, :sphere)
@@ -416,7 +416,7 @@ end
     # the hohlraum and capsule hold the center of the view and are observed; nothing else
     # enters it
     @test any(r -> r.part === :hohlraum && r.intrudes, v.intrusions) && Set(v.observed) == Set([:hohlraum, :capsule])
-    @test isempty(v.hardware) && startswith(v.text, "looking from NIF SXI upper") &&
+    @test isempty(v.hardware) && startswith(v.text, "Looking from NIF SXI upper") &&
           occursin("observing ", v.text) && occursin("no other part within 0.025 mm", v.text)
     # without a drive, the image is the visible area of the observed surface; with the
     # hohlraum left out, the whole capsule is seen, a disk of its radius
@@ -495,7 +495,7 @@ end
     # the map as a payload, and exported as the core drawing of the report
     @test [p["name"] for p in plot_payload(sess, :roe_ports)["marks"]] == [m.name for m in ms]
     svg = read(export_plot(sess, :roe_ports, joinpath(mktempdir(), "ports.svg")), String)
-    @test svg == port_map_svg(r, rs.inputs[][2]) && sess.status[] == "exported the port map to ports.svg"
+    @test svg == port_map_svg(r, rs.inputs[][2]) && sess.status[] == "Exported the port map to ports.svg"
     # A hypothetical outage picked on the map: a pair of quads agrees with the linear pair
     # of the scan, and a third quad joins it.
     a, b, c = r.units[49].name, r.units[50].name, r.units[51].name

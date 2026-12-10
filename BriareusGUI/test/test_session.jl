@@ -6,7 +6,7 @@ const SESS = DesignSession(resolution = :coarse)
 
 @testset "drive (no GL)" begin
     sess = SESS
-    @test task_status(sess, :drive) == (:todo, "not computed")
+    @test task_status(sess, :drive) == (:todo, "Not computed")
     @test task_status(sess, :optimize)[1] === :todo
     @test task_status(sess, :clearance)[1] === :todo
     @test task_status(sess, :talis)[1] === :todo
@@ -15,7 +15,7 @@ const SESS = DesignSession(resolution = :coarse)
     build_scenario!(sess)                                # inline, since spawn[] is false
     dr = sess.drive
     @test dr.scenario[] isa Scenario && !dr.building[] && !drive_stale(sess)
-    @test occursin("built in", dr.status[])
+    @test occursin("Built in", dr.status[])
     res = dr.result[]
     @test res isa DriveResult
     @test [m.l for m in res.modes] == collect(MODE_DEGREES)
@@ -96,7 +96,7 @@ end
     start_optimize!(sess; spawn = false)
     r = st.result[]
     @test r isa OptimizeResult && r.completed && !st.running[]
-    @test occursin(r"^(converged|reached the iteration limit)", st.status[])
+    @test occursin(r"^(Converged|Reached the iteration limit)", st.status[])
     @test length(r.names) == 8 && r.names[1] == "inner23.z"
     @test r.value <= r.initial_value
     @test all(r.lower .<= r.x .<= r.upper)
@@ -165,7 +165,7 @@ end
     @test !rc.completed && rc.reason === :callback && rc.evaluations == 1
     @test first(seen) == 1                                   # progress reached `deliver`
     @test rc.value ≈ rc.initial_value                        # the start is the best so far
-    @test rc.x ≈ rc.x0 && occursin("canceled; kept the best design", st.status[])
+    @test rc.x ≈ rc.x0 && occursin("Canceled; kept the best design", st.status[])
     @test task_status(sess, :optimize)[1] === :attention
 
     scen = sess.drive.scenario[]
@@ -237,7 +237,7 @@ end
     start_clearance!(sess; spawn = false)
     rep = rv.report[]
     @test rep isa ClearanceReport && length(rep.rows) == 3 * 2
-    @test rv.progress[] == (3, 3) && startswith(rv.status[], "done")
+    @test rv.progress[] == (3, 3) && startswith(rv.status[], "Done")
     @test Set(x.beam for x in rep.rows) == Set(b.name for b in bt.beams[][keep])
     rows = clearance_rows(rv)
     rank(s) = s === :fail ? 0 : s === :review ? 1 : 2
@@ -270,17 +270,17 @@ end
     rc = rv.report[]
     @test progress[1:2] == [(0, 4), (2, 4)]                   # done = 0 first, then per batch
     @test rc.canceled && length(unique(x.beam for x in rc.rows)) == 2
-    @test rv.status[] == "canceled after 2 of 4 beams" && !rv.running[]
+    @test rv.status[] == "Canceled after 2 of 4 beams" && !rv.running[]
     @test occursin("canceled, partial", review_brief(rv))
     @test task_status(sess, :clearance)[1] === :attention
     # Canceled before any beam, the check gives no report.
     start_clearance!(rv, sess.target.target[], four; spawn = false, batch = 2,
                      deliver = f -> (f(); cancel_clearance!(rv)))
-    @test rv.report[] === nothing && rv.status[] == "canceled after 0 of 3 beams"
+    @test rv.report[] === nothing && rv.status[] == "Canceled after 0 of 3 beams"
 
     rv2 = ReviewState()
     start_clearance!(rv2, sess.target.target[], Beam{Float64}[]; spawn = false)
-    @test rv2.status[] == "no beams are enabled" && rv2.report[] === nothing
+    @test rv2.status[] == "No beams are enabled" && rv2.report[] === nothing
     @test_throws ArgumentError export_clearance(rv2, path)
     fill!(bt.enabled[], true)
     notify(bt.enabled)
@@ -317,7 +317,7 @@ end
     drain_until(() -> !st.running[], q)
     r = st.result[]
     @test r isa OptimizeResult
-    @test !r.completed && occursin("canceled", st.status[]) || r.completed
+    @test !r.completed && occursin("Canceled", st.status[]) || r.completed
     @test r.value <= r.initial_value
     @test length(r.x) == 12
 
@@ -335,7 +335,7 @@ end
     drain_until(() -> !rv.running[], q)
     @test rv.report[] isa ClearanceReport
     n = length(unique(x.beam for x in rv.report[].rows))
-    @test n == 2 && rv.report[].canceled && occursin("canceled", rv.status[]) ||
+    @test n == 2 && rv.report[].canceled && occursin("Canceled", rv.status[]) ||
           n == 4 && !rv.report[].canceled
     @test review_batch() >= 4
     Controllers._abandon_jobs!(sess)

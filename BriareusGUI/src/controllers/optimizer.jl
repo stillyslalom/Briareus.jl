@@ -330,7 +330,7 @@ function start_optimize!(st::OptimizeState, s::Scenario, beams::AbstractVector,
         isempty(st.fields[]) && throw(ArgumentError("free at least one field"))
         _check_grouping(beams, st.by[])
     catch err
-        st.status[] = _errmsg(err)
+        st.status[] = uppercasefirst(_errmsg(err))
         return st
     end
     by, fields = st.by[], Tuple(st.fields[])
@@ -341,7 +341,7 @@ function start_optimize!(st::OptimizeState, s::Scenario, beams::AbstractVector,
     st.current[] = NaN
     st.best[] = NaN
     st.started[] = time()
-    st.status[] = "starting…"
+    st.status[] = "Starting…"
     st.running[] = true
     gen = st.generation[]
     settings = (; deltas = copy(st.deltas[]))
@@ -408,15 +408,15 @@ function _finish_optimize!(st::OptimizeState, out)
         st.result[] = v
         st.evaluations[] = v.evaluations
         st.best[] = v.value
-        how = v.reason === :converged ? "converged" :
-              v.reason === :iterations ? "reached the iteration limit" :
-              v.reason === :evaluations ? "reached the evaluation limit; kept the best design" :
-              "canceled; kept the best design so far"
+        how = v.reason === :converged ? "Converged" :
+              v.reason === :iterations ? "Reached the iteration limit" :
+              v.reason === :evaluations ? "Reached the evaluation limit; kept the best design" :
+              "Canceled; kept the best design found"
         st.status[] = how * @sprintf(": objective %.4g → %.4g in %s, %s, %s", v.initial_value, v.value,
                                      counted(v.iterations, "iteration"), counted(v.evaluations, "evaluation"),
                                      _seconds(v.seconds))
     else
-        st.status[] = "failed: " * _errmsg(out.err)
+        st.status[] = "Failed: " * _errmsg(out.err)
     end
     st.running[] = false
     return st
@@ -458,8 +458,8 @@ function optimize_progress(st::OptimizeState)
     st.running[] || return st.status[]
     n = st.evaluations[]
     el = _seconds(time() - st.started[])
-    n == 0 && return "setting up… $el"
-    return @sprintf("iteration %d of %d, %d of %d evaluations, objective %.4g (best %.4g), %s",
+    n == 0 && return "Setting up… $el"
+    return @sprintf("Iteration %d of %d, %d of %d evaluations, objective %.4g (best %.4g), %s",
                     st.iteration[], st.iterations[], n, st.max_evaluations[], st.current[],
                     st.best[], el)
 end

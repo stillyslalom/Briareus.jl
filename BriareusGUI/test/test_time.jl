@@ -16,7 +16,7 @@
     end
     @test_throws ArgumentError time_chart(sess, :nope)
     start_history!(sess)                                       # nothing to fire yet
-    @test occursin("load a pulse table", tm.status[]) && tm.history[] === nothing
+    @test occursin("Load a pulse table", tm.status[]) && tm.history[] === nothing
 
     beams = sess.beams.beams[]
     pul = cone_fraction_pulses(beams, [0.0, 1.0, 2.0, 3.0, 4.0], [0.0, 100.0, 200.0, 300.0, 0.0],
@@ -237,7 +237,7 @@ end
     @test tm.running[]
     cancel_history!(sess)
     drain_until(() -> !tm.running[], q)
-    @test tm.status[] == "drive history canceled" && tm.history[] === h
+    @test tm.status[] == "Drive history canceled" && tm.history[] === h
 end
 
 @testset "time panel: the retune's power histories (no GL)" begin

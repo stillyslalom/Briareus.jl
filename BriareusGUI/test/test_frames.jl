@@ -65,7 +65,7 @@ _aims_held(bt; atol = 1e-12) =
     @test maximum(norm(g - (R2 * v + t2)) for (g, v) in zip(got, local_mesh)) < 1e-12
     @test part_frames(th)[:plate] ≈ compose(part_frames(th)[:shield], euler_frame((0, 0.4, 0.3), 47.5, 333, 211))
     # a frame that is not there, and a loop through the frames, are refused
-    @test !add_part!(th, :sphere; name = :lost, frame = :nowhere) && occursin("no frame named nowhere", th.error[])
+    @test !add_part!(th, :sphere; name = :lost, frame = :nowhere) && occursin("the frame nowhere, which does not exist", th.error[])
     @test !set_part_frame!(th, part_index(th, :shield), :plate) && occursin("loop", th.error[])
     # changing frames keeps a tilted part where it is (the exact angles)
     v0 = copy(got)
@@ -302,7 +302,7 @@ end
     start_sweep!(s; spawn = true)
     cancel_sweep!(s)
     drain_until(() -> !sw.running[], queue)
-    @test startswith(sw.status[], "canceled")
+    @test startswith(sw.status[], "Canceled")
     s.deliver[] = f -> f()
     # settings the design cannot serve start nothing
     set_sweep!(sw; clearance = false, capture = false, los = false, optimize = false)
@@ -434,7 +434,7 @@ end
     # The sweep runs, and a step applies as a single undoable edit.
     start_sweep!(s; spawn = false)
     r = sw.result[]
-    @test length(r.rows) == 3 && occursin("distance of step 2 (Distance) of shield (mm)", sweep_chart(s).xlabel)
+    @test length(r.rows) == 3 && occursin("shield, step 2 (Distance): distance (mm)", sweep_chart(s).xlabel)
     @test isempty(sweep_ghost(s))                               # no step selected
     select_sweep_step!(sw, 3)
     g = Dict(c.name => c.mesh.vertices for c in sweep_ghost(s))

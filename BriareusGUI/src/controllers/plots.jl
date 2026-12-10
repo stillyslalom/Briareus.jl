@@ -194,6 +194,6 @@ function export_plot(sess::DesignSession, name::Symbol, path::AbstractString; kw
                                   name === :xray_image ? "show an x-ray image first" : "record the imager in a drive history first")
         write_image_csv(path, image)
     end
-    sess.status[] = "exported $label to $(basename(path))"
+    sess.status[] = "Exported $label to $(basename(path))"
     return path
 end

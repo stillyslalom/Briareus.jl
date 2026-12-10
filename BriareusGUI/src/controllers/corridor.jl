@@ -80,8 +80,8 @@ function update_corridor!(cs::CorridorState, rv::ReviewState, tl::TaLISState, be
     m = corridor_map(bs; sight_lines = sl, target = t, where..., kw...)
     cs.inputs[] = (bs, sl, where, kw, t)
     text = corridor_text(m; tight = tl.tight[])
-    isempty(omitted) || (text *= "; left out, no line of sight: " * join(omitted, ", "))
-    cs.status[] = text
+    isempty(omitted) || (text *= "; omitted without a line of sight: " * join(omitted, ", "))
+    cs.status[] = uppercasefirst(text)
     cs.map[] = m
     return cs
 end

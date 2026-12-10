@@ -151,13 +151,17 @@ end
 # Placement step `k` of part `part`, which has the number `key`.
 function _sweep_step(ts, part::Symbol, k::Integer, key::Symbol)
     i = part_index(ts, part)
-    i === nothing && throw(ArgumentError("no part $part to sweep a placement step of"))
+    i === nothing && throw(ArgumentError("no part named $part"))
     steps = ts.parts[][i].steps
     1 <= k <= length(steps) || throw(ArgumentError("$part has no placement step $k"))
     any(n -> n[1] === key, step_numbers(steps[k])) ||
         throw(ArgumentError("placement step $k of $part has no parameter $key"))
     return steps[k]
 end
+
+# The sweep settings as the Placement sweep page labels them, for error messages.
+const _SWEEP_FIELD_LABELS = Dict(:start => "the From value", :stop => "the To value", :step => "the increment",
+                                 :los_theta => "the line-of-sight θ", :los_phi => "the line-of-sight φ")
 
 """
     edit_sweep!(sw::SweepState, key, text) -> Bool
@@ -172,8 +176,7 @@ function edit_sweep!(sw::SweepState, key::Symbol, text)
         key in (:start, :stop, :step, :los_theta, :los_phi) ||
             throw(ArgumentError("unknown sweep setting :$key"))
         v = key in (:los_theta, :los_phi) && isempty(strip(string(text))) ? NaN :
-            _parse_number(text, key === :step ? "the step" : "the $(replace(String(key), '_' => ' '))";
-                          positive = key === :step)
+            _parse_number(text, _SWEEP_FIELD_LABELS[key]; positive = key === :step)
         _assign!(getfield(sw, key), v)
         sw.error[] = ""
         return true
@@ -192,11 +195,11 @@ so a range that divides evenly ends on `stop`). At most [`SWEEP_MAX_STEPS`](@ref
 """
 function sweep_values(sw::SweepState)
     a, b, h = sw.start[], sw.stop[], sw.step[]
-    h > 0 || throw(ArgumentError("the step must be positive"))
+    h > 0 || throw(ArgumentError("the increment must be positive"))
     b >= a || throw(ArgumentError("the sweep must stop at or after its start"))
     n = floor(Int, (b - a) / h + 1e-9) + 1
     n <= SWEEP_MAX_STEPS ||
-        throw(ArgumentError("$n steps: at most $SWEEP_MAX_STEPS (a larger step, or a shorter range)"))
+        throw(ArgumentError("$n steps exceed the limit of $SWEEP_MAX_STEPS; use a larger increment or a shorter range"))
     return [a + (k - 1) * h for k in 1:n]
 end
 
@@ -562,7 +565,7 @@ function start_sweep!(sess; spawn::Bool = true)
         _sweep_inputs(sess)
     catch err
         err isa ArgumentError || rethrow()
-        sw.status[] = _errmsg(err)
+        sw.status[] = uppercasefirst(_errmsg(err))
         return sess
     end
     t = inp.target
@@ -593,7 +596,7 @@ function start_sweep!(sess; spawn::Bool = true)
     sw.inputs[] = (; inp..., dir, follow)
     sw.progress[] = (0, length(inp.values))
     sw.started[] = time()
-    sw.status[] = "sweeping…"
+    sw.status[] = "Sweeping…"
     sw.error[] = ""
     sw.running[] = true
     job = function ()
@@ -614,13 +617,13 @@ end
 function _finish_sweep!(sw::SweepState, out)
     sw.running[] || return sw                         # the sweep was canceled by `clear_design!`
     if out.err !== nothing
-        sw.status[] = "failed: " * _errmsg(out.err)
+        sw.status[] = "Failed: " * _errmsg(out.err)
     else
         r = out.value
         sw.result[] = isempty(r.rows) ? nothing : r
         _assign!(sw.selected, 0)
         done, total = sw.progress[]
-        sw.status[] = r.canceled ? "canceled after $done of $total steps" : "done: " * sweep_brief(sw)
+        sw.status[] = r.canceled ? "Canceled after $done of " * counted(total, "step") : "Done: " * sweep_brief(sw)
     end
     sw.running[] = false
     return sw
@@ -678,7 +681,7 @@ function apply_sweep_step!(sess, k::Integer)
     r === nothing && throw(ArgumentError("run the sweep first"))
     1 <= k <= length(r.rows) || throw(ArgumentError("no sweep step $k"))
     if sweep_stale(sess)
-        sw.status[] = "the design changed since the sweep: run it again to apply a step"
+        sw.status[] = "The design changed after the sweep: run it again to apply a step"
         return false
     end
     inp = sw.inputs[]
@@ -701,15 +704,15 @@ function apply_sweep_step!(sess, k::Integer)
         ps[i] = _with(q; values = vals)
         _try_build!(ts; parts = ps)
     end
-    ok || (sw.status[] = "the step was rejected: " * ts.error[]; return false)
+    ok || (sw.status[] = "The step was rejected: " * ts.error[]; return false)
     if inp.optimize !== nothing
         bt = sess.beams
         bs = copy(bt.beams[])
         bs[inp.idx] = row.beams
         _set_aims!(bt, bs)
     end
-    sw.status[] = inp.mode === :step ? @sprintf("applied the step at %s = %.4g", inp.step_key, row.value) :
-                  @sprintf("applied the step at %+.4g mm", row.value)
+    sw.status[] = inp.mode === :step ? @sprintf("Applied the step at %s = %.4g", _sweep_number_label(inp), row.value) :
+                  @sprintf("Applied the step at %+.4g mm", row.value)
     return true
 end
 
@@ -723,10 +726,10 @@ function sweep_brief(sw::SweepState)
     r = sw.result[]
     r === nothing && return "not run"
     rows = r.rows
-    parts = String["$(length(rows)) of $(length(r.values)) steps"]
+    parts = String["$(length(rows)) of " * counted(length(r.values), "step")]
     cl = filter(w -> isfinite(w.min_clearance), rows)
     isempty(cl) || (w = argmin(w -> w.min_clearance, cl);
-                    push!(parts, @sprintf("least clearance %.3f mm at %+.4g", w.min_clearance, w.value)))
+                    push!(parts, @sprintf("minimum clearance %.3f mm at %+.4g", w.min_clearance, w.value)))
     nb = count(w -> w.los_clear === false, rows)
     any(w -> w.los_clear !== missing, rows) && push!(parts, nb == 0 ? "line of sight clear" :
                                                             "line of sight blocked at $nb")
@@ -772,16 +775,16 @@ function sweep_chart(sess)
     x = [w.value for w in r.rows]
     left = NamedTuple[]
     any(w -> isfinite(w.min_clearance), r.rows) &&
-        push!(left, _series("least clearance", x, [w.min_clearance for w in r.rows], _INK))
+        push!(left, _series("minimum clearance", x, [w.min_clearance for w in r.rows], _INK))
     right = NamedTuple[]
     any(w -> isfinite(w.blocked_fraction), r.rows) &&
         push!(right, _series("line of sight blocked", x, [100 * w.blocked_fraction for w in r.rows],
                              "#D55E00"; style = :dash))
     k = sw.selected[]
     cursor = 1 <= k <= length(x) ? x[k] : NaN
-    stale = sweep_stale(sess) ? " (out of date: run it again)" : ""
+    stale = sweep_stale(sess) ? " (out of date)" : ""
     return (; chart = :sweep, title = "Placement sweep: " * sweep_brief(sw) * stale, xlabel,
-            left = (; label = "Least clearance (mm)", series = left),
+            left = (; label = "Minimum clearance (mm)", series = left),
             right = isempty(right) ? nothing : (; label = "Blocked (%)", series = right),
             legend = [_key(s) for s in vcat(left, right)], cursor,
             empty = isempty(left) && isempty(right) ? "No clearance or line-of-sight check in this sweep" : "")
@@ -830,11 +833,18 @@ end
 
 # Return the sweep variable with its unit, used as the chart axis label.
 function _sweep_variable(inp)
-    inp.mode === :step || return "shift along $(inp.axis) of $(inp.frame) (mm)"
+    inp.mode === :step || return "shift along $(inp.axis) in $(_frame_phrase(inp.frame)) (mm)"
     p = inp.parts[findfirst(q -> q.name === inp.subject, inp.parts)]
     st = p.steps[inp.step_index]
-    label, unit = only((l, u) for (k, l, u) in step_numbers(st) if k === inp.step_key)
-    return "$label of step $(inp.step_index) ($(PART_STEP_LABELS[step_kind(st)])) of $(inp.subject) ($unit)"
+    unit = only(u for (k, _, u) in step_numbers(st) if k === inp.step_key)
+    return "$(inp.subject), step $(inp.step_index) ($(PART_STEP_LABELS[step_kind(st)])): " *
+           "$(_sweep_number_label(inp)) ($unit)"
+end
+
+# Return the label of the swept number of a placement-step sweep, such as "offset x".
+function _sweep_number_label(inp)
+    p = inp.parts[findfirst(q -> q.name === inp.subject, inp.parts)]
+    return only(l for (k, l, _) in step_numbers(p.steps[inp.step_index]) if k === inp.step_key)
 end
 
 # The components a sweep design moves, as placed at `value` (no target built).

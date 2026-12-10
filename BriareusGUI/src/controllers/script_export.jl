@@ -105,6 +105,6 @@ Writes [`session_script`](@ref) to `path` (File ▸ Export Julia script).
 """
 function write_session_script(path::AbstractString, sess::DesignSession)
     write(path, session_script(sess; title = basename(path)))
-    sess.status[] = "wrote the design as a Julia script to $(basename(path))"
+    sess.status[] = "Wrote the design as a Julia script to $(basename(path))"
     return path
 end
