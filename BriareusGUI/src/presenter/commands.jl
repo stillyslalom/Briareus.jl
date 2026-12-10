@@ -960,7 +960,7 @@ function _refresh_transform!(sh)
     catch err
         err isa ArgumentError || rethrow()
         _set!(sh, "tfOut", ["–", "–", "–"])
-        _set!(sh, "tfError", Controllers._errmsg(err))
+        _set_error!(sh, "tfError", Controllers._errmsg(err))
     end
     return
 end
@@ -978,7 +978,7 @@ function br_tf_set(field, value)
         else
             k = parse(Int, f[2:end])
             x = tryparse(Float64, strip(string(value)))
-            x === nothing ? _set!(sh, "tfError", "not a number: $(value)") : (st["c"][k] = x)
+            x === nothing ? _set_error!(sh, "tfError", "the coordinate must be a number") : (st["c"][k] = x)
         end
         _refresh_transform!(sh)
     end
@@ -998,7 +998,7 @@ function br_tf_create()
     _with_shell() do sh
         sess, st = sh.sess, _tf_state(sh)
         add_frame_from_transform!(sess.target, st["from"], st["to"], st["c"]; input = st["input"],
-                                  direction = st["direction"]) || (_set!(sh, "tfError", sess.target.error[]); return)
+                                  direction = st["direction"]) || (_set_error!(sh, "tfError", sess.target.error[]); return)
         p = sess.target.parts[][end]
         "frames" in sess.view.expanded[] || toggle_expanded!(sess.view, "frames")
         select!(sess.view, part_node_id(p))

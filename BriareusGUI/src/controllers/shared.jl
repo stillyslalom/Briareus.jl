@@ -2,8 +2,16 @@
 # number display, and the background-job runner. (Long jobs cancel through the core
 # callbacks: `optimize_pointing` and `clearance` stop when theirs returns `true`.)
 
-# First line of an exception's message, for status lines.
-_errmsg(err) = first(split(sprint(showerror, err), '\n'))
+# Return the first line of an exception's message for the window, without the exception
+# type that `showerror` prints first, such as "ArgumentError: ". The full error is written
+# to the debug log.
+function _errmsg(err)
+    text = sprint(showerror, err)
+    @debug "error shown in the window" text
+    line = String(first(split(text, '\n')))
+    prefix = string(nameof(typeof(err)), ": ")
+    return startswith(line, prefix) ? line[ncodeunits(prefix)+1:end] : line
+end
 
 # Run a background computation, capturing its outcome as `(; value, err)`.
 _try_job(job) = try
@@ -53,9 +61,9 @@ end
 function _parse_number(str::AbstractString, what::AbstractString; positive::Bool = false,
                        nonnegative::Bool = false)
     v = tryparse(Float64, strip(str))
-    (v === nothing || !isfinite(v)) && throw(ArgumentError("$what must be a number, got \"$str\""))
-    positive && v <= 0 && throw(ArgumentError("$what must be positive, got $str"))
-    nonnegative && v < 0 && throw(ArgumentError("$what must not be negative, got $str"))
+    (v === nothing || !isfinite(v)) && throw(ArgumentError("$what must be a number"))
+    positive && v <= 0 && throw(ArgumentError("$what must be positive"))
+    nonnegative && v < 0 && throw(ArgumentError("$what must not be negative"))
     return v
 end
 _parse_number(x::Real, what::AbstractString; kwargs...) = _parse_number(string(x), what; kwargs...)

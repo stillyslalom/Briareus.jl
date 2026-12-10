@@ -208,6 +208,28 @@ function _set!(sh::Presenter, key::String, val)
     return
 end
 
+"""
+    user_error(text, names = ()) -> String
+
+Return an error message as a sentence for the window. A leading `"name: "` is removed when
+`name` is in `names`, because the error is then shown beside that selected item. The first
+letter is capitalized, and a final period is added. An empty text is returned unchanged.
+"""
+function user_error(text::AbstractString, names = ())
+    isempty(text) && return ""
+    m = match(r"^([\w.-]+): (.+)$"s, text)
+    s = m !== nothing && m[1] in names ? m[2] : text
+    s = uppercasefirst(strip(s))
+    return endswith(s, r"[.!?]") ? String(s) : s * "."
+end
+
+# Set the error property `key` to `text` as a sentence ([`user_error`](@ref)). A prefix
+# that names a selected node is removed.
+function _set_error!(sh::Presenter, key::String, text::AbstractString)
+    names = String[last(split(id, ':'; limit = 2)) for id in selected_ids(sh.sess.view)]
+    _set!(sh, key, user_error(text, names))
+end
+
 # Run the refresh function `f` of dirty domain `d`. The changes that `f` reports carry `d`.
 function _refresh_domain!(f, sh::Presenter, d::Symbol)
     sh.domain = d
@@ -408,7 +430,7 @@ function _refresh_target!(sh::Presenter)
     _set!(sh, "mesh_h", _num(ts.mesh[].h))
     _set!(sh, "mesh_capsule_h", _num(ts.mesh[].capsule_h))
     _set!(sh, "targetSummary", target_summary(ts))
-    _set!(sh, "targetError", ts.error[])
+    _set_error!(sh, "targetError", ts.error[])
     # the windows of the selected window's hohlraum (or the selected or first hohlraum part)
     i = _window_part_index(sh.sess)
     ws = i === nothing ? WindowSpec[] : ts.parts[][i].windows
@@ -456,7 +478,7 @@ function _refresh_beams!(sh::Presenter)
     _set!(sh, "beamCount", length(bt.beams[]))
     _set!(sh, "beamsBy", String(bt.by[]))
     _set!(sh, "beamsSummary", beams_summary(bt))
-    _set!(sh, "beamsError", bt.error[])
+    _set_error!(sh, "beamsError", bt.error[])
     _set!(sh, "beamsWarnings", join(bt.warnings[], "\n"))
     _set!(sh, "hasQuads", !isempty(bt.beams[]) && all(b -> !isempty(b.quad), bt.beams[]))
     _set!(sh, "beamNames", [b.name for b in bt.beams[]])
@@ -891,7 +913,7 @@ function _refresh_optimize!(sh::Presenter)
     _set!(sh, "optMaxEvaluations", st.max_evaluations[])
     _set!(sh, "optRunning", st.running[])
     _set!(sh, "optProgress", optimize_progress(st))
-    _set!(sh, "optError", st.error[])
+    _set_error!(sh, "optError", st.error[])
     r = st.result[]
     _set!(sh, "optHasResult", r !== nothing)
     _set!(sh, "optApplied", r !== nothing && r.applied)
@@ -945,7 +967,7 @@ function _refresh_review!(sh::Presenter)
     _set!(sh, "rvDone", rv.progress[][1])
     _set!(sh, "rvTotal", rv.progress[][2])
     _set!(sh, "rvStatus", rv.status[])
-    _set!(sh, "rvError", rv.error[])
+    _set_error!(sh, "rvError", rv.error[])
     _set!(sh, "rvHasReport", rv.report[] !== nothing)
     _set!(sh, "rvBrief", review_brief(rv))
     _set!(sh, "rvStale", review_stale(rv, sess.target.target[], active_beams(sess.beams)))
@@ -957,7 +979,7 @@ function _refresh_review!(sh::Presenter)
     _set!(sh, "cmPoint", join((_num(v) for v in cm.point[]), ", "))
     _set!(sh, "cmNormal", join((_num(v) for v in cm.normal[]), ", "))
     _set!(sh, "cmExtent", _num(cm.extent[]))
-    _set!(sh, "cmError", cm.error[])
+    _set_error!(sh, "cmError", cm.error[])
     _set!(sh, "cmMap", _plot_json(sess, :corridor))
     _set!(sh, "cmStale", cm.map[] !== nothing &&
                          corridor_stale(cm, rv, sess.talis, active_beams(sess.beams), corridor_sight_lines(sess);
@@ -1007,7 +1029,7 @@ function _refresh_sweep!(sh::Presenter)
     _set!(sh, "swDone", sw.progress[][1])
     _set!(sh, "swTotal", sw.progress[][2])
     _set!(sh, "swStatus", sw.status[])
-    _set!(sh, "swError", sw.error[])
+    _set_error!(sh, "swError", sw.error[])
     _set!(sh, "swHasResult", sw.result[] !== nothing)
     _set!(sh, "swBrief", sweep_brief(sw))
     _set!(sh, "swStale", sweep_stale(sess))
@@ -1062,7 +1084,7 @@ function _refresh_talis!(sh::Presenter)
     _set!(sh, "tlRunning", tl.running[])
     _set!(sh, "tlElapsed", tl.running[] ? Controllers._seconds(time() - tl.started[]) : "")
     _set!(sh, "tlStatus", tl.status[])
-    _set!(sh, "tlError", tl.error[])
+    _set_error!(sh, "tlError", tl.error[])
     _set!(sh, "tlHasReport", tl.report[] !== nothing)
     _set!(sh, "tlBrief", talis_brief(tl))
     _set!(sh, "tlStale", talis_stale(tl, sess.review, sess.target.target[], active_beams(sess.beams)))

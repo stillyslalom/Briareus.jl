@@ -35,8 +35,8 @@ function _set_windows!(ts::TargetSetup, i::Integer, ws::Vector{WindowSpec})
     ps[i] = _with(ps[i]; windows = ws)
     ok = _try_build!(ts; parts = ps)
     if !ok
-        e = replace(ts.error[], "ArgumentError: " => "")
-        ts.error[] = startswith(e, name * ": ") ? e[ncodeunits(name)+3:end] : e
+        e = ts.error[]
+        startswith(e, name * ": ") && (ts.error[] = e[ncodeunits(name)+3:end])
     end
     return ok
 end
@@ -125,7 +125,6 @@ function edit_window!(ts::TargetSetup, k::Integer, key::Symbol, text; part = not
             ws = copy(ts.parts[][i].windows)
             ws[k] = WindowSpec((f === key ? v : getfield(w, f) for f in fieldnames(WindowSpec))...)
             ok = _set_windows!(ts, i, ws)
-            ts.error[] = replace(ts.error[], "ArgumentError: " => "")
             # say which window, unless the geometry's message names them
             ok || occursin(r"windows? \d", ts.error[]) || (ts.error[] = "window $k: " * ts.error[])
             return ok

@@ -360,6 +360,9 @@ function _connect!(sess::DesignSession)
         isempty(ts.error[]) || (ts.error[] = "")
         isempty(bt.error[]) || (bt.error[] = "")
     end
+    # After the beam table is regrouped, the rejected row edit is no longer visible, so its
+    # error is cleared.
+    on(_ -> isempty(bt.error[]) || (bt.error[] = ""), bt.by)
     on(_ -> _request_evaluation!(sess), dr.spot_radius)
     onany((_...) -> _drive_inputs_changed!(sess), dr.cavity, dr.cavity_point, dr.films,
           dr.beam_model, dr.profile)

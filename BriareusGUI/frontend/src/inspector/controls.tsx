@@ -3,7 +3,7 @@
 // wraps under it, so no text and no box is clipped at the pane's smallest width.
 
 import { hint, has } from "../help/entries";
-import { useCallback, useId, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction, type SyntheticEvent } from "react";
 import type { CommandName, Commands } from "../protocol";
 import { openHelp } from "../help/help";
 import { EditBox } from "../panels/EditBox";
@@ -82,12 +82,65 @@ export function Row({ label, tip, unit, help, fit, children }: { label: ReactNod
   );
 }
 
-/** A row with a text box for a value that the presenter formats and parses. */
-export function TextRow({ label, value, unit, tip, help, disabled, onCommit }: { label: ReactNode; value: string; unit?: string; tip?: string; help?: string; disabled?: boolean; onCommit: (text: string) => void }) {
+/**
+ * This context stores the page's error and the last edited text row. Each page passes its
+ * error to `ErrorText`. The error is drawn under the edited row, or at the bottom of the
+ * pane when no row has been edited since the last click on another control.
+ */
+export interface EditedField {
+  /** This field is the last edited text row's `useId`, or `null` when no row is claimed. */
+  row: string | null;
+  setRow: (row: string | null) => void;
+  error: string;
+  setError: Dispatch<SetStateAction<string>>;
+}
+
+export const EditedFieldContext = createContext<EditedField | null>(null);
+
+/**
+ * Track the edited text row and the page's error for the rows in `children`. The claim is
+ * released after a click or a change on any control other than a text box, so an error
+ * caused by a button is shown at the bottom of the pane. The claim is also released when
+ * `page`, the selection, changes.
+ */
+export function EditedFieldScope({ page, children }: { page: string; children: ReactNode }) {
+  const [row, setRow] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => setRow(null), [page]);
+  const release = (event: SyntheticEvent) => {
+    const target = event.target as HTMLElement;
+    if (!(target instanceof HTMLInputElement && target.type === "text")) setRow(null);
+  };
+  const value = useMemo(() => ({ row, setRow, error, setError }), [row, error]);
   return (
-    <Row label={label} tip={tip} unit={unit} help={help}>
-      <EditBox value={value} onCommit={onCommit} disabled={disabled} />
-    </Row>
+    <EditedFieldContext.Provider value={value}>
+      <div className="edited-field-scope" onClickCapture={release} onChangeCapture={release}>
+        {children}
+      </div>
+    </EditedFieldContext.Provider>
+  );
+}
+
+/** A row with a text box for a value that the presenter formats and parses. A rejected edit's error is shown under the row. */
+export function TextRow({ label, value, unit, tip, help, disabled, onCommit }: { label: ReactNode; value: string; unit?: string; tip?: string; help?: string; disabled?: boolean; onCommit: (text: string) => void }) {
+  const id = useId();
+  const edited = useContext(EditedFieldContext);
+  const commit = (text: string) => {
+    edited?.setRow(id);
+    onCommit(text);
+  };
+  const error = edited !== null && edited.row === id ? edited.error : "";
+  return (
+    <>
+      <Row label={label} tip={tip} unit={unit} help={help}>
+        <EditBox value={value} onCommit={commit} disabled={disabled} />
+      </Row>
+      {error !== "" && (
+        <p className="note error-text field-error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -165,8 +218,26 @@ export function Note({ text, tip, tone, help }: { text: string; tip?: string; to
   );
 }
 
+/**
+ * Show a page's error. Inside an `EditedFieldScope`, the error is shown under the edited
+ * text row when a row is claimed. Otherwise, it is shown on a line that remains visible at
+ * the bottom of the pane.
+ */
 export function ErrorText({ text }: { text: string }) {
-  return text === "" ? null : <p className="note error-text">{text}</p>;
+  const edited = useContext(EditedFieldContext);
+  const setError = edited?.setError;
+  // On a page with two error lines, the nonempty one is reported.
+  useEffect(() => {
+    if (setError === undefined || text === "") return;
+    setError(text);
+    return () => setError((shown) => (shown === text ? "" : shown));
+  }, [setError, text]);
+  if (text === "" || (edited !== null && edited.row !== null)) return null;
+  return (
+    <p className={edited === null ? "note error-text" : "note error-text sticky-error"} role="alert">
+      {text}
+    </p>
+  );
 }
 
 /** A strip of buttons that wraps to the pane's width. */

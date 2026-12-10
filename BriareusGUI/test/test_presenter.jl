@@ -244,3 +244,40 @@ end
     @test edit_mesh!(s.target, :h, "0.71")
     @test s.view.color[] === :incident && scene_layer(layers, :coloring).mode === :component
 end
+
+@testset "presenter: edit errors are plain sentences (no window)" begin
+    P = BriareusGUI
+    C = BriareusGUI.Controllers
+    # The exception type is removed from the message, and only the first line is kept.
+    @test C._errmsg(ArgumentError("power must be a number")) == "power must be a number"
+    @test C._errmsg(ErrorException("first line\nsecond line")) == "first line"
+    @test C._errmsg(DimensionMismatch("sizes differ")) == "sizes differ"
+    @test P.user_error("cylinder_1: the radius must be positive", ["cylinder_1"]) == "The radius must be positive."
+    @test P.user_error("cylinder_1: the radius must be positive") == "Cylinder_1: the radius must be positive."
+    @test P.user_error("") == "" && P.user_error("Done.") == "Done."
+
+    s = DesignSession(resolution = :coarse)
+    sh = P.Presenter(s)
+    P.use_presenter!(sh)
+    try
+        # The error is set by a rejected beam table edit and cleared when the table is regrouped.
+        P.br_edit_beam(1, "power", "abc")
+        P.tick!(sh)
+        @test sh.shown["beamsError"] == "Power must be a number."
+        P.br_edit_beam(1, "power", "-5")
+        P.tick!(sh)
+        @test sh.shown["beamsError"] == "Power must not be negative."
+        P.br_set_grouping(s.beams.by[] === :quad ? "beam" : "quad")
+        P.tick!(sh)
+        @test sh.shown["beamsError"] == ""
+        # The part name is removed from a rejected part edit's error, because the error is
+        # shown beside the selected part's field.
+        @test add_part!(s.target, :cylinder)
+        P.br_select("part:cylinder_1")
+        P.br_edit_part("r1", "-1")
+        P.tick!(sh)
+        @test sh.shown["targetError"] == "The radius must be positive."
+    finally
+        P.use_presenter!(nothing)
+    end
+end

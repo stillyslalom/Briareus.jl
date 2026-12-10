@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useProperty } from "../session/session";
 import { BeamPage, BeamsPage, TargetPage } from "./BeamPages";
-import { Button, Buttons, Info, Note, useCall } from "./controls";
+import { Button, Buttons, EditedFieldScope, Info, Note, useCall } from "./controls";
 import { AssemblyPage, ComponentPage, FramePage, FramesPage, PartPage, WindowPage } from "./PartPages";
 import { ClearancePage, DrivePage, OptimizePage, SweepPage, TalisPage } from "./TaskPages";
 
@@ -94,7 +94,7 @@ export function Inspector() {
         <span>{page === null ? "Nothing selected" : page.title}</span>
         <Info topic={page === null ? "start.select" : page.help} />
       </h2>
-      {page === null ? <NoSelection /> : page.body}
+      {page === null ? <NoSelection /> : <EditedFieldScope page={`${kind}:${key}`}>{page.body}</EditedFieldScope>}
     </div>
   );
 }

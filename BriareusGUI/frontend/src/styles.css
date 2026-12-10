@@ -259,6 +259,25 @@ input {
   color: #b3261e;
 }
 
+/* The Properties page's rows and error lines are laid out as children of the pane. */
+.edited-field-scope {
+  display: contents;
+}
+
+/* An error under the edited text box is aligned with the box. */
+.field-error {
+  margin-top: -3px;
+}
+
+/* An error with no edited row remains visible at the bottom of the scrolled pane. */
+.sticky-error {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--panel);
+  border-top: 1px solid #e3b7b3;
+}
+
 .warning-text {
   color: #9a6400;
 }
