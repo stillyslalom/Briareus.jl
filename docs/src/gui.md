@@ -845,9 +845,9 @@ with the drive as beams are edited.
 
 The bottom pane holds the *Beams* tab and the results tabs: Drive, Time, Diagnostics,
 Optimization, Clearance, Sweep, and TaLIS. The Properties page of each analysis, shown by
-its row in the model tree or by its Compute command, holds its settings and run buttons.
-The results tab holds the tables of its latest result and shows *Out of date*
-when the design or a setting has changed. Compute ▸ Drive and Compute ▸ Drive history
+its row in the model tree or by its Compute command, contains its settings and run buttons.
+The results tab shows the tables of the latest result, marked *Out of date* when the
+design or a setting has changed. Compute ▸ Drive and Compute ▸ Drive history
 open the bottom pane at their tab.
 
 #### Beams tab

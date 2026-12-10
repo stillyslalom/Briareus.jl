@@ -82,7 +82,7 @@ export const pages: HelpPage[] = [
         { key: "start.turntable", title: "Turntable orbit",
           tip: "Keeps z up while orbiting",
           text: md(`
-            **View ▸ Turntable orbit** keeps the chamber's z axis up while orbiting. It is on by default.
+            With **View ▸ Turntable orbit**, the view orbits about the chamber's z axis, which stays vertical on the screen. It is on by default.
 
             Switched off, the view rotates freely about the screen's axes and can roll. Switching it back on levels the view so that z points up again.`) },
         { key: "start.files", title: "Sessions and exports",
@@ -590,7 +590,7 @@ export const pages: HelpPage[] = [
         { key: "optimize.intro", title: "Optimized parameters",
           tip: "Pointing and power, within bounds, for an objective",
           text: md(`
-            The optimization varies the pointing fields that are checked as free, within ± bounds around the current values, to minimize an objective. It runs in the background, and canceling keeps the best design found before the cancel.
+            The optimization varies the pointing fields that are checked as free, within ± bounds around the current values, to minimize an objective. It runs in the background, and **Cancel** applies the best design found up to that point.
 
             - Parameters are per cone, quad, or beam.
             - Aims are free either in the chamber (z, r, tangential offset) or in each beam's aim frame.
