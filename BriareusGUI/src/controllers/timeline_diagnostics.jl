@@ -15,7 +15,9 @@ _builtin_file(f) = startswith(normpath(f), Briareus.GUIAPI.builtin_diagnostics()
 
 Read the diagnostic definitions on the search path again (`diagnostic_paths`: the
 built-ins, the saved folders, `BRIAREUS_DIAGNOSTICS`) with their problems
-(`check_diagnostics`, in `sess.time.issues`), and list them with those saved with the
+(`check_diagnostics`; in `sess.time.issues` the errors and warnings, without the values
+that a definition lacks, since such a definition shows as a row that is not `usable`),
+and list them with those saved with the
 session in `sess.time.catalog`, one row `(; id, name, kind, origin, file, chain,
 public, usable, problem, changed, facility, instrument, config)` per id: `origin` is
 `:builtin`, `:user` (a folder on the search path) or `:session` (saved with the session
@@ -56,7 +58,9 @@ function refresh_diagnostics!(sess::DesignSession)
                      config = _config_label(d.name, inst)))
     end
     sort!(rows; by = r -> (r.origin !== :builtin, r.id))
-    tm.issues[] = issues
+    # A built-in definition that is not public lacks values on purpose (Dante 2's
+    # channels, say): its row shows it as not usable, so the problems list leaves it out.
+    tm.issues[] = filter(i -> i.level !== :missing, issues)
     tm.catalog[] = rows
     return rows
 end

@@ -345,9 +345,6 @@ function start_history!(sess::DesignSession)
     s = dr.scenario[]
     s.model === nothing && (tm.status[] = "no drive history: the drive is laser only" * _radiation_note(s.target);
                             return sess)
-    isempty(s.observed) &&
-        (tm.status[] = "the drive history follows the observed surface: give a sphere (a capsule) or a flat " *
-                       "face the role Observed"; return sess)
     beams, enabled = sess.beams.beams[], sess.beams.enabled[]
     pp = _history_prepulse(sess)
     times = _history_times(src, pp, beams, enabled)
@@ -384,8 +381,8 @@ function start_history!(sess::DesignSession)
             tm.history[] = h
             _assign!(tm.chart, :drive)
             k = argmax(h.Tr)
-            tm.status[] = @sprintf("%d steps in %s, peak Tr %.1f eV at %.2f ns", length(h.time),
-                                   _seconds(h.seconds), h.Tr[k], h.time[k])
+            tm.status[] = @sprintf("%d steps in %s, peak %s %.1f eV at %.2f ns", length(h.time),
+                                   _seconds(h.seconds), _tr_label(h), h.Tr[k], h.time[k])
         end
     end)
     return sess
@@ -397,6 +394,10 @@ end
 Stop the drive history in progress at its next step (nothing is kept).
 """
 cancel_history!(sess::DesignSession) = (sess.time.running[] && (sess.time.cancel[] = true); sess)
+
+# What the headline Tr of history `h` is, for the status line: "Tr" for the observed
+# surface's, else "wall Tr" or "mean Tr" (`DriveHistory`'s `label`).
+_tr_label(h::DriveHistory) = h.label in ("Capsule Tr", "Face Tr") ? "Tr" : lowercase(h.label[1:1]) * h.label[2:end]
 
 # The drive history of `beams` on the pulses `src` at `times` on scenario `s` (worker).
 # `wall`: the wall-role holders (`wall_names`); those in the scenario's target give the
@@ -459,13 +460,30 @@ function _history_job(s::Scenario, beams, enabled, src, times; diags = NamedTupl
                 rms = [f.rms for f in rs])
         Tr = [radiation_temperature(m / to_Wcm2(1.0)) for m in face.mean]
         legendre = Matrix{Float64}(undef, 0, length(h.time))
+        label = "Face Tr"
+    elseif isempty(observe)
+        # No observed surface (a shock tube, an opacity sample's halfraum, a CAD target
+        # whose capsule has no role): the headline is the walls' Tr, the core history's
+        # `wall_Tr`, or without walls that of the area-mean incident flux on every surface.
+        face = nothing
+        legendre = Matrix{Float64}(undef, 0, length(h.time))
+        if isempty(walls)
+            surf = findall(!, aperture)
+            As = A[surf]
+            Tr = [radiation_temperature(sum(Float64.(r.incident[surf]) .* As) / sum(As) / to_Wcm2(1.0))
+                  for r in h.record]
+            label = "Mean Tr"
+        else
+            Tr, label = h.wall_Tr, "Wall Tr"
+        end
     else
         face, Tr = nothing, h.Tr
         legendre = h.moments[2:5, :] ./ h.moments[1:1, :]
+        label = "Capsule Tr"
     end
-    walls = NamedTuple[(; name = first(c), Tr = h.cavity_Tr[first(c)]) for c in cavs]
+    cavity_rows = NamedTuple[(; name = first(c), Tr = h.cavity_Tr[first(c)]) for c in cavs]
     return DriveHistory(h.time, Tr, legendre, face, recorded, _energy_series(h, t, observe),
-                        fields, ranges, h, key, time() - t0, walls)
+                        fields, ranges, h, key, time() - t0, cavity_rows, label)
 end
 
 # Where the laser energy has gone by each time of a history (kJ, `energy_budget` up to
@@ -840,7 +858,8 @@ plot (then no series); `scale` (`:log`), on a chart whose left axis is logarithm
 - `:drive`: the capsule's Tr and each recorded diagnostic's (eV, dashed), and a₂/a₀ and
   a₄/a₀ (%); for a flat observed face, its Tr (from its area-mean flux) and, on the
   right, its RMS nonuniformity and its peak and lowest flux relative to its mean (%,
-  dashed), as [`DriveHistory`](@ref)'s `face`.
+  dashed), as [`DriveHistory`](@ref)'s `face`; without an observed surface, the walls'
+  Tr (or the mean Tr of every surface) and no right axis.
 - `:diagnostics`: each recorded diagnostic's Tr (eV) and the intensity toward it
   (TW/sr, dashed).
 - `:energy`: the laser energy delivered by each time and where it went (kJ), and the
@@ -877,7 +896,7 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
                                                       "No history yet: load pulses (Pulses ▾), then Run history" :
                                                       "No history yet: Run history")
         f = h.face
-        left = [_series(f === nothing ? "Capsule Tr" : "Face Tr", h.time, h.Tr, _INK)]
+        left = [_series(h.label, h.time, h.Tr, _INK)]
         # with several cavities, each one's wall temperature (colored as its wall); one
         # cavity's wall is in the drive's summary, its observed surface the headline
         if length(h.cavities) > 1
@@ -893,7 +912,12 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
         for (j, d) in enumerate(h.diagnostics)
             any(isfinite, d.Tr) && push!(left, _series(d.name, h.time, d.Tr, _diagnostic_color(j); style = :dash))
         end
-        if f === nothing
+        if f === nothing && isempty(h.legendre)
+            # no observed surface: the wall temperature alone, and no modes
+            return (; chart, title = "Drive history" * stale, xlabel = "t (ns)",
+                    left = (; label = "Tr (eV)", series = left), right = nothing,
+                    legend = [_key(s) for s in left], cursor, empty = "")
+        elseif f === nothing
             right = [_series("a₂/a₀", h.time, 100 .* h.legendre[2, :], "#0072B2"),
                      _series("a₄/a₀", h.time, 100 .* h.legendre[4, :], "#009E73")]
             title, rlabel = "Capsule drive history", "aₗ/a₀ (%)"

@@ -176,11 +176,37 @@ end
     start_history!(sess)
     @test !history_stale(sess) && tm.history[] !== h
     @test tm.history[].time[3] == 2.0 && time_label(sess) == "t = 2.00 ns"
-    # A target without a capsule gives no history, and the status explains why.
+    # A target without an observed surface (a shock tube, an opacity sample's halfraum)
+    # has a history too: its headline is the mean Tr of every surface without walls, and
+    # it has no modes; the time cursor shows its fields.
     new_target!(sess, :foil)
     use_pulse_shape!(sess; step = 1.0)
+    @test observed_name(sess.target) === nothing
     start_history!(sess)
-    @test occursin("follows the observed surface", tm.status[])
+    h = tm.history[]
+    @test h isa DriveHistory && h.label == "Mean Tr" && occursin("peak mean Tr", tm.status[])
+    @test size(h.legendre, 1) == 0 && h.face === nothing && maximum(h.Tr) > 0
+    ch = time_chart(sess, :drive)
+    @test ch.left.series[1].label == "Mean Tr" && ch.right === nothing && isempty(ch.empty)
+    set_time_step!(sess, 2)
+    @test cursor_values(sess, :incident) !== nothing
+end
+
+@testset "time panel: a hohlraum without an observed surface (no GL)" begin
+    sess = DesignSession(resolution = :coarse)
+    ts = sess.target
+    @test set_part_role!(ts, findfirst(p -> p.observed, ts.parts[]), :none)
+    @test observed_name(ts) === nothing && !isempty(wall_names(ts))
+    # the drive solves the x-rays: its summary gives the walls' Tr
+    build_scenario!(sess)
+    res = sess.drive.result[]
+    @test res.solution !== nothing && isempty(res.modes)
+    @test occursin("wall Tr", drive_summary(res)) && startswith(drive_summary(res; short = true), "wall Tr")
+    use_pulse_shape!(sess; step = 1.0)
+    start_history!(sess)
+    h = sess.time.history[]
+    @test h.label == "Wall Tr" && h.Tr == h.history.wall_Tr && maximum(h.Tr) > 100
+    @test occursin("peak wall Tr", sess.time.status[])
 end
 
 @testset "time panel: the history on a worker (no GL)" begin

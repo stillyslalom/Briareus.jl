@@ -924,9 +924,11 @@ end
 
 The drive in a line: capsule mean flux, radiation temperature, and ε₂/ε₄; or a flat
 observed face's mean flux, radiation temperature and nonuniformity; or the foil spot
-irradiance and nonuniformity. `short`: the model tree's detail, the capsule's radiation
-temperature and ε₂, the observed face's radiation temperature and nonuniformity, or the
-foil spot's nonuniformity.
+irradiance and nonuniformity; or, without any of them, the delivered power and the
+radiation temperature of the first hohlraum part's walls (`cavities`), or without one
+that of the area-mean incident flux on every surface. `short`: the model tree's detail,
+the capsule's radiation temperature and ε₂, the observed face's radiation temperature
+and nonuniformity, the foil spot's nonuniformity, or the wall or mean Tr.
 """
 function drive_summary(res::DriveResult; short::Bool = false)
     if res.face !== nothing
@@ -952,9 +954,25 @@ function drive_summary(res::DriveResult; short::Bool = false)
         return _nobreak(@sprintf("spot %.3g W/cm², rms %.1f%%, %.0f%% of the power in r ≤ %.2g mm",
                                  s.mean, 100 * s.rms, 100 * s.fraction, s.radius))
     end
+    # No observed surface (a shock tube, an opacity sample's halfraum, a CAD target whose
+    # capsule has no role): the x-ray drive is the walls' temperature, or without hohlraum
+    # walls that of the mean flux on every surface.
     d = res.evaluation.deposition
-    return _nobreak(@sprintf("%.4g TW delivered", d.delivered)) *
-           (res.solution === nothing ? " (laser only: no x-ray drive)" : "")
+    res.solution === nothing &&
+        return _nobreak(@sprintf("%.4g TW delivered (laser only: no x-ray drive)", d.delivered))
+    Tr, what = isempty(res.cavities) ? (_mean_surface_Tr(res.solution), "mean Tr") :
+                                       (first(res.cavities).Tr, "wall Tr")
+    short && return _nobreak(@sprintf("%s %.0f eV", what, Tr))
+    return _nobreak(@sprintf("%.4g TW delivered, %s %.0f eV", d.delivered, what, Tr))
+end
+
+# The radiation temperature (eV) of the area-mean incident x-ray flux on the surfaces of
+# solution `sol` (its apertures left out).
+function _mean_surface_Tr(sol)
+    t = sol.model.target
+    es = [e for e in 1:nelements(t) if t.components[t.elem_comp[e]].kind !== :aperture]
+    A = t.elem_area[es]
+    return radiation_temperature(sum(sol.H[es] .* A) / sum(A))
 end
 
 # ---------------------------------------------------------------- time
@@ -996,8 +1014,11 @@ const DEFAULT_THRESHOLD = 1e8
 A drive history of the session ([`start_history!`](@ref)): `time` (ns), `Tr` (the
 observed surface's radiation temperature, eV: the capsule's from its moment P0, or a
 flat observed face's from its area-mean incident flux, as [`DriveResult`](@ref)'s
-`mean_flux`), `legendre` (rows l = 1…4 of a_l/a_0 per step; no rows for a flat
-observed face), `face` (a flat observed face's incident x-ray flux over the whole face
+`mean_flux`; without an observed surface, such as in a shock tube or an opacity
+sample's halfraum, the walls' from their area-mean incident flux, or without walls that
+of every surface), `label` (what `Tr` is: "Capsule Tr", "Face Tr", "Wall Tr" or
+"Mean Tr"), `legendre` (rows l = 1…4 of a_l/a_0 per step; no rows for a flat
+observed face or without an observed surface), `face` (a flat observed face's incident x-ray flux over the whole face
 per step, `(; mean, peak, low, rms)`, vectors in W/cm² and the RMS nonuniformity, as
 `DriveResult.face`; `nothing` for a capsule),
 `diagnostics` (one `(; id, name, Tr, intensity, note)` per recorded diagnostic: its
@@ -1023,6 +1044,7 @@ struct DriveHistory
     key::Any
     seconds::Float64
     cavities::Vector{NamedTuple}
+    label::String
 end
 
 """
@@ -1047,7 +1069,8 @@ definitions read from a saved session, by id: the ones used for those ids),
 `center_part` or `area_part` => the part; set when such a part is renamed, see
 [`follow_renames!`](@ref), so that the definition, the user's file, stays as it is),
 `issues`
-(the search path's problems, `check_diagnostics`), the history job's `running`,
+(the search path's errors and warnings, `check_diagnostics` without the values that a
+definition lacks), the history job's `running`,
 `progress` (steps done, steps), `started` and `status`, the unconverted light's
 `prepulse` (1ω and 2ω power per beam in TW, on from a start to a stop time in ns, see
 [`set_prepulse!`](@ref)), the irradiance checks' `threshold` (W/cm², see
