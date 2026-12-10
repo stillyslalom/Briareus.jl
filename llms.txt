@@ -157,7 +157,7 @@ the named results tab.
 - `VisRadProfile` cuts the beam off sharply by default, as VisRad does. For
   optimization, pass `VisRadProfile(; taper = 1)`, because gradients do not capture the
   step at the sharp cut.
-- Rebuild a `Scenario` when a port, the target, or the observed part changes.
+- Rebuild a `Scenario` when the ports, target, or observed part change.
   Change aims, powers, defocus, and spots through `evaluate` without a rebuild.
 - `talis_check` treats every surface as hardware unless `hardware` names the
   hardware parts, so a capsule or an end cap in the beam path fails the 3ω clearance.
