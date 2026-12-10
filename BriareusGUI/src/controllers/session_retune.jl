@@ -1,14 +1,14 @@
-# This file covers the retune of the pulses of a session to a reference drive.
+# The functions in this file retune a session's pulses to a reference drive.
 
 # ---------------------------------------------------------------- retune
 
-# The key a pulse table's columns are: the beams' groups, quads or names.
+# Return the key of a pulse table's columns: the beam groups, quads, or names.
 function _pulse_key(beams, pulses)
     for by in (:group, :quad, :beam)
         key = Briareus.GUIAPI.beam_key(by)
         all(b -> haskey(pulses, key(b)), beams) && return by
     end
-    throw(ArgumentError("the pulse table's columns are not the beams' groups, quads or names"))
+    throw(ArgumentError("the pulse table's columns are not the beam groups, quads, or names"))
 end
 
 """
@@ -16,57 +16,73 @@ end
                   target = :reference, level = nothing, wall = (), unconverted = nothing,
                   prepulse = nothing, foil = nothing, spot_radius = 0.5, on = :auto) -> NamedTuple
 
-Retune the enabled beams' powers to the drive of a reference shot in which every beam of
-`beams` (the scenario's, in its order) fired `pulses` (power per beam against time, keyed
-by group, quad or beam name, e.g. `read_pulse_table`): at each step of a drive history
-of the reference ([`start_history!`](@ref)'s steps: the pulses' times, the prepulse
-window every 0.5 ns and one step after it, and the zero-power steps between, from the
-first time anything fires to the last), where the reference's 3ω light fires (elsewhere
-the retuned powers are zero), the drive is held (`Briareus.retune_drive`) by one power
-per `by` key (`:quad`, `:group` or `:beam`) within `cap` times its reference power,
-preferring the reference powers with weight `stay`. `target = :reference` holds the
-reference's drive shape, `:uniform` a uniform drive (no modes; a flat flux), the least
-nonuniformity the powers allow; `level` sets the drive's level at every step (TW/mm²:
-the face's or the foil spot's mean, or the capsule's mean incident flux, whose `c_00` is
-`√(4π)` times it), and `nothing` holds the reference's level at each step. Where the
-power limits cannot reach the level the retune reports the level they allow
-(`retune.drive`). Disabled beams are the dropped ones. A cone's or a quad's column of
-`pulses` is the power per `unit` ([`PULSE_UNITS`](@ref): per quad by default, shared
-among the quad's beams), and so are the new pulses' columns (the result's `unit`); a key
-whose quads are held some as one beam and some as four is refused (its beams would not
-share one power). What is held (`kind`):
+Retune the enabled beam powers to the drive of a reference shot. In the reference shot,
+every beam in `beams` (the scenario's beams, in scenario order) fired `pulses`, which give
+power per beam against time keyed by group, quad, or beam name (for example from
+`read_pulse_table`).
 
-- `:capsule`, an observed sphere: its modes through l = 4 (`Briareus.CapsuleModes`);
-- `:face`, an observed flat face ([`observed_flat`](@ref)): its incident x-ray flux on
-  each element, so its RMS nonuniformity, peak-to-mean and mean (`Briareus.FaceFlux`);
-- `:foil`, the backlighter foil `foil` (a part or component of the scenario's target,
-  e.g. [`active_foil`](@ref)): its absorbed laser irradiance (3ω, and the unconverted
-  light below) within `spot_radius` (mm) of the foil's area centroid on its front, as the
-  drive's spot statistics (`Briareus.FoilIrradiance`); laser only, no radiation model
-  needed.
+The retune works on the steps of a reference drive history ([`start_history!`](@ref)).
+These steps are the pulse times, the prepulse window every 0.5 ns with one step after it,
+and the zero-power steps between them, from the first firing time to the last. Wherever
+the reference 3ω light fires, `Briareus.retune_drive` holds the drive with one power per
+`by` key (`:quad`, `:group`, or `:beam`). Each power stays within `cap` times its
+reference power, and the weight `stay` favors the reference powers. The retuned powers
+are zero where the reference light does not fire. Disabled beams are the dropped beams.
 
-`on = :auto` holds the observed surface when the scenario has a radiation model and an
-observed surface, else the foil; `:observed` or `:foil` chooses. Returns the new `pulses`
-(by `by`, on the table's times and the steps, zero outside the steps and for the keys of
-the dropped beams, so that every beam of `beams` has one), the `kind`, the `retune`, and the `reference`,
-the enabled beams on the reference pulses (`before`) and on the new ones (`after`): for
-a capsule, drive histories, whose wall temperature is that of the names `wall` in the
-scenario's target (a session passes its [`wall_names`](@ref)), else the capsule's; for
-a face or a foil, `(; time, mean, peak, low, rms)` per time (W/cm², the RMS relative), as
-the drive's face and spot statistics, the face's from drive histories; and the `target`
-and `level` asked for. With
-`unconverted` (per color, the unconverted power as a fraction of each beam's 3ω power,
-`(; omega1, omega2)`: a number for every beam, or a vector with one per beam of
-`beams`), every history and the retune take the unconverted 1ω and 2ω light
-(`drive_history`'s and `retune_drive`'s `unconverted`, NIF's colors; the enabled beams'
-fractions in the retune); for a foil, each color's absorbed power adds to the spot's
-irradiance in the reference, the retune and the statistics, as `drive_history` deposits
-it. `prepulse` adds light not proportional to the 3ω pulse, `(; omega1, omega2,
-window)`: per color a power per beam of `beams` (TW, a vector), flat over `window =
-(start, stop)` (ns); the histories and the retune take it as `drive_history`'s and
-`retune_drive`'s `prepulse`, keyed by `by` (the beams of one key must carry the same
-prepulse), and the retune does not retune it. Without either they are identical to the
-3ω ones.
+`target = :reference` keeps the reference drive shape, and `:uniform` targets a uniform
+drive (no modes and a flat flux) with the least nonuniformity that the powers allow.
+`level` sets the drive level at every step in TW/mm². The level is the mean over the face
+or foil spot, or the capsule's mean incident flux, whose `c_00` is `√(4π)` times the
+level. With `level = nothing`, the retune keeps the reference level at each step. Where
+the power limits cannot reach the level, the retune reports the reachable level
+(`retune.drive`).
+
+A cone or quad column in `pulses` gives the power per `unit` ([`PULSE_UNITS`](@ref)), which
+is per quad by default and shared among the quad's beams. The new pulse columns use the
+same unit (the result's `unit`). A key that lists some quads as one beam and others as four
+beams is rejected, because its beams would not share one power. The retune keeps one of
+these quantities constant (`kind`).
+
+- `:capsule`: an observed sphere's modes through l = 4 (`Briareus.CapsuleModes`).
+- `:face`: an observed flat face ([`observed_flat`](@ref)) and its incident x-ray flux on
+  each element, which sets its RMS nonuniformity, peak-to-mean ratio, and mean
+  (`Briareus.FaceFlux`).
+- `:foil`: the absorbed laser irradiance on the backlighter foil `foil`, which is a part
+  or component of the scenario's target such as [`active_foil`](@ref). The irradiance
+  includes 3ω light and the unconverted light described below, within `spot_radius` (mm)
+  of the area centroid on the foil front, as in the drive's spot statistics
+  (`Briareus.FoilIrradiance`). This kind needs only the laser and no radiation model.
+
+With `on = :auto`, the retune holds the observed-surface quantity when the scenario has a
+radiation model and an observed surface, and the foil quantity otherwise; `:observed` or
+`:foil` selects one explicitly. The result has these fields.
+
+- `pulses`: the new pulses keyed by `by`, on the table times and the steps. The pulses
+  are zero outside the steps and for the keys of dropped beams, so every beam in `beams`
+  has a pulse.
+- `kind`, `retune`, and `reference`.
+- `before` and `after`: the enabled beams on the reference pulses and on the new pulses.
+  For a capsule these are drive histories, whose wall temperature comes from the names
+  `wall` in the scenario's target, or from the capsule when no wall is present. A
+  session passes its [`wall_names`](@ref). For a face or a foil they are
+  `(; time, mean, peak, low, rms)` per time in W/cm², with a relative RMS, as in the
+  drive's face and spot statistics. The face statistics come from drive histories.
+- `target` and `level`: the requested values.
+
+`unconverted` gives, per color, the unconverted power as a fraction of each beam's 3ω
+power, as `(; omega1, omega2)`. Each entry is a number for every beam or a vector with
+one entry per beam in `beams`. With it, every history and the retune include the
+unconverted 1ω and 2ω light (the `unconverted` keyword of `drive_history` and
+`retune_drive`, with NIF colors), and the retune uses the enabled beams' fractions. For a
+foil, each color's absorbed power adds to the spot irradiance in the reference, retune,
+and statistics, as `drive_history` deposits it.
+
+`prepulse` adds light that is not proportional to the 3ω pulse, as
+`(; omega1, omega2, window)`. Each color has a power per beam in `beams` (TW, a vector),
+flat over `window = (start, stop)` (ns). The histories and the retune include it as the
+`prepulse` keyword of `drive_history` and `retune_drive`, keyed by `by`, so all beams of
+one key must carry the same prepulse. The retune does not change the prepulse. Without
+`unconverted` and `prepulse`, the histories are identical to the 3ω histories.
 """
 function retune_pulses(s::Scenario, beams::AbstractVector{<:Beam}, enabled::AbstractVector{Bool},
                        pulses::AbstractDict; by::Symbol = :quad, cap::Real = 1.3, stay::Real = 0.0,
@@ -85,14 +101,15 @@ function retune_pulses(s::Scenario, beams::AbstractVector{<:Beam}, enabled::Abst
     unit in PULSE_UNITS || throw(ArgumentError("a pulse table's unit is one of $PULSE_UNITS"))
     ref_by = _pulse_key(beams, pulses)
     refkey, key = Briareus.GUIAPI.beam_key(ref_by), Briareus.GUIAPI.beam_key(by)
-    # each beam's share of its column, in the reference table and in the retuned one
-    # (`_pulse_shares`); a retuned key gives one power to its beams, so they must share
-    # alike: a cone whose quads are held some as one beam and some as four cannot
+    # Compute each beam's share of its column in the reference table and in the retuned
+    # table (`_pulse_shares`). A retuned key gives one power to its beams, so all of them
+    # need equal shares, which a cone that lists some quads as one beam and others as four
+    # beams cannot provide.
     rsh, osh = _pulse_shares(beams, ref_by, unit), _pulse_shares(beams, by, unit)
     keyshare = Dict{Any,Float64}()
     for (b, sh) in zip(beams, osh)
         get!(keyshare, key(b), sh) == sh ||
-            throw(ArgumentError("$(key(b)) holds quads as one beam and as four: split or merge them all, " *
+            throw(ArgumentError("$(key(b)) has quads both as one beam and as four beams: split or merge them all, " *
                                 "or retune with one power per beam"))
     end
     nodes = sort(unique(reduce(vcat, [p.t for p in values(pulses)])))
@@ -133,8 +150,8 @@ function retune_pulses(s::Scenario, beams::AbstractVector{<:Beam}, enabled::Abst
         reference, before, after = series(op, refbeams, uc), series(opk, oldbeams, uck), series(opk, newbeams, uck)
     else
         observe = _observed_parts(s)
-        # the histories' wall: the walls in the scenario's target (`wall_names`), else the
-        # observed surface
+        # The history wall is the set of walls in the scenario's target (`wall_names`), or
+        # the observed surface otherwise.
         names = component_names(s.target)
         walls = Tuple(n for n in wall if n in names)
         wall = isempty(walls) ? observe : walls
@@ -165,9 +182,9 @@ function retune_pulses(s::Scenario, beams::AbstractVector{<:Beam}, enabled::Abst
             after)
 end
 
-# What a retune of scenario `s` holds (`retune_pulses`'s `kind`; `on`: `:auto`,
-# `:observed` or `:foil`), or `nothing` when it has neither an observed surface under a
-# radiation model nor the foil `foil`.
+# Return the quantity that a retune of scenario `s` keeps constant (`retune_pulses`'s
+# `kind`) for `on` set to `:auto`, `:observed`, or `:foil`. Return `nothing` when the
+# scenario has neither an observed surface under a radiation model nor the foil `foil`.
 function _retune_kind(s::Scenario, foil, on::Symbol)
     on in (:auto, :observed, :foil) || throw(ArgumentError("retune on :auto, :observed or :foil, not :$on"))
     observed = s.model !== nothing && !isempty(s.observed) ? (_observed_flat(s) ? :face : :capsule) : nothing
@@ -177,9 +194,10 @@ function _retune_kind(s::Scenario, foil, on::Symbol)
     return something(observed, hasfoil, Some(nothing))
 end
 
-# What a retune of the drive's scenario can hold: `(; on, kind, label)` per choice (`on`,
-# `retune_pulses`'s: `:observed` or `:foil`), the one `on = :auto` takes first; none
-# without a scenario.
+# Return the quantities that a retune of the drive scenario can keep constant, with a
+# `(; on, kind, label)` entry per choice, where `on` is `retune_pulses`'s `:observed` or
+# `:foil`.
+# The first entry is the choice for `on = :auto`, and the list is empty without a scenario.
 function _retune_quantities(sess::DesignSession)
     s = sess.drive.scenario[]
     s === nothing && return NamedTuple[]
@@ -193,18 +211,18 @@ function _retune_quantities(sess::DesignSession)
     return out
 end
 
-# A retune's `level` from the dialog's text in the units of the quantity `kind`: a
-# capsule's Tᵣ (eV) as its mean flux σTᵣ⁴, a face's or a foil spot's mean (TW/mm²); an
-# empty text is the reference's level (`nothing`).
+# Parse a retune `level` from the dialog text in the units of the quantity `kind`. A
+# capsule level is a Tᵣ (eV), returned as the mean flux σTᵣ⁴, and a face or foil-spot level
+# is a mean flux (TW/mm²). Empty text gives the reference level (`nothing`).
 function _retune_level(kind::Symbol, text::AbstractString)
     isempty(strip(text)) && return nothing
     x = _parse_number(text, kind === :capsule ? "the level's Tᵣ" : "the level"; positive = true)
     return kind === :capsule ? Briareus.SIGMA_SB * x^4 : x
 end
 
-# The status that explains why a drive cannot be retuned when there is nothing to hold.
-const _RETUNE_NONE = "the retune holds an observed surface's x-ray drive or a backlighter foil's laser " *
-                     "irradiance: observe a part (Properties ▸ Role), or make one a backlighter foil"
+# The status shown when a drive has no quantity for the retune to keep constant.
+const _RETUNE_NONE = "the retune keeps an observed surface's x-ray drive or a backlighter foil's laser " *
+                     "irradiance constant: observe a part (Properties ▸ Role), or make one a backlighter foil"
 
 # A face's statistics per step of a drive history recorded with `_face_stats`.
 _finite_max(x) = maximum(filter(isfinite, x); init = 0.0)
@@ -222,11 +240,12 @@ function _spot_series(t::Target, es, times, Ps)
             low = to_Wcm2.(minimum.(I)), rms = [m > 0 ? rms_nonuniformity(i, A) : NaN for (i, m) in zip(I, mean)])
 end
 
-# The absorbed laser power on the target of `op` from the beams `at(τ)` (3ω setup powers)
-# at each of `times`: the 3ω light's `Deposition`, and with the unconverted light `kw`
-# (`_light_kw`'s; empty: none, the 3ω deposition itself) each color's absorbed power
-# added per element, `(; element)`, as `drive_history` deposits it (one
-# `_UnconvertedLight` per call: its unit-power patterns serve every time).
+# Return the absorbed laser power on the target of `op` from the beams `at(τ)` (3ω setup
+# powers) at each of `times`. Without unconverted light (`kw` empty), each entry is the 3ω
+# `Deposition`. With the unconverted light `kw` from `_light_kw`, each entry is
+# `(; element)`, with each color's absorbed power added per element as `drive_history`
+# deposits it. One `_UnconvertedLight` per call serves every time with its unit-power
+# patterns.
 function _absorbed_light(op, at, times, kw, by)
     isempty(kw) && return [deposit(op, at(τ)) for τ in times]
     ul = Briareus.GUIAPI.UnconvertedLight(kw.unconverted, get(kw, :prepulse, nothing), get(kw, :by, by), kw.colors, (;))
@@ -241,13 +260,14 @@ function _absorbed_light(op, at, times, kw, by)
     end
 end
 
-# A retune's face or foil statistics `f` (`retune_pulses`'s `before`, `after`): the mean's
-# relative departure at each step from the reference's mean `ref.mean`, or with a
-# `level` (TW/mm²) from it where the retune solved (`solved`; NaN elsewhere).
+# Return, for a retune's face or foil statistics `f` (`retune_pulses`'s `before` or
+# `after`), the relative departure of the mean at each step from the reference mean
+# `ref.mean`. With a `level` (TW/mm²), the departure is from that level at the steps that
+# the retune solved (`solved`) and NaN elsewhere.
 _mean_departure(f, level, solved, ref) =
     level === nothing ? f.mean ./ ref.mean .- 1 : [s ? m / to_Wcm2(level) - 1 : NaN for (m, s) in zip(f.mean, solved)]
 
-# The retune's level as text: the reference's, or the set one.
+# Return the retune level as text, either the reference level or the set level.
 _level_text(v) = v.level === nothing ? "the reference's level" :
                  v.kind === :capsule ? @sprintf("Tᵣ %.1f eV", radiation_temperature(v.level)) :
                  @sprintf("%.3g TW/mm²", v.level)
@@ -261,28 +281,33 @@ _kept_unconverted(u::NamedTuple, keep) = map(f -> f isa AbstractVector ? f[keep]
     retune_to_reference!(sess::DesignSession, table, out; by = :quad, cap = 1.3, stay = 0.0,
                          unit = :quad, target = :reference, level = nothing, on = :auto, load = true)
 
-Retune the enabled beams to the reference shot whose pulses are the table `table`
-(`read_pulse_table`: a `time_ns` column and one per group, quad or beam; a cone's or a
-quad's column the power per `unit`, [`PULSE_UNITS`](@ref), as the table written), as
-[`retune_pulses`](@ref) with the drive's scenario (which must be current), its spot
-radius and the active foil ([`active_foil`](@ref)), to the reference's drive shape
-(`target = :reference`) or a uniform drive (`:uniform`), at the reference's level or at
-`level` (TW/mm², `retune_pulses`'s), and write the new pulses to `out`
-(`write_pulse_table`), on a worker when `spawn[]` is set. With `load` the beams then fire
-the new pulses: they become the Time panel's (as [`load_pulses!`](@ref) of `out`, before
-the CSV's rounding), an edit that undo takes back. The disabled beams are the ones
-the shot loses. The retune holds the observed surface's drive (a capsule's modes, a flat
-face's flux) when the drive has a radiation model, else the active foil's irradiance;
-`on = :observed` or `:foil` chooses (`retune_pulses`'s `on`) when the design has both.
-The unconverted 1ω and 2ω light takes part as in the drive
-([`set_unconverted_ratio!`](@ref); `retune_pulses`'s `unconverted`), with the prepulse
-([`set_prepulse!`](@ref); `retune_pulses`'s `prepulse`), in the reference shot and in
-the retune, on the beams whose 1ω or 2ω light takes part ([`participates`](@ref)), for a
-foil as each color's absorbed irradiance on its spot. Progress and the outcome go to
-`drive.retune_running`/`retune_status`: for a capsule the worst-time mode 1 before and
-after, for a face or a foil the worst RMS nonuniformity and the worst departure of the
-mean from the reference's (from `level` when it is set; for a capsule the Tᵣ's likewise).
-A drive with neither is refused with a status message.
+Retune the enabled beams to the reference shot whose pulses are in the table `table`, and
+write the new pulses to `out` (`write_pulse_table`), on a worker when `spawn[]` is set.
+The table (`read_pulse_table`) has a `time_ns` column and one column per group, quad, or
+beam. A cone or quad column gives the power per `unit` ([`PULSE_UNITS`](@ref)), and the
+written table uses the same unit. The retune runs [`retune_pulses`](@ref) with the drive
+scenario, which must be current, and with the drive's spot radius and the active foil
+([`active_foil`](@ref)). It aims for the reference drive shape (`target = :reference`)
+or a uniform drive (`:uniform`), at the reference level or at `level` (TW/mm², as in
+`retune_pulses`).
+
+With `load`, the beams then fire the new pulses, which become the Time panel pulses (as
+[`load_pulses!`](@ref) of `out`, before the CSV rounding). Undo reverts this edit. The
+disabled beams are the beams that the shot loses. When the drive has a radiation model,
+the retune keeps the observed surface's drive constant: a capsule's modes or a flat
+face's flux. Otherwise it keeps the active foil's irradiance. When the design has both,
+`on = :observed` or `:foil` selects one (`retune_pulses`'s `on`).
+
+The unconverted 1ω and 2ω light enters as in the drive ([`set_unconverted_ratio!`](@ref)
+and `retune_pulses`'s `unconverted`), together with the prepulse ([`set_prepulse!`](@ref)
+and `retune_pulses`'s `prepulse`). It applies in both the reference shot and the retune,
+on the beams whose 1ω or 2ω light participates ([`participates`](@ref)), and for a foil
+as each color's absorbed irradiance on the spot. Progress and the outcome are stored in
+`drive.retune_running` and `retune_status`. For a capsule, the status reports the
+worst-time mode 1 before and after. For a face or a foil, it reports the worst RMS
+nonuniformity and the worst departure of the mean from the reference mean, or from
+`level` when it is set, and a capsule reports its Tᵣ departure in the same way. A drive
+with neither an observed surface nor a foil is rejected with a status message.
 """
 function retune_to_reference!(sess::DesignSession, table::AbstractString, out::AbstractString;
                               by::Symbol = :quad, cap::Real = 1.3, stay::Real = 0.0, unit::Symbol = :quad,
@@ -328,7 +353,7 @@ function retune_to_reference!(sess::DesignSession, table::AbstractString, out::A
                               reference_by = _pulse_key(beams, pulses), nodes, beams, enabled,
                               table = (; cluster = copy(bt.cluster[]), colors = cluster_colors(bt)),
                               before = v.before, after = v.after, reference = v.reference)
-        # the beams fire the new pulses (the table's beams unchanged while the worker ran)
+        # The beams fire the new pulses if the table beams did not change during the run.
         loaded = load && length(bt.beams[]) == length(beams) &&
                  all(b -> haskey(v.pulses, Briareus.GUIAPI.beam_key(by)(b)), bt.beams[])
         loaded && _set_pulses!(sess, _table_pulses(v.pulses, by, basename(out); unit))
@@ -338,7 +363,7 @@ function retune_to_reference!(sess::DesignSession, table::AbstractString, out::A
         solved = isfinite.(v.retune.residual)
         if v.kind === :capsule
             ε1(h) = 100 * maximum(mode_amplitude(h.ylm[:, k], 1) for k in eachindex(h.time))
-            # the Tᵣ against the reference's, or against the level's where the retune solves
+            # Compare Tᵣ with the reference Tᵣ, or with the level's Tᵣ where the retune solves.
             ΔT(h) = v.level === nothing ? maximum(abs.(h.Tr .- v.reference.Tr)) :
                     _finite_max(abs.(h.Tr[solved] .- radiation_temperature(v.level)))
             dr.retune_status[] = @sprintf("%d %s powers (%s%s): worst ε₁ %.2f%% → %.2f%%, |ΔTᵣ| %.1f → %.1f eV; wrote %s",

@@ -1,27 +1,30 @@
-# This file covers the guided preparation of a target imported from CAD: its parts split
-# into their connected pieces, the roles that the geometry suggests, and the curved
-# surfaces fitted to the parts that take a role.
+# This file covers the guided preparation of a target imported from CAD: splitting its
+# parts into connected pieces, suggesting roles from the geometry, and fitting curved
+# surfaces to the parts that take a role.
 
 """
 Steps of the guided preparation of a CAD target ([`cad_prep_rows`](@ref),
 [`split_cad_part!`](@ref), [`suggest_cad_roles`](@ref), [`apply_cad_roles!`](@ref),
-[`curvature_preview`](@ref)): `:split`, orient the STL parts and split each into its
-connected pieces; `:detect`, detect cavities, capsules, foils and hardware; `:assign`,
-give the roles and preview the curved surfaces fitted to the parts that take one.
+[`curvature_preview`](@ref)).
+
+- `:split`: orient the STL parts and split each into its connected pieces.
+- `:detect`: detect cavities, capsules, foils, and hardware.
+- `:assign`: assign the roles and preview the curved surfaces fitted to the parts that
+  take one.
 """
 const CAD_PREP_STEPS = (:split, :detect, :assign)
 
-const CAD_PREP_LABELS = Dict(:split => "1. Orient and split", :detect => "2. Detect cavities, foils and hardware",
+const CAD_PREP_LABELS = Dict(:split => "1. Orient and split", :detect => "2. Detect cavities, foils, and hardware",
                              :assign => "3. Assign roles and preview curvature fits")
 
 """
     cad_prep_rows(ts::TargetSetup) -> Vector{NamedTuple}
 
-The STL parts of the design (kind `:mesh`), one row `(; index, name, file, facets,
-pieces)` each: the part index, its name, the file it comes from, its facets and the
-number of its connected pieces (`Briareus.connected_pieces`, vertices welded). The
-facets of each part face out of a closed solid, or toward the target center for an open
-sheet, as the part is meshed (`Briareus.orient_mesh`). A part that cannot be read gives
+Return one row `(; index, name, file, facets, pieces)` per STL part of the design (kind
+`:mesh`). The row gives the part index, name, source file, facet count, and number of
+connected pieces (`Briareus.connected_pieces`, with vertices welded). As in meshing
+(`Briareus.orient_mesh`), the facets of each part face out of a closed solid, or toward
+the target center for an open sheet. A part that cannot be loaded gives
 `facets = pieces = 0`.
 """
 function cad_prep_rows(ts::TargetSetup)

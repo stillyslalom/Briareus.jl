@@ -156,14 +156,18 @@ end
     add_assembly!(ts::TargetSetup; name = nothing, members = [], parent = nothing) -> Bool
 
 Add an assembly named `name` (default `assembly_1`, …) and put the parts and assemblies
-`members` (names) in it, where they are in the chamber ([`move_into_assembly!`](@ref)).
-It is a member of `parent` (an assembly's name, or [`TOP_LEVEL`](@ref)); by default of
-the assembly its members share, else of none. Its frame is its parent's (at its origin,
-with its axes: placed in [`assembly_frame`](@ref)`(parent)` by zero offsets), so placing
-the members in it moves nothing; it is edited, placed and swept like any part's
-afterward ([`edit_part!`](@ref), [`set_part_frame!`](@ref), the placement steps). One
-edit: a rejected assembly (a name taken, a member that would be inside itself) adds
-nothing, sets `error` and returns `false`.
+named in `members` in it, at their current chamber positions
+([`move_into_assembly!`](@ref)). The new assembly is a member of `parent`, which is an
+assembly name or [`TOP_LEVEL`](@ref). By default, the parent is the assembly that all
+members share, or the top level otherwise.
+
+The assembly frame coincides with the parent frame, with the same origin and axes,
+because it is placed in [`assembly_frame`](@ref)`(parent)` with zero offsets. Placing
+the members in it therefore moves nothing. Afterward, the assembly frame is edited,
+placed, and swept like any part frame ([`edit_part!`](@ref), [`set_part_frame!`](@ref),
+and the placement steps). The function makes a single undoable edit. A rejected
+assembly, such as an assembly with a taken name or a member that would contain itself, adds
+nothing, sets `error`, and returns `false`.
 """
 function add_assembly!(ts::TargetSetup; name = nothing, members = Symbol[], parent = nothing)
     _tree_edit(ts) do
@@ -177,7 +181,7 @@ function add_assembly!(ts::TargetSetup; name = nothing, members = Symbol[], pare
         end
         nm = name === nothing ? _free_name(ts, :assembly) : Symbol(name)
         occursin(r"^[A-Za-z_][A-Za-z0-9_]*$", String(nm)) ||
-            throw(ArgumentError("an assembly name is letters, digits and _, starting with a letter"))
+            throw(ArgumentError("an assembly name contains letters, digits, and _, starting with a letter"))
         new = [ps; PartSpec(:assembly; name = nm, frame = assembly_frame(par), assembly = par)]
         return _try_build!(ts; parts = _moved_into(new, ms, nm, part_frames(new)))
     end
@@ -186,13 +190,13 @@ end
 """
     move_into_assembly!(ts::TargetSetup, names, assembly::Symbol) -> Bool
 
-Make the parts and assemblies `names` members of `assembly` (an assembly's name, or
-[`TOP_LEVEL`](@ref) for none). They stay where they are in the chamber, as
-[`set_part_frame!`](@ref) keeps a part: a member placed in its old assembly's frame (or
-in TCC, at the top level) is placed in the new one's; one placed in another frame (a
-capsule in its hohlraum's) keeps its placement. User frames are in no assembly, and an
-assembly cannot go inside itself: either sets `error` and returns `false`, and so does
-any edit the geometry rejects.
+Make the parts and assemblies `names` members of `assembly`, which is an assembly name,
+or [`TOP_LEVEL`](@ref) to remove them from any assembly. They keep their chamber
+positions, as with [`set_part_frame!`](@ref). A member placed in its old assembly frame,
+or in TCC at the top level, is placed in the new assembly frame. A member placed in
+another frame, such as a capsule in its hohlraum frame, keeps its placement. User frames
+belong to no assembly, and an assembly cannot contain itself. Either case sets `error`
+and returns `false`, as does any edit that the geometry rejects.
 """
 move_into_assembly!(ts::TargetSetup, names, a::Symbol) =
     _tree_edit(() -> _try_build!(ts; parts = _moved_into(ts.parts[], names, a, part_frames(ts))), ts)

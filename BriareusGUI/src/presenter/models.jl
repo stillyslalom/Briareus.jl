@@ -44,25 +44,25 @@ const _FIELD_SECTIONS = Dict(
 
 # The tooltips of the part, assembly and frame fields, by key.
 const _FIELD_TIPS = Dict(
-    "x" => "In the frame it is placed in", "y" => "In the frame it is placed in",
-    "z" => "In the frame it is placed in",
+    "x" => "Position in the parent frame", "y" => "Position in the parent frame",
+    "z" => "Position in the parent frame",
     "pos_r" => "Distance from the placement frame's z axis (cylindrical) or origin (spherical)",
     "pos_phi" => "Azimuth about the placement frame's z, from its +x",
     "pos_theta" => "Polar angle from the placement frame's +z",
-    "theta" => "The polar angle the axis (local z) is tilted to, after the rotation about it",
-    "phi" => "The azimuth the axis (local z) is tilted toward",
-    "rotation" => "The turn about the axis (local z), applied first",
-    "albedo" => "The x-ray albedo: the fraction of the incident x-ray flux re-emitted",
+    "theta" => "The polar tilt angle of the axis (local z), applied after the rotation about it",
+    "phi" => "The azimuth of the axis (local z) tilt",
+    "rotation" => "The rotation about the axis (local z), applied first",
+    "albedo" => "The x-ray albedo, the fraction of the incident x-ray flux re-emitted",
     "conversion" => "The fraction of the absorbed laser power converted to x-rays",
-    "h" => "The mesh element size of this part. 0 uses the target's element size (Target ▸ Mesh).",
+    "h" => "The mesh element size of this part; 0 uses the target element size (Target ▸ Mesh)",
     "scale" => "The mesh file's length unit in mm (25.4 for a file in inches)",
-    "leh_radius" => "The radius of the entrance holes (the top's, and the bottom's unless set)",
-    "bottom_leh_radius" => "The bottom entrance hole's radius. 0 uses the LEH radius.",
-    "end_radius" => "The radius of the frustraum's top end, and of the bottom end unless that end has a radius",
-    "bottom_end_radius" => "The radius of the frustraum's bottom end. 0 uses the end radius.",
-    "leh_closure_time" => "When the lips start to close to x-rays",
-    "leh_closure_width" => "How long the lips take to close, from the closure time",
-    "leh_open_fraction" => "The radius each entrance hole stays open to, as a fraction of its radius")
+    "leh_radius" => "The radius of the top entrance hole, and of the bottom hole unless set separately",
+    "bottom_leh_radius" => "The bottom entrance hole's radius; 0 uses the LEH radius",
+    "end_radius" => "The radius of the frustraum's top end, and of the bottom end unless set separately",
+    "bottom_end_radius" => "The radius of the frustraum's bottom end; 0 uses the end radius",
+    "leh_closure_time" => "The time when the lips start to close to x-rays",
+    "leh_closure_width" => "The time that the lips take to close, from the closure time",
+    "leh_open_fraction" => "The open radius of each entrance hole, as a fraction of its radius")
 
 # A placement step's heading or field: `kind` head, number, choice or check; `choices`
 # joined by "|"; `pick` the chosen index, or 1 for a checked box.
@@ -191,22 +191,23 @@ mutable struct SweepRowItem
     objective::String
 end
 
-# One instrument of the Diagnostics tab's list (`diagnostic_instruments`): one row per
-# instrument, or one per recorded configuration of an instrument recorded in several (a
-# script's, an earlier session's): the list shows the `first` rows, the chips the ticked.
+# One instrument row in the Diagnostics tab list (`diagnostic_instruments`). Each
+# instrument has one row, or one row per recorded configuration when it is recorded in
+# several, such as from a script or an earlier session. The list shows the `first` rows,
+# and the chips show the ticked rows.
 mutable struct DiagRow
-    id::String                                     # the recorded definition, else the one a tick records
-    name::String                                   # the instrument
-    kind::String                                   # the diagnostic kind (the tab's category)
+    id::String                                     # recorded definition, or the one a tick records otherwise
+    name::String                                   # instrument name
+    kind::String                                   # diagnostic kind (the tab category)
     ticked::Bool                                   # recorded in the next drive history
     usable::Bool
-    changed::Bool                                  # saved with the session, differs from the search path's
+    changed::Bool                                  # saved with the session, differs from the search-path copy
     tip::String
-    config::String                                 # the recorded configuration ("" with one only)
-    configIds::String                              # the instrument's configurations, joined by "|":
-    configLabels::String                           # their definitions' ids and their labels
-    foreign::Bool                                  # of another facility than the session's
-    first::Bool                                    # the instrument's first row
+    config::String                                 # recorded configuration ("" when there is only one)
+    configIds::String                              # instrument configuration ids, joined by "|"
+    configLabels::String                           # instrument configuration labels, joined by "|"
+    foreign::Bool                                  # belongs to a facility other than the session facility
+    first::Bool                                    # first row of the instrument
 end
 
 # One folder of the diagnostic search path; one problem found in its definitions.
@@ -215,7 +216,7 @@ mutable struct FolderRow
     saved::Bool
 end
 
-# One image a drive history holds of a recorded imager.
+# One image of a recorded imager, stored in a drive history.
 mutable struct ImageRow
     id::String
     label::String

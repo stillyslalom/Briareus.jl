@@ -44,7 +44,7 @@ seconds), on a worker when `spawn[]` is set, then evaluate the current pointing.
 the drive's cavity on ([`set_cavity!`](@ref)) the scenario is built on the cavity's
 elements, and its laser deposition uses the drive's beam model ([`set_beam_model!`](@ref)).
 A target too large for the x-ray view factors ([`radiation_size`](@ref)) gets
-only the laser deposition, and `status` explains why and what to do.
+only the laser deposition, and `status` gives the cause and the remedy.
 """
 function build_scenario!(sess::DesignSession)
     dr = sess.drive
@@ -206,8 +206,9 @@ function _closed_cavities(t::Target, vs::AbstractVector{_CavityVolume})
 end
 _closed_cavities(ts::TargetSetup) = _closed_cavities(ts.target[], _cavity_volumes(ts))
 
-# The view factors' `closed` for the cavities balanced (`_closed_cavities`): `false` for
-# none, `true` for one holding every element, else their element sets.
+# Return the view-factor `closed` keyword for the balanced cavities (`_closed_cavities`).
+# It is `false` when no cavity is balanced, `true` when one cavity contains every
+# element, and the cavity element sets otherwise.
 function _closure_kw(t::Target, cs)
     sets = [c.elements for c in cs if c.balanced]
     isempty(sets) && return false
@@ -215,9 +216,10 @@ function _closure_kw(t::Target, cs)
     return sets
 end
 
-# The drive status's note on the cavities' balancing: nothing for one cavity balanced
-# (a hohlraum and what lies inside it) of the whole target, else each cavity balanced,
-# and why not. On a cavity point's `enclosure`, the cavities balanced in it are named.
+# Return the drive-status note on cavity balancing. The note is empty when one balanced
+# cavity, a hohlraum and its contents, spans the whole target. Otherwise it names each
+# balanced cavity and gives the reason for each unbalanced one. With `enclosure`, for a
+# cavity point, the note names the cavities balanced in it.
 function _cavities_note(cs; enclosure::Bool = false)
     isempty(cs) && return ""
     length(cs) == 1 && cs[1].balanced &&
@@ -234,25 +236,33 @@ function _cavities_note(cs; enclosure::Bool = false)
 end
 
 """
-Elements the x-ray view factors may take (`0`: from the memory, see
-[`radiation_size`](@ref)). Set it to change the limit for a session (tests do).
+The largest element count for the x-ray view factors. The value `0` derives the limit
+from the machine memory (see [`radiation_size`](@ref)). Set it to change the limit for a
+session, as the tests do.
 """
 const RADIATION_MAX_ELEMENTS = Ref(0)
 
+# Storage figures: research notes, "Large radiation models" and "Hierarchical view
+# factors".
 """
     radiation_size(t::Target) -> (; elements, bytes, limit, feasible)
 
-Whether the drive can include the x-ray radiation of `t`: up to `Briareus.LARGE_MODEL[]`
-elements (10⁴) the model keeps dense view factors with its radiosity factorizations,
-three `N × N` Float64 matrices (24 N² bytes); up to `Briareus.HMATRIX_MODEL[]` (1.5 × 10⁴)
-dense Float32 with factorization-free iterative solves (4 N² bytes, research notes,
-"Large radiation models"); above it hierarchical view factors (`HMatrix`), budgeted at
-250 N^1.5 bytes (2.5 × their storage on a hohlraum; research notes, "Hierarchical view
-factors"). `bytes` must fit in half of this machine's memory; `limit` is the largest
-element count that does (or [`RADIATION_MAX_ELEMENTS`](@ref), which then sets
-`feasible`): about 160,000 elements on 32 GB. The mesh presets of the starters stay far
-below (16,000 elements at `:fine`), but an imported CAD workspace can hold 10⁵ elements.
-Above the limit [`build_scenario!`](@ref) computes only the laser deposition.
+Return whether the drive can include the x-ray radiation of `t`. The storage depends on
+the element count `N`.
+
+- Up to `Briareus.LARGE_MODEL[]` elements (10⁴), the model keeps dense view factors with
+  their radiosity factorizations, three `N × N` Float64 matrices (24 N² bytes).
+- Up to `Briareus.HMATRIX_MODEL[]` elements (1.5 × 10⁴), the model uses dense Float32
+  view factors with factorization-free iterative solves (4 N² bytes).
+- Above that, the model uses hierarchical view factors (`HMatrix`), budgeted at
+  250 N^1.5 bytes, which is 2.5 × their storage on a hohlraum.
+
+`bytes` must fit in half of this machine's memory, and `limit` is the largest element
+count that fits, about 160,000 elements on 32 GB. When
+[`RADIATION_MAX_ELEMENTS`](@ref) is set, it gives `limit` and sets `feasible` instead.
+The starter mesh presets stay far below the limit (16,000 elements at `:fine`), but an
+imported CAD workspace can contain 10⁵ elements. Above the limit,
+[`build_scenario!`](@ref) computes only the laser deposition.
 """
 function radiation_size(t::Target)
     N = nelements(t)
@@ -260,7 +270,7 @@ function radiation_size(t::Target)
     RADIATION_MAX_ELEMENTS[] > 0 &&
         return (; elements = N, bytes, limit = RADIATION_MAX_ELEMENTS[], feasible = N <= RADIATION_MAX_ELEMENTS[])
     mem = 0.5 * Sys.total_memory()
-    # the largest count that fits, on the cheapest path that reaches it
+    # The largest count that fits, on the cheapest storage path that reaches it.
     large, hmat = Briareus.LARGE_MODEL[], Briareus.HMATRIX_MODEL[]
     nh = floor(Int, (mem / _HMATRIX_BYTES)^(2 / 3))
     limit = nh > hmat ? nh :
@@ -268,11 +278,12 @@ function radiation_size(t::Target)
     return (; elements = N, bytes, limit, feasible = bytes <= mem)
 end
 
-# Bytes of a radiation model of N elements (see `radiation_size`): dense Float64 with two
-# LU factors up to `LARGE_MODEL[]`, Float32 up to `HMATRIX_MODEL[]`, then a hierarchical
-# matrix, budgeted as `_HMATRIX_BYTES` N^1.5 (its storage grows as N^1.5 on a hohlraum:
-# 92 MB at 10.5k elements, 409 MB at 28.6k; the budget is 2.5 × that, for assembly and
-# Krylov bases; research notes, "Hierarchical view factors").
+# Return the byte count of a radiation model with N elements (see `radiation_size`). The
+# model is dense Float64 with two LU factors up to `LARGE_MODEL[]`, Float32 up to
+# `HMATRIX_MODEL[]`, and a hierarchical matrix above that, budgeted as `_HMATRIX_BYTES`
+# N^1.5. On a hohlraum, hierarchical storage grows as N^1.5, with 92 MB at 10.5k elements
+# and 409 MB at 28.6k. The budget is 2.5 × that storage, to cover assembly and Krylov
+# bases (research notes, "Hierarchical view factors").
 _radiation_bytes(N::Integer) =
     N > Briareus.HMATRIX_MODEL[] ? _HMATRIX_BYTES * Float64(N)^1.5 :
     (N > Briareus.LARGE_MODEL[] ? 4.0 : 24.0) * Float64(N)^2
@@ -280,12 +291,12 @@ const _HMATRIX_BYTES = 250.0
 
 _gb(x) = x >= 2^30 ? @sprintf("%.0f GB", x / 2^30) : @sprintf("%.0f MB", x / 2^20)
 
-# Why a target's drive is laser only, and what to do ("" when it is not), naming the
-# components that hold most elements.
+# Return the reason that a target's drive is laser only and the remedy, or "" when the
+# drive includes x-rays. The note names the components with the most elements.
 function _radiation_note(t::Target)
     r = radiation_size(t)
     r.feasible && return ""
-    ps = Briareus.parts(t)                  # the drive's fitted pieces of a part as the part
+    ps = Briareus.parts(t)                  # fitted pieces count as their part
     counts = [length(elements(t, p)) for p in ps]
     big = sort(eachindex(counts); by = i -> -counts[i])[1:min(3, length(counts))]
     who = join(("$(ps[i]) ($(counts[i]))" for i in big if counts[i] > 0), ", ")
@@ -297,14 +308,15 @@ end
 _radiation_note(sess::DesignSession) = _radiation_note(sess.target.target[])
 
 """
-Flat elements (no fitted surface) carrying more facets than this on average make a
-component's view factors slow: a curved CAD face cut into slivers. The drive's status
-names such components ([`build_scenario!`](@ref)).
+The average facet count per flat element above which a component's view factors are
+slow. Flat elements have no fitted surface, and a curved CAD face cut into slivers
+exceeds this count. The drive status lists such components ([`build_scenario!`](@ref)).
 """
 const SLOW_FACETS_PER_ELEMENT = 50
 
-# Why the view factors may be slow ("" when nothing stands out): flat components whose
-# elements carry many facets each (≈ 20× the cost of the same tube fitted, research notes).
+# Return the reason that the view factors may be slow, or "" when no component stands
+# out. Slow components are flat components whose elements carry many facets each, at
+# ≈ 20× the cost of the same tube fitted (research notes).
 function _facet_note(t::Target)
     ne = zeros(Int, length(t.components))
     nt = zeros(Int, length(t.components))
@@ -314,7 +326,7 @@ function _facet_note(t::Target)
     for k in eachindex(t.tri_comp)
         nt[t.tri_comp[k]] += 1
     end
-    # (a part's flat piece left by the drive's fit is named by its part)
+    # A flat piece left over by the drive's fit is listed under its part name.
     slow = [(c.part, nt[i] / ne[i]) for (i, c) in enumerate(t.components)
             if c.surface === nothing && c.kind === :surface && ne[i] > 0 && nt[i] / ne[i] > SLOW_FACETS_PER_ELEMENT]
     isempty(slow) && return ""
@@ -326,11 +338,11 @@ end
 """
     unconverted_ratios(sess) -> Union{Nothing,NamedTuple}
 
-The unconverted power of each beam of the table as a fraction of its 3ω power,
-`(; omega1, omega2)` (vectors in table order): the drive's ratio
-([`set_unconverted_ratio!`](@ref)) for the beams whose 1ω or 2ω light takes part
-([`participates`](@ref)), zero for the others; `nothing` when no unconverted light takes
-part (the drive is then identical to the drive of only the 3ω light).
+Return the unconverted power of each table beam as a fraction of its 3ω power, as
+`(; omega1, omega2)` vectors in table order. Beams whose 1ω or 2ω light participates
+([`participates`](@ref)) get the drive ratio ([`set_unconverted_ratio!`](@ref)), and
+the other beams get zero. The function returns `nothing` when no unconverted light
+participates, in which case the drive is identical to the 3ω-only drive.
 """
 function unconverted_ratios(sess)
     bt = sess.beams
@@ -341,8 +353,9 @@ function unconverted_ratios(sess)
     return (; omega1 = o1, omega2 = o2)
 end
 
-# The scenario's flux-map lookup for the active foil `foil`: the one built with the
-# scenario, made again when another foil became active since (a capsule or face map stays).
+# Return the scenario's flux-map lookup for the active foil `foil`. The lookup built with
+# the scenario is reused, or rebuilt when another foil has become active since then. A
+# capsule or face map is always reused.
 function _foil_lookup!(dr::DriveState, s::Scenario, foil)
     lk = dr.lookup[]
     lk !== nothing && lk.kind in (:capsule, :face) && return lk
@@ -379,11 +392,12 @@ end
 """
     drive_cavity(sess::DesignSession) -> Union{Symbol,Nothing}
 
-The cavity (a hohlraum part, [`cavity_walls`](@ref)) whose wall temperature the Drive
-panel shows: the one chosen with [`set_drive_cavity!`](@ref) while the latest drive has
-it, else the one that holds the observed surface ([`observed_cavity`](@ref)), else the
-first; `nothing` before a drive with a cavity. The choice selects what is shown only:
-the drive and its history compute every cavity's temperature.
+Return the cavity whose wall temperature the Drive panel shows. A cavity is a hohlraum
+part ([`cavity_walls`](@ref)). The function returns the cavity chosen with
+[`set_drive_cavity!`](@ref) if the latest drive has it, or otherwise the cavity that
+contains the observed surface ([`observed_cavity`](@ref)), or otherwise the first cavity.
+It returns `nothing` before a drive with a cavity. The choice affects only the display,
+since the drive and its history compute the temperature of every cavity.
 """
 function drive_cavity(sess::DesignSession)
     res = sess.drive.result[]
@@ -399,9 +413,9 @@ end
     set_drive_cavity!(sess::DesignSession, name::Symbol) -> Bool
 
 Show the wall temperature of cavity `name` (a hohlraum part in the calculations,
-[`cavity_walls`](@ref)) in the Drive panel ([`drive_cavity`](@ref)). Another name sets
-the drive's status and returns `false`. A display choice: not saved with the session and
-not undone.
+[`cavity_walls`](@ref)) in the Drive panel ([`drive_cavity`](@ref)). Any other name sets
+the drive status and returns `false`. The choice affects only the display, so it is
+neither saved with the session nor undone.
 """
 function set_drive_cavity!(sess::DesignSession, name::Symbol)
     if !(name in first.(cavity_walls(sess.target)))
@@ -415,13 +429,14 @@ end
 """
     include_components!(sess::DesignSession, names, include::Bool; spawn = sess.spawn[]) -> sess
 
-Put the components `names` back into the calculations (`include = true`) or leave them
-out (see [`set_excluded!`](@ref)). A name may be a part's (its components) or an
-assembly's (the parts of its subtree: the model tree's include and exclude); a part put
-back comes back whole. A CAD part left out is drawn from its file's facets;
-putting it back repairs its windings and remeshes it, which takes tens of seconds for
-10⁵ facets: with `spawn` that runs on worker threads, with progress in `meshing`, and
-the target is replaced when it is ready. A rejected change sets the `error` of the target.
+Restore the components `names` to the calculations (`include = true`) or exclude them
+(see [`set_excluded!`](@ref)). A name may be a part name, which covers the part's
+components, or an assembly name, which covers the parts in its subtree, as the model
+tree's include and exclude commands do. A restored part is restored whole. An excluded
+CAD part is drawn from its file facets. Restoring it repairs its windings and remeshes
+it, which takes tens of seconds for 10⁵ facets. With `spawn`, the meshing runs on worker
+threads with progress in `meshing`, and the target is replaced when it is ready. A
+rejected change sets the target's `error`.
 """
 function include_components!(sess::DesignSession, names, include::Bool; spawn::Bool = sess.spawn[])
     ts = sess.target
@@ -458,8 +473,9 @@ function include_components!(sess::DesignSession, names, include::Bool; spawn::B
     return sess
 end
 
-# Names of the CAD (mesh) objects reaching farther from TCC than twice the farthest aim
-# point of the beams that fire (none without such beams): mounting hardware.
+# Return the names of CAD (mesh) objects, such as mounting hardware, that reach farther
+# from TCC than twice the farthest aim point among firing beams. Without firing beams,
+# the list is empty.
 function _far_objects(objs, beams)
     aims = [norm(b.aim) for b in beams if b.power > 0]
     isempty(aims) && return String[]
@@ -473,46 +489,53 @@ end
                              display_only = :far, spawn = sess.spawn[], done = () -> nothing)
         -> sess
 
-Replace the design with a VisRad workspace's (`read_visrad_workspace`): a custom target
-whose parts are the workspace's objects (`:visrad` parts: each keeps its place, albedo
-and conversion; CAD windings are repaired and surfaces remeshed to the target's element
-size), in one assembly named after the file (its frame at TCC, the objects placed in it,
-so moving the assembly moves them all: [`add_assembly!`](@ref)), and the workspace's
-beams, in their clusters as groups, switched on where VisRad delivers power. The beams
-whose red (1ω) or green (2ω) cone is on in VisRad take part with that light
-([`set_participation!`](@ref)), and the unconverted ratios of the drive
-([`set_unconverted_ratio!`](@ref)) are set to the fractions of the workspace
-(`visrad_unconverted`), so the 1ω checks and the unconverted deposition run on the beams
-VisRad lights. Where the fractions differ between beams the drive takes their mean
-weighted by the 3ω power, and `status` gives the range. Objects for which `include` is false (by default those VisRad
-leaves out of both its laser and radiosity calculations) are imported but left out of
-the calculations, drawn as ghosts. The workspace becomes the template of
-[`export_visrad_workspace`](@ref), and the drive deposits with VisRad's beam model and
-the workspace's parameters (`visrad_profile`; [`set_beam_model!`](@ref) switches back).
+Replace the design with the target and beams of a VisRad workspace
+(`read_visrad_workspace`).
 
-CAD workspaces bring the mounting hardware along: parts of 10⁵ facets reaching tens of
-mm from the target, which would take most of the elements (and the x-ray view factors
-out of reach, see [`radiation_size`](@ref)) and tens of seconds of remeshing. With
-`display_only = :far` (the default) a CAD part that reaches farther from TCC than twice
-the farthest aim point of the beams VisRad fires is left out of the calculations too,
-drawn from its file's facets; `status` names these parts, and
-[`include_components!`](@ref) or *Include in calculations* puts one back (laser,
-clearance and the x-ray drive then see it). `display_only = :none` follows only the
-VisRad flags.
+- Each workspace object becomes a `:visrad` part of a custom target. Each part keeps its
+  position, albedo, and conversion. CAD windings are repaired, and CAD surfaces are
+  remeshed to the target element size.
+- All parts form one assembly named after the file ([`add_assembly!`](@ref)). The
+  assembly frame is at TCC, and the objects are placed in it, so moving the assembly
+  moves all of them.
+- Workspace beams are grouped by their VisRad clusters and enabled where VisRad
+  delivers power.
+- Beams whose red (1ω) or green (2ω) cone is on in VisRad participate with that light
+  ([`set_participation!`](@ref)). The drive's unconverted ratios
+  ([`set_unconverted_ratio!`](@ref)) are set to the workspace fractions
+  (`visrad_unconverted`), so the 1ω checks and the unconverted deposition run on the
+  beams that VisRad lights. Where the fractions differ between beams, the drive uses
+  their mean weighted by the 3ω power, and `status` gives the range.
 
-Reading a CAD workspace and remeshing its parts takes seconds, so with `spawn` (a
-window sets it) the file is read and the parts meshed on worker threads, with progress
-in `meshing`, and the design is replaced on the GUI thread when it is ready (then
-`done()` runs); a later import supersedes one in progress. Errors are reported in
-`status` then. Inline (`spawn = false`) the import completes before returning and
-throws `ArgumentError` for a workspace it cannot use.
+Objects for which `include` is false are imported but excluded from the calculations
+and drawn as ghosts. By default, these are the objects that VisRad excludes from both
+its laser and radiosity calculations. The workspace becomes the template for
+[`export_visrad_workspace`](@ref). The drive deposits with the VisRad beam model and the
+workspace parameters (`visrad_profile`), and [`set_beam_model!`](@ref) switches back.
+
+CAD workspaces include the mounting hardware, with parts of 10⁵ facets that reach tens
+of mm from the target. These parts would account for most of the elements, put the
+x-ray view factors out of reach (see [`radiation_size`](@ref)), and take tens of
+seconds to remesh. With `display_only = :far`, the default, a CAD part that reaches
+farther from TCC than twice the farthest aim point among beams that VisRad fires is
+also excluded and drawn from its file facets. `status` lists these parts, and
+[`include_components!`](@ref) or *Include in calculations* restores one, so the laser,
+clearance, and x-ray drive calculations include it. With `display_only = :none`, only
+the VisRad flags apply.
+
+Loading a CAD workspace and remeshing its parts takes seconds. With `spawn`, which a
+window sets, the file is loaded and the parts are meshed on worker threads, with
+progress in `meshing`. The design is replaced on the GUI thread when it is ready, and
+then `done()` runs. A later import supersedes one in progress, and errors are reported
+in `status`. Inline (`spawn = false`), the import completes before returning and throws
+`ArgumentError` for an unusable workspace.
 """
 Base.@nospecializeinfer function import_visrad_workspace!(
         sess::DesignSession, path::AbstractString;
         @nospecialize(include = o -> o.radiosity || o.laser), display_only::Symbol = :far,
         spawn::Bool = sess.spawn[], @nospecialize(done = () -> nothing))
-    # one compiled copy serves every `include` and `done` (a window's, a script's): the
-    # body is long, and specialized on each closure it took 0.8 s to compile per caller
+    # One compiled copy serves every `include` and `done`, from a window or a script. The
+    # body is long, and specializing it on each closure took 0.8 s to compile per caller.
     display_only in (:far, :none) || throw(ArgumentError("display_only must be :far or :none"))
     path = abspath(String(path))
     ts = sess.target
@@ -528,15 +551,15 @@ Base.@nospecializeinfer function import_visrad_workspace!(
         isempty(supported) && throw(ArgumentError("$file has no target components Briareus reads"))
         any(include, supported) ||
             throw(ArgumentError("VisRad includes none of the workspace's objects in its calculations"))
-        # one assembly of the objects, named after the file, its frame at TCC (an object
-        # named capsule is the observed surface, as VisRad workspaces name it)
+        # Group the objects in one assembly named after the file, with its frame at TCC.
+        # An object named capsule is the observed surface, following the VisRad naming.
         asm = _free_identifier(first(splitext(file)), Set{Symbol}(Symbol(o.name) for o in supported), "workspace")
         parts = [[PartSpec(:visrad; name = Symbol(o.name), file = path, object = o.name,
                            values = Dict(:albedo => o.albedo, :conversion => o.conversion),
                            observed = o.name == "capsule", frame = asm, assembly = asm)
                   for o in supported]; PartSpec(:assembly; name = asm)]
-        # the components of objects VisRad leaves out are left out of the calculations,
-        # and so (by default) is CAD hardware far from where the beams point
+        # Exclude the components of objects that VisRad excludes and, by default, CAD
+        # hardware far from the beam aim points.
         names = Set{Symbol}(n for o in supported if !include(o) for n in visrad_component_names(o))
         far = display_only === :far ? _far_objects(filter(include, supported), ws.beams) : String[]
         length(far) < count(include, supported) || (far = String[])
@@ -556,7 +579,7 @@ Base.@nospecializeinfer function import_visrad_workspace!(
             return
         end
         (; ws, parts, names, far, built, profile) = out.value
-        # a target edit while the worker ran: build again from the current settings
+        # After a target edit during the worker run, build again from the current settings.
         same = ts.mesh[] == mesh
         if !_try_build!(ts; parts, excluded = names,
                         prebuilt = same ? built : nothing)
@@ -565,11 +588,11 @@ Base.@nospecializeinfer function import_visrad_workspace!(
             return
         end
         clear_design!(sess)                       # clears the previous design's results
-        # the workspace's assembly is shown open in the model tree
+        # The model tree shows the workspace assembly expanded.
         _assign!(sess.view.expanded, union(sess.view.expanded[], ("assembly:" * String(parts[end].name),)))
         bs = ws.beams
-        # VisRad's red (1ω) and green (2ω) cones: the beams that carry them take part, at
-        # the workspace's fraction of the 3ω power
+        # Beams with a VisRad red (1ω) or green (2ω) cone participate with that light, at
+        # the workspace fraction of the 3ω power.
         uc = visrad_unconverted(ws)
         set_beams!(sess.beams, bs; preset = :custom, enabled = [b.power > 0 for b in bs],
                    cluster = Symbol[b.group for b in bs],
@@ -577,21 +600,22 @@ Base.@nospecializeinfer function import_visrad_workspace!(
         ucnote = _set_visrad_ratio!(sess.drive, uc, bs)
         sess.beams.path[] = path
         sess.visrad_source[] = path
-        # a CAD assembly's drive runs on its cavity around TCC (outer faces and mounting
-        # hardware out of the view factors)
+        # A CAD assembly's drive runs on its cavity around TCC, which excludes outer faces
+        # and mounting hardware from the view factors.
         set_cavity!(sess.drive, any(o -> o.kind === :mesh, ws.objects); point = (0.0, 0.0, 0.0),
                     films = Symbol[])
-        # deposit as VisRad does, with the workspace's envelopes and focal length
+        # Deposit with the VisRad beam model, using the workspace envelopes and focal length.
         set_beam_model!(sess.drive, :visrad; profile)
-        # VisRad workspaces list every port: draw the beams that fire when most do not
+        # VisRad workspaces list every port, so draw only firing beams when most beams are off.
         _assign!(sess.view.show_off, 2 * count(sess.beams.enabled[]) >= length(bs))
-        # the cutaway cuts every component of an imported design (its names are VisRad's)
+        # The cutaway applies to every component of an imported design, whose component
+        # names come from VisRad.
         obs = observed_name(ts)
         set_cut!(sess.view; components = [n for n in surface_names(ts.target[]) if n !== obs])
         sess.status[] = "imported $file: $(length(parts) - 1) objects, $(length(bs)) beams" *
                         (isempty(far) ? "" :
-                         "; drawn only, far from the target (Include in calculations puts one back " *
-                         "for the laser, clearance and drive): " * join(far, ", ")) *
+                         "; drawn only, far from the target (Include in calculations restores one " *
+                         "for the laser, clearance, and drive): " * join(far, ", ")) *
                         ucnote * _radiation_note(sess)
         done()
     end
@@ -603,10 +627,11 @@ Base.@nospecializeinfer function import_visrad_workspace!(
     return sess
 end
 
-# Set the unconverted ratios of the drive from those of a workspace (`visrad_unconverted`).
-# The drive holds one ratio per color for all beams, so beams whose ratios differ get the
-# mean weighted by their 3ω power, which keeps the unconverted power of the color; the
-# returned note for the status line says so. A color no beam carries keeps its ratio.
+# Set the drive's unconverted ratios from the workspace ratios (`visrad_unconverted`).
+# The drive stores one ratio per color for all beams, so beams with differing ratios get
+# their mean weighted by the 3ω power, which preserves the unconverted power in that
+# color. The returned status-line note reports this. A color that no beam carries keeps
+# its current ratio.
 function _set_visrad_ratio!(dr::DriveState, uc, beams)
     r = collect(dr.unconverted_ratio[])
     note = ""
@@ -628,18 +653,17 @@ end
 """
     visrad_parity(sess::DesignSession) -> Union{Nothing,Vector{Float64}}
 
-The absorbed laser intensity of the drive less the deposition that the imported VisRad
-workspace saves (W/cm²), per element of the drive scenario, for the coloring
-`:visrad_residual`. The window meshes the objects of a workspace again, so the VisRad
-values are resampled onto the mesh of the window (`Briareus.visrad_residuals` with
-`resample = true`): the comparison holds for the objects that stand where the workspace
-placed them. An element of an object without saved power sources is `NaN`, and so is
-every element of an object whose VisRad element order is not established, such as a
-hohlraum.
+Return the drive's absorbed laser intensity minus the deposition saved in the imported
+VisRad workspace (W/cm²), per drive-scenario element, for the `:visrad_residual`
+coloring. The window remeshes the workspace objects, so the VisRad values are resampled
+onto the window mesh (`Briareus.visrad_residuals` with `resample = true`). The
+comparison is valid for objects that remain where the workspace placed them. Elements
+of an object without saved power sources are `NaN`, as are all elements of an object
+whose VisRad element order is not established, such as a hohlraum.
 
-`nothing`, with the reason in `sess.status`, when the design does not come from a
-workspace, the drive is not computed, or the workspace saves no deposition for the parts
-of the drive.
+The function returns `nothing`, with the reason in `sess.status`, when the design does
+not come from a workspace, the drive is not computed, or the workspace has no saved
+deposition for the drive parts.
 """
 function visrad_parity(sess::DesignSession)
     (isempty(sess.visrad_source[]) || sess.drive.result[] === nothing) && return nothing
@@ -652,13 +676,13 @@ function visrad_parity(sess::DesignSession)
     return to_Wcm2.(r.residual)
 end
 
-# The last comparison with VisRad, by drive result and workspace file: the resampling
-# searches the VisRad triangles for every element, so it is done once per drive.
+# The last VisRad comparison, keyed by drive result and workspace file. The resampling
+# searches the VisRad triangles for every element, so it runs once per drive.
 const _VISRAD_COMPARISON = Ref{Any}(nothing)
 
-# The resampled laser residuals of the drive against the workspace of the design
-# (`Briareus.visrad_residuals`), or `nothing` without a workspace, a drive or saved
-# power sources.
+# Return the drive's resampled laser residuals against the design workspace
+# (`Briareus.visrad_residuals`), or `nothing` without a workspace, drive, or saved power
+# sources.
 function _visrad_comparison(sess::DesignSession)
     src = sess.visrad_source[]
     res = sess.drive.result[]
@@ -682,12 +706,13 @@ end
 """
     visrad_parity_rows(sess::DesignSession) -> Vector{NamedTuple}
 
-The summary of the comparison of the drive with the deposition that the imported VisRad
-workspace saves, one row per compared object, as the Drive tab shows it (the `objects`
-of `Briareus.visrad_residuals` with `resample = true`): `object`, the absorbed laser
-power of both sides (TW), and the area-weighted rms, largest difference and correlation
-of the absorbed flux, the first two as fractions of the VisRad mean. Empty when
-[`visrad_parity`](@ref) has nothing to compare.
+Return the Drive tab's summary comparing the drive with the deposition saved in the
+imported VisRad workspace, with one row per compared object. The rows are the `objects`
+from `Briareus.visrad_residuals` with `resample = true`. Each row contains `object`,
+the absorbed laser power on both sides (TW), and the absorbed-flux statistics: the
+area-weighted rms, largest difference, and correlation. The rms and largest difference
+are fractions of the VisRad mean. The result is empty when [`visrad_parity`](@ref) has
+nothing to compare.
 """
 function visrad_parity_rows(sess::DesignSession)
     r = _visrad_comparison(sess)
@@ -698,10 +723,10 @@ end
 """
     export_visrad_workspace(sess::DesignSession, path) -> path
 
-Write the design's beams (pointing, focus, power, on/off) into a copy of the VisRad
-workspace the design was imported from ([`import_visrad_workspace!`](@ref)), with
-`write_visrad_workspace`: VisRad's target components, frames, spots and settings stay
-as they were. Disabled beams are written off.
+Write the design beams (pointing, focus, power, and on/off state) into a copy of the
+source VisRad workspace ([`import_visrad_workspace!`](@ref)) with
+`write_visrad_workspace`. The VisRad target components, frames, spots, and settings are
+unchanged. Disabled beams are written as off.
 """
 function export_visrad_workspace(sess::DesignSession, path::AbstractString)
     src = sess.visrad_source[]
@@ -715,12 +740,12 @@ end
 """
     export_target_stl(sess::DesignSession, path; binary = true, apertures = true) -> path
 
-Write the design's target as an STL file in millimeters (`Briareus.write_stl`): the
-components in the calculations (those left out are not written), each triangle wound
-toward its radiating side. Binary STL by default; `binary = false` writes ASCII STL with
-one named solid per component, which `read_stl_solids` (or a CAD tool) reads back as
-parts. Apertures (entrance holes, open windows) are written as separate solids unless
-`apertures = false`.
+Write the design target as an STL file in millimeters (`Briareus.write_stl`). Only the
+components in the calculations are written, and each triangle is wound toward its
+radiating side. The file is binary STL by default. With `binary = false`, the function
+writes ASCII STL with one named solid per component, which `read_stl_solids` or a CAD
+tool imports as parts. Apertures (entrance holes and open windows) are written as
+separate solids unless `apertures = false`.
 """
 function export_target_stl(sess::DesignSession, path::AbstractString; binary::Bool = true,
                            apertures::Bool = true)
@@ -735,14 +760,18 @@ end
 """
     export_results(sess::DesignSession, dir) -> Vector{String}
 
-Write the current drive's results to the folder `dir` for postprocessing
-(`Briareus.write_results`: per-element laser and x-ray fields, per-component and per-beam
-power, the capsule flux's Legendre and Y_lm modes, a summary) and the design that
-produced them (`session.briar.toml`, see [`save_session`](@ref)). With a current drive
-history its results follow ([`export_history`](@ref): the drive, the energy and each
-recorded diagnostic against time, the fields per element and step, the imagers'
-images), and the image in the image view when there is one. The drive must be computed
-and current; disabled beams appear at zero power. Returns the files written.
+Write the current drive results to the folder `dir` for postprocessing.
+
+- `Briareus.write_results` output: per-element laser and x-ray fields, per-component and
+  per-beam power, capsule-flux Legendre and Y_lm modes, and a summary.
+- Design file that produced them (`session.briar.toml`, see [`save_session`](@ref)).
+- Drive history results ([`export_history`](@ref)), when the history is current. These
+  are the drive, energy, and each recorded diagnostic against time, the fields per
+  element and step, and the imager images.
+- Image-view image, when there is one.
+
+The drive must be computed and current, and disabled beams appear at zero power. The
+function returns the paths of the written files.
 """
 function export_results(sess::DesignSession, dir::AbstractString)
     dr = sess.drive

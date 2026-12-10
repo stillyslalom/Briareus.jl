@@ -170,8 +170,9 @@ function _node_component(sess, id)
 end
 _node_beam_names(sess, id) = [sess.beams.beams[][i].name for i in node_beams(sess.beams, id)]
 
-# The NIF quads the tree's Split and Merge commands act on for the nodes acted on by a
-# menu on `id`: how many are held as one beam, and how many as their four beams.
+# Count the NIF quads that the tree's Split and Merge commands would change for the nodes
+# that a menu on `id` acts on. Return the number listed as one beam and the number listed
+# as their four beams.
 function br_node_quads(id)
     sh = current_presenter()
     sh === nothing && return [0, 0]
@@ -180,10 +181,11 @@ function br_node_quads(id)
     isempty(idx) && return [0, 0]
     return [length(Controllers.quads_to_split(bt, idx)), length(Controllers.quads_to_merge(bt, idx))]
 end
-# What the tree's row menu needs for the rows a menu on `id` acts on, as integers: whether
-# they are shown and included in the calculations (`br_node_flags`), the quads to split
-# and to merge (`br_node_quads`), whether the row is a hohlraum piece that can take a
-# role, its role (an index into `PIECE_ROLES`, from 0) and whether each role is allowed.
+# Return the state that the tree's row menu needs for the rows that a menu on `id` acts on,
+# as integers. The entries are the show and include flags (`br_node_flags`), the quad
+# counts to split and merge (`br_node_quads`), whether the row is a hohlraum piece that
+# accepts a role, its role (an index into `PIECE_ROLES`, from 0), and whether each role is
+# allowed.
 function br_node_menu(id)
     sh = current_presenter()
     sh === nothing && return [fill(0, 6 + length(PIECE_ROLES)); -1; 0]
@@ -247,8 +249,8 @@ end
 # Showing an invisible component makes it opaque; another mode is kept.
 _show_component!(v, c, on) = on ? (display_mode(v, c) === :invisible && set_display!(v, c, :opaque)) :
                                   set_display!(v, c, :invisible)
-# Display mode of the components among the nodes acted on (the tree's or Properties'):
-# a part's or an assembly's every component.
+# Set the display mode of the components under the nodes acted on in the tree or in
+# Properties, which for a part or an assembly means every component it contains.
 function br_set_display(id, mode)
     _with_shell() do sh
         m = mode isa Real ? DISPLAY_MODES[round(Int, mode) + 1] : _sym(mode)
@@ -256,8 +258,9 @@ function br_set_display(id, mode)
         isempty(cs) || set_display!(sh.sess.view, cs, m)
     end
 end
-# A dot of the beam matrix: `row` "use" (takes part in the calculations) or "draw", of
-# `harmonic` 1, 2 or 3, for the beams under the nodes acted on (every beam for "beams").
+# Set a dot in the beam matrix for the beams under the nodes acted on, or for every beam
+# on the "beams" node. `row` is "use" (participation in the calculations) or "draw", and
+# `h` is the harmonic 1, 2, or 3.
 function br_beam_dot(id, row, h, on)
     _with_shell() do sh
         sess = sh.sess
@@ -306,8 +309,8 @@ function br_tree_on(id, on)
         elseif kind === :beams
             Controllers._assign!(sess.beams.enabled, fill(on, length(sess.beams.beams[])))
         elseif kind in (:comp, :part, :window, :assembly)
-            # every selected component when the box is on a selected one (a part's or an
-            # assembly's every component)
+            # When the box belongs to a selected node, act on every selected component,
+            # including every component of a selected part or assembly.
             for n in _acted_nodes(sh, id), c in node_components(sess, n)
                 _show_component!(sess.view, c, on)
             end
@@ -315,7 +318,8 @@ function br_tree_on(id, on)
     end
 end
 # Target
-# File ▸ New target: only a starter, with the beams of its facility ("empty" for no parts).
+# File ▸ New target starts from a starter with its facility beams. The starter "empty"
+# starts a design without parts.
 function br_new_target(starter)
     _with_shell() do sh
         s = _sym(starter)
@@ -325,8 +329,9 @@ function br_new_target(starter)
                            "new target: " * STARTER_LABELS[s] * ", " * Controllers.beams_label(sh.sess.beams)
     end
 end
-# The frame of the selection, where Insert places a starter: a part's, a piece's (its
-# part's piece frame), a window's, an assembly's; TCC otherwise.
+# Return the selection's frame, where Insert places a starter. For a selected part,
+# window, or assembly it is that node's frame, and for a piece it is the piece frame in its
+# part. Without such a selection it is TCC.
 function _selected_frame(sess)
     ts = sess.target
     kind, key = selection_kind(sess.view.selection[])
@@ -468,8 +473,9 @@ function br_part_flag(flag, on)
         end
     end
 end
-# A frame's name in the menus: TCC's label, a user frame's, a part's name, or a piece
-# frame's (part ▸ piece). `ts`: the design the names belong to (the window's by default).
+# Return a frame's name in the menus: the TCC label, a user frame name, a part name, or a
+# piece frame name (part ▸ piece). `ts` is the design that contains the frames, which is
+# the window's design by default.
 function _frame_label(f::Symbol, ts = (sh = current_presenter(); sh === nothing ? nothing : sh.sess.target))
     haskey(FRAME_LABELS, f) && return FRAME_LABELS[f]
     s = String(f)
@@ -721,10 +727,11 @@ function br_step_choice(k, key, index)
     end
 end
 
-# The move row: the frame (index into `moveFrames`) and axis (0 x, 1 y, 2 z) it moves
-# along, and the step as text.
+# The move row sets the frame of motion (an index into `moveFrames`), the axis (0 x, 1 y,
+# 2 z), and the step as text.
 br_move_frame(index) = _with_shell(sh -> (sh.shown["_moveFrameName"] = _move_frame_choices(sh.sess)[Int(index)+1]))
-# The frame the move row moves along: the chosen one while the design has it, else the chamber's.
+# Return the frame of motion for the move row: the chosen frame if the design has it, or
+# the chamber otherwise.
 function _move_frame(sh)
     f = get(sh.shown, "_moveFrameName", :tcc)
     return f in _move_frame_choices(sh.sess) ? f : :tcc
@@ -784,12 +791,14 @@ function _triad_drag(kind, axis, amount, second)
         num(amount, handle[1] === :turn ? "the angle" : "the move")
     return handle, a
 end
-# What a triad drag would do, without an edit, for a consumer that previews the drag:
-# `ok`, a `text` that describes the drag or states why the design rejects it, whether the
-# amount is nonzero (`moved`), the rigid `moves` of the components (`triad_moves`: the
-# component names and a `matrix` of 12 numbers, the rotation's columns and then the
-# translation), and the new `aims` of the beams that aim in a moved frame. The arguments
-# are those of `br_triad_move`.
+# Preview a triad drag without an edit, for a consumer that draws the preview. The
+# arguments are the same as for `br_triad_move`. The reply has these entries.
+# - `ok` and `text`, a description of the drag or the reason the design rejects it
+# - `moved`, whether the amount is nonzero
+# - `moves`, the rigid component moves from `triad_moves`
+# - `aims`, the new aim points of beams that aim in a moved frame
+# Each move has the component names and a `matrix` of 12 numbers, which are the rotation
+# columns followed by the translation.
 function br_triad_preview(part, kind, axis, amount, second = 0)
     sh = current_presenter()
     sh === nothing && return nothing
@@ -938,7 +947,7 @@ function br_add_port_frame(index)
                                  p.name, q.name, q.theta, q.phi)
     end
 end
-# Draw the axes of the frame of node `id` (a user frame; "" for the selection's).
+# Draw the frame axes for node `id`, a user frame, or for the selection when `id` is "".
 function br_set_triad(id, on)
     _with_shell() do sh
         kind, key = selection_kind(isempty(String(id)) ? sh.sess.view.selection[] : String(id))
@@ -1019,13 +1028,14 @@ function br_tf_create()
         _refresh_transform!(sh)
     end
 end
-# Remove every selected part, assembly, frame and window, as one edit (`remove_nodes!`).
+# Remove all selected parts, assemblies, frames, and windows as a single undoable edit
+# (`remove_nodes!`).
 function br_remove_selected()
     _with_shell() do sh
         sess = sh.sess
         r = Controllers.remove_nodes!(sess)
         if isempty(r.removed)
-            sess.status[] = r.ok ? "nothing to remove: select parts, assemblies, frames or windows (a piece can be hidden)" :
+            sess.status[] = r.ok ? "nothing to remove: select parts, assemblies, frames, or windows (a piece can be hidden)" :
                             "not removed: " * sess.target.error[]
             return
         end
@@ -1042,14 +1052,14 @@ br_set_grouping(by) = _with_shell(sh -> set_grouping!(sh.sess.beams, _sym(by)))
 function br_edit_beam(row, field, text)
     _with_shell() do sh
         k = round(Int, row)
-        # a rejected edit leaves the beams unchanged: re-send the row so the field
-        # shows the kept value again
+        # A rejected edit leaves the beams unchanged, so re-send the row for the field
+        # to show the unchanged value again.
         edit_beams!(sh.sess.beams, k, _sym(field), string(text)) ||
             _resend_row!(sh, :beamModel, k)
     end
 end
 br_set_beam_on(row, on) = _with_shell(sh -> set_enabled!(sh.sess.beams, round(Int, row), Bool(on)))
-# Edit every selected beam (a group, quad, beam or Ctrl-selected set) at once.
+# Edit all selected beams together: a group, quad, beam, or Ctrl-selected set.
 function br_edit_node(field, text)
     _with_shell() do sh
         idx = selected_beams(sh.sess)
@@ -1136,8 +1146,9 @@ function _reselect_quads!(sh, ids, quads, split::Bool)
     return
 end
 split_at(key) = split(key, '@'; limit = 2)
-# Split the NIF quads held as one beam under the nodes acted on (`id`; "": the selected
-# beams) into their four beams, or merge those held as four, in one edit.
+# Split the NIF quads listed as one beam under the nodes acted on into their four beams,
+# or merge the quads listed as four beams, in a single edit. With `id` set to "", the
+# command acts on the selected beams.
 function br_split_quads(id)
     _with_shell() do sh
         sess = sh.sess
@@ -1225,7 +1236,7 @@ br_export_summary(url) = _visrad_io(export_visrad_summary, url, "wrote the VisRa
 br_run_task(id) = _with_shell(sh -> (k = _sym(id); run_task!(sh.sess, k); k === :sweep && request_tab("sweep")))
 # Drive
 br_build() = br_run_task("drive")
-# An x-ray image seen along the 3D view's direction, framing what the view frames.
+# Compute an x-ray image along the 3D view direction, with the same framing as the view.
 function br_xray_image()
     _with_shell() do sh
         c = _camera(sh)
@@ -1301,17 +1312,18 @@ br_export_visrad_workspace(url) = _with_shell(sh -> export_visrad_workspace(sh.s
 br_export_results(url) = _with_shell(sh -> export_results(sh.sess, _url_to_path(String(url))))
 br_export_stl(url) = _with_shell(sh -> export_target_stl(sh.sess, _url_to_path(String(url))))
 br_export_script(url) = _with_shell(sh -> write_session_script(_url_to_path(String(url)), sh.sess))
-# The retune's errors show in its dialog, where it was asked for.
+# Retune errors appear in the retune dialog, which started the run.
 function br_retune(table, out, by, cap, stay, on, target, level, load)
     _with_shell() do sh
         try
-            # what the retune holds (`auto`: the first the design offers), and the level in
-            # its units (a capsule's Tᵣ, else TW/mm²)
+            # Find the quantity that the retune keeps constant (`auto` takes the first that
+            # the design offers) and parse the level in its units: a capsule Tᵣ, or TW/mm²
+            # otherwise.
             qs = Controllers._retune_quantities(sh.sess)
             which = _sym(on)
             k = which === :auto ? (isempty(qs) ? nothing : 1) : findfirst(q -> q.on === which, qs)
             lv = k === nothing ? nothing : Controllers._retune_level(qs[k].kind, String(level))
-            # (the reference table's cone and quad columns as the loaded pulses' are read)
+            # Read the reference table's cone and quad columns in the loaded pulses' unit.
             retune_to_reference!(sh.sess, _url_to_path(String(table)), _url_to_path(String(out));
                                  by = _sym(by), unit = Controllers._pulse_unit(sh.sess),
                                  cap = Controllers._parse_number(cap, "the power limit"; positive = true),
@@ -1328,12 +1340,13 @@ end
 # A click on a beam-table header sorts the display of the rows by that column.
 br_sort_beams(key) = _with_shell(sh -> sort_beam_rows!(sh.sess.view, _sym(key)), _DIRTY_OBSERVED)
 br_time_pulses(url) = _with_shell(sh -> load_pulses!(sh.sess, _url_to_path(String(url))))
-# A pulse table's cone or quad columns as powers per "quad" or per "beam".
+# Read a pulse table's cone or quad columns as powers per "quad" or per "beam".
 br_time_unit(unit) = _with_shell(sh -> set_pulse_unit!(sh.sess, _sym(unit)))
-# Fire the beams with a published pulse shape (a `PULSE_SHAPES` key; N221204's without one).
+# Fire the beams with a published pulse shape, given as a `PULSE_SHAPES` key. The default
+# is the N221204 shape.
 br_time_shape(key = "n221204") = _with_shell(sh -> use_pulse_shape!(sh.sess, _sym(key)))
-# What the 3D view shows: "history" (the drive history at the step shown last, or its
-# last) or "beams" (the drive at the powers set on the beams).
+# Set the 3D view content. "history" shows the drive history at the step shown last, or at
+# its last step, and "beams" shows the drive at the beam powers.
 function br_time_mode(mode)
     _with_shell(_DIRTY_OBSERVED) do sh
         sess = sh.sess
@@ -1482,8 +1495,8 @@ br_tl_view(kind) = _with_shell(sh -> talis_view!(sh.sess, _sym(kind)))
 br_tl_start() = br_run_task("talis")
 br_tl_cancel() = _with_shell(sh -> cancel_talis!(sh.sess))
 br_tl_export(url) = _with_shell(sh -> export_talis(sh.sess.talis, _url_to_path(String(url))))
-# File ▸ Export writes the 1ω review report: the HTML page, the CSV table, and one SVG
-# slice per approach, as `briareus review-1w` does.
+# File ▸ Export writes the 1ω review report as `briareus review-1w` does: an HTML page, a
+# CSV table, and one SVG slice per approach.
 function br_tl_review(url)
     _with_shell() do sh
         dir = _url_to_path(String(url))
@@ -1595,7 +1608,7 @@ end
 function br_cut_through_selected()
     _with_shell() do sh
         name = selected_component(sh.sess)
-        name === nothing && throw(ArgumentError("select a component, window or part to cut through"))
+        name === nothing && throw(ArgumentError("select a component, window, or part to cut through"))
         Controllers.await_target!(sh.sess.target)
         v = sh.sess.view
         cut_through_component!(v, sh.sess.target.target[], name)
@@ -1612,7 +1625,7 @@ function br_cut_line(theta, phi, from_selected, rotation)
         origin = (0.0, 0.0, 0.0)
         if Bool(from_selected)
             name = selected_component(sh.sess)
-            name === nothing && throw(ArgumentError("select a component, window or part for the line's origin"))
+            name === nothing && throw(ArgumentError("select a component, window, or part for the line's origin"))
             Controllers.await_target!(sh.sess.target)
             origin = Tuple(component_plane(sh.sess.target.target[], name)[1])
         end

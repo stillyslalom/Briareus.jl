@@ -1,9 +1,10 @@
-# The headless commands of `briareus`: a design file in, a report or a packet out, with
-# no window and no graphics context. Each command loads the design into a session as the
-# window does and calls one core function of Briareus on it, so a script gets the same
-# numbers from `Briareus.talis_check`, `Briareus.omega1_review`, `Briareus.roe_scan` and
-# `Briareus.design_diff`. The optimization runs as the Optimize page of the window runs
-# it, with the settings saved in the design.
+# This file defines the headless `briareus` commands. Each command reads a design file
+# and writes a report or a packet, without a window or a graphics context. A command
+# loads the design into a session in the same way as the window and calls one core
+# Briareus function on it, so a script gets the same numbers from `Briareus.talis_check`,
+# `Briareus.omega1_review`, `Briareus.roe_scan`, and `Briareus.design_diff`. The
+# optimization runs in the same way as the Optimize page, with the settings saved in the
+# design.
 
 const USAGE = """
 usage:
@@ -16,13 +17,13 @@ usage:
   briareus talis <design> --out report.csv [--json]
                                               the TaLIS checks as CSV (and JSON); exit code 2 when a check fails
   briareus review-1w <design> --out dir/ [--threshold 1.0] [--json]
-                                              the 1ω review packet: HTML, CSV and one SVG slice per tight pair
-  briareus roe <design> --out dir/ [--json]   the beam rules of engagement: HTML, CSV, Markdown and port map
+                                              the 1ω review packet: HTML, CSV, and one SVG slice per tight pair
+  briareus roe <design> --out dir/ [--json]   the beam rules of engagement: HTML, CSV, Markdown, and port map
   briareus diff <reference> <design> --out dir/ [--json]
-                                              what changed between two designs: parts, beams, TaLIS margins, physics
+                                              the changes between two designs in parts, beams, TaLIS margins, and physics
   briareus optimize <design> --out dir/ [--json]
                                               the optimization saved in the design: the optimized session, its
-                                              pointing as a VisRad SST file and, for a workspace, a copy of it
+                                              pointing as a VisRad SST file, and a copy of the workspace for a workspace
 <design> is a saved session (.briar, .briar.toml) or a VisRad workspace (.vrw).
 """
 
@@ -99,7 +100,7 @@ function _talis_inputs(sess::DesignSession)
     :talis in session_tasks(sess) || return "the TaLIS rules apply to NIF beams, and this design is not on NIF"
     beams = active_beams(sess.beams)
     isempty(beams) && return "no beams are enabled"
-    isempty(sess.talis.capture[]) && return "no capture component: choose the components the beams land on and save the design"
+    isempty(sess.talis.capture[]) && return "no capture component: choose the components that the beams strike and save the design"
     return (; target = sess.target.target[], beams, kw = talis_kwargs(sess.talis, sess.review))
 end
 
@@ -139,13 +140,17 @@ end
     roe_command(sess::DesignSession, out; json = false, title = "Beam rules of engagement")
         -> (; report, criteria, notes, paths)
 
-The `briareus roe` command on a session: the drive scenario of the session
-([`build_scenario!`](@ref)), the criteria that `Briareus.roe_default_criteria` selects
-from it and the foils of the design, `Briareus.roe_scan` over the beams with power (a NIF
-quad held as one beam stands for its four beams, [`roe_stands_for`](@ref)), and the
-packet written into the folder `out` (`Briareus.write_roe_packet`). `notes` gives
-the criteria used and why. A design whose scenario cannot be built, or whose beams land
-on nothing, throws an `ArgumentError`.
+Run the `briareus roe` command on a session.
+
+1. Build the session drive scenario ([`build_scenario!`](@ref)).
+2. Select criteria with `Briareus.roe_default_criteria` from the scenario and the design
+   foils.
+3. Run `Briareus.roe_scan` over the beams with power. A NIF quad listed as one beam
+   represents its four beams ([`roe_stands_for`](@ref)).
+4. Write the packet into the folder `out` (`Briareus.write_roe_packet`).
+
+`notes` lists the criteria used and the reason for each. A design whose scenario cannot
+be built, or whose beams strike no surface, throws an `ArgumentError`.
 """
 function roe_command(sess::DesignSession, out::AbstractString; json::Bool = false,
                      title::AbstractString = "Beam rules of engagement")
@@ -166,11 +171,11 @@ end
     diff_command(a::DesignSession, b::DesignSession, out; names = ("reference", "current"), json = false,
                  title = "Design diff") -> (; diff, paths)
 
-The `briareus diff` command on two sessions: `Briareus.design_diff` of the targets and
-enabled beams, written into the folder `out` (`Briareus.write_design_diff`). The TaLIS
-rows are compared when the rules apply to both designs, each checked with the settings
-saved in it, and the physics when the drive of both can be computed. A comparison that
-is left out is named in `notes` of the result.
+Run the `briareus diff` command on two sessions. The command writes `Briareus.design_diff`
+of the targets and enabled beams into the folder `out` (`Briareus.write_design_diff`).
+The TaLIS rows are compared when the rules apply to both designs, each checked with its
+saved settings. The physics is compared when the drive of both designs can be computed.
+The result's `notes` lists each omitted comparison.
 """
 function diff_command(a::DesignSession, b::DesignSession, out::AbstractString; names = ("reference", "current"),
                       json::Bool = false, title::AbstractString = "Design diff")
@@ -199,17 +204,22 @@ end
 """
     optimize_command(sess::DesignSession, out; json = false) -> (; result, paths)
 
-The `briareus optimize` command on a session: the drive of the design
-([`build_scenario!`](@ref)), the optimization of the enabled beams with the settings that
-the design saves (the objective, the free fields and their bounds, the weights and the
-keep-outs of the Optimize page, [`start_optimize!`](@ref)), and the optimum applied to
-the beams ([`accept_optimum!`](@ref)). Written into the folder `out`: the optimized
-session (`optimized.briar`), its pointing as a VisRad SST file (`pointing.csv`), a copy
-of the VisRad workspace with the optimized beams (`optimized.vrw`) when the design was
-imported from one, and with `json` a summary (`optimize.json`) of the objective before
-and after and the beams with their aims and powers. A design whose drive cannot be
-computed, or whose optimization cannot run or fails, throws an `ArgumentError` with the
-reason.
+Run the `briareus optimize` command on a session. The command computes the design drive
+([`build_scenario!`](@ref)) and optimizes the enabled beams with the saved design
+settings ([`start_optimize!`](@ref)). These settings are the Optimize page objective,
+free fields and their bounds, weights, and keep-outs. The command then applies the
+optimum to the beams ([`accept_optimum!`](@ref)) and writes these files into the folder
+`out`:
+
+- `optimized.briar`: the optimized session.
+- `pointing.csv`: its pointing as a VisRad SST file.
+- `optimized.vrw`: a copy of the source VisRad workspace with the optimized beams, when
+  the design was imported from one.
+- `optimize.json`: with `json`, a summary of the objective before and after, and of the
+  beams with their aims and powers.
+
+A design whose drive cannot be computed, or whose optimization cannot run or fails,
+throws an `ArgumentError` with the reason.
 """
 function optimize_command(sess::DesignSession, out::AbstractString; json::Bool = false)
     sess.spawn[] = false

@@ -1,5 +1,5 @@
-# This file covers the optimization and the checks of a session, the tasks, and new targets,
-# starters and removed nodes.
+# The functions in this file run a session's optimization, checks, and tasks, and handle new
+# targets, starters, and removed nodes.
 
 # ---------------------------------------------------------------- optimize
 
@@ -11,12 +11,12 @@ Optimize the enabled beams on the current scenario (see
 """
 function start_optimize!(sess::DesignSession; spawn::Bool = true)
     st = sess.optimize
-    # a group's power is one power per beam of it (`GroupPointing`'s `:power`): one power
-    # per quad only where the group's quads are held alike
+    # A group's power is one power per member beam (`GroupPointing`'s `:power`), which is one
+    # power per quad only when all the group's quads are listed the same way.
     if :power in st.fields[] && st.by[] === :group
         mixed = _mixed_quads(sess.beams)
         mixed === nothing ||
-            (st.status[] = "$mixed holds quads as one beam and as four: split or merge them all, " *
+            (st.status[] = "$mixed has quads both as one beam and as four beams: split or merge them all, " *
                            "or free the power per quad or per beam"; return sess)
     end
     if !_drive_current(sess)
@@ -24,11 +24,12 @@ function start_optimize!(sess::DesignSession; spawn::Bool = true)
         return sess
     end
     s = sess.drive.scenario[]
-    # objectives the drive cannot serve: say why and what to do, instead of a failed job
+    # For an objective that the drive cannot serve, report the cause and the remedy instead
+    # of starting a job that fails.
     foil = active_foil(sess.target)
     if st.objective[] === :irradiance
         _has_part(s.target, foil) ||
-            (st.status[] = "the foil objective needs a foil: a foil target's, or a part with the role " *
+            (st.status[] = "the foil objective needs a foil: a foil target, or a part with the role " *
                            "Backlighter foil (Properties ▸ Role)"; return sess)
     elseif s.model === nothing
         st.status[] = (st.objective[] === :face ? "the face objective" : "capsule symmetry") *
@@ -254,11 +255,12 @@ end
 """
     start_roe!(sess::DesignSession) -> sess
 
-Scan the beam rules of engagement of the session in place: the drive scenario (built
-first by [`build_scenario!`](@ref) when it is out of date) against the criteria that `Briareus.roe_default_criteria`
-selects from the observed part and the foils of the design, over the beams with power.
-The report goes to `sess.roe` and the 3D view colors the beams by tier. A design whose
-drive cannot be computed, or whose beams land on nothing, leaves the reason in
+Scan the session's beam rules of engagement in place, over the beams with power. The
+scan evaluates the drive scenario against the criteria that
+`Briareus.roe_default_criteria` selects from the observed part and the design foils.
+[`build_scenario!`](@ref) first rebuilds the scenario when it is out of date. The report
+is stored in `sess.roe`, and the 3D view colors the beams by tier. A design whose drive
+cannot be computed, or whose beams strike no surface, leaves the reason in
 `sess.roe.status` and no report. The thresholds are engineering defaults.
 """
 function start_roe!(sess::DesignSession)
@@ -306,8 +308,8 @@ end
 Return the Outages summary of a rules-of-engagement scan as lines of text. The first line
 is the list of criteria ([`roe_criterion_label`](@ref)). Each later line is for quads or
 for beams, with counts of critical units, units that need approval, and units that may
-drop. Beams that are a share of a quad held as one beam are counted as "single beams (one
-of four in a quad)" ([`roe_stands_for`](@ref)).
+drop. Beams that are a share of a quad listed as one beam are counted as "single beams
+(one of four in a quad)" ([`roe_stands_for`](@ref)).
 """
 function roe_summary(r::ROEReport)
     part(kind) = (is = [i for i in eachindex(r.units) if r.units[i].kind === kind];
@@ -567,13 +569,19 @@ end
 """
     remove_nodes!(sess::DesignSession, ids = selected_ids(sess.view)) -> NamedTuple
 
-Remove the model-tree nodes `ids` that can be removed, in one edit: parts, assemblies
-(with their contents) and user frames ([`remove_parts!`](@ref)) and diagnostic windows
-([`remove_window!`](@ref)); other nodes (pieces, beams, analyses) are skipped. Returns
-`(; removed, replaced, skipped, ok)`: the names removed, the parts that stayed and were
-placed in another frame where they are ([`replaced_parts`](@ref)), the ids skipped, and
-whether the design accepted the removal (`sess.target.error` says why not). The axes of
-a removed frame are no longer drawn, and the selection goes to the target.
+Remove the removable model-tree nodes in `ids` in a single edit. Parts, assemblies (with
+their contents), and user frames go through [`remove_parts!`](@ref), and diagnostic
+windows go through [`remove_window!`](@ref). Other nodes, such as pieces, beams, and
+analyses, are skipped. The result is `(; removed, replaced, skipped, ok)`.
+
+- `removed`: the removed names.
+- `replaced`: the remaining parts that were re-placed in another frame at their current
+  position ([`replaced_parts`](@ref)).
+- `skipped`: the skipped ids.
+- `ok`: whether the design accepted the removal. If not, `sess.target.error` gives the
+  reason.
+
+The axes of a removed frame are no longer drawn, and the selection moves to the target.
 """
 function remove_nodes!(sess::DesignSession, ids = selected_ids(sess.view))
     ts = sess.target

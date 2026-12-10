@@ -1,13 +1,23 @@
-# What the window shows: the coloring of the 3D view, the beam drawing (the beams whose
-# 1ω, 2ω and 3ω light is drawn), the display mode of each component, the cutaway, the
-# selection, and the model tree (target components, beams by cone and quad, analyses)
-# with its expanded nodes. This file uses no GL; the canvas reads this state.
+# This file stores the window's display state:
+#
+# - 3D-view coloring
+# - beam drawing, which sets the beams whose 1ω, 2ω, and 3ω light is drawn
+# - display mode per component
+# - cutaway and selection
+# - model tree (target components, beams by cone and quad, and analyses) and its
+#   expanded nodes
+#
+# The file uses no GL, and the canvas renders from this state.
 
 """
-What the 3D view colors the target by: `:component`, a drive field (see
-[`DRIVE_FIELDS`](@ref): absorbed laser, x-ray radiosity, incident x-ray flux), or the 1ω
-disposition of the TaLIS check (see [`DISPOSITION_MODES`](@ref): the verdict of each
-facet, or its 1ω clearance margin).
+Color modes for the target in the 3D view.
+
+- `:component`: one color per component.
+- Drive fields ([`DRIVE_FIELDS`](@ref)): absorbed laser, x-ray radiosity, and incident
+  x-ray flux.
+- TaLIS 1ω disposition modes ([`DISPOSITION_MODES`](@ref)): the verdict per facet, or the
+  1ω clearance margin.
+- `:visrad_residual`: the absorbed-laser difference from an imported VisRad workspace.
 """
 const COLOR_MODES = (:component, :laser, :radiosity, :incident, :omega1_disposition, :omega1_margin,
                      :visrad_residual)
@@ -418,19 +428,19 @@ function beam_drawn(v::ViewState, name::AbstractString, h::Integer)
     h == 3 && return !(name in v.hidden_beams[])
     h == 1 && return name in v.shown_1w[]
     h == 2 && return name in v.shown_2w[]
-    throw(ArgumentError("the harmonic is 1, 2 or 3"))
+    throw(ArgumentError("the harmonic is 1, 2, or 3"))
 end
 
 """
     set_beams_drawn!(v::ViewState, names, harmonic, on::Bool) -> v
 
-Draw (or not) the light of `harmonic` (1, 2 or 3; see [`beam_drawn`](@ref)) of the
-beams `names`. A view setting: a beam not drawn still takes part in every calculation
-it takes part in.
+Show or hide the light of `harmonic` (1, 2, or 3, see [`beam_drawn`](@ref)) for the
+beams `names`. This is a view setting, so a hidden beam still participates in every
+calculation that includes it.
 """
 function set_beams_drawn!(v::ViewState, names, h::Integer, on::Bool)
     obs = h == 3 ? v.hidden_beams : h == 1 ? v.shown_1w : h == 2 ? v.shown_2w :
-          throw(ArgumentError("the harmonic is 1, 2 or 3"))
+          throw(ArgumentError("the harmonic is 1, 2, or 3"))
     s = copy(obs[])
     (h == 3 ? !on : on) ? union!(s, String.(names)) : setdiff!(s, String.(names))
     s == obs[] || (obs[] = s)
@@ -563,8 +573,8 @@ function selection_kind(id::AbstractString)
     return (Symbol(id[1:i-1]), String(id[i+1:end]))
 end
 
-"""Tree node id of a target component (window and part components get separate kinds;
-an entrance hole's closing lip is its hole's)."""
+"""Return the tree node id of a target component. Window and part components get separate
+kinds, and an entrance hole's closing lip gets the id of its hole."""
 function component_id(ts, name::Symbol)
     window_of(ts, name) === nothing || return "window:" * String(name)
     any(p -> p.name === name, ts.parts[]) && return "part:" * String(name)
@@ -575,8 +585,8 @@ end
 assembly, `\"part:<name>\"` otherwise."""
 part_node_id(p) = (p.kind === :frame ? "frame:" : p.kind === :assembly ? "assembly:" : "part:") * String(p.name)
 
-# Tree node ids renamed (`old => new`, an assembly's): the selection, the extra
-# selection and the expanded nodes follow.
+# Apply renamed tree node ids (`old => new`, such as an assembly rename) to the
+# selection, extra selection, and expanded nodes.
 function _rename_nodes!(v::ViewState, rn::AbstractDict)
     r(id) = get(rn, id, id)
     haskey(rn, v.selection[]) && _assign!(v.selection, rn[v.selection[]])
@@ -588,8 +598,9 @@ end
 """
     frame_detail(p::PartSpec, v::ViewState) -> String
 
-A user frame's line in the model tree: its port (and roll) for a port frame, else the
-frame it is placed in; "axes" when its triad is toggled on.
+Return the model-tree detail text of a user frame. For a port frame, the text gives the
+port and any roll, and for other frames it gives the parent frame. The text ends with
+"axes" when the frame triad is toggled on.
 """
 function frame_detail(p, v)
     s = is_port_frame(p) ? "port " * p.object * (p.values[:rotation] == 0 ? "" : @sprintf(", roll %.4g°", p.values[:rotation])) :
@@ -603,7 +614,8 @@ end
     set_triad!(v::ViewState, frame::Symbol, on::Bool) -> v
 
 Draw (or stop drawing) the axes of the frame named `frame` in the 3D view (see
-[`ViewState`](@ref)'s `triads`). Drawing only: no calculation changes.
+[`ViewState`](@ref)'s `triads`). The change affects only the drawing, and no
+calculation changes.
 """
 function set_triad!(v::ViewState, frame::Symbol, on::Bool)
     (frame in v.triads[]) == on && return v
@@ -616,8 +628,8 @@ end
 """
     drawn_triads(sess) -> Vector{Symbol}
 
-The frames whose axes the 3D view draws: the frames toggled on (`triads`) and the
-selected user frames and assemblies, each once, those of the design only.
+Return the frames whose axes the 3D view draws. These are the design frames toggled on
+(`triads`) and the selected user frames and assemblies, each listed once.
 """
 function drawn_triads(sess)
     fr = part_frames(sess.target)
@@ -633,8 +645,8 @@ end
 """
     window_of(ts, name::Symbol) -> Union{Nothing,Tuple{Int,Int}}
 
-The hohlraum part (its index in `ts.parts[]`) and the number `k` of window component
-`name` (`<part>_window_k`), or `nothing` for any other name.
+Return the hohlraum part index in `ts.parts[]` and the window number `k` for the window
+component `name` (`<part>_window_k`), or `nothing` for any other name.
 """
 function window_of(ts, name::Symbol)
     s = String(name)
@@ -654,10 +666,10 @@ beam_id(b::Beam) = "beam:" * b.name
 """
     picked_beam_id(sess, i) -> String
 
-The tree node that a click on beam `i` in the 3D view selects: the beam's, or its
-quad's when the quad is held as several beams and its node is closed in the model tree.
-A quad stays the unit of pointing and power after it is split into its beams; opening
-its node in the tree makes its beams selectable one by one.
+Return the tree node that a click on beam `i` in the 3D view selects. This is the beam
+node, or the quad node when the quad is split into several beams and its node is
+collapsed in the model tree. A quad remains the unit of pointing and power after it is
+split. Expanding its node in the tree makes its beams individually selectable.
 """
 function picked_beam_id(sess, i::Integer)
     bt = sess.beams
@@ -672,16 +684,21 @@ end
 """
     TreeRow
 
-One visible row of the model tree: `id`, `depth`, `label`, `detail`, `kind` (the id's
-kind), `expandable`, `expanded`, `on` (−1: no switch, 0 off, 1 on, 2 some on: a
-beam's or a beam set's 3ω participation, a component's visibility, a part in pieces' or
-an assembly's: of the components under it), `status` (`""`, or
-`"ok"`, `"todo"`, `"attention"`, `"busy"` for analyses), `selected`, `color` (the
-swatch: a component's or beam group's color in the 3D view, `""` for none), `display`
-(a component's display mode, one of [`DISPLAY_MODES`](@ref); for a part in pieces or an
-assembly, the mode its components share, `"opaque"` when shown in several, `"mixed"`
-when some are shown and some not; `""` for other rows) and
-`matrix` (a beam row's [`beam_matrix`](@ref); `""` for other rows).
+One visible row of the model tree, with the fields `id`, `depth`, `label`, `detail`,
+`kind` (the id kind), `expandable`, `expanded`, `selected`, and the following.
+
+- `on`: the switch state, with −1 for a row without a switch, 0 for off, 1 for on, and 2
+  for partly on. The switch controls 3ω participation for a beam or beam set, and
+  visibility for a component. For a part in pieces or an assembly, it covers the
+  components below the row.
+- `status`: `""`, or `"ok"`, `"todo"`, `"attention"`, or `"busy"` for analyses.
+- `color`: the swatch, which is the 3D-view color of a component or beam group, or `""`
+  when the row has no swatch.
+- `display`: a component's display mode, one of [`DISPLAY_MODES`](@ref). For a part in
+  pieces or an assembly, it is the mode that its components share, `"opaque"` when the
+  components are shown in several modes, or `"mixed"` when only some are shown. Other
+  rows have `""`.
+- `matrix`: a beam row's [`beam_matrix`](@ref), or `""` for other rows.
 """
 const TreeRow = NamedTuple{(:id, :depth, :label, :detail, :kind, :expandable, :expanded, :on,
                             :status, :selected, :color, :display, :matrix),

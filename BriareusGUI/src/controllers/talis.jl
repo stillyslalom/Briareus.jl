@@ -20,11 +20,11 @@ const TALIS_RULE_LABELS = (capture_3w = "3ω capture", incidence_3w = "3ω incid
                            tas_stay_in = "TAS stay-in zone")
 
 """
-What the rule tolerance stands for, carried by every TaLIS report: the requirements'
-"up to 0.5 degrees" of metrology, alignment and positioning tolerance is the target
-component rotated off nominal (insertion or assembly error), in the least favorable
-direction. It applies to the clearances and the capture margin; the 70° incidence limit
-does not include it.
+The meaning of the rule tolerance, carried by every TaLIS report. The requirements allow
+"up to 0.5 degrees" of metrology, alignment, and positioning tolerance, which the check
+applies as the target component rotated off nominal (an insertion or assembly error) in
+the least favorable direction. The tolerance applies to the clearances and the capture
+margin, but the 70° incidence limit does not include it.
 """
 const TALIS_TOLERANCE_NOTE =
     "The tolerance is the component rotated off nominal (target inserted rotated, or " *
@@ -36,22 +36,30 @@ const TALIS_TOLERANCE_NOTE =
 """
     TaLISState()
 
-State of the TaLIS checks. Settings: `capture` (components beams are
-meant to land on: backlighter foils, capture surfaces, a hohlraum wall), `hardware`
-(other components checked for 3ω and 1ω clearance; capture components are checked
-too, for beams landing elsewhere), `diagnostics` (diagnostic hardware: checked for 3ω
-clearance and kept 10–25 mm from 1ω light, `talis_check`'s `diagnostics`),
-`tolerance` (rule tolerance, degrees), `pivot` (one of [`TALIS_PIVOTS`](@ref)) and
-`pivot_point` (mm, for `:point`), and `omega1` (run the 1ω rules). The error stack and
-the hardware sampling come from the [`ReviewState`](@ref). Job: `running`, `started`,
-`status`, `error`, `report` (a core `TaLISReport`) and `inputs` (the target, beams and
-`talis_check` keywords it checked). With the 1ω rules on, the check also leaves
-`disposition`, the 1ω verdict of every mesh triangle (a core `Omega1Disposition`), which
-the 3D view colors by ([`DISPOSITION_MODES`](@ref)); `tight` (mm) is the margin up to
-which hardware that clears is drawn as tight, and `hide_curved` draws hardware that
-scatters by its curvature as clear. `focus` is the row of the report under inspection
-with its geometry ([`focus_talis_row!`](@ref)), or `nothing`, and `pinch` adds to it every
-beam that comes near the same part ([`set_talis_pinch!`](@ref)).
+State of the TaLIS checks. The error stack and hardware sampling come from the
+[`ReviewState`](@ref).
+
+- `capture`: components that the beams are meant to strike, such as backlighter foils,
+  capture surfaces, and a hohlraum wall.
+- `hardware`: other components checked for 3ω and 1ω clearance. Capture components are
+  also checked, for beams that strike elsewhere.
+- `diagnostics`: diagnostic hardware, checked for 3ω clearance and kept 10–25 mm from
+  1ω light (the `diagnostics` keyword of `talis_check`).
+- `tolerance`: the rule tolerance (degrees).
+- `pivot`, `pivot_point`: one of [`TALIS_PIVOTS`](@ref), and the pivot point (mm) for
+  `:point`.
+- `omega1`: whether to run the 1ω rules.
+- Job fields: `running`, `started`, `status`, `error`, `report` (a core `TaLISReport`),
+  and `inputs` (the checked target, beams, and `talis_check` keywords).
+- `disposition`: with the 1ω rules on, the 1ω verdict of every mesh triangle (a core
+  `Omega1Disposition`), which the 3D view uses for coloring
+  ([`DISPOSITION_MODES`](@ref)).
+- `tight`: the margin (mm) up to which clearing hardware is drawn as tight.
+- `hide_curved`: whether hardware that scatters by its curvature is drawn as clear.
+- `focus`: the report row under inspection with its geometry
+  ([`focus_talis_row!`](@ref)), or `nothing`.
+- `pinch`: whether the focus also includes every beam that comes near the same part
+  ([`set_talis_pinch!`](@ref)).
 """
 struct TaLISState
     capture::Observable{Vector{Symbol}}
@@ -219,7 +227,7 @@ function start_talis!(tl::TaLISState, rv::ReviewState, t::Target, beams::Abstrac
                       deliver = f -> f(), spawn::Bool = true)
     tl.running[] && return tl
     msg = isempty(beams) ? "no beams are enabled" :
-          isempty(tl.capture[]) ? "choose the capture components the beams land on" : nothing
+          isempty(tl.capture[]) ? "choose the capture components that the beams strike" : nothing
     msg === nothing || (tl.status[] = msg; return tl)
     kw = talis_kwargs(tl, rv)
     bs = collect(beams)
@@ -252,33 +260,36 @@ function _finish_talis!(tl::TaLISState, out, g::Integer)
 end
 
 """
-What the 3D view colors hardware by from the 1ω disposition of the TaLIS check:
-`:omega1_disposition` (its verdict, in the colors of [`DISPOSITION_COLORS`](@ref)) and
-`:omega1_margin` (its worst-case 1ω clearance margin, mm).
+Color modes that draw hardware in the 3D view from the TaLIS 1ω disposition.
+`:omega1_disposition` shows the verdict in the [`DISPOSITION_COLORS`](@ref), and
+`:omega1_margin` shows the worst-case 1ω clearance margin (mm).
 """
 const DISPOSITION_MODES = (:omega1_disposition, :omega1_margin)
 
 """
-Colors (hex) of the 1ω verdicts: gray for hardware that clears, bluish green for hardware
-in the footprint that scatters by its curvature, amber for hardware that is tight, clears
-only by its reflection or needs review, vermilion for hardware that fails, and light gray
-for hardware the check did not cover.
+Hex colors of the 1ω verdicts.
+
+- Gray: hardware that clears.
+- Bluish green: hardware in the footprint that scatters by its curvature.
+- Amber: hardware that is tight, clears only by its reflection, or needs review.
+- Vermilion: hardware that fails.
+- Light gray: hardware that the check did not cover.
 """
 const DISPOSITION_COLORS = Dict(:unchecked => "#D9D9D9", :clear => "#9E9E9E", :tight => "#E69F00",
                                 :curved_safe => "#009E73", :specular_clear => "#E69F00",
                                 :review => "#E69F00", :fail => "#D55E00")
 
-"Largest margin (mm) that the disposition follows, and so the largest tight threshold."
+"Largest margin (mm) that the disposition tracks, which is also the largest tight threshold."
 const DISPOSITION_RANGE = 5.0
 
 """
     disposition_kwargs(target, kw) -> NamedTuple
 
-The keyword arguments of the `omega1_disposition` call that goes with a `talis_check`
-call with the keywords `kw` ([`talis_kwargs`](@ref)): the same components, diagnostics,
-tolerance and error stack, margins followed to [`DISPOSITION_RANGE`](@ref), the shadow
-flag, and one verdict per facet of a target of more than 20,000 triangles (the facets
-of CAD are fine already).
+Return the keyword arguments for the `omega1_disposition` call that accompanies a
+`talis_check` call with the keywords `kw` ([`talis_kwargs`](@ref)). The call uses the
+same components, diagnostics, tolerance, and error stack, tracks margins up to
+[`DISPOSITION_RANGE`](@ref), and sets the shadow flag. A target with more than 20,000
+triangles gets one verdict per facet, because CAD facets are already fine.
 """
 disposition_kwargs(t::Target, kw) =
     (; components = kw.omega1_components, diagnostics = kw.diagnostics, tolerance = kw.tolerance,
@@ -292,7 +303,7 @@ disposition_kwargs(t::Target, kw) =
 Set the margin (mm, 0 to [`DISPOSITION_RANGE`](@ref)) up to which hardware that clears
 the 1ω footprints is drawn as tight, and whether hardware that scatters by its curvature
 is drawn as clear, so that a review shows only tight and failing hardware. Neither
-changes the check.
+setting changes the check.
 """
 function set_disposition_filter!(tl::TaLISState; tight::Real = tl.tight[], hide_curved::Bool = tl.hide_curved[])
     0 <= tight <= DISPOSITION_RANGE ||
@@ -305,8 +316,9 @@ end
 """
     disposition_of(tl::TaLISState, target) -> Union{Nothing,Omega1Disposition}
 
-The 1ω disposition of the last check if it was computed for `target`, else `nothing`
-(no check yet, the 1ω rules off, or the target changed since).
+Return the 1ω disposition of the last check if it was computed for `target`, or
+`nothing` otherwise. The result is `nothing` before the first check, with the 1ω rules
+off, or after a target change.
 """
 function disposition_of(tl::TaLISState, t::Target)
     d = tl.disposition[]
@@ -317,9 +329,10 @@ end
 """
     disposition_status(tl::TaLISState, target) -> Union{Nothing,Vector{Symbol}}
 
-The 1ω verdict of each mesh triangle of `target` as the view draws it: the verdicts of
-the check with the tight threshold and the curved-safe filter of `tl` applied
-([`set_disposition_filter!`](@ref)); `nothing` without a disposition for `target`.
+Return the drawn 1ω verdict per mesh triangle of `target`. These are the check verdicts
+with the tight threshold and curved-safe filter of `tl` applied
+([`set_disposition_filter!`](@ref)). The result is `nothing` without a disposition for
+`target`.
 """
 function disposition_status(tl::TaLISState, t::Target)
     d = disposition_of(tl, t)
@@ -334,10 +347,11 @@ end
 """
     disposition_info(tl::TaLISState, target, beams, triangle) -> String
 
-What the 1ω check found at mesh triangle `triangle` of `target`: its verdict, the
-worst-case margin with the beam and beamlet that set it, the radii of curvature it was
-judged on, the open port its reflection comes nearest with the angle, and whether other
-hardware shadows it. Empty without a disposition for `target`.
+Return the 1ω check result at mesh triangle `triangle` of `target`. The text gives the
+verdict, the worst-case margin with the beam and beamlet that set it, and the radii of
+curvature used for the verdict. It also gives the open port nearest to the reflection,
+with its angle, and whether other hardware shadows the triangle. The text is empty
+without a disposition for `target`.
 """
 function disposition_info(tl::TaLISState, t::Target, beams::AbstractVector, k::Integer)
     d = disposition_of(tl, t)
@@ -366,16 +380,21 @@ end
     focus_talis_row!(tl::TaLISState, i) -> tl
 
 Put row `i` of [`talis_rows`](@ref) under inspection. `tl.focus[]` becomes `(; index, row,
-approach, reflection, surface, cone, pinch, slice)`. For a 1ω row, `approach` is the closest approach
-of the 1ω footprint to the point of the row (`Briareus.omega1_closest_approach`) and
-`surface` what the 3D view draws of it ([`closest_approach_surface`](@ref)); for a
-management row decided on reflection, `reflection` and `cone` are the reflection and its
-drawing ([`reflection_cone`](@ref)), and `slice` the plane across the beamlet through the
-hardware point (`Briareus.omega1_slice`), which the TaLIS tab draws
-([`slice_drawing`](@ref)). The others are `nothing`. With the pinch mode on
-([`set_talis_pinch!`](@ref)), `pinch` holds the approaches of the other beams that come
-within the tight threshold of the part of the row, each with its surface; it is empty
-otherwise. A row out of range clears the focus, as a new check does.
+approach, reflection, surface, cone, pinch, slice)`.
+
+- For a 1ω row, `approach` is the closest approach of the 1ω footprint to the row point
+  (`Briareus.omega1_closest_approach`), and `surface` is its 3D-view drawing
+  ([`closest_approach_surface`](@ref)).
+- For a management row decided on reflection, `reflection` is the reflection, and `cone`
+  is its drawing ([`reflection_cone`](@ref)). `slice` is the plane across the beamlet
+  through the hardware point (`Briareus.omega1_slice`), which the TaLIS tab draws
+  ([`slice_drawing`](@ref)).
+- With the pinch mode on ([`set_talis_pinch!`](@ref)), `pinch` contains the approaches of
+  other beams that come within the tight threshold of the row part, each with its
+  surface. Otherwise it is empty.
+
+Fields that do not apply are `nothing`. A row out of range clears the focus, as a new
+check does.
 """
 function focus_talis_row!(tl::TaLISState, i::Integer)
     rows = talis_rows(tl)
@@ -478,10 +497,10 @@ end
 """
     disposition_label(sess, triangle) -> String
 
-What the 1ω check found at mesh triangle `triangle`, as the 3D view shows it under the
-pointer: the name of its component, then the clauses of [`disposition_info`](@ref), one
-per line. Empty outside a 1ω color mode ([`DISPOSITION_MODES`](@ref)) and without a
-disposition for the target.
+Return the 1ω check result at mesh triangle `triangle` as the 3D view shows it under the
+pointer. The label gives the component name, followed by the clauses of
+[`disposition_info`](@ref), one per line. It is empty outside a 1ω color mode
+([`DISPOSITION_MODES`](@ref)) and without a disposition for the target.
 """
 function disposition_label(sess, k::Integer)
     info = _disposition_text(sess, k)
@@ -501,10 +520,10 @@ end
 """
     pick_disposition!(sess, triangle) -> Bool
 
-With the target colored by a 1ω mode ([`DISPOSITION_MODES`](@ref)), put what the check
-found at mesh triangle `triangle` ([`disposition_info`](@ref)) in the status line, after
-the name of its component. Returns whether it did: nothing happens in another color mode
-or without a disposition for the target.
+With the target colored by a 1ω mode ([`DISPOSITION_MODES`](@ref)), show the check
+result at mesh triangle `triangle` ([`disposition_info`](@ref)) in the status line, after
+the component name. Returns whether the status changed. In another color mode or without
+a disposition for the target, the function does nothing.
 """
 function pick_disposition!(sess, k::Integer)
     info = _disposition_text(sess, k)
@@ -615,12 +634,17 @@ const TALIS_SCOPE_NOTE = "Out of scope: positioner clearance, TAS clearance and 
 """
     talis_notes(tl::TaLISState) -> Vector{NamedTuple}
 
-What the report does not settle, as `(; kind, text)` rows, each a short line: the
-rule tolerance as applied (`:tolerance`, always first, also before a check), the error
-set (`:settings`), the checks the report did not evaluate (`:skipped`), the
-requirements out of scope in one line (`:scope`, [`TALIS_SCOPE_NOTE`](@ref)), and the
-source (`:source`). What the tolerance means is `TALIS_TOLERANCE_NOTE`, in the window's
-Help.
+Return the report's open points and assumptions as `(; kind, text)` rows, each a short
+line.
+
+- `:tolerance`: the rule tolerance as applied, always first and also present before a
+  check.
+- `:settings`: the error set.
+- `:skipped`: each check that the report did not evaluate.
+- `:scope`: the out-of-scope requirements in one line ([`TALIS_SCOPE_NOTE`](@ref)).
+- `:source`: the rule source.
+
+The window's Help describes the tolerance with `TALIS_TOLERANCE_NOTE`.
 """
 function talis_notes(tl::TaLISState)
     r = tl.report[]

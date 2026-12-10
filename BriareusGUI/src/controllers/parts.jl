@@ -1,5 +1,5 @@
-# This file holds the edits of the parts. It covers adding, removing and renaming them, their
-# fields and flags, and the breaks of the section list of a hohlraum part.
+# This file contains the part edits: adding, removing, and renaming parts, editing their
+# fields and flags, and the section-list breaks of a hohlraum part.
 
 # ---------------------------------------------------------------- parts
 
@@ -11,14 +11,16 @@ end
 """
     add_part!(ts::TargetSetup, kind::Symbol; name, file = "", frame = :tcc, values...) -> Bool
 
-Add a free part (one of [`PART_KINDS`](@ref)) named `name` (default: the kind and the
-first free number) with [`PART_FIELDS`](@ref) and size values given as keywords
-(e.g. `add_part!(ts, :disk; z = 6.0, r1 = 1.0, theta = 180)`), placed in the frame named
-`frame` ([`part_frames`](@ref)). A `:mesh` part reads the
-STL `file` (scaled by `scale`, mm per file unit), placed like any part, with its
-windings repaired (closed solids facing out of their material, open sheets toward the
-target center) and its surface remeshed into elements of the part's size (`h`, or the
-target's; `remesh_mesh`). A part the geometry rejects sets `error` and returns `false`.
+Add a free part (one of [`PART_KINDS`](@ref)) named `name`, placed in the frame named
+`frame` ([`part_frames`](@ref)). The default name is the kind followed by the first free
+number. [`PART_FIELDS`](@ref) and size values are given as keywords, for example
+`add_part!(ts, :disk; z = 6.0, r1 = 1.0, theta = 180)`.
+
+A `:mesh` part loads the STL `file`, scaled by `scale` (mm per file unit), and is placed
+like any other part. Its windings are repaired so that closed solids face out of their
+material and open sheets face the target center. Its surface is remeshed into elements of
+the part size `h`, or of the target size when `h` is 0 (`remesh_mesh`). A part that the
+geometry rejects sets `error` and returns `false`.
 """
 function add_part!(ts::TargetSetup, kind::Symbol; name = nothing, two_sided::Bool = false,
                    inward::Bool = false, aperture::Bool = false, file::AbstractString = "",
@@ -54,14 +56,15 @@ remove_part!(ts::TargetSetup, i::Integer) = remove_parts!(ts, [ts.parts[][_check
 """
     remove_parts!(ts::TargetSetup, names) -> Bool
 
-Remove the parts, assemblies and user frames `names` in one edit. An assembly goes with
-its subtree: every part and assembly in it, at any depth ([`assembly_members`](@ref)).
-What stays keeps its place in the chamber: a part or frame that was placed in a removed
-frame (a capsule in its hohlraum's, a part in a user frame or an assembly's) is placed
-in the nearest frame above it that stays, where it is; a placement step that refers to
-a removed frame is dropped, the part keeping its place when its other steps are
-relations. [`replaced_parts`](@ref) lists them beforehand. Beams aimed in a removed
-frame keep their aims, held in `:tcc`. Removing every part leaves an empty target.
+Remove the parts, assemblies, and user frames `names` as a single undoable edit. An
+assembly is removed with its subtree, which is every part and assembly in it at any depth
+([`assembly_members`](@ref)). The remaining parts keep their chamber positions. A part
+or frame placed in a removed frame, such as a capsule in its hohlraum frame or a part in
+a user frame or assembly frame, moves to the nearest remaining ancestor frame without
+moving in the chamber. A placement step that refers to a removed frame is dropped, and
+the part keeps its position when its other steps are relations.
+[`replaced_parts`](@ref) lists the affected parts beforehand. Beams aimed in a removed
+frame keep their aims, expressed in `:tcc`. Removing every part leaves an empty target.
 """
 function remove_parts!(ts::TargetSetup, names)
     try
@@ -76,15 +79,15 @@ end
 """
     replaced_parts(ts::TargetSetup, names) -> Vector{Symbol}
 
-The parts and frames that [`remove_parts!`](@ref) of `names` would place in another
-frame or take a placement step from: those that stay and are placed in a removed frame
-or refer to one.
+Return the remaining parts and frames that [`remove_parts!`](@ref) of `names` would move
+to another frame or strip of a placement step. These are the parts placed in a removed
+frame or with a step that refers to one.
 """
 replaced_parts(ts::TargetSetup, names) = _without_parts(ts, names).moved
 
-# The design's parts without `names` (assemblies with their subtrees): `(; parts, gone,
-# moved)`, `moved` the names of the parts that stay and were placed in a removed frame or
-# referred to one, each kept where it is (`remove_parts!`).
+# Return the design parts without `names`, with assemblies removed together with their
+# subtrees, as `(; parts, gone, moved)`. `moved` lists the remaining parts that were placed
+# in a removed frame or referred to one, each kept at its position (`remove_parts!`).
 function _without_parts(ts::TargetSetup, names)
     all = ts.parts[]
     gone = Set{Symbol}()
@@ -97,7 +100,7 @@ function _without_parts(ts::TargetSetup, names)
     owner(f) = Symbol(first(split(String(f), '.'; limit = 2)))      # a piece frame's part
     removed(f) = f !== :tcc && owner(f) in gone
     byname = Dict{Symbol,PartSpec}(p.name => p for p in all)
-    # the nearest frame above `f` that stays
+    # Nearest remaining ancestor frame of `f`.
     function kept_frame(f)
         while removed(f)
             f = byname[owner(f)].frame
@@ -116,8 +119,8 @@ function _without_parts(ts::TargetSetup, names)
         push!(moved, p.name)
         steps = PlacementStep[st for st in p.steps if !any(removed, Briareus.GUIAPI.step_references(st))]
         frame = kept_frame(p.frame)
-        # where it is now, as its placement fields in the frame it is placed in from here
-        # on; relative steps that stay apply on top of the fields, which are then kept
+        # Express the current position as placement fields in the new parent frame. When
+        # relative steps remain, they apply on top of the fields, which are then kept.
         vals = copy(p.values)
         if !is_port_frame(p) && !any(Briareus.GUIAPI.is_relative_step, steps)
             F, P1 = fr[p.name], fr[frame]
@@ -132,8 +135,8 @@ function _without_parts(ts::TargetSetup, names)
     return (; parts = out, gone, moved)
 end
 
-# A name not taken by a component, part or frame: `base_1`, `base_2`, … (or `base`
-# itself first, unless `numbered`).
+# Return a name that no component, part, or frame uses: `base_1`, `base_2`, …, or `base`
+# itself first unless `numbered`.
 function _free_name(ts::TargetSetup, base::Symbol; numbered::Bool = true)
     taken = union(Set(component_names(ts.target[])), (p.name for p in ts.parts[]), keys(part_frames(ts)))
     !numbered && !(base in taken) && return base
@@ -147,12 +150,16 @@ end
 """
     rename_map(ts::TargetSetup, p::PartSpec, new::Symbol) -> Dict{Symbol,Symbol}
 
-Every name that changes when part `p` is renamed `new`, old name → new: the part's (and
-its frame's), its piece frames' (`<part>.leh_top`, …), and its components', in the
-calculations or left out (`<part>_wall`, a CAD part's `<part>_<object piece>`: the part's
-name is their prefix). A rename commits it as the edit's `renames`, and what is keyed by
-these names (left-out components, display modes, cutaway components, roles in the
-checks, films, the sweep's subject) follows it.
+Return every name that changes when part `p` is renamed `new`, as old name => new name.
+
+- The part name, which is also its frame name.
+- Piece-frame names (`<part>.leh_top`, …).
+- Component names, both included and excluded, which use the part name as a prefix
+  (`<part>_wall`, or `<part>_<object piece>` for a CAD part).
+
+A rename commits this map as the edit's `renames`. Everything keyed by these names is
+updated with it: excluded components, display modes, cutaway components, check roles,
+films, and the sweep subject.
 """
 function rename_map(ts::TargetSetup, p::PartSpec, new::Symbol)
     old = p.name
@@ -186,7 +193,7 @@ function edit_part!(ts::TargetSetup, i::Integer, key::Symbol, text)
         if key === :name
             s = strip(String(text))
             occursin(r"^[A-Za-z_][A-Za-z0-9_]*$", s) ||
-                throw(ArgumentError("a part name is letters, digits and _, starting with a letter"))
+                throw(ArgumentError("a part name contains letters, digits, and _, starting with a letter"))
             Symbol(s) == p.name && return true
             new = _with(p; name = Symbol(s))
             renames = rename_map(ts, p, new.name)

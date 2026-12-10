@@ -1,48 +1,57 @@
-# The placement sweep moves a part, with what is placed in its frame and the beams aimed in
-# those frames, along an axis of a named frame through a range of shifts. Each step is
-# checked on a worker (`placement_sweep`) for beam clearance, the line of sight of the
-# backlighter, the power the foil captures, and optionally a re-optimized pointing. A step
-# of the result can be applied to the design as one edit.
+# The placement sweep moves a part, together with the parts placed in its frame and the
+# beams aimed in those frames, along an axis of a named frame through a range of shifts. A
+# worker checks each step (`placement_sweep`) for beam clearance, the backlighter line of
+# sight, the power captured by the foil, and optionally a re-optimized pointing. A step of
+# the result can be applied to the design as a single undoable edit.
 
 """
-Placement-sweep quality presets, on top of the clearance check's sampling of the same
-name ([`REVIEW_QUALITY`](@ref)): `:quick` (line of sight from the foil's vertices
-through 2 rings of object points; the captured fraction on a 0.6 mm deposition grid) and
-`:standard` (4 sub-points per foil triangle and 4 rings; the deposition's default 0.3 mm
-grid). These are engineering defaults for the many steps of a sweep; they are not
-converged settings.
+Placement-sweep quality presets, which add to the clearance-check sampling with the same
+name ([`REVIEW_QUALITY`](@ref)).
+
+- `:quick`: the line of sight from the foil vertices through 2 rings of object points,
+  and the captured fraction on a 0.6 mm deposition grid.
+- `:standard`: 4 sub-points per foil triangle and 4 rings, and the default 0.3 mm
+  deposition grid.
+
+These are engineering defaults for the many steps of a sweep, not converged settings.
 """
 const SWEEP_QUALITY = Dict(:quick => (; level = 0, nrings = 2, resolution = 0.6),
                            :standard => (; level = 1, nrings = 4, resolution = 0.3))
 
-"Axes a sweep moves along: those of the chosen frame."
+"The sweep axes, which are the axes of the chosen frame."
 const SWEEP_AXES = (:x, :y, :z)
 
-"The most steps a sweep takes (each rebuilds the target and runs every chosen check)."
+"The maximum number of sweep steps. Each step rebuilds the target and runs every chosen check."
 const SWEEP_MAX_STEPS = 201
 
 """
     SweepState()
 
-State of the placement sweep. Settings: `subject` (the part moved, with the parts
-placed in its frame and the beams aimed in those frames; `:none` until chosen, see [`sweep_subject`](@ref)), `frame` and
-`axis` (the move is along `axis`, one of [`SWEEP_AXES`](@ref), of the named frame,
-[`part_frames`](@ref)), `start`, `stop`, `step` (the shifts, mm; the sweep translates,
-it does not turn); or, with `mode = :step` (`:translate` by default), the number
-`step_key` ([`step_numbers`](@ref)) of placement step `step_index` of the subject part
-takes the values `start`, `start + step`, … `stop` (mm or degrees), and every part whose
-frame that changes moves rigidly with it ([`set_sweep_step!`](@ref)); the checks
-`clearance` (the clearance check's components, envelope
-and errors), `los` (the line of sight at polar angle `los_theta` and azimuth `los_phi`,
-degrees, from the backlighter foil through `los_object`; `NaN`, the default, for the
-direction from the foil's center through the object's, see [`sweep_los`](@ref)),
-`capture` (the least fraction
-of a beam's power the foil absorbs) and `optimize` (the pointing re-optimized at each
-step with the optimization's settings, warm-started from the previous step when the
-aims are in frames that move with the part), and `quality` (a [`SWEEP_QUALITY`](@ref)
-key). Job: `running`, `progress` `(steps done, total)`, `started`, `status`, `error`,
-`result` (a core `SweepResult`, partial with `canceled` after a cancel), `selected` (the
-row shown on the chart, 0 for none) and `inputs` (what the result was computed for).
+State of the placement sweep. The settings are these fields.
+
+- `subject`: the moved part, which carries the parts placed in its frame and the beams
+  aimed in those frames. It is `:none` until chosen (see [`sweep_subject`](@ref)).
+- `frame`, `axis`: the move is along `axis`, one of [`SWEEP_AXES`](@ref), of the named
+  frame ([`part_frames`](@ref)).
+- `start`, `stop`, `step`: the shifts (mm). The sweep translates and does not rotate.
+- `mode`: `:translate` by default. With `mode = :step`, the number `step_key`
+  ([`step_numbers`](@ref)) of placement step `step_index` in the subject part takes the
+  values `start`, `start + step`, … `stop` (mm or degrees). Every part whose frame
+  changes then moves rigidly with it ([`set_sweep_step!`](@ref)).
+- `clearance`: the clearance check, with its components, envelope, and errors.
+- `los`: the line of sight at polar angle `los_theta` and azimuth `los_phi` (degrees),
+  from the backlighter foil through `los_object`. The default `NaN` angles give the
+  direction from the foil center through the object center (see [`sweep_los`](@ref)).
+- `capture`: the least fraction of a beam's power that the foil absorbs.
+- `optimize`: the pointing re-optimized at each step with the optimization settings,
+  warm-started from the previous step when the aims are in frames that move with the
+  part.
+- `quality`: a [`SWEEP_QUALITY`](@ref) key.
+
+The job fields are `running`, `progress` `(steps done, total)`, `started`, `status`,
+`error`, `result` (a core `SweepResult`, partial with `canceled` after a cancel),
+`selected` (the row shown on the chart, 0 for none), and `inputs` (the inputs used for
+the result).
 """
 struct SweepState
     subject::Observable{Symbol}
@@ -153,9 +162,10 @@ end
 """
     edit_sweep!(sw::SweepState, key, text) -> Bool
 
-Edit `:start`, `:stop`, `:step` (mm) or the line of sight's `:los_theta`, `:los_phi`
-(degrees; empty text: from the foil through the object, see [`sweep_los`](@ref)) from
-text. A rejected value sets `error` and returns `false`.
+Edit `:start`, `:stop`, or `:step` (mm), or the line-of-sight angles `:los_theta` and
+`:los_phi` (degrees), from text. Empty angle text selects the direction from the foil
+through the object (see [`sweep_los`](@ref)). A rejected value sets `error` and returns
+`false`.
 """
 function edit_sweep!(sw::SweepState, key::Symbol, text)
     try
@@ -193,7 +203,7 @@ end
 """
     sweep_subjects(sess) -> Vector{Symbol}
 
-What a sweep can move: every part.
+Return the parts that a sweep can move, which are all parts.
 """
 sweep_subjects(sess) = Symbol[p.name for p in sess.target.parts[]]
 
@@ -213,9 +223,9 @@ end
 """
     sweep_frame(sess) -> Symbol
 
-The frame whose axis the sweep moves along: the chosen one when the design still has it,
-otherwise (`:none`, the default) the frame of the subject (a part's, the foil's), or
-`:tcc`.
+Return the frame whose axis the sweep moves along. It is the chosen frame when the design
+still has it. Otherwise, including the default `:none`, it is the subject's frame (a
+part frame such as the foil frame), or `:tcc`.
 """
 function sweep_frame(sess)
     fr = part_frames(sess.target)
@@ -469,8 +479,8 @@ function _sweep_design(inp)
     return design, dir, follow
 end
 
-# The optimization's objective, made for each step's target (the foil's center, the
-# keep-outs and the held drive are the step's): made once per target, under a lock, as
+# The optimization objective for each step target, where the foil center, keep-outs, and
+# held drive belong to that step. It is built once per target under a lock, because
 # gradient chunks evaluate it concurrently.
 struct _StepObjective
     cfg::NamedTuple
@@ -509,7 +519,7 @@ function _sweep_inputs(sess)
     isempty(idx) && throw(ArgumentError("no beams are enabled"))
     rv = sess.review
     if sw.clearance[]
-        isempty(rv.targets[]) && throw(ArgumentError("choose the components the beams land on (Clearance)"))
+        isempty(rv.targets[]) && throw(ArgumentError("choose the components that the beams strike (Clearance)"))
         isempty(rv.hardware[]) && throw(ArgumentError("choose hardware to check (Clearance)"))
     end
     q = sw.quality[]
@@ -627,9 +637,10 @@ cancel_sweep!(sess) = (sess.sweep.cancel[] = true; sess)
 """
     sweep_stale(sess::DesignSession) -> Bool
 
-Whether the design or a setting the last sweep read changed since: the target, the
-enabled beams and their frames, the sweep's settings, or the clearance check's and the
-optimization's settings it used. `false` before the first sweep.
+Return whether the design or a setting used by the last sweep changed after it ran. The
+inputs are the target, enabled beams and their frames, sweep settings, and the
+clearance-check and optimization settings that the sweep used. Return `false` before the
+first sweep.
 """
 function sweep_stale(sess)
     sw = sess.sweep
@@ -654,12 +665,12 @@ end
 """
     apply_sweep_step!(sess::DesignSession, k) -> Bool
 
-Put step `k` of the sweep into the design, as one edit (undone as one): the subject moves
-by the step's shift along the sweep's axis from where it was when the sweep ran (a part's
-center), the
-parts placed in its frame and the beams aimed in those frames with it, and with
-re-optimization on, the enabled beams take the step's optimized pointing. Refused (with
-`status` set, returning `false`) when the design changed since the sweep.
+Apply step `k` of the sweep to the design as a single undoable edit. The subject moves by
+the step's shift along the sweep axis from its position when the sweep ran (a part
+center), together with the parts placed in its frame and the beams aimed in those
+frames. With re-optimization on, the enabled beams also take the step's optimized
+pointing. When the design changed after the sweep, the step is rejected, `status` is
+set, and the function returns `false`.
 """
 function apply_sweep_step!(sess, k::Integer)
     sw = sess.sweep
@@ -745,9 +756,9 @@ end
 """
     sweep_chart(sess) -> NamedTuple
 
-What the sweep panel plots, in the form of [`time_chart`](@ref) (`chart = :sweep`): the
-least clearance (mm, left axis) and the line of sight's blocked fraction (%, right
-axis) against the shift, with the selected step as the cursor.
+Return the sweep-panel chart in the [`time_chart`](@ref) form (`chart = :sweep`). It
+plots the least clearance (mm, left axis) and the blocked line-of-sight fraction (%,
+right axis) against the shift, with the selected step as the cursor.
 """
 function sweep_chart(sess)
     sw = sess.sweep
@@ -783,8 +794,8 @@ Show step `k` (0 for none) as the sweep chart's cursor and the table's selected 
 """
 select_sweep_step!(sw::SweepState, k::Integer) = (_assign!(sw.selected, Int(k)); sw)
 
-# The sweep's settings as plain data (sessions, undo), and back. The line of sight's
-# angles are left out while they follow the foil and the object (`NaN`).
+# Convert the sweep settings to plain data for sessions and undo, and back. The
+# line-of-sight angles are omitted while they follow the foil and object (`NaN`).
 function _sweep_state(sw::SweepState)
     d = Dict{String,Any}("subject" => String(sw.subject[]), "frame" => String(sw.frame[]),
                          "axis" => String(sw.axis[]), "start" => sw.start[], "stop" => sw.stop[],
@@ -817,7 +828,7 @@ function _restore_sweep!(sw::SweepState, d::AbstractDict)
     return sw
 end
 
-# What a sweep varies, with its unit: the axis label of its chart.
+# Return the sweep variable with its unit, used as the chart axis label.
 function _sweep_variable(inp)
     inp.mode === :step || return "shift along $(inp.axis) of $(inp.frame) (mm)"
     p = inp.parts[findfirst(q -> q.name === inp.subject, inp.parts)]

@@ -1,5 +1,5 @@
-# This file defines the windows of a hohlraum part, the part kinds and their fields, the profile
-# and pieces of a hohlraum part, the frames of the parts, and the components a part makes.
+# This file defines part kinds and their fields, hohlraum windows, profiles, and pieces,
+# part frames, and the components that each part generates.
 
 # ---------------------------------------------------------------- windows
 
@@ -7,14 +7,15 @@
     WindowSpec(; phi = 0.0, z = 0.0, width = 1.0, height = 1.0, open = false,
                albedo = 0.8, conversion = 0.9, round = true)
 
-A diagnostic window cut into a hohlraum part's wall (a core `WallWindow`): centered at
-azimuth `phi` (degrees from the part's +x) and axial position `z` (mm, in the part's
-frame); `round` (the default, as diagnostic windows usually are) a disk of diameter
-`width` mm on the unrolled wall, otherwise a rectangle `width` mm of arc by `height` mm
-along the axis. A closed window (`open = false`) is an opaque wall patch with a separate
-x-ray `albedo` and laser-to-x-ray `conversion` (by default the hohlraum wall's, core
-`gold()`); an open one is a hole (an aperture: laser light and x-rays leave through it).
-Window `k` of part `name` is the component `<name>_window_k`.
+A diagnostic window cut into a hohlraum part's wall (a core `WallWindow`). The window is
+centered at azimuth `phi` (degrees from the part's +x) and axial position `z` (mm, in
+the part frame). With `round`, the default and the usual diagnostic-window shape, it is a
+disk of diameter `width` mm on the unrolled wall; otherwise it is a rectangle `width` mm
+of arc by `height` mm along the axis. A closed window (`open = false`) is an opaque wall
+patch with a separate x-ray `albedo` and laser-to-x-ray `conversion`, which default to
+the hohlraum wall values (core `gold()`). An open window is a hole, an aperture through
+which laser light and x-rays leave. Window `k` of part `name` is the component
+`<name>_window_k`.
 """
 struct WindowSpec
     phi::Float64
@@ -57,15 +58,15 @@ end
 # ---------------------------------------------------------------- parts
 
 """
-Kinds of free parts: `:sphere`, `:disk`, `:annulus` (a washer), `:rectangle`,
-`:cylinder` (open tube), `:cone` (open frustum), `:mesh` (a triangle mesh from an STL
-file, such as a CAD export), `:visrad` (an object of a VisRad workspace) and `:hohlraum`
-(a cylindrical hohlraum, `Briareus.hohlraum`, in pieces: see [`hohlraum_pieces`](@ref)).
-`:frame` is a user frame: a named frame with no geometry, placed like a part
-([`add_frame!`](@ref), [`add_port_frame!`](@ref)); the model tree lists it under Frames.
-`:assembly` is an assembly of the model tree: a named frame with no geometry,
-placed like a part, whose members are the parts and assemblies that name it as their
-`assembly` ([`add_assembly!`](@ref)).
+The part kinds are `:sphere`, `:disk`, `:annulus` (a washer), `:rectangle`, `:cylinder`
+(open tube), `:cone` (open frustum), `:mesh` (a triangle mesh from an STL file, such as a
+CAD export), `:visrad` (an object in a VisRad workspace), and `:hohlraum`. A `:hohlraum`
+part is a cylindrical hohlraum (`Briareus.hohlraum`) built in pieces; see
+[`hohlraum_pieces`](@ref). A `:frame` part is a user frame, which is a named frame with no
+geometry, placed like a part ([`add_frame!`](@ref), [`add_port_frame!`](@ref)); the
+model tree lists it under Frames. An `:assembly` part is a model-tree assembly, a named
+frame with no geometry placed like a part. Its members are the parts and assemblies whose
+`assembly` field names it ([`add_assembly!`](@ref)).
 """
 const PART_KINDS = (:sphere, :disk, :annulus, :rectangle, :cylinder, :cone, :mesh, :visrad, :hohlraum, :frame,
                     :assembly)
@@ -102,18 +103,22 @@ const PART_SIZE_FIELDS = Dict(
                   (:leh_radius, "LEH radius", "mm", 1.55)))
 
 """
-Values of a `:hohlraum` part besides its sizes (`key => default`): its wall's albedo and
-laser-to-x-ray conversion (the placement fields `albedo` and `conversion`, which default
-to 0.8 and 0.9 for a hohlraum: core `gold()`, the static NIF wall of Young et al., PoP 27,
-082702 (2020); sessions keep the values they saved), each end's opening (`top_end`,
-`bottom_end`: 1 an entrance hole, 0 closed: the cap covers the end, 2 open: neither cap
-nor hole, the cavity open to a package placed there or to nothing, as a halfraum's; see
-[`HOHLRAUM_ENDS`](@ref)), `bottom_leh_radius` (mm: the bottom entrance hole's radius; 0,
-the default, `leh_radius`, which is the top's), the closing entrance holes:
-`leh_closure` (1 on, 0 off) with the [`LEH_CLOSURE_FIELDS`](@ref), and the wall's profile
-(`profile`, see [`HOHLRAUM_PROFILES`](@ref)): for a frustraum `end_radius` (mm, the top
-end's radius; `radius` is the waist's) and `bottom_end_radius` (mm; 0, the default:
-`end_radius`).
+The values of a `:hohlraum` part besides its sizes, as `key => default`.
+
+- `albedo`, `conversion`: the wall's x-ray albedo and laser-to-x-ray conversion. These
+  placement fields default to 0.8 and 0.9 for a hohlraum, from core `gold()`, the static
+  NIF wall of Young et al., PoP 27, 082702 (2020). Sessions keep their saved values.
+- `top_end`, `bottom_end`: each end's opening (see [`HOHLRAUM_ENDS`](@ref)). The value 1
+  is an entrance hole, and 0 is closed, with the cap covering the end. The value 2 is
+  open, with neither cap nor hole, so the cavity is open to a package placed there or to
+  nothing, as in a halfraum.
+- `bottom_leh_radius`: the bottom entrance-hole radius (mm). The default, 0, means
+  `leh_radius`, the top radius.
+- `leh_closure`: closing entrance holes (1 on, 0 off), with the
+  [`LEH_CLOSURE_FIELDS`](@ref).
+- `profile`: the wall profile (see [`HOHLRAUM_PROFILES`](@ref)). A frustraum also uses
+  `end_radius`, the top end radius in mm (`radius` is the waist radius), and
+  `bottom_end_radius` in mm, where the default 0 means `end_radius`.
 """
 const HOHLRAUM_VALUES = (:albedo => albedo(gold()), :conversion => gold().conversion, :top_end => 1.0, :bottom_end => 1.0,
                          :bottom_leh_radius => 0.0, :leh_closure => 0.0,
@@ -139,11 +144,12 @@ end
 """
     hohlraum_profile(p::PartSpec) -> Union{Nothing,HohlraumProfile}
 
-The wall profile of hohlraum part `p` for core `hohlraum(; profile)`: `nothing` for a
-cylinder, `frustraum_profile` of its length, waist radius (`radius`) and end radii for a
-frustraum, and for sections a `HohlraumProfile` of its `sections` with the first and
-last breaks moved to `∓length/2`. Throws `ArgumentError` for a profile the core refuses
-(fewer than two breaks, unsorted heights, a radius not positive).
+Return the wall profile of hohlraum part `p` for core `hohlraum(; profile)`. A cylinder
+gives `nothing`, and a frustraum gives `frustraum_profile` with the part length, waist
+radius (`radius`), and end radii. A section profile gives a `HohlraumProfile` of the
+part `sections` with the first and last breaks moved to `∓length/2`. Throws
+`ArgumentError` for a profile that the core rejects, with fewer than two breaks, unsorted
+heights, or a nonpositive radius.
 """
 function hohlraum_profile(p)                    # p::PartSpec
     v = p.values
@@ -188,11 +194,12 @@ function _default_sections(p)
 end
 
 """
-Values of a `:sphere` part besides its radius (`key => default`): `capsule_mesh` (1:
-meshed as a capsule, the geodesic mesh of `Briareus.hohlraum`'s capsule with elements of
-the target's capsule size, `MeshSpec.capsule_h`, unless the part sets a separate `h`; 0,
-the default: the latitude–longitude `sphere_mesh` with elements of `h`). The starter
-hohlraum's capsule sets it, so it meshes as the former hohlraum template's capsule did.
+The values of a `:sphere` part besides its radius, as `key => default`. With
+`capsule_mesh = 1`, the sphere is meshed as a capsule, using the geodesic mesh of the
+`Briareus.hohlraum` capsule with elements of the target's capsule size
+(`MeshSpec.capsule_h`) unless the part sets a separate `h`. With the default 0, it uses
+the latitude–longitude `sphere_mesh` with elements of `h`. The starter hohlraum's capsule
+sets the value, so it has the same capsule mesh as `Briareus.hohlraum`.
 """
 const SPHERE_VALUES = (:capsule_mesh => 0.0,)
 
@@ -247,7 +254,7 @@ function _wall_pieces(p)
         hohlraum_profile(p)
     catch err
         err isa ArgumentError || rethrow()
-        nothing                                 # a profile the geometry refuses
+        nothing                                 # a profile that the geometry rejects
     end
     n = prof === nothing ? 1 : length(prof.z) - 1
     n == 1 && (prof === nothing || prof.r[1] == prof.r[2]) && return [:wall]
@@ -274,10 +281,11 @@ const PART_FIELDS = ((:x, "x", "mm", 0.0), (:y, "y", "mm", 0.0), (:z, "z", "mm",
                      (:h, "Element size", "mm", 0.0))
 
 """
-Labels of the named frames that are not a part's: `:tcc`, the target chamber (VisRad's
-reference frame), the base every part is placed in by default and beams aim in. Every
-part also has a frame named after the part, and a hohlraum part its pieces'
-([`part_frames`](@ref)): a part placed in one moves and turns with it.
+Labels of the named frames that do not belong to a part. `:tcc` is the target chamber
+frame. It is the VisRad reference frame, the default base frame for parts, and the beam
+aim frame. Every part also has a frame named after the part, and a hohlraum part
+also has a frame for each piece ([`part_frames`](@ref)). A part placed in another part's
+frame moves and turns with that part.
 """
 const FRAME_LABELS = Dict(:tcc => "Target chamber (TCC)")
 
@@ -289,10 +297,10 @@ const _SURFACE_FIELDS = (:albedo, :conversion, :h)
                  foil = false, observed = false, wall = false, windows = [],
                  sections = [], piece_roles = Dict())
 
-What a part with geometry has beyond its placement, the `geometry` of a
-[`PartSpec`](@ref): the flags of its surface, its file, its role flags and, for a
-hohlraum, its windows, sections and piece roles. The fields are described with
-[`PartSpec`](@ref), which also gives them as properties of the part.
+The geometry of a [`PartSpec`](@ref) beyond its placement. It contains the surface flags,
+file, and role flags, and for a hohlraum, its windows, sections, and piece roles. The
+fields are described with [`PartSpec`](@ref), which also exposes them as part
+properties.
 """
 struct PartGeometry
     two_sided::Bool
@@ -313,8 +321,8 @@ PartGeometry(; two_sided::Bool = false, inward::Bool = false, aperture::Bool = f
                  NTuple{2,Float64}[(Float64(z), Float64(r)) for (z, r) in sections],
                  Dict{Symbol,Symbol}(Symbol(k) => Symbol(r) for (k, r) in piece_roles))
 
-# What a frame or an assembly answers for a geometry property: no flag, file, window,
-# section or piece role.
+# The geometry property values of a frame or an assembly: no flags, file, windows,
+# sections, or piece roles.
 const _NO_GEOMETRY = PartGeometry()
 
 _with(g::PartGeometry; two_sided = g.two_sided, inward = g.inward, aperture = g.aperture, file = g.file,
@@ -328,45 +336,55 @@ _with(g::PartGeometry; two_sided = g.two_sided, inward = g.inward, aperture = g.
              foil = false, observed = false, wall = false, windows = [],
              assembly = TOP_LEVEL, sections = [], piece_roles = Dict())
 
-A free target part: `kind` (one of [`PART_KINDS`](@ref)), its component `name`,
-`values` (every [`PART_FIELDS`](@ref) key and its kind's [`PART_SIZE_FIELDS`](@ref)),
-`two_sided` (both sides radiate and absorb), `inward` (a sphere, cylinder or cone
-radiates from its inside; a flat part from its back; a mesh from the other side) and
-`aperture` (a transparent diagnostic surface: rays pass, its incident flux is what
-escapes through it). The role flags mark the part for the analyses
-([`set_part_role!`](@ref)): `foil` a backlighter foil ([`active_foil`](@ref)),
-`observed` the surface whose x-ray drive is analyzed ([`observed_name`](@ref)), `wall`
-a re-emitting cavity wall ([`wall_names`](@ref)); the name does not carry a role. A `:mesh`
-part reads its triangles from the STL `file`. The
-placement fields are in the frame named `frame` (`:tcc`, another part's name or a piece
-frame of a hohlraum part: see [`part_frames`](@ref)); `coords` ([`PART_COORDINATES`](@ref)) is
-how its position is shown and edited (the values keep `x`, `y`, `z`). The placement
-`steps` (`PlacementStep`s: relations to other frames, relative moves) apply in order
-after the placement fields; the degrees of freedom they leave free keep the fields'
-values ([`part_placement`](@ref)). A `:hohlraum` part has its [`HOHLRAUM_VALUES`](@ref)
-too, `windows`, its diagnostic windows ([`WindowSpec`](@ref)s; other kinds have none),
-and `sections`, the `(z, r)` breaks of its wall when its profile is a section list
-([`hohlraum_profile`](@ref); the first and last `z` follow its length), and
-`piece_roles`, the roles its pieces hold in place of their default ones (a piece's name
-without the part's prefix => one of [`PIECE_ROLES`](@ref); see [`piece_role`](@ref)).
-A `:frame` part is a user frame: its placement fields and steps define the frame and it
-has no components. With `object` set it is a port frame ([`is_port_frame`](@ref)): the
-frame of the port named `object`, at TCC with `z` toward the port (`theta`, `phi` the
-port's angles, `rotation` its roll), placed in `:tcc` without steps.
+A free target part, with these fields and keywords.
 
-The struct holds what every node of the model tree has (`kind`, `name`, `values`,
+- `kind`: one of [`PART_KINDS`](@ref).
+- `name`: the component name.
+- `values`: every [`PART_FIELDS`](@ref) key and the kind's [`PART_SIZE_FIELDS`](@ref).
+- `two_sided`: both sides radiate and absorb.
+- `inward`: a sphere, cylinder, or cone radiates from its inside, a flat part from its
+  back, and a mesh from the other side.
+- `aperture`: a transparent diagnostic surface. Rays pass through it, and its incident
+  flux is the flux that escapes through it.
+- `foil`, `observed`, `wall`: role flags that mark the part for the analyses
+  ([`set_part_role!`](@ref)). `foil` marks a backlighter foil ([`active_foil`](@ref)),
+  `observed` marks the surface whose x-ray drive is analyzed ([`observed_name`](@ref)),
+  and `wall` marks a re-emitting cavity wall ([`wall_names`](@ref)). The name carries no
+  role.
+- `file`: the STL file that contains the triangles of a `:mesh` part.
+- `frame`: the frame of the placement fields, which is `:tcc`, another part name, or a
+  hohlraum piece frame (see [`part_frames`](@ref)).
+- `coords`: how the position is shown and edited ([`PART_COORDINATES`](@ref)); the values
+  keep `x`, `y`, and `z`.
+- `steps`: placement steps (`PlacementStep`s), such as relations to other frames and
+  relative moves, applied in order after the placement fields. The degrees of freedom
+  that the steps leave free keep the field values ([`part_placement`](@ref)).
+- `windows`: the diagnostic windows of a `:hohlraum` part ([`WindowSpec`](@ref)s).
+  Other kinds have none. A hohlraum part also has its [`HOHLRAUM_VALUES`](@ref).
+- `sections`: the `(z, r)` wall breaks of a hohlraum part whose profile is a section
+  list ([`hohlraum_profile`](@ref)). The first and last `z` follow the part length.
+- `piece_roles`: roles that replace the default piece roles, mapping a piece name without
+  the part prefix to one of [`PIECE_ROLES`](@ref) (see [`piece_role`](@ref)).
+
+A `:frame` part is a user frame. Its placement fields and steps define the frame, and it
+has no components. With `object` set, it is a port frame ([`is_port_frame`](@ref)) for
+the port named `object`. A port frame is at TCC with `z` toward the port, where `theta`
+and `phi` are the port angles and `rotation` is the roll, and it is placed in `:tcc`
+without steps.
+
+The struct stores the fields that every model-tree node has (`kind`, `name`, `values`,
 `frame`, `coords`, `object`, `steps`, `assembly`) and `geometry`, a
-[`PartGeometry`](@ref) with the flags, the file, the roles, the windows, the sections
-and the piece roles. A `:frame` or `:assembly` has no geometry (`geometry` is
-`nothing`), its `values` are the placement fields only, and the constructor refuses a
-geometry keyword for it. The geometry fields are also properties of the part
-(`p.observed`, `p.windows`, …); a frame or an assembly answers `false` or empty.
+[`PartGeometry`](@ref) with the flags, file, roles, windows, sections, and piece roles. A
+`:frame` or `:assembly` has no geometry (`geometry` is `nothing`), its `values` contain
+only the placement fields, and the constructor rejects a geometry keyword for it. The
+geometry fields are also part properties (`p.observed`, `p.windows`, …), which return
+`false` or empty values for a frame or an assembly.
 
-`assembly` is the part's place in the model tree: the name of the assembly it is a member
-of (an `:assembly` part), or [`TOP_LEVEL`](@ref). Membership is separate from placement:
-a member is placed in its assembly's frame by default ([`add_assembly!`](@ref),
-[`move_into_assembly!`](@ref)) but may be placed in any frame. An `:assembly` part's
-`assembly` is its parent. User frames are in no assembly.
+`assembly` sets the part's position in the model tree. It is the name of the parent
+assembly (an `:assembly` part), or [`TOP_LEVEL`](@ref). Membership is separate from
+placement, so a member is placed in its assembly's frame by default
+([`add_assembly!`](@ref), [`move_into_assembly!`](@ref)) but may be placed in any frame.
+An `:assembly` part's `assembly` is its parent. User frames belong to no assembly.
 """
 struct PartSpec
     kind::Symbol
@@ -447,7 +465,7 @@ function PartSpec(kind::Symbol; name = kind, values = Dict{Symbol,Float64}(),
         throw(ArgumentError("a VisRad part needs a workspace file and an object name"))
     bare = _no_geometry(kind)
     bare && (two_sided || inward || aperture || foil || observed || wall || !isempty(file)) &&
-        throw(ArgumentError("a $kind has no surface: it takes no flag, file or role"))
+        throw(ArgumentError("a $kind has no surface: it takes no flag, file, or role"))
     v = Dict{Symbol,Float64}(k => d for (k, _, _, d) in (PART_FIELDS..., PART_SIZE_FIELDS[kind]...)
                              if !(bare && k in _SURFACE_FIELDS))
     for (k, d) in _kind_values(kind)
@@ -647,13 +665,14 @@ capsule: the geodesic mesh of `Briareus.hohlraum`'s capsule (`icosphere_mesh`,
 `capsule_mesh = :compact`) with elements of `capsule_h` (the target's capsule size,
 [`MeshSpec`](@ref)) unless the part sets a separate size. A `:hohlraum` part is core
 `hohlraum(...)` without a capsule, meshed with elements of `h`, its components named and
-grouped as in [`hohlraum_pieces`](@ref). At the chamber frame it is not moved at all, so
-it is identical to the hohlraum of the former template.
+grouped as in [`hohlraum_pieces`](@ref). In the chamber frame it is not moved, so it is
+identical to the core `hohlraum(...)` result.
 """
 function part_components(p::PartSpec, h::Real; frame::Frame = _own_frame(p), raw::Bool = false,
                          capsule_h::Real = h)
-    # the same components (identical objects) for the same part, size and frame, so the
-    # targets built from them are found again (`_target_of`): an edit elsewhere, an undo
+    # Return identical component objects for the same part, size, and frame, so that
+    # `_target_of` finds the targets built from them again after an edit elsewhere or an
+    # undo.
     lock(() -> length(_PART_MEMO) > 512 && empty!(_PART_MEMO), _STL_LOCK)
     hc = _capsule_meshed(p) ? Float64(capsule_h) : 0.0
     return _cached(() -> _part_components(p, h, frame, raw, hc), _PART_MEMO, _part_key(p, h, frame, raw, hc))

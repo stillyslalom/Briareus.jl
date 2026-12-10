@@ -455,8 +455,9 @@ function _refresh_target!(sh::Presenter)
     return
 end
 
-# The hohlraum part whose windows the window page and Add window take: the selected
-# window's, else the selected hohlraum part (or a piece of one), else the first.
+# Return the hohlraum part whose windows the window page and Add window edit. This is the
+# part of the selected window, or the selected hohlraum part or piece otherwise, or the
+# first hohlraum part when neither is selected.
 function _window_part_index(sess)
     ts = sess.target
     kind, key = selection_kind(sess.view.selection[])
@@ -489,10 +490,11 @@ function _refresh_beams!(sh::Presenter)
     presets = FACILITY_PRESETS[bt.facility[]]
     _set!(sh, "presetKeys", String[String(p) for p in presets])
     _set!(sh, "presetLabels", String[PRESET_LABELS[p] for p in presets])
-    # (shown in the display order; each row keeps its number, which edits refer to)
+    # Rows are shown in display order, and each row keeps the number that edits use.
     br = beam_rows(bt)
-    # the power column's unit: per quad when every row is whole quads (a quad is the unit
-    # whether it is held as one beam or four), per beam when every row is beams
+    # The power column unit is per quad when every row is a whole quad, and per beam when
+    # every row is a beam. A quad is the unit whether the table lists it as one beam or
+    # four.
     units = unique(r.power_unit for r in br)
     _set!(sh, "beamPowerUnit", length(units) == 1 ? String(units[1]) : "mixed")
     col, desc = sh.sess.view.beam_sort[]
@@ -581,8 +583,8 @@ function _refresh_component_props!(sh::Presenter)
     return
 end
 
-# The selected part, frame or assembly `key`: its kind, name and file, its frame and the
-# frames of the move row, its flags and role, its fields, and its placement steps.
+# Refresh the properties of the selected part, frame, or assembly `key`: kind, name, and
+# file, parent frame and move-row frames, flags and role, fields, and placement steps.
 function _refresh_part_props!(sh::Presenter, key)
     sess = sh.sess
     i = part_index(sess.target, Symbol(key))
@@ -675,8 +677,9 @@ function _refresh_window_props!(sh::Presenter, key)
     return
 end
 
-# The selected beams (a group, a quad, a beam, or several of them): their shared values,
-# their aim frame, the quads to split or merge, and where the first beam lands.
+# Refresh the properties of the selected beams, which may be a group, quad, beam, or
+# several of them: shared values, aim frame, quads to split or merge, and the first
+# beam's target surface.
 function _refresh_beam_props!(sh::Presenter, kind::Symbol, key)
     sess = sh.sess
     t = sess.target.target[]
@@ -710,13 +713,13 @@ function _refresh_beam_props!(sh::Presenter, kind::Symbol, key)
     _set!(sh, "bnAimFrame", f === nothing ? -1 : something(findfirst(==(f), choices), 1) - 1)
     _set!(sh, "bnAimFrameLabel", f === nothing ? "the chamber (the beams aim in different frames)" :
                                  f === :tcc ? "the chamber" : _frame_label(f))
-    # NIF quads held as one beam can be split, and those held as four merged.
+    # NIF quads listed as one beam can be split, and quads listed as four beams can be merged.
     _set!(sh, "bnSplit", length(Controllers.quads_to_split(bt, idx)))
     _set!(sh, "bnMerge", length(Controllers.quads_to_merge(bt, idx)))
     b = bs[idx[1]]
     p = beam_path(t, b)
     land = n.count > 1 ? "" : p.component === :missed ? "; misses the target" :
-           "; axis lands on " * _in_text(t, p.component)
+           "; axis strikes " * _in_text(t, p.component)
     spot = @sprintf("spot %.3g × %.3g mm (order %.3g), f/%.3g", b.spot.a, b.spot.b,
                     b.spot.order, b.fnumber)
     θ, φ = port_angles(b)
@@ -787,7 +790,8 @@ function _refresh_drive!(sh::Presenter)
     end
     _set!(sh, "retuneRunning", dr.retune_running[])
     _set!(sh, "retuneStatus", dr.retune_status[])
-    # what a retune can hold (the dialog's choice when there are several, and the level's units)
+    # Quantities that a retune can keep constant, with the dialog choice when there are
+    # several and the level units.
     qs = Controllers._retune_quantities(sess)
     _set!(sh, "retuneOn", String[String(q.on) for q in qs])
     _set!(sh, "retuneKinds", String[String(q.kind) for q in qs])
@@ -862,8 +866,8 @@ function _refresh_time!(sh::Presenter)
     step === nothing || (sh.shown["_lastStep"] = step)
     src = tm.pulses[]
     _set!(sh, "pulsesLabel", src === nothing ? "" : src.label)
-    # What the cone or quad columns of a pulse table are given per, or "" where there is
-    # nothing to choose: a table per beam, a shape, or beams without quads.
+    # Unit of the cone or quad columns in a pulse table, or "" when no choice applies: a
+    # table per beam, a shape, or beams without quads.
     _set!(sh, "pulseUnit", src !== nothing && src.kind === :table && src.by !== :beam &&
                            any(b -> !isempty(b.quad), sess.beams.beams[]) ? String(src.unit) : "")
     images = diagnostic_images(sess)

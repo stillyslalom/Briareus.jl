@@ -25,15 +25,20 @@ const REVIEW_VIEWS = (:clearance, :talis)
 """
     ReviewState()
 
-State of the clearance check. Settings: `targets` (components the beams should land on;
-hardware beyond a beam's landing is not checked), `hardware` (components checked),
-`peak_fraction` (envelope contour, fraction of each spot's peak), `wings` (include
-the clearance-only `nif_wings` far field), the error stack `pointing`,
-`target_offset`, `hardware_tolerance`, `focus` (mm; the TaLIS checks use it too), and
-`quality` (a [`REVIEW_QUALITY`](@ref) key). `view` is the shown part of the step (one
-of [`REVIEW_VIEWS`](@ref)). Job: `running`, `progress` `(beams done, total)`,
-`started`, `status`, `report` (a core `ClearanceReport`, partial with `canceled` set
-after a cancel), and `inputs` (the target, beams and `clearance` keywords it checked).
+State of the clearance check.
+
+- `targets`: components that the beams should strike. Hardware beyond the point where a
+  beam strikes its target is not checked.
+- `hardware`: checked components.
+- `peak_fraction`: envelope contour, as a fraction of each spot's peak.
+- `wings`: whether to include the clearance-only `nif_wings` far field.
+- `pointing`, `target_offset`, `hardware_tolerance`, `focus`: the error stack (mm), which
+  the TaLIS checks also use.
+- `quality`: a [`REVIEW_QUALITY`](@ref) key.
+- `view`: the shown part of the step, one of [`REVIEW_VIEWS`](@ref).
+- Job fields: `running`, `progress` `(beams done, total)`, `started`, `status`, `report`
+  (a core `ClearanceReport`, partial with `canceled` set after a cancel), and `inputs`
+  (the checked target, beams, and `clearance` keywords).
 """
 struct ReviewState
     targets::Observable{Vector{Symbol}}
@@ -77,7 +82,7 @@ function _update_roles!(first::Observable, second::Observable, known::Base.RefVa
         r = role(n)
         r == 1 ? push!(a, n) : r == 2 && push!(b, n)
     end
-    if isempty(a) && !isempty(names)              # no default landing component
+    if isempty(a) && !isempty(names)              # without a default beam target
         a = names[1:1]
         b = names[2:end]
     end
@@ -90,12 +95,12 @@ end
 """
     default_selection!(rv::ReviewState, t::Target; lands_on = ())
 
-Choose the landing targets and hardware for a target's components: the beams land on the
-surfaces `lands_on` (names; a session passes the holders of the wall, observed and foil
-roles, such as the wall and capsule of a hohlraum and every backlighter foil), and
-everything else (LEH caps, closed diagnostic windows, a main-target sphere) is checked.
-Components the selection was already made for keep their roles; new components get the
-default role.
+Choose the beam targets and hardware among a target's components. The beams strike the
+surfaces named in `lands_on`. A session passes the parts with the wall, observed, and
+foil roles, such as the wall and capsule of a hohlraum and every backlighter foil. All
+other components, such as LEH caps, closed diagnostic windows, and a main-target sphere,
+are checked as hardware. Components with an earlier selection keep their roles, and new
+components get the default role.
 """
 function default_selection!(rv::ReviewState, t::Target; lands_on = ())
     _update_roles!(rv.targets, rv.hardware, rv.known, surface_names(t),
@@ -118,7 +123,7 @@ end
 """
     set_role!(rv::ReviewState, component::Symbol, role::Symbol)
 
-Make a component a landing `:target`, checked `:hardware`, or neither (`:none`).
+Make a component a beam `:target`, checked `:hardware`, or neither (`:none`).
 """
 function set_role!(rv::ReviewState, name::Symbol, role::Symbol)
     role in (:target, :hardware, :none) || throw(ArgumentError("role must be :target, :hardware or :none"))
@@ -187,7 +192,7 @@ function start_clearance!(rv::ReviewState, t::Target, beams::AbstractVector;
                           deliver = f -> f(), spawn::Bool = true, batch::Integer = review_batch())
     rv.running[] && return rv
     msg = isempty(beams) ? "no beams are enabled" :
-          isempty(rv.targets[]) ? "choose the components the beams land on" :
+          isempty(rv.targets[]) ? "choose the components that the beams strike" :
           isempty(rv.hardware[]) ? "choose hardware to check" : nothing
     msg === nothing || (rv.status[] = msg; return rv)
     kw = clearance_kwargs(rv)

@@ -1,17 +1,18 @@
-# The beam table holds a facility preset or an imported beam table. Its beams are gathered
-# in groups, the clusters of VisRad, which are the cones by default or any named set such as
-# "backlighter". The beams are edited per group, quad or beam, or as any set of beams. Edits
-# go through `GroupPointing` with only the edited field, so a group edit sets that field on
-# every member and leaves the others as they were. NIF quads can be split into their four
-# beams and merged back.
+# The beam table contains a facility preset or an imported beam table. Its beams are
+# gathered in groups, which correspond to VisRad clusters: the cones by default, or any named
+# set such as "backlighter". The beams are edited per group, quad, or beam, or as any set of
+# beams. Edits go through `GroupPointing` with only the edited field, so a group edit sets
+# that field on every member and leaves the other fields unchanged. NIF quads can be split
+# into their four beams and merged back.
 
+# The NIF cone aims are unsourced examples (research notes, "Example NIF cone pointing:
+# unsourced (2026-10-27)").
 """
-Beam presets:
+The beam presets are the following.
 
 - `:nif_quads` — the 48 NIF indirect-drive quads (`nif_quads`, 8 TW each), pointed at
   the illustrative cone (r, z) aims of `examples/nif_hohlraum.jl`, which are an example
-  and not a shot pointing (research notes, "Example NIF cone pointing: unsourced
-  (2026-10-27)");
+  and not a shot pointing;
 - `:nif_beams` — all 192 NIF beams (`nif_beams`, 2 TW each), same cone pointing;
 - `:omega_hohlraum` — the 40 OMEGA hohlraum beams (cones 1–3, `omega_beams`, 0.5 TW),
   aimed at the centers of the entrance holes (TCC without a hohlraum);
@@ -31,10 +32,11 @@ const PRESET_LABELS = Dict(:nif_quads => "NIF quads (48)", :nif_beams => "NIF be
                            :omega_backlighter => "OMEGA backlighter", :custom => "imported table")
 
 """
-Facilities: `:nif`, `:omega`, `:omega_ep` and `:custom` (another facility, or none).
-The facility decides the presets offered ([`FACILITY_PRESETS`](@ref)), the diagnostics
-listed and the checks that apply: the TaLIS target-configuration rules are NIF's. OMEGA
-EP's port geometry is not built in: its beams come from a beam table or a VisRad file.
+The supported facilities are `:nif`, `:omega`, `:omega_ep`, and `:custom` (another
+facility, or none). The facility determines the offered presets
+([`FACILITY_PRESETS`](@ref)), listed diagnostics, and applicable checks; the TaLIS
+target-configuration rules apply to NIF only. OMEGA EP port geometry is not built in, so
+its beams come from a beam table or a VisRad file.
 """
 const FACILITIES = (:nif, :omega, :omega_ep, :custom)
 
@@ -80,22 +82,31 @@ const FRUSTRAUM_CONE_POINTING = Dict(:inner23 => (-1.09, 4.16), :inner30 => (-1.
 """
     BeamTable(beams = Beam{Float64}[]; preset = :custom)
 
-The beam table: `beams` (every beam of the table, in table order), `enabled` (one flag
-per beam; disabled beams are kept but deliver no power), `cluster` (each beam's group
-name, as VisRad's beam clusters: the beam's cone `group` by default; a group edit,
-`:group` rows and the optimizer's per-group parameters follow it, while the beam
-`group` field stays its cone for the laser–plasma models), `preset` (one of
-[`BEAM_PRESETS`](@ref), or `:custom` for an imported or scripted table), `by` (row
-grouping, one of [`BEAM_GROUPINGS`](@ref)), `path` (the last imported or exported
-file), `error` (the last rejected edit), `warnings` (what the last VisRad import warned
-about: unmatched beams, port-angle mismatches, …), `facility` (one of
-[`FACILITIES`](@ref); set by a preset, or with [`set_facility!`](@ref)), `aim_frame`
-(per beam, the named frame its aim is held in: `:tcc`, a part's or a piece's,
-see [`set_aim_frame!`](@ref)), `aim_local` (each aim's coordinates in that frame),
-`frames` (the frames the local aims refer to: the design's, [`part_frames`](@ref), kept
-current by [`follow_frames!`](@ref)) and `unconverted` (per beam, whether its
-unconverted 1ω and 2ω light takes part in the calculations: design state, saved and
-undone, that the drive reads with its ratios; see [`set_participation!`](@ref)).
+The beam table has these fields.
+
+- `beams`: every beam in the table, in table order.
+- `enabled`: one flag per beam. Disabled beams are kept but deliver no power.
+- `cluster`: each beam's group name, like a VisRad beam cluster, which is the beam's cone
+  `group` by default. Group edits, `:group` rows, and the optimizer's per-group
+  parameters use the cluster, while the beam `group` field stays the cone for the
+  laser–plasma models.
+- `preset`: one of [`BEAM_PRESETS`](@ref), or `:custom` for an imported or scripted
+  table.
+- `by`: the row grouping, one of [`BEAM_GROUPINGS`](@ref).
+- `path`: the last imported or exported file.
+- `error`: the last rejected edit.
+- `warnings`: warnings from the last VisRad import, such as unmatched beams or port-angle
+  mismatches.
+- `facility`: one of [`FACILITIES`](@ref), set by a preset or with
+  [`set_facility!`](@ref).
+- `aim_frame`: per beam, the named frame that contains its aim. It is `:tcc`, a part
+  frame, or a piece frame; see [`set_aim_frame!`](@ref).
+- `aim_local`: each aim's coordinates in that frame.
+- `frames`: the design frames that the local aims refer to ([`part_frames`](@ref)), kept
+  current by [`follow_frames!`](@ref).
+- `unconverted`: per beam, whether its unconverted 1ω and 2ω light enters the
+  calculations. This flag is design state, saved and undone, and the drive combines it
+  with the unconverted ratios; see [`set_participation!`](@ref).
 
 Every beam keeps `aim ≈ to_chamber(frames[aim_frame], aim_local)`, within round-off, and
 exactly after a frame moved, when [`follow_frames!`](@ref) sets the aims from the local
@@ -193,11 +204,12 @@ The beams of a [`BEAM_PRESETS`](@ref) entry pointed for the design `target` (a
 enabled.
 
 - The hohlraum presets ([`HOHLRAUM_PRESETS`](@ref)) aim in the entrance holes' frames
-  ([`facing_lehs`](@ref)): the upper hemisphere's beams (port θ < 90°) in the frame of
-  the entrance hole that faces up, the lower ones' in the one that faces down, so moving
-  a hohlraum part carries its beams. The NIF beams keep the offsets of the example cone
-  pointing (`NIF_CONE_POINTING`, set for the 10.1 mm default) from the default
-  hohlraum part's entrance holes at TCC, the OMEGA beams aim at the holes' centers. For
+  ([`facing_lehs`](@ref)). Upper-hemisphere beams (port θ < 90°) aim in the frame of the
+  entrance hole that faces up, and lower-hemisphere beams aim in the frame of the hole
+  that faces down, so moving a hohlraum part carries its beams. The NIF beams keep the
+  offsets of the example cone pointing (`NIF_CONE_POINTING`, set for the 10.1 mm
+  default) from the default hohlraum part's entrance holes at TCC, and the OMEGA beams
+  aim at the hole centers. For
   the default hohlraum part at TCC the aims are identical to those of the cone pointing. In
   the holes of a frustraum part the NIF beams keep instead the offsets of the frustraum
   pointing (`FRUSTRAUM_CONE_POINTING`, derived for the frustraum starter: each cone's
@@ -356,11 +368,12 @@ end
 """
     beams_label(bt::BeamTable) -> String
 
-What the table holds, for the model tree's Beams node and the summaries: the label of a
-preset ([`PRESET_LABELS`](@ref)), or for imported or scripted beams the label of the
-facility with "(imported)". A NIF preset whose quads were split or merged since is
-labeled by what it holds now, "NIF quads (48) as 192 beams". The facility Other gives
-plain "imported table", and an empty table only the label of the facility.
+Return a label for the table contents, shown on the model tree's Beams node and in the
+summaries. A preset uses its label ([`PRESET_LABELS`](@ref)), and imported or scripted
+beams use the facility label followed by "(imported)". A NIF preset whose quads were
+split or merged afterward is labeled by its current contents, such as "NIF quads (48) as
+192 beams". The facility Other gives plain "imported table", and an empty table gives
+only the facility label.
 """
 function beams_label(bt::BeamTable)
     p, f = bt.preset[], bt.facility[]
@@ -378,11 +391,12 @@ end
 """
     set_aim_frame!(bt::BeamTable, idx, frame::Symbol; at = nothing) -> bt
 
-Hold the aims of beams `idx` in the frame named `frame` (one of the table's `frames`:
-`:tcc`, a part's, a piece's), so they follow it when it moves or turns
-([`follow_frames!`](@ref)). With `at = nothing` the aims stay where they are and are
-re-expressed in the frame; with a chamber point `at` every beam aims there. Pointing
-edits afterwards change the local coordinates, which the aims keep as they follow.
+Express the aims of beams `idx` in the frame named `frame`, so they move with that frame
+when it moves or turns ([`follow_frames!`](@ref)). The frame is one of the table's
+`frames`, such as `:tcc`, a part frame, or a piece frame. With `at = nothing` the aims
+stay where they are and are re-expressed in the frame; with a chamber point `at` every
+beam aims there. Later pointing edits change the local coordinates, and the aims keep
+those coordinates as the frame moves.
 """
 function set_aim_frame!(bt::BeamTable, idx, frame::Symbol; at = nothing)
     _table_frame(bt, frame)
@@ -553,9 +567,9 @@ function _check_grouping(beams, by::Symbol)
     return nothing
 end
 
-# The share of each beam in its quad: one over the number of beams in the table that
-# carry its quad name, so 1 for a NIF quad held as one beam and 1/4 for one of its four
-# beams; 1 without a quad name.
+# Return the share of each beam in its quad, which is one over the number of table beams
+# with its quad name. The share is 1 for a NIF quad listed as one beam, 1/4 for each of
+# the four beams of a split quad, and 1 for a beam without a quad name.
 function _quad_shares(bs)
     n = Dict{String,Int}()
     for b in bs
@@ -564,8 +578,8 @@ function _quad_shares(bs)
     return Float64[isempty(b.quad) ? 1.0 : 1 / n[b.quad] for b in bs]
 end
 
-# The first group whose enabled beams hold quads both as one beam and as several, or
-# `nothing`: one power per beam of such a group is not one power per quad.
+# Return the first group whose enabled beams include quads both as one beam and as
+# several, or `nothing`. In such a group, one power per beam is not one power per quad.
 function _mixed_quads(bt::BeamTable)
     sh = _quad_shares(bt.beams[])
     seen = Dict{Symbol,Float64}()
@@ -579,11 +593,11 @@ end
 """
     power_unit(bt::BeamTable, idx) -> Symbol
 
-The unit the power of the beams `idx` is given in: `:quad` when they are whole quads
-(every beam has a quad name, and every beam of each quad among them is in `idx`),
-`:beam` otherwise. A quad is the unit of power whether the table holds it as one beam
-or as its four: splitting a quad into beams for the deposition leaves its row's power
-as it was.
+Return the power unit for the beams `idx`. The unit is `:quad` when the beams form whole
+quads, meaning every beam has a quad name and `idx` contains every beam of each quad
+among them; otherwise it is `:beam`. A quad is the unit of power whether the table lists
+it as one beam or as its four beams, so splitting a quad into beams for the deposition
+leaves the row power unchanged.
 """
 function power_unit(bt::BeamTable, idx)
     bs = bt.beams[]
@@ -621,24 +635,32 @@ function _keyfun(bt::BeamTable, by::Symbol)
     return b -> d[b.name]
 end
 
-# (`unit = :quad`: the radial and tangential offsets are in the quad's port azimuth, so a
-# row's value puts each quad's beams at one aim point, held as one beam or as four)
+# With `unit = :quad`, the radial and tangential offsets are in the quad's port azimuth,
+# so a row value puts each quad's beams at one aim point, whether the quad is listed as
+# one beam or as four.
 _pointing(bt::BeamTable, fields; by::Symbol = bt.by[]) =
     GroupPointing(bt.beams[]; by = _keyfun(bt, by), fields, mirror = _mirror(by), unit = :quad)
 
 """
     beam_rows(bt::BeamTable; by = bt.by[]) -> Vector{NamedTuple}
 
-One row per group of the grouping `by` (the table's by default): `key` (cone, quad, or beam name), `count`
-(beams), `members` (beam indices), `theta`/`phi` (port angles, degrees: per cone the
-mean polar angle from the nearer pole and `NaN` azimuth; per quad or beam the mean
-port angles), the mean
-`z`, `r`, `phi_offset` (the radial and tangential offsets in each quad's port azimuth,
-`GroupPointing`'s `unit = :quad`: a quad's beams at one aim point read the same values
-whether it is held as one beam or as four), `defocus` (mm), `power` (TW, the mean per `power_unit`: per quad
-for rows of whole quads, per beam otherwise; see [`power_unit`](@ref)), `aim_frame` (the
-frame the members aim in, or `nothing` when they aim in different ones), and `enabled`
-(`true`, `false`, or `missing` when only some members are enabled).
+Return one row per group in the grouping `by`, which defaults to the table's grouping.
+Each row has these fields.
+
+- `key`: the cone, quad, or beam name.
+- `count`: the number of beams.
+- `members`: the beam indices.
+- `theta`, `phi`: the port angles in degrees. A cone row has the mean polar angle from
+  the nearer pole and a `NaN` azimuth, and a quad or beam row has the mean port angles.
+- `z`, `r`, `phi_offset`: the mean aim coordinates. The radial and tangential offsets are
+  in each quad's port azimuth (`GroupPointing`'s `unit = :quad`), so a quad's beams at
+  one aim point have the same values whether the quad is listed as one beam or as four.
+- `defocus`: the mean defocus (mm).
+- `power`: the mean power (TW) per [`power_unit`](@ref), which is per quad for rows of
+  whole quads and per beam otherwise.
+- `aim_frame`: the frame that the members aim in, or `nothing` when they aim in
+  different frames.
+- `enabled`: `true`, `false`, or `missing` when only some members are enabled.
 """
 function beam_rows(bt::BeamTable; by::Symbol = bt.by[])
     bs = bt.beams[]
@@ -856,10 +878,11 @@ end
 """
     import_visrad_sst!(bt::BeamTable, path)
 
-Apply a NIF SST pointing CSV (`read_visrad_sst`, as VisRad exports it) to the table:
-each beam in the file gets its aim point and defocus (mm; quads take the mean of their
-four beams); powers and spots stay. As in VisRad, beams absent from the file are
-turned off: here they are disabled at their power. Warnings land in `warnings`.
+Apply a NIF SST pointing CSV (`read_visrad_sst`, as VisRad exports it) to the table.
+Each beam in the file gets its aim point and defocus (mm), and a quad gets the mean of its
+four beams; powers and spots are unchanged. As in VisRad, beams absent from the file are
+turned off, which here means disabled at their power. Warnings are stored in
+`warnings`.
 """
 import_visrad_sst!(bt::BeamTable, path::AbstractString) =
     _apply_visrad!(bt, old -> read_visrad_sst(path; template = old, absent = :off), path)
@@ -867,10 +890,10 @@ import_visrad_sst!(bt::BeamTable, path::AbstractString) =
 """
     import_visrad_summary!(bt::BeamTable, path)
 
-Apply a VisRad Laser Beam Summary CSV (`read_visrad_summary`) to the table: pointing,
-defocus, power and spot of each beam in the file (port angles are checked against the
-table's, with a warning). Beams that are "Off" or absent are disabled at their power.
-Warnings land in `warnings`.
+Apply a VisRad Laser Beam Summary CSV (`read_visrad_summary`) to the table, setting the
+pointing, defocus, power, and spot of each beam in the file. The file's port angles are
+checked against the table port angles, with a warning on a mismatch. Beams that are
+"Off" or absent are disabled at their power. Warnings are stored in `warnings`.
 """
 import_visrad_summary!(bt::BeamTable, path::AbstractString) =
     _apply_visrad!(bt, old -> read_visrad_summary(path; template = old, absent = :off), path)
@@ -916,7 +939,7 @@ function beams_summary(bt::BeamTable)
     return @sprintf("%d of %d beams on, %.4g TW, %s", length(act), n, P, beams_label(bt))
 end
 
-"Ports of a beam list (what a deposition operator is tied to)."
+"Return the ports of a beam list, on which a deposition operator depends."
 _ports(bs) = [b.port for b in bs]
 
 # ---------------------------------------------------------------- by name
@@ -977,13 +1000,17 @@ end
 """
     beam_set_values(bt::BeamTable, idx) -> NamedTuple
 
-Mean `z`, `r`, `phi` (tangential offset), `defocus` (mm) and `power` (TW per
-`power_unit`: per quad for whole quads, per beam otherwise, [`power_unit`](@ref)) of
-the beams `idx`, as [`edit_beam_set!`](@ref) reads them (z mirrored when the set spans
-both hemispheres: `mirrored`), their mean Cartesian `aim` in the chamber, `aim_frame`
-(the frame they all aim in, or `nothing` when they differ), `aim_local` (their mean aim
-in that frame, or in the chamber when they differ), `count`, and `enabled` (`true`,
-`false`, or `missing` for some).
+Return the values of the beams `idx` as [`edit_beam_set!`](@ref) uses them.
+
+- `z`, `r`, `phi` (tangential offset), and `defocus`: the means (mm). The `z` value is
+  mirrored when the set spans both hemispheres, and `mirrored` records this.
+- `power`: the mean power (TW) per [`power_unit`](@ref), which is per quad for whole
+  quads and per beam otherwise.
+- `aim`: the mean Cartesian aim in the chamber.
+- `aim_frame`: the frame that all the beams aim in, or `nothing` when their frames differ.
+- `aim_local`: the mean aim in that frame, or in the chamber when the frames differ.
+- `count`: the number of beams.
+- `enabled`: `true`, `false`, or `missing` when only some beams are enabled.
 """
 function beam_set_values(bt::BeamTable, idx)
     idx = _check_set(bt, idx)
@@ -1072,22 +1099,23 @@ flags, which the drive, its histories and the retune read with the drive's ratio
 """
 function participates(bt::BeamTable, i::Integer, h::Integer)
     h == 3 && return bt.enabled[][i]
-    1 <= h <= 2 || throw(ArgumentError("the harmonic is 1, 2 or 3"))
+    1 <= h <= 2 || throw(ArgumentError("the harmonic is 1, 2, or 3"))
     return bt.unconverted[][i][h]
 end
 
 """
     set_participation!(bt::BeamTable, idx, harmonic, on::Bool) -> bt
 
-Put the light of `harmonic` (1, 2 or 3) of the beams `idx` in the calculations or take
-it out. For 3ω this is [`set_set_enabled!`](@ref) (the drive, clearance and
-optimization see only enabled beams); for 1ω and 2ω it records the choice in the
-design (saved, undone), and the drive, its histories and the retune deposit those
-beams' unconverted light at the drive's ratios ([`unconverted_ratios`](@ref)).
+Include or exclude the light of `harmonic` (1, 2, or 3) of the beams `idx` in the
+calculations. For 3ω, this is [`set_set_enabled!`](@ref), because the drive, clearance,
+and optimization use only enabled beams. For 1ω and 2ω, the function records the choice
+in the design, where it is saved and undoable. The drive, its histories, and the retune
+then deposit the unconverted light of those beams at the drive ratios
+([`unconverted_ratios`](@ref)).
 """
 function set_participation!(bt::BeamTable, idx, h::Integer, on::Bool)
     h == 3 && return set_set_enabled!(bt, idx, on)
-    1 <= h <= 2 || throw(ArgumentError("the harmonic is 1, 2 or 3"))
+    1 <= h <= 2 || throw(ArgumentError("the harmonic is 1, 2, or 3"))
     idx = _check_set(bt, idx)
     uc = copy(bt.unconverted[])
     for i in idx
@@ -1136,13 +1164,13 @@ rename_cluster!(bt::BeamTable, old, new) =
 """
     split_quad!(bt::BeamTable, quad) -> Bool
 
-Replace a NIF quad that the table holds as one beam (`nif_quads`) by its four beams
-(`nif_beams`, with separate ports and f/20.7 cones), each with the quad's aim, defocus,
-detuning, spot and group, and a quarter of its power, so its beams deposit from their
+Replace a NIF quad that the table lists as one beam (`nif_quads`) by its four beams
+(`nif_beams`, with separate ports and f/20.7 cones). Each beam gets the quad's aim,
+defocus, detuning, spot, and group, and a quarter of its power, so the beams deposit from
 separate ports and can be pointed apart (split quads). The quad's enabled flag and
 unconverted-light participation carry over. Ports change, so the drive must be computed
-again. The quad stays the unit of pointing and power: its node and its row edit the
-four beams together ([`power_unit`](@ref)).
+again. The quad stays the unit of pointing and power, and its node and row edit the four
+beams together ([`power_unit`](@ref)).
 """
 function split_quad!(bt::BeamTable, quad::AbstractString)
     try
@@ -1164,19 +1192,20 @@ end
 """
     split_quads!(bt::BeamTable, idx = every beam) -> Int
 
-Split every NIF quad that the table holds as one beam among the beams `idx` into its
-four beams ([`split_quad!`](@ref)), in one edit: a group's quads, or the whole table's.
-Returns how many were split (0, with `error` set, when there is none to split).
+Split every NIF quad that the table lists as one beam among the beams `idx` into its
+four beams ([`split_quad!`](@ref)) in a single edit. The beams `idx` can be a group's
+quads or the whole table. Return the number of split quads, or 0 with `error` set when
+there is none to split.
 """
 function split_quads!(bt::BeamTable, idx = eachindex(bt.beams[]))
     todo = quads_to_split(bt, idx)
-    isempty(todo) && (bt.error[] = "no quad held as one beam to split among these beams"; return 0)
+    isempty(todo) && (bt.error[] = "no quad listed as one beam to split among these beams"; return 0)
     _split_at!(bt, todo)
     return length(todo)
 end
 
 const _NIF_QUAD_NAMES = Ref{Union{Nothing,Set{String}}}(nothing)
-# The names of the NIF quads (what can be split and merged).
+# Return the NIF quad names, which are the quads that can be split and merged.
 function _nif_quad_names()
     _NIF_QUAD_NAMES[] === nothing && (_NIF_QUAD_NAMES[] = Set(String(b.quad) for b in nif_quads()))
     return _NIF_QUAD_NAMES[]
@@ -1186,9 +1215,9 @@ end
     quads_to_split(bt::BeamTable, idx = every beam) -> Vector{Int}
     quads_to_merge(bt::BeamTable, idx = every beam) -> Vector{String}
 
-What [`split_quads!`](@ref) and [`merge_quads!`](@ref) act on among the beams `idx`: the
-table indices of the NIF quads held as one beam, and the names of the NIF quads held as
-their four beams.
+Return the targets of [`split_quads!`](@ref) and [`merge_quads!`](@ref) among the beams
+`idx`. `quads_to_split` returns the table indices of NIF quads listed as one beam, and
+`quads_to_merge` returns the names of NIF quads listed as their four beams.
 """
 function quads_to_split(bt::BeamTable, idx = eachindex(bt.beams[]))
     bs = bt.beams[]
@@ -1235,9 +1264,9 @@ end
 """
     merge_quad!(bt::BeamTable, quad) -> Bool
 
-Replace the four beams of a NIF quad by the quad as one beam (`nif_quads`): their mean
-aim and defocus, their total power, the first beam's spot, group, enabled flag and
-unconverted-light participation.
+Replace the four beams of a NIF quad by the quad as one beam (`nif_quads`). The quad beam
+gets the mean aim and defocus, the total power, and the first beam's spot, group, enabled
+flag, and unconverted-light participation.
 """
 function merge_quad!(bt::BeamTable, quad::AbstractString)
     try
