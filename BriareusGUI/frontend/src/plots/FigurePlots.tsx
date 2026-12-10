@@ -83,7 +83,7 @@ function ChartBody({ id, name, options, click, header, viewItems, view, setView,
       {error !== "" ? (
         <Message text={error} />
       ) : data === null ? (
-        <Message text="Reading the chart…" />
+        <Message text="Loading the chart…" />
       ) : !hasFigure ? (
         <Message text={data.empty} />
       ) : (
@@ -194,7 +194,7 @@ function ImageBody({ id, name, options, header, viewItems, view, setView, action
       autoscale: has ? () => handle.current?.autoscale() : undefined,
       exported: () => (has ? { name, key: options.id, frame: options.frame } : null),
       viewItems: () => [
-        { text: "Logarithmic colors", checked: view.log === true, run: () => setView({ ...view, log: !view.log, range: undefined }) },
+        { text: "Logarithmic color scale", checked: view.log === true, run: () => setView({ ...view, log: !view.log, range: undefined }) },
         {
           // Locking stores the current image's range and applies it to later images, such as other history steps.
           text: "Lock the color range",
@@ -213,7 +213,7 @@ function ImageBody({ id, name, options, header, viewItems, view, setView, action
   return (
     <div className="plot-column">
       {header}
-      {error !== "" ? <Message text={error} /> : figure === null ? <Message text={pending ? "Reading the image…" : empty} /> : <PlotlyFigure figure={figure} subject={subject} handle={handle} />}
+      {error !== "" ? <Message text={error} /> : figure === null ? <Message text={pending ? "Loading the image…" : empty} /> : <PlotlyFigure figure={figure} subject={subject} handle={handle} />}
     </div>
   );
 }
@@ -226,6 +226,6 @@ export function FluxMapPlot(props: PlotBodyProps) {
 
 export function XrayImagePlot(props: PlotBodyProps) {
   const session = useSession();
-  const viewItems = useMemo<MenuItem[]>(() => [{ text: "Render along the 3D view", run: () => void session.client.call("br_xray_image").catch(() => undefined) }], [session]);
+  const viewItems = useMemo<MenuItem[]>(() => [{ text: "Render from current view", run: () => void session.client.call("br_xray_image").catch(() => undefined) }], [session]);
   return <ImageBody {...props} id="xray_image" name="xray_image" options={NO_OPTIONS} viewItems={viewItems} />;
 }

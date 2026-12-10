@@ -120,7 +120,7 @@ export function TimeBar() {
         <button className={mode === "beams" ? "pressed" : undefined} title="Show the drive at the powers set on the beams" onClick={() => void call("br_time_mode", "beams")}>
           Static
         </button>
-        <button className={mode === "history" ? "pressed" : undefined} disabled={!usable} title="Show the drive history at the time of the slider" onClick={() => void call("br_time_mode", "history")}>
+        <button className={mode === "history" ? "pressed" : undefined} disabled={!usable} title="Show the drive history at the slider time" onClick={() => void call("br_time_mode", "history")}>
           History
         </button>
       </div>
@@ -140,12 +140,12 @@ export function TimeBar() {
       <div
         className={usable ? "time-slider" : "time-slider disabled"}
         role="slider"
-        aria-label="Time of the drive history"
+        aria-label="Drive history time"
         aria-valuemin={1}
         aria-valuemax={steps}
         aria-valuenow={step}
         aria-valuetext={value === "" ? undefined : `${value} ns`}
-        title="Drag to set the time of the drive history"
+        title="Drag to set the drive history time"
         tabIndex={usable ? 0 : -1}
         onKeyDown={(event) => {
           if (!usable || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;

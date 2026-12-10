@@ -132,10 +132,10 @@ export function CutPanel() {
   return (
     <div className="inspector tool-panel">
       <CheckRow label="Cutaway" checked={cutaway} tip="Cut the target open to see inside" help="view.cutaway" onToggle={(on) => call("br_set_cutaway", on)} />
-      <ChoiceRow label="Cut" tip="Remove a slice about a coordinate axis, or the side that a plane's normal points to" options={KINDS} value={kind} onPick={(k) => call("br_cut_kind", k)} />
+      <ChoiceRow label="Cut" tip="Remove a slice about a coordinate axis, or the side of a plane toward its normal" options={KINDS} value={kind} onPick={(k) => call("br_cut_kind", k)} />
       {kind === "sector" ? (
         <>
-          <ChoiceRow label="About" tip="The axis that the slice turns about" options={AXES} value={axis} onPick={(a) => call("br_cut_axis", a)} />
+          <ChoiceRow label="About" tip="The axis about which the slice is cut" options={AXES} value={axis} onPick={(a) => call("br_cut_axis", a)} />
           <SliderRow label="Center azimuth" tip="The azimuth at the center of the removed slice" value={azimuth} min={0} max={360} step={5} format={degrees} command="br_cut_azimuth" />
           <SliderRow label="Width" tip="The azimuthal width of the removed slice" value={width} min={5} max={360} step={5} format={degrees} command="br_cut_width" />
           <TextRow label="From" unit="mm" tip="The slice's lower bound along the axis; an empty field removes the bound" value={lo} onCommit={(text) => call("br_cut_range", text, hi)} />
@@ -143,7 +143,7 @@ export function CutPanel() {
         </>
       ) : (
         <>
-          <Row label="Normal" tip={`The cut removes the side that the normal (${normal}) points to`}>
+          <Row label="Normal" tip={`The cut removes the side toward the normal (${normal})`}>
             <span className="cut-buttons">
               {(["x", "y", "z"] as const).map((a) => (
                 <button key={a} type="button" title={`Normal along +${a}: removes +${a}`} onClick={() => call("br_cut_plane", a)}>
@@ -165,7 +165,7 @@ export function CutPanel() {
             </span>
           </Row>
           <TextRow label="Normal vector" unit="x, y, z" tip="The normal's direction, of any length" value={normal} onCommit={(text) => call("br_cut_normal", text)} />
-          <Row label="Through point" unit="mm" tip="The point that the plane passes through at offset 0">
+          <Row label="Through point" unit="mm" tip="A point on the plane at offset 0">
             <span className="cut-fields">
               {[0, 1, 2].map((index) => (
                 <EditBox key={index} value={point[index] ?? "0"} onCommit={(text) => setPoint(index, text)} />
@@ -179,14 +179,14 @@ export function CutPanel() {
             <Button
               text={selected === "" ? "Through the selected component" : `Through ${selected}`}
               disabled={selected === ""}
-              tip="A plane through the selected component's center, along its normal when it is flat"
+              tip="A plane through the selected component's center; a flat component's normal sets the plane normal"
               onClick={() => call("br_cut_through_selected")}
             />
           </Buttons>
           <SliderRow label="Offset" tip="The plane's distance from its point along the normal" value={offset} min={-scale} max={scale} step={scale / 200} format={(value) => `${value.toFixed(2)} mm`} command="br_cut_offset" />
           <Section id="cut.line" title="Line of sight" help="view.cutaway">
             {beamNames.length > 0 && (
-              <ChoiceRow label="Beam port" tip="Take the direction from a beam's port" options={beamNames.map((name, index) => ({ value: String(index), text: name }))} value="" placeholder="Choose a port…" onPick={(_, index) => takePort(index)} />
+              <ChoiceRow label="Beam port" tip="Use a beam port's direction" options={beamNames.map((name, index) => ({ value: String(index), text: name }))} value="" placeholder="Choose a port…" onPick={(_, index) => takePort(index)} />
             )}
             <Row label="θ, φ" unit="°" tip="The direction's polar angle and azimuth">
               <span className="cut-fields">
@@ -196,7 +196,7 @@ export function CutPanel() {
             </Row>
             <ChoiceRow
               label="Line from"
-              tip="The point that the line of sight starts from"
+              tip="The start point of the line of sight"
               options={[
                 { value: "tcc", text: "Chamber center" },
                 { value: "selected", text: selected === "" ? "Selected component" : selected, disabled: selected === "" },
@@ -205,10 +205,10 @@ export function CutPanel() {
               onPick={(from) => setFromSelected(from === "selected")}
             />
             <Buttons>
-              <Button text="Facing it" tip="The normal along the direction: removes the side toward it" onClick={() => call("br_cut_angles", dirTheta, dirPhi)} />
+              <Button text="Perpendicular to line of sight" tip="A plane with its normal along the direction; removes the side toward the direction" onClick={() => call("br_cut_angles", dirTheta, dirPhi)} />
               <Button text="Containing the line of sight" tip="The plane through the line from its start toward the direction" onClick={() => call("br_cut_line", dirTheta, dirPhi, lineFrom === "selected", rotation)} />
             </Buttons>
-            <SliderRow label="Rotation" tip="The plane's turn about the line of sight" value={rotation} min={0} max={360} step={5} disabled={!line} format={degrees} command="br_cut_rotation" />
+            <SliderRow label="Rotation" tip="The plane's rotation about the line of sight" value={rotation} min={0} max={360} step={5} disabled={!line} format={degrees} command="br_cut_rotation" />
             <Note text={line ? `Line of sight: ${lineText}` : ""} />
           </Section>
         </>

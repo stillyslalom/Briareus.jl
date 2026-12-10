@@ -37,9 +37,9 @@ export function useNodeMenu(): (id: string, x: number, y: number) => Promise<voi
         } else {
           overlays.askChoice({
             title: "Move into assembly",
-            label: "Into",
+            label: "Target assembly",
             choices: store.getState().properties.assemblyChoices ?? [],
-            note: "The members stay where they are in space.",
+            note: "The members keep their positions in space.",
             accept: (index) => void client.call("br_move_into_assembly", index),
           });
         }

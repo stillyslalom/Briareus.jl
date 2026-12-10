@@ -53,7 +53,7 @@ export function HelpPanel() {
         ))}
       </nav>
       <div className="help-topics" ref={topics}>
-        {searching && found.length === 0 && <p className="muted">No topic contains these words.</p>}
+        {searching && found.length === 0 && <p className="muted">No topics match the search.</p>}
         {shown.map(({ item, title }) => (
           <section key={item.key} data-topic={item.key} className={!searching && item.key === marked ? "marked" : undefined}>
             <h3>{title}</h3>

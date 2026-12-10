@@ -10,7 +10,7 @@ describe("toolsThatFit", () => {
   });
 
   it("hides tools in drop order and counts the overflow button width", () => {
-    // All tools need 632 px with gaps. Without Picture and with the overflow button, the bar needs 596 px.
+    // All tools need 632 px with gaps. Without Save image and with the overflow button, the bar needs 596 px.
     expect(toolsThatFit(widths, drop, 600, 24, 2)).toEqual([true, true, true, true, true, true, false]);
     expect(toolsThatFit(widths, drop, 500, 24, 2)).toEqual([true, false, false, true, true, true, false]);
     expect(toolsThatFit(widths, drop, 300, 24, 2)).toEqual([false, false, false, false, true, true, false]);

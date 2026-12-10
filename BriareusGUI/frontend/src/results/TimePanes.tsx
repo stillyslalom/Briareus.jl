@@ -47,7 +47,7 @@ export function TimeResults({ dock }: { dock: DockviewApi }) {
 
   const pulseMenu = (event: MouseEvent<HTMLElement>) =>
     menuAt(event, [
-      { text: "Pulse table (CSV)…", run: () => openFile({ title: "Load a pulse table: power per beam (TW) against time_ns", filters: CSV_FILES }, (path) => call("br_time_pulses", path)) },
+      { text: "Pulse table (CSV)…", run: () => openFile({ title: "Load a pulse table (power in TW against time_ns)", filters: CSV_FILES }, (path) => call("br_time_pulses", path)) },
       null,
       { text: "Published shapes", enabled: false, run: () => undefined },
       ...shapeKeys.map((key, index) => ({ text: shapeLabels[index] ?? key, run: () => call("br_time_shape", key) })),
@@ -60,7 +60,7 @@ export function TimeResults({ dock }: { dock: DockviewApi }) {
           Pulses ▾
         </button>
         {unit !== "" && (
-          <select value={unit === "beam" ? "beam" : "quad"} title="The power that the table's cone and quad columns give" onChange={(event) => call("br_time_unit", event.target.value)}>
+          <select value={unit === "beam" ? "beam" : "quad"} title="The power unit of the table's cone and quad columns" onChange={(event) => call("br_time_unit", event.target.value)}>
             <option value="quad">TW per quad</option>
             <option value="beam">TW per beam</option>
           </select>
@@ -68,7 +68,7 @@ export function TimeResults({ dock }: { dock: DockviewApi }) {
         {running ? (
           <Button text="Cancel" tip="Stop the drive history" onClick={() => call("br_time_cancel")} />
         ) : (
-          <Button text="Run history" primary disabled={!hasPulses || building} tip={hasPulses ? "Compute the drive at each time of the pulses" : "Load pulses first"} onClick={() => call("br_time_run")} />
+          <Button text="Run history" primary disabled={!hasPulses || building} tip={hasPulses ? "Compute the drive at each pulse time" : "Load pulses first"} onClick={() => call("br_time_run")} />
         )}
         <Button
           text={checking ? "Checking…" : "Run irradiance checks"}
@@ -249,7 +249,7 @@ export function DiagnosticsResults({ dock }: { dock: DockviewApi }) {
                 <li key={folder.path} title={folder.path}>
                   <span className="results-path">{folder.path}</span>{" "}
                   {folder.saved ? (
-                    <button type="button" className="link" title="Stop reading this directory" onClick={() => call("br_diag_remove_folder", folder.path)}>
+                    <button type="button" className="link" title="Remove this directory from the list" onClick={() => call("br_diag_remove_folder", folder.path)}>
                       Remove
                     </button>
                   ) : (
@@ -260,8 +260,8 @@ export function DiagnosticsResults({ dock }: { dock: DockviewApi }) {
             </ul>
           )}
           <div className="buttons">
-            <Button text="Add directory…" tip="Read definitions from another directory, kept for later sessions" onClick={() => openFolder("Directory of diagnostic definitions (.toml)", (path) => call("br_diag_add_folder", path))} />
-            <Button text="Refresh" tip="Read every definition again" onClick={() => call("br_diag_reload")} />
+            <Button text="Add directory…" tip="Load definitions from another directory and save it for later sessions" onClick={() => openFolder("Directory of diagnostic definitions (.toml)", (path) => call("br_diag_add_folder", path))} />
+            <Button text="Refresh" tip="Reload every definition" onClick={() => call("br_diag_reload")} />
           </div>
           {issues > 0 && (
             <>

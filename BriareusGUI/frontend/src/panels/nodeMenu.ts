@@ -52,7 +52,7 @@ export function nodeMenu({ id, flags, selectionCount, displayLabels, pieceRoleLa
     lines.push({ text: "Fit view", action: call("br_fit_selection") });
     if (kind !== "beams") {
       lines.push({ text: "Look along beam", action: call("br_look_along_beam") });
-      lines.push({ text: "Move to a new group…", action: { ask: "group" } });
+      lines.push({ text: "Move to group…", action: { ask: "group" } });
     }
     lines.push(null);
     if (toSplit > 0) lines.push({ text: toSplit === 1 ? "Split quad into beams" : `Split ${toSplit} quads into beams`, action: call("br_split_quads", id) });
@@ -71,7 +71,7 @@ export function nodeMenu({ id, flags, selectionCount, displayLabels, pieceRoleLa
     lines.push({ text: "Fit view", action: call("br_fit_selection") });
   } else if (kind === "frame") {
     lines.push({ text: "Draw axes in the 3D view", checked: shown === 1, action: call("br_set_triad", id, shown !== 1) });
-    lines.push({ text: "Insert frame in it", action: call("br_add_frame") });
+    lines.push({ text: "Insert child frame", action: call("br_add_frame") });
     lines.push({ text: "Coordinate transform…", action: call("br_open_transform") });
   } else if (kind === "frames") {
     lines.push({ text: "Insert frame", action: call("br_add_frame") });
@@ -90,7 +90,7 @@ export function nodeMenu({ id, flags, selectionCount, displayLabels, pieceRoleLa
   }
   if (treeNode) {
     lines.push(null);
-    lines.push({ text: "New assembly of the selection", action: call("br_new_assembly") });
+    lines.push({ text: "New assembly from selection", action: call("br_new_assembly") });
     lines.push({ text: "Move into assembly…", action: { ask: "assembly" } });
     if (kind === "assembly" && !several) lines.push({ text: "Ungroup", action: call("br_ungroup_assembly") });
   }

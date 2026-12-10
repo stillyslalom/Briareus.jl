@@ -26,14 +26,14 @@ export function TriadOverlay({
   if (part === null) return null;
   return (
     <>
-      <div className="triad-bar" title="Drag an arrow, ring, or square; hold Shift to snap, Ctrl + Shift for fine steps; click a handle to type an amount">
+      <div className="triad-bar" title="Drag an arrow, ring, or square; hold Shift to snap, or Ctrl + Shift to snap to fine steps; click a handle to type an amount">
         <span>
           Moving <b>{part}</b> with the triad
         </span>
         <button className="info" title="Help: the placement triad" onClick={() => openHelp("part.triad")}>
           ⓘ
         </button>
-        <button title="Leave the triad (Esc)" onClick={stopTriad}>
+        <button title="Hide the triad (Esc)" onClick={stopTriad}>
           Done
         </button>
       </div>

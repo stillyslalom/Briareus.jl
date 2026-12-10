@@ -55,7 +55,7 @@ export interface ModifierKeys {
 export function entryLabels(handle: Handle): { labels: string[]; unit: string } {
   const name = (k: number) => AXIS_NAMES[(k - 1) % 3];
   if (handle.kind === "move") return { labels: [`Move along ${name(handle.axis)}`], unit: "mm" };
-  if (handle.kind === "turn") return { labels: [`Turn about ${name(handle.axis)}`], unit: "°" };
+  if (handle.kind === "turn") return { labels: [`Rotate about ${name(handle.axis)}`], unit: "°" };
   return { labels: [`Move along ${name(handle.axis + 1)}`, `Move along ${name(handle.axis + 2)}`], unit: "mm" };
 }
 

@@ -170,7 +170,7 @@ describe("the triad mode", () => {
 
   it("labels a handle's entry box with its axes and unit", () => {
     expect(entryLabels(handle("move", 2))).toEqual({ labels: ["Move along y"], unit: "mm" });
-    expect(entryLabels(handle("turn", 3))).toEqual({ labels: ["Turn about z"], unit: "°" });
+    expect(entryLabels(handle("turn", 3))).toEqual({ labels: ["Rotate about z"], unit: "°" });
     expect(entryLabels(handle("plane", 2))).toEqual({ labels: ["Move along z", "Move along x"], unit: "mm" });
   });
 });

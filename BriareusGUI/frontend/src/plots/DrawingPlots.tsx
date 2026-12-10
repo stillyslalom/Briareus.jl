@@ -125,7 +125,7 @@ export function CorridorPlot({ actions, report, empty }: PlotBodyProps) {
         { text: "On a sphere", checked: surface === "sphere", run: () => void session.client.call("br_cm_surface", "sphere") },
         { text: "On a plane", checked: surface === "plane", run: () => void session.client.call("br_cm_surface", "plane") },
         null,
-        { text: "Shadows of the hardware", checked: shadows, run: () => void session.client.call("br_cm_shadows", !shadows) },
+        { text: "Hardware shadows", checked: shadows, run: () => void session.client.call("br_cm_shadows", !shadows) },
       ],
     };
   });
@@ -244,9 +244,9 @@ export function PortMapPlot({ actions, report, empty }: PlotBodyProps) {
           ))}
         </div>
       )}
-      {marks !== null && <div className="plot-note">{hover !== "" ? hover : outage !== "" ? outage : "Click a disk to add it to the hypothetical outage, and click it again to remove it."}</div>}
+      {marks !== null && <div className="plot-note">{hover !== "" ? hover : outage !== "" ? outage : "Click a port to add it to the hypothetical outage, and click it again to remove it."}</div>}
       {marks !== null && scores.length > 0 && (
-        <div className="outage-scores" title="Picked-unit scores for each criterion; the outage tier is set by the criterion in bold">
+        <div className="outage-scores" title="Scores of the selected units for each criterion; the criterion in bold sets the outage tier">
           <table className="result-table">
             <thead>
               <tr>

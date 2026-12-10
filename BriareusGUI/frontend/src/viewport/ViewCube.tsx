@@ -81,10 +81,10 @@ export function quarterTurn(frame: { right: Vec3; up: Vec3; forward: Vec3 }, tur
 }
 
 const TURNS: [Turn, string, string][] = [
-  ["up", "▴", "Turn to the side above"],
-  ["left", "◂", "Turn to the side on the left"],
-  ["right", "▸", "Turn to the side on the right"],
-  ["down", "▾", "Turn to the side below"],
+  ["up", "▴", "Rotate to the side above"],
+  ["left", "◂", "Rotate to the side on the left"],
+  ["right", "▸", "Rotate to the side on the right"],
+  ["down", "▾", "Rotate to the side below"],
 ];
 
 interface ViewCubeProps {

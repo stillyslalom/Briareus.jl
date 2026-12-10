@@ -15,11 +15,11 @@ const line = (lines: NodeMenuLine[], text: string) => lines.find((l) => l !== nu
 describe("node menu", () => {
   it("lists a cone's light, view, and split commands", () => {
     const lines = menu({ id: "group:inner23", flags: [1, 0, 8, 0, 0, 0, 0, 0, 0, -1, 1] });
-    expect(texts(lines)).toEqual(["Show 3ω light in the 3D view", "Include in calculations", "-", "Fit view", "Look along beam", "Move to a new group…", "-", "Split 8 quads into beams"]);
+    expect(texts(lines)).toEqual(["Show 3ω light in the 3D view", "Include in calculations", "-", "Fit view", "Look along beam", "Move to group…", "-", "Split 8 quads into beams"]);
     // a checked line switches the state off, and an unchecked line switches it on
     expect(line(lines, "Show 3ω light in the 3D view")).toMatchObject({ checked: true, action: { call: ["br_node_show", "group:inner23", false] } });
     expect(line(lines, "Include in calculations")).toMatchObject({ checked: false, action: { call: ["br_node_include", "group:inner23", true] } });
-    expect(line(lines, "Move to a new group…").action).toEqual({ ask: "group" });
+    expect(line(lines, "Move to group…").action).toEqual({ ask: "group" });
   });
 
   it("ends the beams row without a trailing separator", () => {
@@ -38,13 +38,13 @@ describe("node menu", () => {
   it("checks no display mode when the components of a part differ", () => {
     const lines = menu({ id: "part:hohlraum", flags: [1, 1, 0, 0, 0, 0, 0, 0, 0, 4, 1] });
     expect(lines.filter((l) => l !== null && l.checked === true).map((l) => l!.text)).toEqual(["Include in calculations"]);
-    expect(texts(lines).slice(-4)).toEqual(["New assembly of the selection", "Move into assembly…", "Rename…", "Remove"]);
+    expect(texts(lines).slice(-4)).toEqual(["New assembly from selection", "Move into assembly…", "Rename…", "Remove"]);
     expect(line(lines, "Rename…").action).toEqual({ ask: "rename", name: "hohlraum" });
   });
 
   it("acts on the whole selection", () => {
     const lines = menu({ id: "assembly:shield", flags: [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1], selectionCount: 3 });
-    expect(texts(lines).slice(-3)).toEqual(["New assembly of the selection", "Move into assembly…", "Remove 3 selected"]);
+    expect(texts(lines).slice(-3)).toEqual(["New assembly from selection", "Move into assembly…", "Remove 3 selected"]);
     const one = menu({ id: "assembly:shield", flags: [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1] });
     expect(texts(one).slice(-3)).toEqual(["Ungroup", "Rename…", "Remove with its contents"]);
   });
@@ -52,7 +52,7 @@ describe("node menu", () => {
   it("offers the triad for one movable part, and marks the part that the triad is on", () => {
     const flags = [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1];
     const part = menu({ id: "part:capsule", flags, triadSubject: "capsule" });
-    expect(texts(part).slice(-6)).toEqual(["Move with triad", "-", "New assembly of the selection", "Move into assembly…", "Rename…", "Remove"]);
+    expect(texts(part).slice(-6)).toEqual(["Move with triad", "-", "New assembly from selection", "Move into assembly…", "Rename…", "Remove"]);
     expect(line(part, "Move with triad")).toMatchObject({ checked: false, action: { triad: "capsule" } });
     expect(line(menu({ id: "part:capsule", flags, triadSubject: "capsule", triadPart: "capsule" }), "Move with triad").checked).toBe(true);
     // a piece moves its part
@@ -67,7 +67,7 @@ describe("node menu", () => {
 
   it("lists a frame's commands", () => {
     const lines = menu({ id: "frame:stalk", flags: [0, 1, 0, 0, 0, 0, 0, 0, 0, -1, 1] });
-    expect(texts(lines)).toEqual(["Draw axes in the 3D view", "Insert frame in it", "Coordinate transform…", "-", "Rename…", "Remove"]);
+    expect(texts(lines)).toEqual(["Draw axes in the 3D view", "Insert child frame", "Coordinate transform…", "-", "Rename…", "Remove"]);
     expect(line(lines, "Draw axes in the 3D view").action).toEqual({ call: ["br_set_triad", "frame:stalk", true] });
   });
 

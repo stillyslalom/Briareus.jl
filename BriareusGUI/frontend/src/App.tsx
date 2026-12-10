@@ -27,7 +27,7 @@ function StatusBar() {
       </button>
       {/* The analyses that run in the background. */}
       {busy !== "" && (
-        <span className="status-busy" title="Compute ▸ Cancel running analyses stops them">
+        <span className="status-busy" title="Stop these analyses with Compute ▸ Cancel running analyses">
           <span className="spinner" aria-hidden="true" />
           {busy}
         </span>

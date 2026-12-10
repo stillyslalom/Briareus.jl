@@ -151,7 +151,7 @@ function PaneActions({ api, containerApi, panels, location }: IDockviewHeaderAct
   return (
     <button
       className="pane-toggle"
-      title={`${collapsed ? "Open" : "Collapse"} the ${PANE_NAMES[pane]} (${PANE_KEYS[pane]})`}
+      title={`${collapsed ? "Expand" : "Collapse"} the ${PANE_NAMES[pane]} (${PANE_KEYS[pane]})`}
       onClick={() => (collapsed ? api.expand() : api.collapse())}
     >
       <svg viewBox="0 0 12 12" width="12" height="12" style={{ transform: `rotate(${turn}deg)` }} aria-hidden="true">

@@ -114,7 +114,7 @@ function useCadPrompt(): void {
     overlays.confirm({
       title: "CAD files changed",
       text: prompt,
-      acceptText: "Read the changed files",
+      acceptText: "Reload changed files",
       rejectText: "Keep the saved copies",
       accept: () => call("br_reload_cad_sources"),
       reject: () => call("br_keep_cad_copies"),

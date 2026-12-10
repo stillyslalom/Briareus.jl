@@ -138,7 +138,7 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
       plane("y", "0, 1, 0"),
       plane("z", "0, 0, 1"),
       { text: "Section plane facing the view", run: () => void client.call("br_cut_plane", "view") },
-      { text: cutSelected === "" ? "Section plane through the selected part" : `Section plane through ${cutSelected}`, enabled: cutSelected !== "", run: () => void client.call("br_cut_through_selected") },
+      { text: cutSelected === "" ? "Section plane through the selected component" : `Section plane through ${cutSelected}`, enabled: cutSelected !== "", run: () => void client.call("br_cut_through_selected") },
       null,
       ...(sector
         ? [
@@ -176,7 +176,7 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
                   accept: (text) => void client.call("br_cut_normal", text),
                 }),
             },
-            { text: "Keep the other side", run: () => void client.call("br_cut_plane", "flip") },
+            { text: "Remove the other side", run: () => void client.call("br_cut_plane", "flip") },
           ]),
       null,
       ...cutChoices.map((name, k): MenuItem => {
@@ -191,7 +191,7 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
   const beamMenu = (): MenuItem[] => [
     ...BEAM_STYLES.map(([style, text]): MenuItem => ({ text, checked: beamStyle === style, run: () => void client.call("br_beam_style", style) })),
     null,
-    { text: "Draw the beams that are off", checked: showOff, run: () => void client.call("br_show_off", !showOff) },
+    { text: "Show disabled beams", checked: showOff, run: () => void client.call("br_show_off", !showOff) },
     null,
     ...BEAM_LENGTHS.map(([length, text]): MenuItem => ({ text, checked: Number(beamLength === "" ? 0 : beamLength) === length, run: () => void client.call("br_beam_length", length === 0 ? "" : String(length)) })),
     null,
@@ -211,7 +211,7 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
 
   const beamsText = `Beams: ${labelOf(BEAM_STYLES, beamStyle)}`;
   const colorText = `Color: ${labelOf(COLOR_MODES, colorShown)}`;
-  const colorTip = colorShown === colorBy ? "Color by component, by a drive field, or by the 1ω check" : `${labelOf(COLOR_MODES, colorBy)} is drawn after the drive is computed`;
+  const colorTip = colorShown === colorBy ? "Color by component, drive field, or 1ω check" : `${labelOf(COLOR_MODES, colorBy)} is drawn after the drive is computed`;
   // The tools are listed in bar order. Tools with equal `section` values are grouped
   // between separators, and `overflow` returns a tool's entries in the overflow menu.
   const tools: { key: string; section: number; buttons: ReactNode; overflow: () => MenuItem[] | Promise<MenuItem[]> }[] = [
@@ -267,7 +267,7 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
       key: "beams",
       section: 2,
       buttons: (
-        <button title="Draw the beams as rays, as volumes, or not at all" onClick={(event) => below(event, beamMenu())}>
+        <button title="Draw the beams as rays or volumes, or hide them" onClick={(event) => below(event, beamMenu())}>
           {beamsText} ▾
         </button>
       ),
@@ -288,10 +288,10 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
       section: 3,
       buttons: (
         <button title="Save the 3D view as a PNG image" onClick={onPicture}>
-          Picture
+          Save image
         </button>
       ),
-      overflow: () => [{ text: "Picture", run: onPicture }],
+      overflow: () => [{ text: "Save image", run: onPicture }],
     },
   ];
 

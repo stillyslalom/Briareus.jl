@@ -19,20 +19,20 @@ export function Colorbar({ scale }: { scale: ColorScale }) {
   const openMenu = (event: MouseEvent<HTMLButtonElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const items: MenuItem[] = [
-      { text: "Range of the drawn values", checked: !scale.locked, run: () => void client.call("br_color_limits", "", "") },
+      { text: "Fit the range to the drawn values", checked: !scale.locked, run: () => void client.call("br_color_limits", "", "") },
       { text: "Lock the current range", checked: scale.locked, run: () => void client.call("br_color_limits", limitText(low), limitText(high)) },
       {
         text: "Set the range…",
         run: () =>
           overlays.askText({
-            title: "Range of the color scale",
-            label: "Low end and high end, separated by a comma",
+            title: "Color scale range",
+            label: "Minimum and maximum, separated by a comma",
             value: `${limitText(low)}, ${limitText(high)}`,
             accept: (text) => void client.call("br_color_limits", ...rangeBounds(text)),
           }),
       },
       null,
-      { text: "Logarithmic scale", checked: scale.log, run: () => void client.call("br_color_log", !scale.log) },
+      { text: "Logarithmic color scale", checked: scale.log, run: () => void client.call("br_color_log", !scale.log) },
     ];
     // The scale sits at the bottom of the view, so the menu opens above the button: its
     // height is estimated from its rows.
@@ -53,7 +53,7 @@ export function Colorbar({ scale }: { scale: ColorScale }) {
       </div>
       <div className="colorbar-label">{scale.label}</div>
       {scale.adjustable && (
-        <button className="colorbar-menu" title="Lock the range of the color scale or switch to a logarithmic scale" onClick={openMenu}>
+        <button className="colorbar-menu" title="Lock the color scale range, or switch to a logarithmic scale" onClick={openMenu}>
           {notes.length === 0 ? "Scale ▾" : `Scale: ${notes.join(", ")} ▾`}
         </button>
       )}
