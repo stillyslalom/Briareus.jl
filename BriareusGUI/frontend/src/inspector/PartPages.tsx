@@ -62,6 +62,8 @@ function MoveAlong({ what, call, triadHelp }: { what: string; call: Call; triadH
   const frames = useProperty("moveFrames") ?? [];
   const frame = useProperty("moveFrame") ?? 0;
   const step = useProperty("moveStep") ?? "";
+  const triadAxes = useProperty("triadAxes") ?? 0;
+  const triadAxesLabels = useProperty("triadAxesLabels") ?? [];
   return (
     <>
       <Row label="Move along" help={triadHelp ? "part.triad" : undefined} fit>
@@ -83,6 +85,7 @@ function MoveAlong({ what, call, triadHelp }: { what: string; call: Call; triadH
           </button>
         </span>
       </Row>
+      <ChoiceRow label="Triad axes" help="part.triad" tip="The axes that the placement triad moves along and turns about" options={indexOptions(triadAxesLabels)} value={String(triadAxes)} onPick={(_, index) => call("br_triad_axes", index)} />
     </>
   );
 }

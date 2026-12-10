@@ -123,7 +123,7 @@ export WindowSpec, WINDOW_FIELDS, add_window!, remove_window!, edit_window!, set
 export FACILITIES, FACILITY_LABELS, FACILITY_PRESETS, facility_of, set_facility!, session_tasks
 export set_aim_frame!, follow_frames!, frame_point, beam_frames, preset_pointing,
        HOHLRAUM_PRESETS, facing_lehs, aim_in_lehs!
-export TRIAD_HANDLES, TRIAD_TURN_STEP, TRIAD_FINE, triad_subject, triad_target, triad_frame, triad_parts,
+export TRIAD_HANDLES, TRIAD_AXES, TRIAD_AXES_LABELS, TRIAD_TURN_STEP, TRIAD_FINE, triad_subject, triad_target, triad_frame, triad_parts,
        commit_triad!, move_with_triad!, triad_snap, triad_preview, triad_moves, triad_text,
        TRIAD_FINE_TURN_STEP
 export SweepState, SWEEP_QUALITY, SWEEP_AXES, SWEEP_MAX_STEPS, SWEEP_MODES, set_sweep!, set_sweep_step!,

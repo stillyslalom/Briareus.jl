@@ -238,7 +238,11 @@ export const pages: HelpPage[] = [
         { key: "part.triad", title: "Moving with the triad",
           tip: "Press G, then drag an arrow to move or a ring to turn",
           text: md(`
-            The triad moves the selected part in the 3D view, along the axes of the frame that the part is placed in.
+            The triad moves the selected part in the 3D view. **Triad axes** in the Placement section sets the axes that it uses:
+
+            - **Part**: the part axes, as placed. This is the default.
+            - **Placed in**: the axes of the frame that the part is placed in.
+            - **Chamber**: the target chamber axes.
 
             To show the triad, select a part and press **G**, right-click the part and pick **Move with triad**, or press **Move with triad** in the Placement section. Selecting a part does not show the triad.
 

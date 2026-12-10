@@ -1,8 +1,8 @@
-# The placement triad of the 3D view (assemblies design, decision 6): arrows that move
-# a part along, and rings that turn it about, the axes of the frame it is placed in. A
-# drag previews its move and, on release, makes one edit through `nudge_part!` or
-# `turn_part!` (the Move-along row's commit), so it is undone as one and the placement
-# stays parametric. A user interface stores which part the triad moves (`triad_target`),
+# The placement triad in the 3D view (assemblies design, decision 6). Its arrows move a
+# part, and its rings turn it, along the part axes by default; `TRIAD_AXES` lists the
+# other choices. A drag shows a preview, and on release it is applied through
+# `nudge_part!` or `turn_part!` as a single undoable edit, so the placement stays
+# parametric. A user interface stores which part the triad moves (`triad_target`),
 # and the selection only determines which part can take a triad (`triad_subject`). A
 # renderer maps the pointer to a handle and an amount; this file holds the rest.
 
@@ -14,6 +14,25 @@ k)` the square in the plane normal to it, which moves the part along the other t
 """
 const TRIAD_HANDLES = ((:move, 1), (:move, 2), (:move, 3), (:turn, 1), (:turn, 2), (:turn, 3),
                        (:plane, 1), (:plane, 2), (:plane, 3))
+
+"""
+Axes for the placement triad's handles. With `:part`, the default, the arrows move a part
+along the part axes and the rings turn it about them. With `:placed`, the handles use the
+axes of the frame that the part is placed in, and with `:chamber`, the target chamber
+axes. The triad is always drawn at the part origin.
+"""
+const TRIAD_AXES = (:part, :placed, :chamber)
+
+"Labels for [`TRIAD_AXES`](@ref), in the same order."
+const TRIAD_AXES_LABELS = ("Part", "Placed in", "Chamber")
+
+# The name of the frame whose axes the triad of part `p` uses.
+function _triad_axes_frame(p::PartSpec, axes::Symbol)
+    axes === :part && return p.name
+    axes === :placed && return p.frame
+    axes === :chamber && return :tcc
+    throw(ArgumentError("the triad axes are :part, :placed, or :chamber"))
+end
 
 # The move (mm, in the frame's axes) of a planar handle normal to axis `k` dragged by
 # `(a, b)` along axes `k + 1` and `k + 2`.
@@ -75,23 +94,24 @@ function triad_subject(sess)
 end
 
 """
-    triad_target(sess, part::Symbol) -> Union{Nothing,NamedTuple}
+    triad_target(sess, part::Symbol; axes = :part) -> Union{Nothing,NamedTuple}
 
 Return the placement triad of the part named `part` as `(; index, name, frame)`: the part
 index in `sess.target.parts[]`, the part name, and the [`triad_frame`](@ref) where a 3D
-view draws the handles. The result is `nothing` when the design has no such part, when the
-part is a port frame, or when the part frames do not resolve.
+view draws the handles, with the [`TRIAD_AXES`](@ref) choice `axes`. The result is
+`nothing` when the design has no such part, when the part is a port frame, or when the
+part frames do not resolve.
 
 The triad's target does not depend on the selection. A user interface stores the name of
 the part that it moves, typically the [`triad_subject`](@ref) at the time the user
 activates the triad, and calls this function after each edit to place the handles again.
 """
-function triad_target(sess, part::Symbol)
+function triad_target(sess, part::Symbol; axes::Symbol = :part)
     ts = sess.target
     i = part_index(ts, part)
     (i === nothing || is_port_frame(ts.parts[][i])) && return nothing
     frame = try
-        triad_frame(ts, i)
+        triad_frame(ts, i; axes)
     catch err
         err isa ArgumentError || rethrow()
         return nothing
@@ -100,14 +120,14 @@ function triad_target(sess, part::Symbol)
 end
 
 """
-    move_with_triad!(sess, part::Symbol, handle, amount) -> Bool
+    move_with_triad!(sess, part::Symbol, handle, amount; axes = :part) -> Bool
 
 Commit a placement-triad drag of `amount` on `handle` ([`TRIAD_HANDLES`](@ref)) of the part
 named `part` with [`commit_triad!`](@ref), and report the move on the status line. The
 function returns `false` and reports the reason when the design has no such part or the
 edit is rejected. A zero amount edits nothing and returns `true`.
 """
-function move_with_triad!(sess, part::Symbol, handle::Tuple{Symbol,Int}, amount)
+function move_with_triad!(sess, part::Symbol, handle::Tuple{Symbol,Int}, amount; axes::Symbol = :part)
     ts = sess.target
     i = part_index(ts, part)
     if i === nothing
@@ -115,8 +135,8 @@ function move_with_triad!(sess, part::Symbol, handle::Tuple{Symbol,Int}, amount)
         return false
     end
     all(iszero, amount) && return true
-    frame = ts.parts[][i].frame
-    ok = commit_triad!(ts, i, handle, amount)
+    frame = _triad_axes_frame(ts.parts[][i], axes)
+    ok = commit_triad!(ts, i, handle, amount; axes)
     sess.status[] = !ok ? "not moved: " * ts.error[] :
                     (handle[1] === :turn ? "turned " : "moved ") * "$part by " * triad_text(handle, amount, frame)
     return ok
@@ -133,33 +153,35 @@ function _component_part(ts, name::Symbol)
 end
 
 """
-    triad_frame(parts, i) -> Frame
-    triad_frame(ts::TargetSetup, i) -> Frame
+    triad_frame(parts, i; axes = :part) -> Frame
+    triad_frame(ts::TargetSetup, i; axes = :part) -> Frame
 
-Where the placement triad of part `i` is drawn: at the part origin, with the axes
-of the frame it is placed in ("Placed in"), along which its arrows move the part and
-about which its rings turn it.
+Return the frame where the placement triad of part `i` is drawn. Its origin is the part
+origin, and its axes are the ones that the [`TRIAD_AXES`](@ref) choice `axes` selects.
+The arrows move the part along these axes, and the rings turn it about them.
 """
-function triad_frame(parts::AbstractVector{PartSpec}, i::Integer)
+function triad_frame(parts::AbstractVector{PartSpec}, i::Integer; axes::Symbol = :part)
     fr = part_frames(parts)
     p = parts[i]
-    return Frame(fr[p.frame].R, fr[p.name].origin)
+    return Frame(fr[_triad_axes_frame(p, axes)].R, fr[p.name].origin)
 end
-triad_frame(ts::TargetSetup, i::Integer) = triad_frame(ts.parts[], i)
+triad_frame(ts::TargetSetup, i::Integer; axes::Symbol = :part) = triad_frame(ts.parts[], i; axes)
 
 """
-    triad_parts(parts, i, handle, amount) -> Vector{PartSpec}
+    triad_parts(parts, i, handle, amount; axes = :part) -> Vector{PartSpec}
 
-The parts after a placement-triad drag of `amount` on `handle` ([`TRIAD_HANDLES`](@ref))
-of part `i`: mm along an arrow ([`nudged_parts`](@ref)), degrees about a ring
-([`turned_parts`](@ref)), and for a square `(a, b)`, mm along its plane's two axes (`k +
-1` and `k + 2`), one move along their sum; all in the axes of the frame the part is
-placed in. Throws `ArgumentError` for a move the edit refuses.
+Return the parts after a placement-triad drag of `amount` on `handle`
+([`TRIAD_HANDLES`](@ref)) of part `i`, along the axes that `axes` selects
+([`TRIAD_AXES`](@ref)). An arrow moves the part by `amount` mm ([`nudged_parts`](@ref)),
+and a ring turns it by `amount` degrees ([`turned_parts`](@ref)). A square takes `amount =
+(a, b)` in mm along the plane's two axes (`k + 1` and `k + 2`) and moves the part once
+along their sum. The function throws `ArgumentError` for a move that the edit rejects.
 """
-function triad_parts(parts::AbstractVector{PartSpec}, i::Integer, handle::Tuple{Symbol,Int}, amount)
+function triad_parts(parts::AbstractVector{PartSpec}, i::Integer, handle::Tuple{Symbol,Int}, amount;
+                     axes::Symbol = :part)
     kind, k = handle
     axis = (:x, :y, :z)[k]
-    frame = parts[i].frame
+    frame = _triad_axes_frame(parts[i], axes)
     kind === :move && return nudged_parts(parts, i, amount; frame, axis)
     kind === :turn && return turned_parts(parts, i, amount; frame, axis)
     if kind === :plane
@@ -170,20 +192,20 @@ function triad_parts(parts::AbstractVector{PartSpec}, i::Integer, handle::Tuple{
 end
 
 """
-    commit_triad!(ts::TargetSetup, i, handle, amount) -> Bool
+    commit_triad!(ts::TargetSetup, i, handle, amount; axes = :part) -> Bool
 
-Make a placement-triad drag as one edit: [`nudge_part!`](@ref) by `amount` mm along an
-arrow's axis, or [`turn_part!`](@ref) by `amount` degrees about a ring's, in the frame part
-`i` is placed in (the edit the Move-along row's buttons make); for a square,
-`amount = (a, b)` mm along its plane's two axes, one `nudge_part!` along their sum (one
-edit, one undo). A zero amount does not make an edit and returns `true`; a refused one sets
-`error` and returns `false`.
+Apply a placement-triad drag on part `i` as a single undoable edit, along the axes that
+`axes` selects ([`TRIAD_AXES`](@ref)). An arrow calls [`nudge_part!`](@ref) with `amount`
+in mm, and a ring calls [`turn_part!`](@ref) with `amount` in degrees. A square takes
+`amount = (a, b)` in mm along the plane's two axes and calls `nudge_part!` once along their
+sum. A zero amount makes no edit and returns `true`. A rejected edit sets `error` and
+returns `false`.
 """
-function commit_triad!(ts::TargetSetup, i::Integer, handle::Tuple{Symbol,Int}, amount)
+function commit_triad!(ts::TargetSetup, i::Integer, handle::Tuple{Symbol,Int}, amount; axes::Symbol = :part)
     all(iszero, amount) && return true
     kind, k = handle
     axis = (:x, :y, :z)[k]
-    frame = ts.parts[][i].frame
+    frame = _triad_axes_frame(ts.parts[][i], axes)
     kind === :move && return nudge_part!(ts, i, amount; frame, axis)
     kind === :turn && return turn_part!(ts, i, amount; frame, axis)
     if kind === :plane

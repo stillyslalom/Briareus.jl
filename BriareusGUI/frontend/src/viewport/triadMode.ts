@@ -78,6 +78,7 @@ export class TriadMode {
   // The number of the current drag or entry. A reply for an older one is not shown.
   private token = 0;
   private bodyRevision: number | undefined;
+  private axes: number | undefined;
   private readonly cleanup: (() => void)[] = [];
   private disposed = false;
 
@@ -91,16 +92,20 @@ export class TriadMode {
         else if (state.escapes !== before.escapes) this.escape();
       }),
     );
-    // An edit moves the part, so the triad's frame is read again when the body changes.
+    // The triad's frame is read again after an edit moves the part (a new body revision)
+    // and after a change to the triad axes.
     this.cleanup.push(
       session.store.subscribe((state) => {
         const revision = state.layers.body;
-        if (revision === this.bodyRevision) return;
+        const axes = state.properties.triadAxes;
+        if (revision === this.bodyRevision && axes === this.axes) return;
         this.bodyRevision = revision;
+        this.axes = axes;
         if (this.part !== null && this.drag === null) void this.readFrame();
       }),
     );
     this.bodyRevision = session.store.getState().layers.body;
+    this.axes = session.store.getState().properties.triadAxes;
     void this.setPart(triadStore.getState().part);
   }
 

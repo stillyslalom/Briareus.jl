@@ -134,13 +134,13 @@ end
         P._refresh!(sh)
         parts0, status0, origin0 = s.target.parts[], s.status[], P.br_triad_frame("hohlraum")[1:3]
         pv = P.br_triad_preview("hohlraum", "move", 3, 0.25)
-        @test pv["ok"] && pv["moved"] && pv["text"] == "+0.25 mm along z of tcc" &&
+        @test pv["ok"] && pv["moved"] && pv["text"] == "+0.25 mm along z of hohlraum" &&
               all(m -> isapprox(m["matrix"], [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.25]; atol = 1e-12), pv["moves"]) &&
               issubset(["hohlraum_wall", "capsule"], reduce(vcat, [m["components"] for m in pv["moves"]]))
         @test s.target.parts[] === parts0 && s.status[] == status0 && P.br_triad_frame("hohlraum")[1:3] == origin0
         # the entry box of a handle sends text, which the session parses
         turn = P.br_triad_preview("hohlraum", "turn", 3, "90")
-        @test turn["text"] == "+90° about z of tcc" &&
+        @test turn["text"] == "+90° about z of hohlraum" &&
               isapprox(turn["moves"][1]["matrix"][1:9], [0, 1, 0, -1, 0, 0, 0, 0, 1]; atol = 1e-12)
         still = P.br_triad_preview("hohlraum", "plane", 1, "0", 0)
         @test still["ok"] && !still["moved"] && isempty(still["moves"])
@@ -148,7 +148,14 @@ end
         @test !bad["ok"] && occursin("the move must be a number", bad["text"]) &&
               !P.br_triad_preview("nowhere", "move", 1, 0.1)["ok"]
         P.br_triad_move("hohlraum", "move", 3, "0.25")
-        @test P.br_triad_frame("hohlraum")[1:3] ≈ origin0 + [0, 0, 0.25] && occursin("by +0.25 mm along z of tcc", s.status[])
+        @test P.br_triad_frame("hohlraum")[1:3] ≈ origin0 + [0, 0, 0.25] && occursin("by +0.25 mm along z of hohlraum", s.status[])
+        # The triad axes choice applies to the drawn frame, the preview, and the move.
+        @test sh.shown["triadAxes"] == 0 && sh.shown["triadAxesLabels"] == ["Part", "Placed in", "Chamber"]
+        P.br_triad_axes(2)
+        @test sh.shown["triadAxes"] == 2 && P.br_triad_preview("hohlraum", "move", 1, 0.1)["text"] == "+0.1 mm along x of tcc"
+        P.br_triad_move("hohlraum", "move", 1, 0.1)
+        @test occursin("by +0.1 mm along x of tcc", s.status[])
+        P.br_triad_axes(0)
 
         # a plot exported by name: the status reports the file, or the reason for none
         use_pulse_shape!(s; step = 3.0)

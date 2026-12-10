@@ -744,7 +744,7 @@ end
 function br_triad_frame(part)
     sh = current_presenter()
     sh === nothing && return Float64[]
-    at = triad_target(sh.sess, Symbol(String(part)))
+    at = triad_target(sh.sess, Symbol(String(part)); axes = _triad_axes(sh))
     at === nothing && return Float64[]
     F = at.frame
     return Float64[F.origin..., F.R[:, 1]..., F.R[:, 2]..., F.R[:, 3]...]
@@ -756,9 +756,12 @@ end
 function br_triad_move(part, kind, axis, amount, second = 0)
     _with_shell() do sh
         handle, a = _triad_drag(kind, axis, amount, second)
-        move_with_triad!(sh.sess, Symbol(String(part)), handle, a)
+        move_with_triad!(sh.sess, Symbol(String(part)), handle, a; axes = _triad_axes(sh))
     end
 end
+# The axes of the placement triad's handles, as an index into `TRIAD_AXES`.
+br_triad_axes(index) = _with_shell(sh -> _set!(sh, "triadAxes", clamp(Int(index), 0, length(TRIAD_AXES) - 1)))
+_triad_axes(sh) = TRIAD_AXES[sh.shown["triadAxes"]+1]
 # The handle and the amount of a triad command.
 function _triad_drag(kind, axis, amount, second)
     handle = (Symbol(String(kind)), Int(axis))
@@ -785,9 +788,10 @@ function br_triad_preview(part, kind, axis, amount, second = 0)
     i === nothing && return reply(false, "no part named $name")
     try
         handle, a = _triad_drag(kind, axis, amount, second)
-        text = triad_text(handle, a, ts.parts[][i].frame)
+        axes = _triad_axes(sh)
+        text = triad_text(handle, a, Controllers._triad_axes_frame(ts.parts[][i], axes))
         all(iszero, a) && return reply(true, text)
-        m = triad_moves(sh.sess, triad_parts(ts.parts[], i, handle, a))
+        m = triad_moves(sh.sess, triad_parts(ts.parts[], i, handle, a; axes))
         moves = Any[Dict{String,Any}("components" => String[String(c) for c in mv.components],
                                      "matrix" => Float64[mv.map.R..., mv.map.origin...]) for mv in m.moves]
         return reply(true, text; moved = true, moves, aims = Any[collect(Float64, p) for p in m.aims])
@@ -1751,7 +1755,7 @@ begin
     @commands br_add_window br_edit_window br_window_open
     @commands br_section_edit br_section_add br_section_remove
     @commands br_add_part br_add_stl br_edit_part br_part_flag br_part_frame br_part_coords
-    @commands br_move_frame br_move_axis br_move_step br_nudge_part br_sweep_part br_triad_frame br_triad_move br_triad_preview
+    @commands br_move_frame br_move_axis br_move_step br_nudge_part br_sweep_part br_triad_frame br_triad_move br_triad_preview br_triad_axes
     @commands br_step_add br_step_remove br_step_move br_step_edit br_step_choice
     @commands br_sw_subject br_sw_frame br_sw_axis br_sw_edit br_sw_check br_sw_object
     @commands br_sw_quality br_sw_start br_sw_cancel br_sw_select br_sw_apply

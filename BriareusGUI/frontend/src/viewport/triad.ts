@@ -1,6 +1,6 @@
 // The placement triad's geometry and drag arithmetic, without a renderer. The triad has
-// three arrows, three rings, and three squares in the axes of the frame that a part is
-// placed in (`br_triad_frame`). It keeps one size on the screen. A drag gives an amount
+// three arrows, three rings, and three squares along the axes that `br_triad_frame`
+// returns. It keeps one size on the screen. A drag gives an amount
 // in mm or degrees, and the session applies the amount (`br_triad_preview`,
 // `br_triad_move`).
 

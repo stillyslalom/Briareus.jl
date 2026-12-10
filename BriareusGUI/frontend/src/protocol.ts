@@ -556,6 +556,8 @@ export interface Properties {
   tlTight: string;
   tlTolerance: string;
   treeFilter: string;
+  triadAxes: number;
+  triadAxesLabels: string[];
   triadSubject: string;
   turntable: boolean;
   ucLive: boolean[];
@@ -626,6 +628,7 @@ export interface Commands {
   br_triad_frame: [part: CommandArg];
   br_triad_move: [part: CommandArg, kind: CommandArg, axis: CommandArg, amount: CommandArg, second?: CommandArg];
   br_triad_preview: [part: CommandArg, kind: CommandArg, axis: CommandArg, amount: CommandArg, second?: CommandArg];
+  br_triad_axes: [index: CommandArg];
   br_step_add: [index: CommandArg];
   br_step_remove: [k: CommandArg];
   br_step_move: [k: CommandArg, by: CommandArg];

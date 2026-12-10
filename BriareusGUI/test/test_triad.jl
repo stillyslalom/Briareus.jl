@@ -29,7 +29,7 @@ end
     # an arrow drag of three 0.1 mm steps is the Move-along row's 0.3 mm move, exactly
     Δ = triad_snap(0.287, 0.1)
     @test Δ === 0.3 && triad_snap(0.04, 0.1) === 0.0 && triad_snap(-0.26, 0.05) === -0.25
-    @test commit_triad!(a.target, i, (:move, 2), Δ)
+    @test commit_triad!(a.target, i, (:move, 2), Δ; axes = :placed)
     @test nudge_part!(b.target, i, 0.3; frame = :tcc, axis = :y)
     @test _same_parts(a.target.parts[], b.target.parts[])
     # the beams aimed in the moved frame follow, as the Move-along row's move takes them
@@ -39,7 +39,7 @@ end
     # The preview places the parts and the beams where the edit puts them, within
     # round-off.
     c = _triad_design()
-    parts = triad_parts(c.target.parts[], i, (:move, 2), 0.3)
+    parts = triad_parts(c.target.parts[], i, (:move, 2), 0.3; axes = :placed)
     @test _same_parts(parts, b.target.parts[])
     pv = triad_preview(c, parts)
     @test sort(unique(x.name for x in pv.components)) == [:plate, :shield]
@@ -69,7 +69,7 @@ end
     d, r = _triad_design(), _triad_design()
     fr = part_frames(d.target)
     e = fr[:tcc].R[:, k]                                       # the "Placed in" frame's x
-    @test commit_triad!(d.target, i, (:turn, k), θ)
+    @test commit_triad!(d.target, i, (:turn, k), θ; axes = :placed)
     ps = copy(r.target.parts[])
     ps[i] = Controllers._with(ps[i]; steps = Briareus.PlacementStep[Briareus.Rotate(fr[:shield].R' * e, θ)])
     @test Controllers._try_build!(r.target; parts = ps)
@@ -85,11 +85,12 @@ end
     # a part placed in a tilted frame turns about that frame's axes, through its origin
     j = part_index(d.target, :plate)
     F0 = part_frames(d.target)
-    @test commit_triad!(d.target, j, (:turn, 3), -45.0)
+    @test commit_triad!(d.target, j, (:turn, 3), -45.0; axes = :placed)
     F1 = part_frames(d.target)
     Q = Briareus.GUIAPI.axis_rotation(F0[:shield].R[:, 3], deg2rad(-45))
     @test isapprox(F1[:plate].R, Q * F0[:plate].R; atol = 1e-12) && isapprox(F1[:plate].origin, F0[:plate].origin; atol = 1e-12)
-    @test triad_frame(d.target, j).R == F1[:shield].R && triad_frame(d.target, j).origin == F1[:plate].origin
+    @test triad_frame(d.target, j; axes = :placed).R == F1[:shield].R &&
+          triad_frame(d.target, j; axes = :placed).origin == F1[:plate].origin
 
     # one drag, one undo: undo returns the design exactly
     u = _triad_design()
@@ -108,8 +109,8 @@ end
     q, w = _triad_design(), _triad_design()
     record!(q)
     n0 = length(q.history.undo)
-    pq = triad_parts(q.target.parts[], i, (:plane, 3), (0.3, -0.2))
-    @test commit_triad!(q.target, i, (:plane, 3), (0.3, -0.2)) && _same_parts(q.target.parts[], pq)
+    pq = triad_parts(q.target.parts[], i, (:plane, 3), (0.3, -0.2); axes = :placed)
+    @test commit_triad!(q.target, i, (:plane, 3), (0.3, -0.2); axes = :placed) && _same_parts(q.target.parts[], pq)
     @test nudge_part!(w.target, i, 0.3; frame = :tcc, axis = :x) && nudge_part!(w.target, i, -0.2; frame = :tcc, axis = :y)
     Fq, Fw = part_frames(q.target), part_frames(w.target)
     @test all(n -> isapprox(Fq[n].origin, Fw[n].origin; atol = 1e-12) && Fq[n].R == Fw[n].R, [:shield, :plate])
@@ -135,7 +136,7 @@ end
     @test triad_subject(m) == part_index(m.target, :plate) && triad_target(m, :shield).index == i
     # A move of the named part is the Move-along row's edit, and the status line reports it.
     @test nudge_part!(ref.target, i, 0.3; frame = :tcc, axis = :y)
-    @test move_with_triad!(m, :shield, (:move, 2), 0.3) && _same_parts(m.target.parts[], ref.target.parts[])
+    @test move_with_triad!(m, :shield, (:move, 2), 0.3; axes = :placed) && _same_parts(m.target.parts[], ref.target.parts[])
     @test m.status[] == "moved shield by +0.3 mm along y of tcc"
     m.status[] = ""
     @test move_with_triad!(m, :shield, (:plane, 3), (0.0, 0.0)) && m.status[] == "" &&
@@ -143,4 +144,25 @@ end
     @test !move_with_triad!(m, :nowhere, (:move, 1), 0.1) && m.status[] == "not moved: no part named nowhere"
     @test add_port_frame!(m.target, "Q31T", 23.5, 78.75)
     @test triad_target(m, m.target.parts[][findfirst(is_port_frame, m.target.parts[])].name) === nothing
+
+    # By default the handles use the part axes. An arrow drag along the tilted shield's z
+    # moves it along its normal, and a ring drag about that z leaves the normal unchanged.
+    # With `:chamber`, the handles use the chamber axes, which are also the axes of the
+    # frame that the shield is placed in.
+    p, n = _triad_design(), _triad_design()
+    F = part_frames(p.target)[:shield]
+    @test triad_frame(p.target, i).R == F.R && triad_frame(p.target, i).origin == F.origin
+    @test triad_frame(p.target, i; axes = :chamber).R == part_frames(p.target)[:tcc].R
+    @test move_with_triad!(p, :shield, (:move, 3), 0.5)
+    G = part_frames(p.target)[:shield]
+    @test isapprox(G.origin, F.origin + 0.5 * F.R[:, 3]; atol = 1e-12) && G.R == F.R
+    @test p.status[] == "moved shield by +0.5 mm along z of shield"
+    @test commit_triad!(n.target, i, (:turn, 3), 40.0)
+    H = part_frames(n.target)[:shield]
+    @test isapprox(H.R[:, 3], F.R[:, 3]; atol = 1e-12) && !isapprox(H.R[:, 1], F.R[:, 1]; atol = 1e-6)
+    @test isapprox(H.origin, F.origin; atol = 1e-12)
+    c1, c2 = _triad_design(), _triad_design()
+    @test commit_triad!(c1.target, i, (:move, 1), 0.2; axes = :chamber) &&
+          commit_triad!(c2.target, i, (:move, 1), 0.2; axes = :placed) && _same_parts(c1.target.parts[], c2.target.parts[])
+    @test_throws ArgumentError triad_parts(c1.target.parts[], i, (:move, 1), 0.1; axes = :nowhere)
 end
