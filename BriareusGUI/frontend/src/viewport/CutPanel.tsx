@@ -1,6 +1,6 @@
-// The Cut settings panel: every setting of the cutaway, in a floating panel that stays open
-// while the view turns. The HUD's cutaway menu holds the common choices, and this panel
-// adds the typed values, the sliders, and the plane that contains a line of sight.
+// The Cut settings panel shows every cutaway setting in a floating panel that stays open
+// while the view turns. The HUD's cutaway menu contains the common choices, and this panel
+// adds typed values, sliders, and a plane that contains a line of sight.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Buttons, CheckRow, ChoiceRow, Note, Row, Section, TextRow, useCall, type Option } from "../inspector/controls";
@@ -17,8 +17,8 @@ const AXES: Option[] = ["x", "y", "z"].map((axis) => ({ value: axis, text: `${ax
 type LiveCommand = "br_cut_azimuth" | "br_cut_width" | "br_cut_offset" | "br_cut_rotation";
 
 /**
- * A sender for a slider's command. While the server handles one value, the sender keeps
- * only the newest value, and it sends that value when the server answers. A drag
+ * A sender for a slider's command. While the server handles one value, the sender stores
+ * only the newest value, and it sends that value when the server replies. A drag
  * therefore never queues more than one call.
  */
 function useLiveSender(name: LiveCommand): (value: number) => void {
@@ -138,8 +138,8 @@ export function CutPanel() {
           <ChoiceRow label="About" tip="The axis that the slice turns about" options={AXES} value={axis} onPick={(a) => call("br_cut_axis", a)} />
           <SliderRow label="Center azimuth" tip="The azimuth at the center of the removed slice" value={azimuth} min={0} max={360} step={5} format={degrees} command="br_cut_azimuth" />
           <SliderRow label="Width" tip="The azimuthal width of the removed slice" value={width} min={5} max={360} step={5} format={degrees} command="br_cut_width" />
-          <TextRow label="From" unit="mm" tip="The slice's lower bound along the axis; empty for no bound" value={lo} onCommit={(text) => call("br_cut_range", text, hi)} />
-          <TextRow label="To" unit="mm" tip="The slice's upper bound along the axis; empty for no bound" value={hi} onCommit={(text) => call("br_cut_range", lo, text)} />
+          <TextRow label="From" unit="mm" tip="The slice's lower bound along the axis; an empty field removes the bound" value={lo} onCommit={(text) => call("br_cut_range", text, hi)} />
+          <TextRow label="To" unit="mm" tip="The slice's upper bound along the axis; an empty field removes the bound" value={hi} onCommit={(text) => call("br_cut_range", lo, text)} />
         </>
       ) : (
         <>

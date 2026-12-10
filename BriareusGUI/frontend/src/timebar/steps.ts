@@ -1,6 +1,9 @@
-// The arithmetic of the time bar: where a history step lies along the slider, which step
-// a pointer position names, the curve under the slider, and the step that playback shows
-// next. The session holds the history, and the bar only sets the step to show.
+// The time-bar arithmetic computes these quantities.
+// - slider position of each history step
+// - step nearest a pointer position
+// - curve under the slider
+// - next step for playback
+// The history is stored in the session, and the bar only sets the step to show.
 
 /** The fraction (0 to 1) of the slider at history step `step` (from 1), by the step's time. */
 export function stepFraction(times: readonly number[], step: number): number {

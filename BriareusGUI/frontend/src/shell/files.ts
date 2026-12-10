@@ -1,6 +1,6 @@
 // The paths of files and folders that the session server reads or writes. The desktop
-// window opens a native dialog. A browser gives a page no file paths, so the page asks for
-// the path as text, which works because the server runs on the same machine.
+// window opens a native dialog. A browser gives a page no file paths, so the page prompts
+// for the path as text, which works because the server runs on the same machine.
 
 import { useCallback } from "react";
 import { useHost, type FileRequest, type SaveRequest } from "../host";

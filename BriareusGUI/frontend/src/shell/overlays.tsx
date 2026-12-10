@@ -1,6 +1,6 @@
-// The window's transient layers: the context menu and the small dialogs that a menu
-// command opens. One provider holds them, so the model tree and the 3D view open the
-// same menu.
+// This file contains the window's transient layers, which are the context menu and the
+// small dialogs that menu commands open. A single provider manages them, so the model tree
+// and the 3D view open the same menu.
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -29,7 +29,7 @@ export interface ConfirmPrompt {
   reject: () => void;
 }
 
-/** A dialog that asks for one line of text. */
+/** A dialog that prompts for one line of text. */
 export interface TextPrompt {
   title: string;
   label: string;
@@ -38,7 +38,7 @@ export interface TextPrompt {
   accept: (text: string) => void;
 }
 
-/** A dialog that asks for one of several choices. `accept` receives the choice's index. */
+/** A dialog that prompts for one of several choices. `accept` receives the choice's index. */
 export interface ChoicePrompt {
   title: string;
   label: string;
@@ -64,8 +64,8 @@ export function useOverlays(): Overlays {
 }
 
 /**
- * Drop the separators that separate nothing: a leading one, a trailing one, and one that
- * follows another.
+ * Drop the separators that separate nothing, which are leading separators, trailing
+ * separators, and separators that follow another separator.
  */
 export function trimSeparators<T>(items: readonly (T | null)[]): (T | null)[] {
   const out: (T | null)[] = [];

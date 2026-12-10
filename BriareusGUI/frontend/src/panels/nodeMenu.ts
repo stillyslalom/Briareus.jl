@@ -8,7 +8,7 @@ import type { CommandName, Commands } from "../protocol";
 /** One command with its arguments. */
 export type Invocation = { [K in CommandName]: [K, ...Commands[K]] }[CommandName];
 
-/** What a menu line does: run a command, or open a dialog that runs one. */
+/** The action of a menu line, which runs a command or opens a dialog that runs one. */
 export type NodeAction = { call: Invocation } | { ask: "rename"; name: string } | { ask: "group" } | { ask: "assembly" } | { triad: string };
 
 export type NodeMenuLine = null | { text: string; action: NodeAction; checked?: boolean; enabled?: boolean };

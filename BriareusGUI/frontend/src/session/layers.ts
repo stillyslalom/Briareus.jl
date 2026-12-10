@@ -1,6 +1,7 @@
-// Scene layers as typed arrays. The server encodes a layer as one buffer (`encode_layer`
-// in `src/server/buffers.jl`): four magic bytes, the header's byte count, a JSON header,
-// and little-endian arrays. `decodeLayer` returns views into that buffer without a copy.
+// Scene layers as typed arrays. The server encodes a layer as a single buffer
+// (`encode_layer` in `src/server/buffers.jl`) with four magic bytes, the header byte count,
+// a JSON header, and little-endian arrays. `decodeLayer` returns views into that buffer
+// without a copy.
 
 import { LAYER_MAGIC, type ArrayDescriptor, type LayerHeader, type SceneLayerName } from "../protocol";
 

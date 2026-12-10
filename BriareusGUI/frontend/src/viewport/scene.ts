@@ -1,6 +1,6 @@
-// The Three.js scene of the 3D view. `SceneView` draws the scene layers that the server
-// sends (`Controllers.scene_layers`): it holds no other scene content, and it
-// rebuilds the objects of a layer when that layer arrives at a new revision.
+// The Three.js scene of the 3D view. `SceneView` draws only the scene layers that the
+// server sends (`Controllers.scene_layers`), and it rebuilds a layer's objects when that
+// layer arrives at a new revision.
 
 import * as THREE from "three";
 import type { SceneLayerName } from "../protocol";
@@ -13,20 +13,20 @@ import { triadLength, type Handle, type TriadFrame } from "./triad";
 import { TriadGizmo, type TriadMove } from "./triadGizmo";
 
 /**
- * How the depth buffer keeps its precision from the target's sub-millimeter features to
- * beams drawn to the chamber radius. `linear` is the plain depth buffer, which needs
- * tight clip planes.
+ * The depth-buffer method that preserves precision from the target's sub-millimeter
+ * features to beams drawn to the chamber radius. `linear` is the plain depth buffer, which
+ * needs tight clip planes.
  */
 export type DepthMode = "logarithmic" | "reversed" | "linear";
 
 /**
- * The depth mode of the view: the logarithmic depth buffer. The reversed mode keeps early
- * depth rejection, which draws overlapping beam volumes faster, but its precision comes
- * from a floating-point depth buffer, and the canvas has a 24-bit fixed-point one. There
- * the depth step at distance `z` is about `z² / (near · 2²⁴)`, with the near plane at
+ * Return the depth mode of the view, which is the logarithmic depth buffer. The reversed
+ * mode retains early depth rejection, which draws overlapping beam volumes faster, but its
+ * precision comes from a floating-point depth buffer, and the canvas has a 24-bit
+ * fixed-point one. There the depth step at distance `z` is about `z² / (near · 2²⁴)`, with the near plane at
  * 10⁻⁴ of the look-at distance: some 0.1 mm at 200 mm. That step is as thick as a
  * hohlraum wall, so the far side of a CAD wall showed through the near side, and beam
- * volumes flickered in front of and behind the target. The logarithmic buffer keeps a
+ * volumes flickered in front of and behind the target. The logarithmic buffer maintains a
  * relative step of about 10⁻⁶ over the whole range.
  */
 export function preferredDepthMode(): DepthMode {
@@ -51,11 +51,11 @@ interface Coloring {
   write(k: number, out: Float32Array, offset: number): void;
 }
 
-/** The scale of a coloring by values: the colormap, the label, and the texts along it. */
+/** The scale of a coloring by values, with its colormap, label, and tick texts. */
 export interface ColorScale {
   colormap: string;
   label: string;
-  /** The texts at the low end, the middle, and the high end, as the server formats them. */
+  /** The texts at the low end, middle, and high end, as the server formats them. */
   texts: string[];
   /** The values at the low end and the high end. */
   limits: [number, number];
@@ -66,7 +66,7 @@ export interface ColorScale {
   adjustable: boolean;
 }
 
-/** The scale that a coloring layer asks a renderer to show, or `null` for none. */
+/** The color scale that a coloring layer specifies for display, or `null` for none. */
 export function colorScaleOf(layer: Layer | undefined): ColorScale | null {
   if (value<boolean>(layer, "colorbar") !== true) return null;
   return {
@@ -108,8 +108,8 @@ function coloringOf(layer: Layer | undefined): Coloring {
   };
 }
 
-// One color per position from one color per item, where an item has `corners` positions
-// and `source[i]` names the target triangle of item `i`.
+// Expand one color per item to one color per position. An item has `corners` positions,
+// and `source[i]` is the index of the target triangle for item `i`.
 function sourceColors(coloring: Coloring, source: ArrayLike<number>, corners: number, alpha?: number): Float32Array {
   const out = new Float32Array(4 * corners * source.length);
   for (let i = 0; i < source.length; i++) {
@@ -202,7 +202,7 @@ export class SceneView {
   onScale: (scale: ColorScale | null) => void = () => {};
   /** Called with the color mode drawn on the body whenever the coloring changes. */
   onColorMode: (mode: string) => void = () => {};
-  /** The element that holds the layers' text labels, over the canvas. */
+  /** The element over the canvas that contains the layers' text labels. */
   labelHost: HTMLElement | null = null;
   /** Runs after each drawn frame, with the time that the draw calls took (ms). */
   onFrame: (ms: number) => void = () => undefined;
@@ -355,7 +355,7 @@ export class SceneView {
     flag("highlight", "triangles", "source", 3);
   }
 
-  /** The cut region as drawn: the server's, with the offset of a handle drag in progress. */
+  /** The cut region as drawn, which is the server's region with the offset of any handle drag in progress. */
   cutRegion(): CutRegion {
     return this.draggedOffset === null ? this.region : { ...this.region, offset: this.draggedOffset };
   }
@@ -402,7 +402,7 @@ export class SceneView {
     this.invalidate();
   }
 
-  /** The arrow length (mm) of the triad as drawn, which keeps one size on the screen. */
+  /** The arrow length (mm) of the triad as drawn, which gives the triad a constant size on the screen. */
   triadLength(): number {
     return this.triad === null ? 0 : triadLength(this.camera, this.triad.origin);
   }
@@ -416,7 +416,7 @@ export class SceneView {
     this.invalidate();
   }
 
-  /** The distance along a ray to the drawn target, or `Infinity`. The ray passes through what the cut removes. */
+  /** The distance along a ray to the drawn target, or `Infinity`. The ray passes through the regions that the cut removes. */
   raycast(origin: Vec3, direction: Vec3): number {
     const body = this.layers.get("body");
     const group = this.groups.get("body");

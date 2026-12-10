@@ -7,9 +7,9 @@ import { useNodeMenu } from "./useNodeMenu";
 const HARMONIC_COLORS = ["#d62728", "#2ca02c", "#1f5fd6"];
 const HARMONIC_NAMES = ["1ω", "2ω", "3ω"];
 
-// A beam set's 2 × 3 matrix of dots. The top row says whether its 1ω, 2ω, and 3ω light
-// takes part in the calculations, and the bottom row whether that light is drawn. A
-// filled dot is on, a ring is off, and a pale dot is on for some of the beams. A click
+// A beam set's 2 × 3 matrix of dots. The top row shows whether its 1ω, 2ω, and 3ω light
+// enters the calculations, and the bottom row shows whether that light is drawn. A filled
+// dot means on, a ring means off, and a pale dot means on for some of the beams. A click
 // switches the dot for the node's beams. A 1ω or 2ω calculation dot switches only when
 // that color has a power ratio in the drive.
 function BeamDots({ id, matrix }: { id: string; matrix: string }) {

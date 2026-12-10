@@ -96,7 +96,7 @@ export function PlotlyFigure({ figure, subject, events, handle }: PlotlyFigurePr
     if (element === null) return;
     const observer = new ResizeObserver(() => {
       if (plotly.current === null || !listening.current || !isDisplayed(element)) return;
-      // `Plots.resize` returns a promise, although its type declaration says `void`.
+      // `Plots.resize` returns a promise, although its type declaration gives `void`.
       void Promise.resolve(plotly.current.Plots.resize(element) as unknown).catch(() => undefined);
     });
     observer.observe(element);

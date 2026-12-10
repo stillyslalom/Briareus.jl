@@ -1,4 +1,4 @@
-// The Properties pages of the target, the beam set, and the selected beams.
+// This file contains the Properties pages for the target, beam set, and selected beams.
 
 import { useEffect, useId, useState } from "react";
 import { EditBox } from "../panels/EditBox";
@@ -104,7 +104,7 @@ export function BeamsPage() {
       <Section id="beams.facility" title="Facility" help="beams.facility">
         <ChoiceRow
           label="Facility"
-          tip="Sets the beams, the listed diagnostics, and the checks"
+          tip="Sets the beams, listed diagnostics, and checks"
           options={facilityKeys.map((value, k) => ({ value, text: facilityLabels[k] ?? value }))}
           value={facility}
           onPick={(value) => call("br_set_facility", value)}
@@ -125,8 +125,8 @@ export function BeamsPage() {
         <Buttons>
           <Button text="All on" tip="Switch every beam on" onClick={() => call("br_tree_on", "beams", true)} />
           <Button text="All off" tip="Switch every beam off" onClick={() => call("br_tree_on", "beams", false)} />
-          {hasQuads && <Button text="Split quads" tip="Hold every quad as its four beams" onClick={() => call("br_split_quads", "beams")} />}
-          {hasQuads && <Button text="Merge quads" tip="Hold every quad as one beam" onClick={() => call("br_merge_quads", "beams")} />}
+          {hasQuads && <Button text="Split quads" tip="Represent every quad as its four beams" onClick={() => call("br_split_quads", "beams")} />}
+          {hasQuads && <Button text="Merge quads" tip="Represent every quad as one beam" onClick={() => call("br_merge_quads", "beams")} />}
         </Buttons>
       </Section>
       <Section id="beams.display" title="Display" help="beams.display">
@@ -150,9 +150,9 @@ export function BeamsPage() {
 const HARMONICS = ["1ω", "2ω", "3ω"] as const;
 
 /**
- * The selected beams' light by harmonic: in the calculations, and drawn. `matrix` holds
- * one character per box, the calculation row first: "1" on, "0" off, "2" mixed, and "-"
- * for a harmonic without a footprint.
+ * The selected beams' light by harmonic, with one row for the calculations and one for the
+ * drawing. `matrix` contains one character per box, calculation row first: "1" for on, "0"
+ * for off, "2" for mixed, and "-" for a harmonic without a footprint.
  */
 function LightMatrix({ matrix, live, mixedOn, selection, call }: { matrix: string; live: readonly boolean[]; mixedOn: boolean; selection: string; call: Call }) {
   const box = (at: number) => {
@@ -243,7 +243,7 @@ function GroupRows({ call }: { call: Call }) {
   );
 }
 
-/** The selected beams: a group, a quad, a beam, or several of them. An edit changes only its field, for every selected beam. */
+/** The page for the selected beams, which can be groups, quads, or beams. An edit changes only its field, for every selected beam. */
 export function BeamPage() {
   const call = useCall();
   const info = useProperty("bnInfo") ?? "";
@@ -286,7 +286,7 @@ export function BeamPage() {
       <Section id="beam.aim" title="Aim point" help="beams.aim">
         <ChoiceRow
           label="Aim frame"
-          tip="The frame that holds the aim. The beams follow a move of the frame."
+          tip="The frame of the aim point; the beams move with this frame"
           options={indexOptions(aimChoices)}
           value={String(aimFrame)}
           placeholder="(several)"

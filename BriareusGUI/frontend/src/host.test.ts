@@ -80,7 +80,7 @@ describe("the desktop host", () => {
     expect(browserHost("?port=1&token=t").openFolder).toBeUndefined();
   });
 
-  it("asks the shell to open the documentation outside the window", async () => {
+  it("has the shell open the documentation outside the window", async () => {
     const shell = fakeShell({ session_endpoint: { port: 1, token: "t" }, load_layout: null, open_url: null });
     const host = await desktopHost(shell.api);
     host.openUrl("https://example.org/docs/gui/");
@@ -100,7 +100,7 @@ describe("the desktop host", () => {
     expect(shell.headers.at(-1)).toEqual({ "file-name": "briareus-slice.svg" });
   });
 
-  it("asks the shell where the server writes a file", async () => {
+  it("gets the path for a server-written file from the shell", async () => {
     const request = { title: "Export the plot's data", name: "briareus-slice.svg", filters: [{ name: "SVG drawing", extensions: ["svg"] }] };
     const shell = fakeShell({ session_endpoint: { port: 1, token: "t" }, load_layout: null, pick_save_file: "C:/out/slice.svg" });
     const host = await desktopHost(shell.api);

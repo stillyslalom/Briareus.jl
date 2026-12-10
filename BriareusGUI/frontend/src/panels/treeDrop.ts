@@ -4,7 +4,7 @@
 
 import type { TreeItem } from "../protocol";
 
-/** Whether a row can be dragged: the parts are the rows that an assembly holds. */
+/** Whether a row can be dragged. Only part rows can be dragged, because an assembly contains parts. */
 export function canDrag(row: Pick<TreeItem, "kind">): boolean {
   return row.kind === "part";
 }

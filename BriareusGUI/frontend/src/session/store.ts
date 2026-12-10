@@ -30,8 +30,8 @@ export interface SessionState {
   reshow: number;
   /**
    * Counts the changes of each request property, such as `helpRequest`. The presenter
-   * sets such a property to ask the window for an action, and a second request can carry
-   * the value of the first, so the count tells them apart.
+   * sets such a property to request an action from the window, and a second request can
+   * carry the value of the first, so the count distinguishes them.
    */
   requests: Partial<Record<PropertyKey, number>>;
   /**

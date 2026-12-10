@@ -1,8 +1,8 @@
-// The Time and Diagnostics panes in the bottom group. The Time pane loads the pulses that
-// the beams fire, runs the drive history, and runs the irradiance checks. The Diagnostics
-// pane chooses the instruments that a drive history records and the directories that their
-// definitions come from. The time bar sets the time cursor, and the Time Charts and
-// Diagnostics plot tabs draw the results.
+// The Time and Diagnostics panes in the bottom group. The Time pane loads the beam pulses,
+// runs the drive history, and runs the irradiance checks. The Diagnostics pane sets the
+// instruments that a drive history records and the directories that contain their
+// definitions. The time bar sets the time cursor, and the Time Charts and Diagnostics plot
+// tabs draw the results.
 
 import type { DockviewApi } from "dockview-react";
 import type { MouseEvent } from "react";
@@ -24,7 +24,7 @@ function useMenuAt(): (event: MouseEvent<HTMLElement>, items: readonly MenuItem[
   };
 }
 
-/** The Time pane: the pulses, the drive history run, and the irradiance checks. */
+/** The Time pane, with the pulses, drive-history run, and irradiance checks. */
 export function TimeResults({ dock }: { dock: DockviewApi }) {
   const call = useCall();
   const openFile = useOpenFile();
@@ -117,12 +117,12 @@ export function TimeResults({ dock }: { dock: DockviewApi }) {
   );
 }
 
-/** The label on an instrument chip: the name, the configuration, and a mark for a definition that differs from the one in the directories. */
+/** The label on an instrument chip, with the name, configuration, and a mark when the definition differs from the one in the directories. */
 function chipLabel(row: DiagRow): string {
   return `${row.name}${row.config === "" ? "" : `, ${row.config}`}${row.changed ? " *" : ""}`;
 }
 
-/** The Diagnostics pane: the recorded instruments by category, their images, and the diagnostic directories. */
+/** The Diagnostics pane, with the recorded instruments by category, their images, and the diagnostic directories. */
 export function DiagnosticsResults({ dock }: { dock: DockviewApi }) {
   const call = useCall();
   const menuAt = useMenuAt();

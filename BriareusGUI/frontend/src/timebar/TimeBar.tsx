@@ -59,10 +59,9 @@ export function stepHistory(session: Session, direction: 1 | -1): boolean {
 }
 
 /**
- * The time bar: one place that sets the time of the drive history. A scrub changes the
- * coloring of the 3D view, the cursor of the time charts, and the diagnostics together,
- * because all of them read the session's time cursor. The bar is shown once the session
- * has a history.
+ * The time bar, which is the single control for the drive-history time. A scrub changes
+ * the 3D view coloring, time-chart cursor, and diagnostics together, because all of them
+ * use the session's time cursor. The bar is shown once the session has a history.
  */
 export function TimeBar() {
   const session = useSession();
@@ -117,7 +116,7 @@ export function TimeBar() {
   const fraction = stepFraction(times, step);
   return (
     <div className="time-bar">
-      <div className="segmented" role="group" aria-label="What the 3D view shows">
+      <div className="segmented" role="group" aria-label="Drive in the 3D view">
         <button className={mode === "beams" ? "pressed" : undefined} title="Show the drive at the powers set on the beams" onClick={() => void call("br_time_mode", "beams")}>
           Static
         </button>
@@ -170,7 +169,7 @@ export function TimeBar() {
         <div className="time-track" />
         {step > 0 && usable && <div className="time-thumb" style={{ left: `${100 * fraction}%` }} />}
       </div>
-      <label className="time-field" title="The time that the 3D view, the charts, and the diagnostics show">
+      <label className="time-field" title="The time shown in the 3D view, charts, and diagnostics">
         t
         <EditBox value={value} disabled={!usable} placeholder="static" onCommit={(text) => void call("br_time_at", text)} />
         <span className="row-unit">ns</span>

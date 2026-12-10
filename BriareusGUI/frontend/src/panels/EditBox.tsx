@@ -3,7 +3,7 @@ import { useStore } from "zustand";
 import { useSession } from "../session/session";
 
 /**
- * A text box for a value that the presenter formats and parses, so the box holds only the
+ * A text box for a value that the presenter formats and parses, so the box stores only the
  * text in progress. An edit is committed on Enter or when the box loses the keyboard, and
  * Escape restores the value. The presenter rejects an edit by showing the value again,
  * which resets the text here.

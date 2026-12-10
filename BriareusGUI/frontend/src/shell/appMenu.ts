@@ -19,7 +19,7 @@ export const OPEN_FILES = {
   stl: { title: "Insert a part from an STL mesh", filters: [{ name: "STL mesh", extensions: ["stl"] }], command: "br_add_stl" },
 } as const satisfies Record<string, FileRequest & { command: string }>;
 
-/** The files that a menu command writes: the dialog, the suggested name, and the command with its extra arguments. */
+/** The files that menu commands write, each with a dialog title, suggested name, filters, and command with extra arguments. */
 export const SAVE_FILES = {
   session: { title: "Save the session with its CAD files", name: "design.briar", filters: [{ name: "Briareus session", extensions: ["briar"] }], command: "br_save_session", args: [false] },
   sessionRefs: { title: "Save the session without its CAD files (by path)", name: "design.briar.toml", filters: [{ name: "Briareus session, CAD files by path", extensions: ["toml"] }], command: "br_save_session", args: [true] },
@@ -44,7 +44,7 @@ export type FolderKind = keyof typeof SAVE_FOLDERS;
 /** The floating panels that a menu command opens. */
 export type MenuPanel = "transform" | "retune" | "cadprep" | "cut";
 
-/** What the menu commands do. `MenuBar.tsx` supplies these. */
+/** The actions behind the menu commands, which `MenuBar.tsx` supplies. */
 export interface MenuActions {
   call(command: string, ...args: unknown[]): void;
   open(kind: OpenKind): void;
@@ -73,7 +73,7 @@ export interface AppMenu {
   items: MenuItem[];
 }
 
-/** The menu line that opens the command palette, which the palette leaves out of its own list. */
+/** The menu line that opens the command palette, which the palette excludes from its list. */
 export const PALETTE_LINE = "Command palette…";
 
 /** The menu commands that have a keyboard shortcut. */
@@ -93,7 +93,7 @@ export const SHORTCUT_LABELS: Record<ShortcutCommand, string> = {
 };
 
 /**
- * The menu command of a key stroke. `editing` says that a text box has the keyboard, where
+ * The menu command of a key stroke. `editing` is true when a text box has the keyboard, where
  * Ctrl+Z, Ctrl+Y, and Delete edit the text.
  */
 export function menuShortcut(stroke: KeyStroke, editing: boolean): ShortcutCommand | null {

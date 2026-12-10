@@ -1,5 +1,5 @@
-// The camera of the 3D view: the pose, the gestures, and the projection, with pixels
-// counted from the view's top left corner. It holds no graphics state, so the tests run it
+// The camera of the 3D view, with its pose, gestures, and projection. Pixels are counted
+// from the view's top left corner. The camera has no graphics state, so the tests run it
 // directly.
 
 export type Vec3 = [number, number, number];
@@ -86,9 +86,8 @@ export interface Sphere {
 
 export type Button = "left" | "middle" | "right";
 
-/** What a release was: the end of a drag, a click, or the second click of a double click. */
 /**
- * What a button release was: the end of a drag, a click or double click of the left
+ * The kind of button release: the end of a drag, a click or double click of the left
  * button, or a click of the right button, which opens the menu.
  */
 export type Release = { kind: "drag" } | { kind: "click" | "double"; pixel: Pixel; ctrl: boolean } | { kind: "menu"; pixel: Pixel };
@@ -105,7 +104,7 @@ export class CadCamera {
   ortho = false;
   /** Keep chamber `z` up while orbiting. Otherwise the rotation is free about the screen axes. */
   turntable = true;
-  /** The sphere that holds everything drawn. It sets the near and far planes. */
+  /** The sphere that contains everything drawn. It sets the near and far planes. */
   bounds: Sphere = { center: [0, 0, 0], radius: 1 };
   /** The sphere that `fit` shows by default: the target. */
   home: Sphere = { center: [0, 0, 0], radius: 1 };
@@ -150,10 +149,10 @@ export class CadCamera {
   }
 
   /**
-   * The near and far distances. With `tight`, the planes hold the bounding sphere as closely
-   * as a linear depth buffer needs. Otherwise the planes are generous, for a depth buffer
-   * that keeps its precision over a large range: the near plane is a small fraction of the
-   * look-at distance, and the far plane lies well beyond the bounding sphere.
+   * The near and far distances. With `tight`, the planes enclose the bounding sphere as
+   * closely as a linear depth buffer needs. Otherwise the planes are generous, for a depth
+   * buffer that retains its precision over a large range. The near plane is then a small
+   * fraction of the look-at distance, and the far plane lies well beyond the bounding sphere.
    */
   clipPlanes(tight: boolean): { near: number; far: number } {
     const { center, radius } = this.bounds;
@@ -285,10 +284,11 @@ export class CadCamera {
 
   // ---------------------------------------------------------------- gestures
   //
-  // Wheel: zoom toward the point under the pointer. Left or middle drag: orbit about the
-  // selection's center, else the point under the pointer at the press, else the look-at
-  // point. Right drag, Shift + left or middle drag, or Ctrl + middle drag: pan, and the
-  // grabbed point follows the pointer. A press released within the click slop is a click.
+  // The wheel zooms toward the point under the pointer. A left or middle drag orbits about
+  // the selection's center if there is a selection, or otherwise about the point under the
+  // pointer at the press, or the look-at point if there is none. A right drag, Shift + left
+  // or middle drag, or Ctrl + middle drag pans, and the grabbed point tracks the pointer. A
+  // press released within the click slop is a click.
 
   press(px: Pixel, button: Button, mods: { shift?: boolean; ctrl?: boolean } = {}): void {
     this.pressPos = this.lastPos = [px[0], px[1]];

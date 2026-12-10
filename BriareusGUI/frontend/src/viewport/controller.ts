@@ -34,7 +34,7 @@ interface PlaneDrag {
   sending: boolean;
 }
 
-/** How long (ms) the pointer rests before the view asks what lies under it. */
+/** How long (ms) the pointer rests before the view requests a readout of the point under it. */
 const HOVER_DELAY = 60;
 /** How long (ms) the camera rests before the server receives its pose. */
 const POSE_DELAY = 150;
@@ -110,7 +110,7 @@ export class ViewportController {
         return;
       }
       camera.move(this.pixel(event));
-      // A pointer that moves with no button held asks for the readout under it.
+      // A pointer that moves with no button pressed requests the readout under it.
       if (event.buttons === 0) {
         const onTriad = this.triad.hover(this.pixel(event));
         if (onTriad) this.clearHover();
@@ -235,7 +235,7 @@ export class ViewportController {
     return handle !== null && segmentDistance(pixel, handle.a, handle.b) <= HANDLE_REACH;
   }
 
-  // Start a drag of the section plane when the press is on its handle. The drag keeps the
+  // Start a drag of the section plane when the press is on its handle. The drag stores the
   // handle's pixels and the plane's offsets from the press, because the camera rests.
   private grabHandle(pixel: Pixel): boolean {
     const handle = this.handlePixels();
@@ -335,7 +335,7 @@ export class ViewportController {
     this.hoverPixel = null;
   }
 
-  // A right click asks for the menu of the node under the pointer, or of the empty view.
+  // A right click requests the menu of the node under the pointer, or of the empty view.
   private async openMenu(pixel: Pixel, clientX: number, clientY: number): Promise<void> {
     const result = await this.pick(pixel, false, false);
     if (!this.disposed) this.onMenu(result.kind === "none" ? "" : result.id, clientX, clientY);

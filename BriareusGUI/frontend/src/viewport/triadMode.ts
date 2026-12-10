@@ -1,8 +1,8 @@
 // The placement triad as a mode of the 3D view. The mode shows the triad on the part
-// that `triadStore` names, follows a drag of a handle with a preview from the session,
-// and commits the drag on release as one edit. A click on a handle opens an entry box for
-// an exact amount. The mode holds no placement arithmetic: the session computes each
-// preview and each move.
+// selected in `triadStore`, tracks a handle drag with a preview from the session, and
+// commits the drag on release as a single undoable edit. A click on a handle opens an
+// entry box for an exact amount. The mode contains no placement arithmetic, because the
+// session computes each preview and move.
 
 import type { Session } from "../session/session";
 import { CLICK_SLOP, type Pixel, type Vec3 } from "./camera";
@@ -21,7 +21,7 @@ interface Preview {
   aims: Vec3[];
 }
 
-/** The text beside the pointer during a drag: what the drag does, or why the design rejects it. */
+/** The text beside the pointer during a drag, which describes the drag's effect or the reason the design rejects it. */
 export interface TriadReadout {
   text: string;
   error: boolean;
@@ -38,7 +38,7 @@ export interface TriadEntry {
 
 type Amount = number | string;
 
-/** One preview to ask for: the handle, the amounts, and the drag or entry that asks. */
+/** A preview request with the handle, the amounts, and the token of the requesting drag or entry. */
 interface Request {
   handle: Handle;
   amounts: [Amount, Amount];
@@ -131,7 +131,7 @@ export class TriadMode {
     await this.readFrame();
   }
 
-  // The frame of the part's triad. A part that the design no longer holds ends the mode.
+  // Read the frame of the part's triad. A part that is no longer in the design ends the mode.
   private async readFrame(): Promise<void> {
     const part = this.part;
     if (part === null) return;
@@ -195,7 +195,7 @@ export class TriadMode {
 
   /**
    * End a drag. A press that stayed within the click slop opens the handle's entry box,
-   * and a drag commits its amount as one edit.
+   * and a drag commits its amount as a single undoable edit.
    */
   async release(pixel: Pixel, keys: ModifierKeys): Promise<void> {
     const drag = this.drag;
@@ -310,7 +310,7 @@ export class TriadMode {
     this.preview(this.entry, [texts[0]?.trim() || "0", texts[1]?.trim() || "0"]);
   }
 
-  /** Apply the typed amounts as one edit. The box stays open when the design rejects them. */
+  /** Apply the typed amounts as a single undoable edit. The box stays open when the design rejects them. */
   async commitEntry(texts: readonly string[]): Promise<void> {
     const handle = this.entry;
     const part = this.part;

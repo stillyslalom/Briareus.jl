@@ -1,8 +1,7 @@
 // The placement triad's geometry and drag arithmetic, without a renderer. The triad has
 // three arrows, three rings, and three squares along the axes that `br_triad_frame`
-// returns. It keeps one size on the screen. A drag gives an amount
-// in mm or degrees, and the session applies the amount (`br_triad_preview`,
-// `br_triad_move`).
+// returns, and it has a constant size on the screen. A drag gives an amount in mm or
+// degrees, and the session applies the amount (`br_triad_preview`, `br_triad_move`).
 
 import { TRIAD_SNAP } from "../protocol";
 import { add, dot, scale, sub, type Pixel, type Vec3 } from "./camera";
@@ -10,7 +9,7 @@ import { segmentDistance } from "./cut";
 
 export type HandleKind = "move" | "turn" | "plane";
 
-/** One handle: an arrow along an axis, a ring about it, or the square normal to it. Axes count from 1. */
+/** A handle, which is an arrow along an axis, a ring about that axis, or the square normal to it. Axes count from 1. */
 export interface Handle {
   kind: HandleKind;
   axis: number;
@@ -49,7 +48,7 @@ const RING_SEGMENTS = 48;
 const SMOOTH_MOVE = 0.001;
 const SMOOTH_TURN = 0.01;
 
-/** What the arithmetic reads from the camera (`CadCamera`). */
+/** The camera members (`CadCamera`) that the arithmetic uses. */
 export interface TriadCamera {
   eye: Vec3;
   frame(): { forward: Vec3; right: Vec3; up: Vec3 };
@@ -110,9 +109,9 @@ function insideConvex(px: Pixel, q: readonly Pixel[]): boolean {
 }
 
 /**
- * The handle under a pixel: the one whose line passes nearest, within `GRAB_PIXELS`, or
- * the square that holds the pixel. `null` for none. Handles that the view cannot drag are
- * skipped (`handleUsable`).
+ * The handle under a pixel, which is the handle whose line passes nearest within
+ * `GRAB_PIXELS`, or the square that contains the pixel. The result is `null` for none.
+ * Handles that the view cannot drag are skipped (`handleUsable`).
  */
 export function handleAt(camera: TriadCamera, frame: TriadFrame, length: number, px: Pixel): Handle | null {
   const { forward } = camera.frame();

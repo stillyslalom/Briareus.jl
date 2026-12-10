@@ -6,8 +6,8 @@ import type { Vec3 } from "./camera";
 
 /**
  * The distance along a ray to the first triangle that it crosses, or `Infinity`.
- * `positions` holds three numbers per position. With empty `faces`, each three positions
- * form a triangle. Otherwise `faces` holds three position indices per triangle. Both
+ * `positions` contains three numbers per position. With empty `faces`, each three positions
+ * form a triangle. Otherwise `faces` contains three position indices per triangle. Both
  * triangle sides count. With `accept`, a crossing counts only where `accept(position,
  * distance)` holds, for the index of the triangle's first position: the ray passes
  * through the other crossings, as it does through a part that a cutaway removes.

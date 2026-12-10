@@ -1,5 +1,5 @@
 // The bar at the top of every plot pane, docked or in a separate window. It contains the File
-// and View menus, the plot title, an out-of-date badge, and the button that moves the plot
+// and View menus, plot title, out-of-date badge, and a button that moves the plot
 // between the main window and a separate window.
 
 import { useCallback, type MouseEvent, type RefObject } from "react";
@@ -107,7 +107,7 @@ export function PlotChrome({ fileName, status, actions, placement, move }: PlotC
         {status.title}
       </span>
       {status.stale && (
-        <span className="plot-stale" title="The design changed after this result. Run the analysis again to update the plot.">
+        <span className="plot-stale" title="The design changed after this result; run the analysis again to update the plot">
           out of date
         </span>
       )}

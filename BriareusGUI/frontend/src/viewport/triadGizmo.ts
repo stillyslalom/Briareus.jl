@@ -161,7 +161,7 @@ export class TriadGizmo {
 }
 
 // The positions of the drawn items of a body field whose component is one of `names`.
-// An item has `corners` positions, and `source` names the target triangle of each item.
+// An item has `corners` positions, and `source` gives the target triangle index for each item.
 function pickPositions(body: Layer | undefined, positions: Float32Array | undefined, sourceKey: string, corners: number, names: ReadonlySet<string>): Float32Array {
   const source = field(body, sourceKey, "array")?.data;
   const component = field(body, "component", "array")?.data;

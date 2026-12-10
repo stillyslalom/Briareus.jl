@@ -129,9 +129,10 @@ export function segmentDistance(p: readonly [number, number], a: readonly [numbe
 }
 
 /**
- * The lower and the upper bound of a sector, from the text of the range dialog: two
- * numbers separated by a comma, where an empty bound stands for no limit. The bounds stay
- * text, because the presenter parses them and reports a bound that is not a number.
+ * Return the lower and upper sector bounds from the range-dialog text, which contains two
+ * numbers separated by a comma. An empty bound means that the sector is unbounded on that
+ * side. The bounds stay text, because the presenter parses them and reports a bound that
+ * is not a number.
  */
 export function rangeBounds(text: string): [string, string] {
   const [low = "", high = ""] = text.split(",").map((part) => part.trim());

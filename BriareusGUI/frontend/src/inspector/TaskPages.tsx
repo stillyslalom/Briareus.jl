@@ -1,7 +1,7 @@
-// The Properties pages of the analyses: the drive, the pointing optimization, the beam
-// clearance check, the placement sweep, and the TaLIS rule checks. Each page holds the
-// settings of its analysis, the buttons that run and cancel it, and its status line. The
-// charts and the tables of the results belong to the results panes.
+// This file contains the Properties pages for the analyses: the drive, pointing
+// optimization, beam clearance check, placement sweep, and TaLIS rule checks. Each page
+// shows the analysis settings, run and cancel buttons, and status line. The result charts
+// and tables are in the results panes.
 
 import type { ReactNode } from "react";
 import { EditBox } from "../panels/EditBox";
@@ -20,7 +20,7 @@ const AXES: Option[] = [
   { value: "2", text: "z" },
 ];
 
-/** A row whose label is a check box: the box switches the row on, and the text box holds its value. */
+/** A row whose label is a check box. The check box switches the row on, and the text box contains its value. */
 function CheckTextRow({
   label,
   checked,
@@ -99,7 +99,7 @@ const COLOR_MODES: Option[] = [
   { value: "visrad_residual", text: "Absorbed laser, Briareus − VisRad" },
 ];
 
-/** The drive: the view factors and the x-ray drive, the beam model, the cavity, and the unconverted light. */
+/** The drive page, with the view factors and x-ray drive, beam model, cavity, and unconverted light. */
 export function DrivePage() {
   const call = useCall();
   const current = useProperty("driveCurrent") ?? false;
@@ -133,7 +133,7 @@ export function DrivePage() {
       <Buttons>
         <Button text={current ? "Compute again" : "Compute drive"} primary={!current} disabled={building} tip="Build the view factors and compute the drive (Ctrl+R)" onClick={() => call("br_build")} />
       </Buttons>
-      <Status running={building || evaluating} progress={`${status} ${elapsed}`} stale={stale} staleText="Out of date: compute again" staleTip="The target, the ports, or the settings changed" text={status} />
+      <Status running={building || evaluating} progress={`${status} ${elapsed}`} stale={stale} staleText="Out of date: compute again" staleTip="The target, ports, or settings changed" text={status} />
       {hasResult && summary !== "" && <p className="task-summary">{summary}</p>}
       <Section id="drive.model" title="Beam model" help="drive.model">
         <ChoiceRow label="Deposition" tip="How each beam deposits its light" options={BEAM_MODELS} value={beamModel} onPick={(value) => call("br_beam_model", value)} />
@@ -221,7 +221,7 @@ const OBJECTIVES: Option[] = [
   { value: "irradiance", text: "Foil spot uniformity" },
 ];
 
-/** The pointing optimization: the free fields and their bounds, the objective, the keep-outs, and the limits. */
+/** The pointing optimization page, with the free fields and their bounds, objective, keep-outs, and limits. */
 export function OptimizePage() {
   const call = useCall();
   const running = useProperty("optRunning") ?? false;
@@ -336,7 +336,7 @@ export function OptimizePage() {
 }
 
 const CLEARANCE_ROLES: Option[] = [
-  { value: "target", text: "Beams land on it" },
+  { value: "target", text: "Beams strike it" },
   { value: "hardware", text: "Check clearance" },
   { value: "none", text: "Ignore" },
 ];
@@ -346,7 +346,7 @@ const MAP_SURFACES: Option[] = [
   { value: "plane", text: "Plane" },
 ];
 
-/** The beam clearance check: the component roles, the envelope and the errors, and the keep-out map. */
+/** The beam clearance page, with the component roles, envelope and errors, and keep-out map. */
 export function ClearancePage() {
   const call = useCall();
   const components = useRows("compModel");
@@ -380,7 +380,7 @@ export function ClearancePage() {
   return (
     <>
       <Section id="clearance.components" title="Components">
-        <RoleRows rows={components} roles={CLEARANCE_ROLES} tip="Whether the beams land on the component, must stay clear of it, or ignore it" disabled={running} onPick={(name, role) => call("br_rv_role", name, role)} />
+        <RoleRows rows={components} roles={CLEARANCE_ROLES} tip="Whether the beams strike the component, must stay clear of it, or ignore it" disabled={running} onPick={(name, role) => call("br_rv_role", name, role)} />
       </Section>
       <Section id="clearance.errors" title="Envelope and errors" help="clearance.errors">
         <TextRow label="Contour" value={peak} unit="of each spot's peak" tip="The spot contour that bounds the beam, as a fraction of the peak" disabled={locked} onCommit={(text) => call("br_rv_edit", "peak_fraction", text)} />
@@ -389,7 +389,7 @@ export function ClearancePage() {
         <TextRow label="Hardware tolerance" value={hardware} unit="mm" tip="The fabrication and assembly tolerance of the hardware" disabled={locked} onCommit={(text) => call("br_rv_edit", "hardware_tolerance", text)} />
         <TextRow label="Focus error" value={focus} unit="± mm" tip="The shift of best focus along each beam, both ways" disabled={locked} onCommit={(text) => call("br_rv_edit", "focus", text)} />
         <CheckRow label="Far-field wings (1% halo, 10⁻³ scatter)" tip="Count the NIF far-field wings in the envelope" checked={wings} disabled={locked} onToggle={(on) => call("br_rv_wings", on)} />
-        <ChoiceRow label="Sampling" tip="Quick: coarser sampling, faster. Standard: finer" options={SAMPLING} value={quality} disabled={locked} onPick={(value) => call("br_rv_quality", value)} />
+        <ChoiceRow label="Sampling" tip="Quick: coarser, faster sampling; Standard: finer sampling" options={SAMPLING} value={quality} disabled={locked} onPick={(value) => call("br_rv_quality", value)} />
       </Section>
       <ErrorText text={error} />
       <Buttons>
@@ -402,7 +402,7 @@ export function ClearancePage() {
         progress={`checked ${done} of ${total} beams`}
         stale={stale}
         staleText={`Out of date. ${brief}`}
-        staleTip="The beams, the target, or the settings changed since this check"
+        staleTip="The beams, target, or settings changed since this check"
         text={status}
       />
       <Section id="clearance.map" title="Keep-out map">
@@ -415,7 +415,7 @@ export function ClearancePage() {
         <CheckRow label="Shadowed by the target" tip="Draw in gray the light and the views that a part of the target already blocks" checked={mapShadows} onToggle={(on) => call("br_cm_shadows", on)} />
         <ChoiceRow
           label="Surface"
-          tip="Sphere: the directions from TCC at one distance. Plane: a slice through the mounting zone"
+          tip="Sphere: directions from TCC at one distance; Plane: a slice through the mounting zone"
           options={MAP_SURFACES}
           value={plane ? "plane" : "sphere"}
           onPick={(value) => call("br_cm_surface", value)}
@@ -427,7 +427,7 @@ export function ClearancePage() {
         <ErrorText text={mapError} />
         {mapShown &&
           (mapStale ? (
-            <Note text={`Out of date. ${mapText}`} tip="The beams, the diagnostics, or the settings changed since this map: switch it off and on to update" tone="warning" />
+            <Note text={`Out of date. ${mapText}`} tip="The beams, diagnostics, or settings changed since this map; switch it off and on to update" tone="warning" />
           ) : (
             <Note text={mapText} />
           ))}
@@ -451,7 +451,7 @@ function SweepCheck({ label, tip, checked, disabled, name, call }: { label: Reac
   return <CheckRow label={label} tip={tip} checked={checked} disabled={disabled} onToggle={(on) => call("br_sw_check", name, on)} />;
 }
 
-/** The placement sweep: the part that moves, the values, and the checks at each step. */
+/** The placement sweep page, with the moving part, values, and checks at each step. */
 export function SweepPage() {
   const call = useCall();
   const running = useProperty("swRunning") ?? false;
@@ -554,7 +554,7 @@ export function SweepPage() {
           call={call}
         />
         <SweepCheck name="optimize" label="Optimize the pointing again at each step (with the Optimization settings)" tip="Optimize the pointing again at each step (slow)" checked={optimize} disabled={running} call={call} />
-        <ChoiceRow label="Sampling" tip="Quick: coarser sampling, faster. Standard: finer" options={SWEEP_SAMPLING} value={quality === "standard" ? "standard" : "quick"} disabled={running} onPick={(value) => call("br_sw_quality", value)} />
+        <ChoiceRow label="Sampling" tip="Quick: coarser, faster sampling; Standard: finer sampling" options={SWEEP_SAMPLING} value={quality === "standard" ? "standard" : "quick"} disabled={running} onPick={(value) => call("br_sw_quality", value)} />
       </Section>
       <ErrorText text={error} />
       <Buttons>
@@ -568,7 +568,7 @@ export function SweepPage() {
 }
 
 const TALIS_ROLES: Option[] = [
-  { value: "capture", text: "Capture: beams land on it" },
+  { value: "capture", text: "Capture: beams strike it" },
   { value: "hardware", text: "Check 3ω and 1ω clearance" },
   { value: "diagnostic", text: "Diagnostic: 3ω, and 10–25 mm from 1ω" },
   { value: "none", text: "Ignore" },
@@ -581,7 +581,7 @@ const PIVOTS: Option[] = [
   { value: "point", text: "A point (x, y, z mm)" },
 ];
 
-/** The TaLIS rule checks: the component roles, the rule tolerance, and the 1ω rules. */
+/** The TaLIS rule-check page, with the component roles, rule tolerance, and 1ω rules. */
 export function TalisPage() {
   const call = useCall();
   const components = useRows("talisCompModel");
@@ -604,7 +604,7 @@ export function TalisPage() {
         <RoleRows
           rows={components}
           roles={TALIS_ROLES}
-          tip="Capture: the capture and incidence rules. Hardware: 3ω and 1ω clearance. Diagnostic: 3ω clearance, and 10–25 mm from 1ω light"
+          tip="Capture: capture and incidence rules; Hardware: 3ω and 1ω clearance; Diagnostic: 3ω clearance and 10–25 mm from 1ω light"
           disabled={running}
           onPick={(name, role) => call("br_tl_role", name, role)}
         />
@@ -628,7 +628,7 @@ export function TalisPage() {
         {omega1 && (
           <CheckRow
             label="Draw curved-safe hardware as clear (|R| < 2 or 5 mm)"
-            tip="With the target colored by 1ω disposition, only tight, review, and failing hardware keeps a color"
+            tip="With the target colored by 1ω disposition, only tight, review, and failing hardware stays colored"
             checked={hideCurved}
             disabled={running}
             onToggle={(on) => call("br_tl_hide_curved", on)}
@@ -640,7 +640,7 @@ export function TalisPage() {
         <Button text="Run TaLIS checks" primary disabled={running} tip="Run the checks in the background" onClick={() => call("br_tl_start")} />
         <Button text="Cancel" disabled={!running} tip="Stop the checks" onClick={() => call("br_tl_cancel")} />
       </Buttons>
-      <Status running={running} progress={`checking… ${elapsed}`} stale={stale} staleText={`Out of date. ${brief}`} staleTip="The beams, the target, or the settings changed since this check" text={status} />
+      <Status running={running} progress={`checking… ${elapsed}`} stale={stale} staleText={`Out of date. ${brief}`} staleTip="The beams, target, or settings changed since this check" text={status} />
     </>
   );
 }

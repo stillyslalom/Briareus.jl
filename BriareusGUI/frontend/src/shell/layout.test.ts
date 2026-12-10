@@ -17,7 +17,7 @@ function fakeDock(collapsed: Record<Pane, boolean>) {
     getHeaderPosition: () => header[pane],
     setHeaderPosition: (position: string) => void (header[pane] = position),
   });
-  // The panels by id, each with the arguments it was added with, and the active panel.
+  // Record the panels by id with the arguments used to add each panel, and the active panel.
   const panels = new Map<string, { options: Record<string, unknown> }>();
   const state = { active: "" };
   const panel = (id: string) => ({ id, api: { setActive: () => void (state.active = id), close: () => void panels.delete(id) } });

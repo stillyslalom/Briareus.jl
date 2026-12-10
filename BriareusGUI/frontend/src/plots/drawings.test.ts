@@ -53,7 +53,7 @@ describe("corridorLayout", () => {
       [100, 100, 198, 100],
       [312, 100, 410, 100],
     ]);
-    // each hemisphere holds only the polar step on its side, as one run around the disk
+    // each hemisphere contains only the polar step on its side, as a single run around the disk
     expect(layout.classes[0].match(/M/g)).toHaveLength(1);
     expect(layout.classes[1].match(/M/g)).toHaveLength(1);
     expect(layout.classes[0].startsWith("M198 100L")).toBe(true);
@@ -86,7 +86,7 @@ describe("portLayout", () => {
 });
 
 describe("parseDrawing", () => {
-  it("returns null for no drawing and for text that is not JSON", () => {
+  it("returns null without a drawing and for text that is not JSON", () => {
     expect(parseDrawing(undefined)).toBeNull();
     expect(parseDrawing("")).toBeNull();
     expect(parseDrawing("{")).toBeNull();

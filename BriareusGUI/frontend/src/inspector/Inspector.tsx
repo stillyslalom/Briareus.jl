@@ -30,8 +30,8 @@ const TASK_PAGES: Record<string, () => ReactNode> = {
 
 /**
  * The page of a selection. `kind` and `key` are the presenter's selection kind and key,
- * and `title` is the presenter's title for a named node. Returns `null` for no selection
- * and for a kind without a page.
+ * and `title` is the presenter's title for a named node. Returns `null` when nothing is
+ * selected and for a kind without a page.
  */
 export function pageOf(kind: string, key: string, title: string): Page | null {
   switch (kind) {
@@ -65,7 +65,7 @@ export function pageOf(kind: string, key: string, title: string): Page | null {
   }
 }
 
-/** What the pane shows with nothing selected: the summaries, and the two pages that every design has. */
+/** The pane content without a selection: the summaries and buttons for the two pages that every design has. */
 function NoSelection() {
   const call = useCall();
   const target = useProperty("targetSummary") ?? "";
@@ -75,8 +75,8 @@ function NoSelection() {
       <Note text={target} />
       <Note text={beams} />
       <Buttons>
-        <Button text="Target" tip="The mesh, and inserting parts" onClick={() => call("br_select", "target")} />
-        <Button text="Beams" tip="The facility, the presets, and the drawing" onClick={() => call("br_select", "beams")} />
+        <Button text="Target" tip="Mesh settings and part insertion" onClick={() => call("br_select", "target")} />
+        <Button text="Beams" tip="Facility, presets, and beam drawing" onClick={() => call("br_select", "beams")} />
       </Buttons>
     </>
   );

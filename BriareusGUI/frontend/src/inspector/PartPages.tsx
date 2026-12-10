@@ -1,6 +1,6 @@
-// The Properties pages of the target's nodes: a part, an assembly, a frame, the Frames
-// folder, a component, and a diagnostic window. The presenter supplies every label, value,
-// and choice, so a page only arranges them.
+// This file contains the Properties pages for target nodes: parts, assemblies, frames, the
+// Frames folder, components, and diagnostic windows. The presenter supplies every label,
+// value, and choice, so a page only arranges them.
 
 import { Fragment, useState } from "react";
 import { useStore } from "zustand";
@@ -31,7 +31,7 @@ function FieldRows({ fields, section, call }: { fields: readonly FieldRow[]; sec
 
 const hasFields = (fields: readonly FieldRow[], section: string) => fields.some((row) => row.section === section);
 
-/** The frame that the selection is placed in. A change keeps the selection where it is. */
+/** The selection's parent frame. A change leaves the selection in place. */
 function PlacedIn({ what, call, help }: { what: string; call: Call; help?: string }) {
   const labels = useProperty("frameLabels") ?? [];
   // The presenter reports -1 after a rejected change, which shows the first frame.
@@ -40,7 +40,7 @@ function PlacedIn({ what, call, help }: { what: string; call: Call; help?: strin
     <ChoiceRow
       label="Placed in"
       help={help}
-      tip={`The frame that ${what} is placed in. A change keeps ${what} where it is.`}
+      tip={`The parent frame of ${what}; changing it leaves ${what} in place`}
       options={indexOptions(labels)}
       value={String(frame)}
       onPick={(_, index) => call("br_part_frame", index)}
@@ -184,7 +184,7 @@ function SectionTable({ call }: { call: Call }) {
         );
       })}
       <div className="section-table-foot">
-        <Button text="Add break" tip="Split the longest section at its middle. The shape is unchanged." onClick={() => call("br_section_add")} />
+        <Button text="Add break" tip="Split the longest section at its middle without changing the shape" onClick={() => call("br_section_add")} />
       </div>
     </div>
   );
@@ -250,7 +250,7 @@ export function PartPage() {
       <Section id="part.identity" title="Identity and role">
         <CadFile call={call} />
         <TextRow label="Name" value={name} tip="Letters, digits, and _" onCommit={(text) => call("br_edit_part", "name", text)} />
-        {!hohlraum && <ChoiceRow label="Role" help="part.role" tip="What the analyses use the part as" options={indexOptions(roles)} value={String(role)} onPick={(_, index) => call("br_part_role", index)} />}
+        {!hohlraum && <ChoiceRow label="Role" help="part.role" tip="How the analyses treat the part" options={indexOptions(roles)} value={String(role)} onPick={(_, index) => call("br_part_role", index)} />}
         {role === 2 && foils.length > 1 && (
           <CheckRow label="Active foil, which the foil analyses use" tip="The foil that the drive and the optimization report on" checked={foils[activeFoil] === name} onToggle={(on) => on && call("br_active_foil", foils.indexOf(name))} />
         )}
@@ -272,8 +272,8 @@ export function PartPage() {
           {hohlraum && <ChoiceRow label="Profile" tip="The shape of the wall" options={PROFILES} value={String(profile)} onPick={(value) => call("br_edit_part", "profile", value)} />}
           {hohlraum && profile === 2 && <SectionTable call={call} />}
           <FieldRows fields={fields} section="size" call={call} />
-          {hohlraum && <ChoiceRow label="Top end" tip="An entrance hole, a closed cap, or an open end" options={ENDS} value={String(topEnd)} onPick={(value) => call("br_edit_part", "top_end", value)} />}
-          {hohlraum && <ChoiceRow label="Bottom end" tip="An entrance hole, a closed cap, or an open end" options={ENDS} value={String(bottomEnd)} onPick={(value) => call("br_edit_part", "bottom_end", value)} />}
+          {hohlraum && <ChoiceRow label="Top end" tip="Entrance hole, closed cap, or open end" options={ENDS} value={String(topEnd)} onPick={(value) => call("br_edit_part", "top_end", value)} />}
+          {hohlraum && <ChoiceRow label="Bottom end" tip="Entrance hole, closed cap, or open end" options={ENDS} value={String(bottomEnd)} onPick={(value) => call("br_edit_part", "bottom_end", value)} />}
           {hohlraum && <CheckRow label="Closing entrance holes" help="part.leh_closure" tip="Plasma closes the holes to x-rays during the pulse" checked={closure} onToggle={(on) => call("br_edit_part", "leh_closure", on ? "1" : "0")} />}
           <FieldRows fields={fields} section="closure" call={call} />
           {hohlraum && (
@@ -312,7 +312,7 @@ export function PartPage() {
   );
 }
 
-/** An assembly: its name, the frame that it is placed in, its origin and axis angles, and its commands. */
+/** The assembly page, with the assembly name, parent frame, origin, axis angles, and commands. */
 export function AssemblyPage() {
   const call = useCall();
   const info = useProperty("assemblyInfo") ?? "";
@@ -377,7 +377,7 @@ export function FramePage() {
   );
 }
 
-/** The Frames folder: a new user frame, a new port frame, and the coordinate transform. */
+/** The Frames folder page, with commands for new user frames and port frames, and the coordinate transform. */
 export function FramesPage() {
   const call = useCall();
   const count = useProperty("frameCount") ?? 0;
@@ -414,7 +414,7 @@ export function ComponentPage() {
   return (
     <>
       <Note text={info} help="component.intro" />
-      {roleable && <ChoiceRow label="Role" help="component.role" tip="What the analyses use this piece as" options={indexOptions(roles, allowed)} value={String(role)} onPick={(_, index) => call("br_piece_role", index)} />}
+      {roleable && <ChoiceRow label="Role" help="component.role" tip="How the analyses treat this piece" options={indexOptions(roles, allowed)} value={String(role)} onPick={(_, index) => call("br_piece_role", index)} />}
       <DisplayRow call={call} />
       <Buttons>
         <Button text="Target properties" onClick={() => call("br_select", "target")} />
@@ -438,14 +438,14 @@ export function WindowPage() {
         <Section id="window.shape" title="Position and shape">
           <TextRow label="Azimuth φ" value={row.phi} unit="° from +x" tip="The azimuth of the window's center, from the part's +x" onCommit={edit("phi")} />
           <TextRow label="Center z" value={row.z} unit="mm" tip="The height of the window's center along the axis" onCommit={edit("z")} />
-          <CheckRow label="Round" tip="A disk on the unrolled wall. Otherwise the window is a rectangle." checked={row.round} onToggle={(on) => call("br_window_round", number, on)} />
+          <CheckRow label="Round" tip="A disk on the unrolled wall, or a rectangle when unchecked" checked={row.round} onToggle={(on) => call("br_window_round", number, on)} />
           <TextRow label={row.round ? "Diameter" : "Width"} value={row.width} unit={row.round ? "mm" : "mm of arc"} tip={row.round ? "The diameter on the wall" : "The width along the circumference"} onCommit={edit("width")} />
           {!row.round && <TextRow label="Height" value={row.height} unit="mm along z" tip="The height along the hohlraum axis" onCommit={edit("height")} />}
         </Section>
       )}
       {row !== undefined && (
         <Section id="window.material" title="Material">
-          <CheckRow label="Open (a hole: laser light and x-rays leave through it)" tip="An open window is a hole. A closed window is a wall patch." checked={row.open} onToggle={(on) => call("br_window_open", number, on)} />
+          <CheckRow label="Open (a hole for laser light and x-rays)" tip="An open window is a hole, and a closed window is a wall patch" checked={row.open} onToggle={(on) => call("br_window_open", number, on)} />
           <TextRow label="Albedo" value={row.albedo} unit="fraction re-emitted" disabled={row.open} tip="The fraction of the incident x-ray flux that is re-emitted" onCommit={edit("albedo")} />
           <TextRow label="Conversion" value={row.conversion} unit="laser to x-ray" disabled={row.open} tip="The fraction of the absorbed laser power that is converted to x-rays" onCommit={edit("conversion")} />
         </Section>

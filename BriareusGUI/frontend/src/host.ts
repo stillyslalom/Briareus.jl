@@ -1,8 +1,8 @@
-// What the page needs from the program around it. In a browser, the page reads the session
-// server's endpoint from its address, keeps the pane layout in the browser's storage, and
-// offers a picture as a download. In the desktop window (`src-tauri/`), the shell process
-// starts the session server, keeps the layout in the application's configuration
-// directory, and saves a picture through a native dialog.
+// The host interface defines the services that the page needs from its surrounding program.
+// In a browser, the page reads the session server's endpoint from its address, stores the
+// pane layout in the browser's storage, and offers pictures as downloads. In the desktop
+// window (`src-tauri/`), the shell process starts the session server, stores the layout in
+// the application's configuration directory, and saves pictures through a native dialog.
 
 import { createContext, useContext } from "react";
 import { plotWindowQuery, type PlotId, type PlotView } from "./plots/catalog";
@@ -37,9 +37,9 @@ export interface Host {
   /** Close this window. A plot window calls this after it sends its dock request to the main window. */
   closeWindow(): void;
   /**
-   * Ask for a file that the session server reads. Resolves to the file's path, or to
+   * Prompt for a file that the session server reads. Resolves to the file's path, or to
    * `null` when the user cancels. A browser gives a page no file paths, so the browser
-   * host has no such dialog, and the page asks for the path as text instead.
+   * host has no such dialog, and the page prompts for the path as text instead.
    */
   openFile?(request: FileRequest): Promise<string | null>;
   /** Ask for a folder that the session server reads. Like `openFile`, the browser host has no such dialog. */

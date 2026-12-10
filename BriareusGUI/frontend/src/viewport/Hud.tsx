@@ -148,7 +148,7 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
               run: () =>
                 overlays.askText({
                   title: "Sector range along the axis",
-                  label: "Lower and upper bound (mm), separated by a comma; leave a bound empty for no limit",
+                  label: "Lower and upper bound (mm), separated by a comma; an empty bound removes the limit on that side",
                   value: cutLo === "" && cutHi === "" ? "" : `${cutLo}, ${cutHi}`,
                   placeholder: "-1, 1",
                   accept: (text) => void client.call("br_cut_range", ...rangeBounds(text)),

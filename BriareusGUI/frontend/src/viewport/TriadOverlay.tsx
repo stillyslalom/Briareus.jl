@@ -5,9 +5,9 @@ import type { TriadEntry, TriadReadout } from "./triadMode";
 import { stopTriad, triadStore } from "./triadStore";
 
 /**
- * What the page draws over the 3D view in the triad mode: the bar that names the moved
- * part and ends the mode, the text beside the pointer during a drag, and the entry box
- * of a clicked handle.
+ * The page elements drawn over the 3D view in the triad mode. They are the bar that shows
+ * the moved part's name and ends the mode, the text beside the pointer during a drag, and
+ * the entry box for a clicked handle.
  */
 export function TriadOverlay({
   readout,
@@ -26,7 +26,7 @@ export function TriadOverlay({
   if (part === null) return null;
   return (
     <>
-      <div className="triad-bar" title="Drag an arrow, a ring, or a square. Hold Shift to snap, and Ctrl with Shift for the fine steps. Click a handle to type an amount.">
+      <div className="triad-bar" title="Drag an arrow, ring, or square; hold Shift to snap, Ctrl + Shift for fine steps; click a handle to type an amount">
         <span>
           Moving <b>{part}</b> with the triad
         </span>

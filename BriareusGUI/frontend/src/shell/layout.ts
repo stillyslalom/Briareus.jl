@@ -10,10 +10,10 @@ import { panelPlot, plotPanelId, plotSpec, type PlotId, type PlotView } from "..
 export type Pane = "left" | "right" | "bottom";
 export const PANES: readonly Pane[] = ["left", "right", "bottom"];
 
-/** What a keyboard shortcut does to the shell: toggle one pane, or toggle the focus mode. */
+/** The shell action of a keyboard shortcut, which toggles one pane or the focus mode. */
 export type ShellAction = Pane | "focus";
 
-/** The panels that every layout holds. A saved layout without one of them is discarded. */
+/** The panels that every layout contains. A saved layout without one of them is discarded. */
 export const FIXED_PANELS = ["view3d", "tree", "properties", "beams"] as const;
 
 /**
@@ -85,7 +85,7 @@ export interface KeyStroke {
 
 /**
  * The shell action of a key stroke: Ctrl+B, Ctrl+I, and Ctrl+J toggle the left, right, and
- * bottom panes, and Shift+Space toggles the focus mode. `editing` says that a text box has
+ * bottom panes, and Shift+Space toggles the focus mode. `editing` is true when a text box has
  * the keyboard, where Shift+Space types a space.
  */
 export function shortcutAction(stroke: KeyStroke, editing: boolean): ShellAction | null {
@@ -116,7 +116,7 @@ export interface LayoutStore {
 
 const LAYOUT_KEY = "briareus.layout.1";
 
-/** The browser's local storage. A browser that refuses storage keeps no layout. */
+/** The browser's local storage. A browser that blocks storage saves no layout. */
 export const browserLayoutStore: LayoutStore = {
   load() {
     try {
@@ -164,8 +164,8 @@ export function placeHeader(api: DockviewApi, pane: Pane): void {
 
 /**
  * Restore a saved layout. Returns `false`, with the dock left empty, when the text is not
- * a layout of this application: a layout from an older version may name panels that are
- * gone, or lack one that every layout holds.
+ * a layout of this application. A layout from an older version may refer to panels that
+ * no longer exist, or lack a panel that every layout contains.
  */
 export function restoreLayout(api: DockviewApi, text: string | null): boolean {
   if (text === null) return false;

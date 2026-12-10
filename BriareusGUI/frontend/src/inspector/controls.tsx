@@ -34,9 +34,9 @@ export function Info({ topic, tip }: { topic: string; tip?: string }) {
 }
 
 /**
- * A collapsible section of a page. `id` names the section's stored state, so a section
- * stays collapsed for every selection that shows it. `actions` holds the compact buttons
- * of the heading.
+ * A collapsible section of a page. `id` identifies the section's stored state, so a section
+ * stays collapsed for every selection that shows it. `actions` contains the compact
+ * heading buttons.
  */
 export function Section({ id, title, help, actions, children }: { id: string; title: string; help?: string; actions?: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useFlag(`section.${id}`, true);
@@ -63,7 +63,7 @@ export function Section({ id, title, help, actions, children }: { id: string; ti
 }
 
 /**
- * A row: the label, then the control with its unit. With `fit`, the control keeps the
+ * A row with the label, then the control with its unit. With `fit`, the control retains the
  * width of its content, and it moves under the label when the two do not fit on one
  * line. A list uses this, so the pane never cuts the chosen entry short.
  */

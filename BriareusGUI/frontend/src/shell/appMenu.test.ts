@@ -8,7 +8,7 @@ function stroke(key: string, modifiers: Partial<KeyStroke> = {}): KeyStroke {
   return { key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...modifiers };
 }
 
-// Actions that record what the menu asked for.
+// Actions that record the menu's requests.
 function recorder(quit = false) {
   const done: unknown[][] = [];
   const actions: MenuActions = {

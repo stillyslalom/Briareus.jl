@@ -4,7 +4,7 @@
 
 import type { Domain } from "../protocol";
 
-/** The rendering type of a plot: a line chart, an image with a color scale, or an SVG drawing. */
+/** The rendering type of a plot, which is a line chart, an image with a color scale, or an SVG drawing. */
 export type PlotKind = "chart" | "image" | "drawing";
 
 export interface PlotSpec {
@@ -93,7 +93,7 @@ export function parsePlotView(text: string | null | undefined): PlotView {
   }
 }
 
-/** The query string of a plot window address: the server endpoint, the plot, and the view state. */
+/** The query string of a plot window address, which encodes the server endpoint, plot, and view state. */
 export function plotWindowQuery(endpoint: { host: string; port: number; token: string }, id: PlotId, view: PlotView): string {
   const query = new URLSearchParams({ host: endpoint.host, port: String(endpoint.port), token: endpoint.token, plot: id });
   if (Object.keys(view).length > 0) query.set("view", JSON.stringify(view));

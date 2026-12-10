@@ -55,14 +55,14 @@ const KIND_NAMES: Record<string, string> = {
 /** The beam rows, whose port a view can look from. */
 const BEAM_KINDS = ["group", "quad", "beam"];
 
-/** What a tree entry does: select the row, or look along a beam row from its port. */
+/** The actions of a tree entry, which select the row or look along a beam row from its port. */
 export interface TreeActions {
   select(id: string, kind: string): void;
   lookAlong(id: string): void;
 }
 
 /**
- * The entries for the model tree's rows. `rows` holds "id<TAB>kind<TAB>label<TAB>detail"
+ * The entries for the model tree's rows. `rows` contains "id<TAB>kind<TAB>label<TAB>detail"
  * lines, as `br_palette_rows` returns them. A beam row also gives the view from its port.
  */
 export function treeEntries(rows: readonly string[], a: TreeActions): PaletteEntry[] {
@@ -91,7 +91,7 @@ const isWordStart = (text: string, i: number) => i === 0 || /[\s▸,.:(/_-]/.tes
  * The score of one query word in `text`, or `null` when the word's letters do not occur in
  * order. A letter at a word start or right after the previous letter scores more, so
  * "hohl" ranks "Hohlraum" above "half hohlraum" and "nt" ranks "New target" high. The
- * function tries each occurrence of the word's first letter and keeps the best score, and
+ * function scores each occurrence of the word's first letter and keeps the best score, and
  * a match at the start of the text scores a little more.
  */
 function wordScore(word: string, text: string): number | null {

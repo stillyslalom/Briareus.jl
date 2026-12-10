@@ -62,7 +62,7 @@ describe("a session server", () => {
   it("serves whole triangles and the cut as data", async () => {
     const body = await fetchLayer(client.layerUrl("body"));
     const cut = await fetchLayer(client.layerUrl("cut"));
-    // every drawn triangle arrives once, uncut, and the cut layer holds the region
+    // every drawn triangle arrives once, uncut, and the cut layer contains the region
     const source = Array.from(field(body, "opaque_source", "array")!.data);
     expect(new Set(source).size).toBe(source.length);
     const region = cutRegionOf(cut);

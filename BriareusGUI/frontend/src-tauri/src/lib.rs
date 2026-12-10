@@ -2,7 +2,7 @@
 //!
 //! The window is a webview that shows the frontend. This shell starts a Briareus session
 //! server (`briareus serve`) as a child process, reads the line that reports the server's
-//! port and token, and gives both to the page. It also keeps the pane layout in the
+//! port and token, and passes both to the page. It also stores the pane layout in the
 //! application's configuration directory and saves pictures through a native dialog.
 //! All state of a design stays in the session server.
 
@@ -47,9 +47,10 @@ pub fn bundled_server(resources: Option<PathBuf>) -> Option<String> {
 
 /// The program and the arguments that start the session server.
 ///
-/// With `serve` (the environment variable `BRIAREUS_SERVE`, else the installer's bundled
-/// executable), a built `briareus` executable runs. Otherwise `julia` runs the package in
-/// the directory `project`, which takes longer to start. `design` is a design file to open.
+/// With `serve`, a built `briareus` executable runs. `serve` comes from the environment
+/// variable `BRIAREUS_SERVE`, or from the installer's bundled executable otherwise. Without
+/// `serve`, `julia` runs the package in the directory `project`, which takes longer to
+/// start. `design` is a design file to open.
 pub fn server_invocation(serve: Option<&str>, julia: &str, project: &str, design: Option<&str>) -> (String, Vec<String>) {
     let (program, mut args) = match serve {
         Some(executable) => (executable.to_string(), Vec::new()),
@@ -267,7 +268,7 @@ pub fn picture_file(name: Option<&str>) -> (String, &'static str, &'static str) 
 }
 
 /// Opens a save dialog for an image and writes the image to the selected path. The request
-/// body holds the image bytes, and the `file-name` header holds the suggested name. Returns
+/// body contains the image bytes, and the `file-name` header gives the suggested name. Returns
 /// `true` if a file was written.
 #[tauri::command]
 async fn save_picture(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<bool, String> {
@@ -359,7 +360,7 @@ async fn pick_save_file(app: AppHandle, title: String, name: String, filters: Ve
 }
 
 /// A plot shown in a separate window. `title` is the window title, and `query` is the
-/// query string of the page address, which holds the plot and its view state.
+/// query string of the page address, which encodes the plot and its view state.
 #[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
 pub struct PlotWindow {
     pub title: String,
@@ -624,7 +625,7 @@ mod tests {
     fn names_a_saved_picture() {
         assert_eq!(picture_file(Some("briareus-slice.svg")), ("briareus-slice.svg".to_string(), "SVG drawing", "svg"));
         assert_eq!(picture_file(Some("briareus-flux-map.png")), ("briareus-flux-map.png".to_string(), "PNG image", "png"));
-        // A missing name, an unsupported file type, or a path falls back to the 3D view default.
+        // Missing names, unsupported file types, and paths fall back to the 3D view default.
         let fallback = ("briareus-view.png".to_string(), "PNG image", "png");
         assert_eq!(picture_file(None), fallback);
         assert_eq!(picture_file(Some("plot.exe")), fallback);

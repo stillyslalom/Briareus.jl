@@ -105,7 +105,7 @@ function DockedPlot({ api, params }: IDockviewPanelProps<{ plot?: string; view?:
   return <PlotPane id={id} view={view} setView={(next) => api.updateParameters({ plot: id, view: next })} placement="docked" move={popOut} />;
 }
 
-// The panels that every layout holds and the results panes have no close button.
+// The panels that every layout contains and the results panes have no close button.
 function Tab(props: IDockviewPanelHeaderProps) {
   return <DockviewDefaultTab {...props} hideClose={UNCLOSABLE_PANELS.includes(props.api.id)} />;
 }
@@ -162,8 +162,8 @@ function PaneActions({ api, containerApi, panels, location }: IDockviewHeaderAct
 }
 
 /**
- * The window's panes: the 3D view in the center, and the model tree, the properties, and
- * the results in collapsible panes at the left, right, and bottom. The layout is restored
+ * The window's panes, with the 3D view in the center and the model tree, properties, and
+ * results in collapsible panes at the left, right, and bottom. The layout is restored
  * from the store and saved to it after each change.
  */
 export function Shell({ onDock }: { onDock?: (api: DockviewApi) => void }) {
@@ -256,7 +256,7 @@ export function Shell({ onDock }: { onDock?: (api: DockviewApi) => void }) {
   useRequest("resultsRequest", (key) => {
     if (dock.current !== null && key !== "") showResults(dock.current, key);
   });
-  // The presenter asks for a dialog by its name.
+  // The presenter requests a dialog by its name.
   useRequest("popupRequest", (name) => {
     if (dock.current === null) return;
     if (name === "transform") showFloatingPanel(dock.current, TRANSFORM_PANEL);

@@ -2,18 +2,18 @@ import type { BeamRow } from "../protocol";
 import { useProperty, useRows, useSession } from "../session/session";
 import { EditBox } from "./EditBox";
 
-// The columns that sort the table: the heading, the presenter's sort key, and what the
-// tooltip says the column sorts by.
+// Each sortable column has a heading, the presenter's sort key, and the sort quantity
+// named in the tooltip.
 const LEADING = [
   ["On", "enabled", "on or off"],
   ["Name", "key", "name"],
   ["n", "count", "number of beams"],
   ["θ / φ (°)", "theta", "port polar angle"],
-  ["Frame", "aim_frame", "the frame that holds the aims"],
+  ["Frame", "aim_frame", "aim frame"],
 ] as const;
 
-// The edited columns: the heading, the field that an edit sets, the sort key, and the
-// row's text.
+// Each edited column has a heading, the field that an edit sets, its sort key, and a
+// function for the row text.
 const EDITED = [
   ["Aim z", "z", "z", (row: BeamRow) => row.z],
   ["Aim r", "r", "r", (row: BeamRow) => row.r],

@@ -1,6 +1,7 @@
-// The menu bar at the top of the main window. `appMenu.ts` holds the menus as data, and this
-// component opens them, runs their commands, and handles their keyboard shortcuts. The
-// bar also answers the session's question after a session opens with changed CAD files.
+// The menu bar at the top of the main window. The menus are defined as data in
+// `appMenu.ts`, and this component opens them, runs their commands, and handles their
+// keyboard shortcuts. The bar also shows the session's prompt after a session opens with
+// changed CAD files.
 
 import type { DockviewApi } from "dockview-react";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
@@ -22,8 +23,8 @@ const FIT_KINDS = ["target", "comp", "window", "part", "piece", "assembly", "fra
 
 /**
  * The commands of the application menu, for the main window's dock. The palette command
- * passes the palette's entries to `showPalette`: the menu lines first, and then, once the
- * session answers, the model tree's rows, the beam ports, and the diagnostics' views.
+ * passes the palette entries to `showPalette`. The menu lines come first, and the model
+ * tree rows, beam ports, and diagnostic views follow once the session replies.
  */
 function useMenuActions(dock: DockviewApi | null, showPalette: (update: (current: PaletteEntry[] | null) => PaletteEntry[] | null) => void): MenuActions {
   const session = useSession();
@@ -100,8 +101,8 @@ function useMenuActions(dock: DockviewApi | null, showPalette: (update: (current
 }
 
 /**
- * After a session opens, the session asks whether to read the CAD files that changed on
- * disk since the session was saved, or to keep the copies saved with the session.
+ * After a session opens, show the session's prompt to read the CAD files that changed on
+ * disk since the session was saved, or to use the copies saved with the session.
  */
 function useCadPrompt(): void {
   const session = useSession();

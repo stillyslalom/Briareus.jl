@@ -1,7 +1,7 @@
-// The results panes in the bottom group, beside the beam table: the drive, the pointing
-// optimization, the beam clearance check, the placement sweep, and the TaLIS rule checks.
-// Each pane shows the tables of its analysis's latest result. The Properties pages hold the
-// settings and the buttons that run each analysis, and the plot panes hold the charts.
+// This file contains the results panes in the bottom group, beside the beam table, for the
+// drive, pointing optimization, beam clearance check, placement sweep, and TaLIS rule
+// checks. Each pane shows the tables from its analysis's latest result. The settings and
+// run buttons are on the Properties pages, and the charts are in the plot panes.
 
 import type { DockviewApi } from "dockview-react";
 import type { ReactNode } from "react";
@@ -70,7 +70,7 @@ function Table<R>({
   );
 }
 
-/** The bar at the top of a pane with a result: the result's summary, its help, a stale warning, and the pane's buttons. */
+/** The bar at the top of a pane with a result, which shows the summary, Help link, stale warning, and pane buttons. */
 function ResultBar({ summary, help, stale, children }: { summary: string; help: string; stale: boolean; children?: ReactNode }) {
   return (
     <div className="results-bar">
@@ -133,7 +133,7 @@ const VISRAD_COLUMNS: Column<VisradRow>[] = [
   { head: "corr.", cell: (row) => row.correlation },
 ];
 
-/** The drive results: the capsule modes or the observed face, the hohlraum wall, the foil spot, the laser power, and the comparison with VisRad. */
+/** The drive results, with the capsule modes or observed face, hohlraum wall, foil spot, laser power, and VisRad comparison. */
 export function DriveResults({ dock }: { dock: DockviewApi }) {
   const call = useCall();
   const hasResult = useProperty("driveHasResult") ?? false;
@@ -221,7 +221,7 @@ export function DriveResults({ dock }: { dock: DockviewApi }) {
   );
 }
 
-/** The optimization results: the objective, the modes before and after, and the optimized parameters against their bounds. */
+/** The optimization results, with the objective, modes before and after, and optimized parameters against their bounds. */
 export function OptimizeResults() {
   const call = useCall();
   const hasResult = useProperty("optHasResult") ?? false;
@@ -354,7 +354,7 @@ export function SweepResults({ dock }: { dock: DockviewApi }) {
     <div className="results">
       <ResultBar summary={title} help="sweep.results" stale={stale}>
         <Button text="Chart" tip="Open the chart of the least clearance against the step as a plot tab" onClick={() => openPlot(dock, "sweep_chart")} />
-        <Button text="Apply step" disabled={!applicable} tip="Move the part to the selected step, as one undoable edit" onClick={() => call("br_sw_apply", selected)} />
+        <Button text="Apply step" disabled={!applicable} tip="Move the part to the selected step as a single undoable edit" onClick={() => call("br_sw_apply", selected)} />
       </ResultBar>
       {running && <progress className="task-progress" value={done} max={Math.max(1, total)} />}
       <Table

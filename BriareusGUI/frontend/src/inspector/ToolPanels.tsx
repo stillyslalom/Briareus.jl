@@ -16,7 +16,7 @@ const TARGETS: Option[] = [
   { value: "uniform", text: "Uniform" },
 ];
 
-/** A text box that holds its text in the form until the form submits it. */
+/** A text box whose text is stored in the form until the form submits it. */
 function Field({ value, placeholder, tip, onChange }: { value: string; placeholder?: string; tip?: string; onChange: (text: string) => void }) {
   return <input value={value} placeholder={placeholder} title={tip} onChange={(event) => onChange(event.target.value)} />;
 }
