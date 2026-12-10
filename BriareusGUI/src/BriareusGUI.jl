@@ -177,7 +177,7 @@ export BEAM_STYLES, BeamPath, beam_path, beam_paths, beam_volume, beam_hit_dista
        has_unconverted, unconverted_footprint, unconverted_beamlets, unconverted_square,
        closest_approach_surface, reflection_cone, daylight_view, grazing_view,
        unconverted_light
-export ViewState, COLOR_MODES, COLOR_LABELS, BEAM_COLORINGS, PALETTE, component_colors,
+export ViewState, COLOR_MODES, COLOR_LABELS, BEAM_COLORINGS, PART_COLORS, GROUP_COLORS, SELECTION_COLOR, component_colors,
        default_cut, set_cut!, is_cut, CUT_KINDS, set_cut_plane!, cut_offset, CutRegion,
        cut_region, cut_pieces, cut_triangle, cut_angles, set_cut_line!, flip_cut!, CUT_FLATNESS,
        component_plane, cut_through_component!, DISPLAY_MODES, DISPLAY_LABELS, display_mode, set_display!,

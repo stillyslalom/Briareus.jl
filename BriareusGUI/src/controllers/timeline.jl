@@ -905,7 +905,7 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
             walls = Dict(cavity_walls(sess.target))
             for (k, c) in enumerate(h.cavities)
                 w = get(walls, c.name, Symbol[])
-                color = isempty(w) ? palette_color(k) : get(cc, first(w), palette_color(k))
+                color = isempty(w) ? part_color(k) : get(cc, first(w), part_color(k))
                 push!(left, _series(String(c.name) * " wall Tr", h.time, c.Tr, color; style = :dot))
             end
         end
@@ -954,8 +954,8 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
         # the colors of the first wall and of the observed surface
         ws = wall_names(sess.target)
         w, o = isempty(ws) ? nothing : ws[1], observed_name(sess.target)
-        color = Dict(:laser => _INK, :wall => get(cc, w, palette_color(1)),
-                     :capsule => get(cc, o, palette_color(4)), :holes => _GRAY, :windows => "#D55E00",
+        color = Dict(:laser => _INK, :wall => get(cc, w, part_color(1)),
+                     :capsule => get(cc, o, part_color(4)), :holes => _GRAY, :windows => "#D55E00",
                      :omega1 => "#CC79A7", :omega2 => "#E69F00")
         series = [_series(ENERGY_LABELS[s.name], h.time, s.values, color[s.name];
                           style = s.name === :laser ? :dash : s.name in (:omega1, :omega2) ? :dot : :solid)
@@ -977,7 +977,7 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
         for c in r.history.target.components
             c.kind === :surface && haskey(cc, c.name) && get!(pc, c.part, cc[c.name])
         end
-        series = [_series(String(p.part), ts, max.(p.values, lo), get(pc, p.part, palette_color(k)))
+        series = [_series(String(p.part), ts, max.(p.values, lo), get(pc, p.part, part_color(k)))
                   for (k, p) in enumerate(first(lit, _IRRADIANCE_PARTS))]
         r.arrival_peak === nothing ||
             push!(series, _series("3ω on " * String(r.foil), ts, max.(r.arrival_peak, lo), _INK; style = :dot))

@@ -24,34 +24,48 @@ by the tier of the beam in the rules-of-engagement scan (`:roe`).
 const BEAM_COLORINGS = (:group, :clearance, :talis, :roe)
 
 """
-Categorical colors (hex) of components and beam groups, shared by the 3D view and the
-model tree's swatches: Wong's seven, then the Tableau 20 without near repeats, so
-targets with many parts keep distinct colors (they cycle after 25).
+Hex colors for target components in the 3D view, model-tree swatches, and plots. The list
+starts with six Wong colors and continues with light Tableau 20 colors, cycling after 13
+components. No color appears in both this list and [`GROUP_COLORS`](@ref), and neither
+list contains a yellow close to [`SELECTION_COLOR`](@ref).
 """
-const PALETTE = ("#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00", "#F0E442",
-                 "#1F77B4", "#FF7F0E", "#2CA02C", "#D62728", "#9467BD", "#8C564B", "#E377C2",
-                 "#7F7F7F", "#BCBD22", "#17BECF", "#AEC7E8", "#FFBB78", "#98DF8A", "#FF9896",
-                 "#C5B0D5", "#C49C94", "#DBDB8D", "#9EDAE5")
+const PART_COLORS = ("#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00",
+                     "#AEC7E8", "#98DF8A", "#FF9896", "#C5B0D5", "#C49C94", "#9EDAE5", "#FFBB78")
 
-palette_color(k::Integer) = PALETTE[mod1(k, length(PALETTE))]
+"""
+Hex colors for beam groups in the 3D view, model-tree swatches, and plots. The list
+contains six Tableau 10 colors and one Tableau 20b indigo, each at least 0.25 from every
+color in [`PART_COLORS`](@ref) in RGB, and cycles after seven groups.
+"""
+const GROUP_COLORS = ("#D62728", "#9467BD", "#8C564B", "#17BECF", "#2CA02C", "#393B79", "#7F7F7F")
+
+"""
+Hex color for selected parts and beams in the 3D view. Because neither
+[`PART_COLORS`](@ref) nor [`GROUP_COLORS`](@ref) contains a yellow, selected objects are
+easy to tell from unselected ones.
+"""
+const SELECTION_COLOR = "#FFF233"
+
+part_color(k::Integer) = PART_COLORS[mod1(k, length(PART_COLORS))]
+group_color(k::Integer) = GROUP_COLORS[mod1(k, length(GROUP_COLORS))]
 
 """
     component_colors(t::Target) -> Dict{Symbol,String}
 
-Palette color of each opaque component, in component order (apertures are drawn as
-holes and have none).
+Color of each opaque component from [`PART_COLORS`](@ref), in component order (apertures
+are drawn as holes and have none).
 """
 function component_colors(t::Target)
     names = [c.name for c in t.components if c.kind === :surface]
-    return Dict(n => palette_color(k) for (k, n) in enumerate(names))
+    return Dict(n => part_color(k) for (k, n) in enumerate(names))
 end
 
 """
     cluster_colors(bt::BeamTable) -> Dict{Symbol,String}
 
-Palette color of each beam group, in order of first appearance.
+Color of each beam group from [`GROUP_COLORS`](@ref), in order of first appearance.
 """
-cluster_colors(bt::BeamTable) = Dict(c => palette_color(k) for (k, c) in enumerate(clusters(bt)))
+cluster_colors(bt::BeamTable) = Dict(c => group_color(k) for (k, c) in enumerate(clusters(bt)))
 
 """
 Display modes of a target component in the 3D view: `:opaque`, `:transparent`

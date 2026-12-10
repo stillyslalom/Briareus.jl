@@ -84,12 +84,12 @@ const STATUS_COLORS = Dict(:fail => _rgba(0.85, 0.15, 0.15), :review => _rgba(0.
                            :pass => _rgba(0.2, 0.7, 0.3))
 const FIELD_COLORMAP = :inferno
 const MARGIN_COLORMAP = :RdBu
-const HIGHLIGHT = _rgba(0.1, 0.6, 1.0, 0.8)
+const HIGHLIGHT = scene_color(SELECTION_COLOR, 0.8)
 const GHOST = _rgba(0.6, 0.6, 0.65, 0.18)              # components left out of the calculations
 const SWEEP_GHOST = _rgba(0.9, 0.6, 0.0, 0.35)         # the moved parts at the selected sweep step
 const COMPARE_GHOST = _rgba(0.55, 0.3, 0.75, 0.3)      # the differing parts of a reference design
 const COMPARE_ARROW = _rgba(0.45, 0.15, 0.65)          # and the shifts of its beam aims
-const BEAM_SELECTED = _rgba(1.0, 0.95, 0.2)
+const BEAM_SELECTED = scene_color(SELECTION_COLOR)
 const BEAM_OFF = _rgba(0.5, 0.5, 0.5, 0.25)
 const BEAM_HIDDEN = _rgba(0, 0, 0, 0)
 const VOLUME_ALPHA = 0.22f0

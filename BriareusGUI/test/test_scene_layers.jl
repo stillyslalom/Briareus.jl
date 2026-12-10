@@ -21,6 +21,13 @@
     @test all(k -> col.colors[k] == scene_color(pal[t.components[t.tri_comp[k]].name]), body.opaque_source)
     @test scene_color("#0072B2", 0.5) == (0.0f0, 0x72 / 255.0f0, 0xB2 / 255.0f0, 0.5f0)
     @test_throws ArgumentError scene_color("blue")
+    # Part, beam-group, and selection colors are at least 0.2 apart in RGB, with each
+    # channel from 0 to 1.
+    rgb(h) = collect(scene_color(h)[1:3])
+    apart(a, b) = sqrt(sum(abs2, rgb(a) .- rgb(b))) > 0.2
+    @test all(apart(p, g) for p in PART_COLORS, g in GROUP_COLORS)
+    @test all(apart(SELECTION_COLOR, c) for c in (PART_COLORS..., GROUP_COLORS...))
+    @test scene_layer(s, :highlight).triangles.colors == [scene_color(SELECTION_COLOR, 0.8)]
 
     # a listener receives the rebuilt layers, and a revision counts the rebuilds
     seen = Any[]
