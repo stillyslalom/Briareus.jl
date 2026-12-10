@@ -1,6 +1,6 @@
 [briareus_page]
-git-tree-sha1 = "f4ebf16c7c385699a187575d523f2ef9ca48d078"
+git-tree-sha1 = "4d218a60d73d836237053e5eb56080d88dc343ac"
 
     [[briareus_page.download]]
-    sha256 = "84e0bb5df98add95853871053c33ef59c5340310e3cbf0283448b09b86cb926d"
-    url = "https://github.com/stillyslalom/Briareus.jl/releases/download/BriareusGUI-page-v0.4.1/briareus-page.tar.gz"
+    sha256 = "e0be43653ac6805254895d60ed664f52dce9a7ede4bd26323213315f7a1f8ef0"
+    url = "https://github.com/stillyslalom/Briareus.jl/releases/download/BriareusGUI-page-v0.4.2/briareus-page.tar.gz"
