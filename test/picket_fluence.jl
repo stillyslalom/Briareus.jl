@@ -90,11 +90,12 @@
     @test picket_ratio(bc, bc) == 1
 end
 
-# The picket irradiance as a constraint, the bubble that follows it, and the prediction
-# for a re-pointed design. References: `picket_fluence` (the map, checked against closed
-# forms above) for the values; central differences for the gradients; bisection on the
-# constrained quantity for the solution of a one-parameter run; `remake(bubble;
-# picket_ratio)` by hand for the linked bubble; a synthetic history with a known swing.
+# These tests check the picket-irradiance constraint and the predicted bubble that follows
+# the picket, including for a re-pointed design. References: `picket_fluence` (the map,
+# checked against closed forms above) for the values; central differences for the
+# gradients; bisection on the constrained quantity for the solution of a one-parameter
+# run; `remake(bubble; picket_ratio)` by hand for the linked bubble; a synthetic history
+# with a known swing.
 @testset "picket ceiling and the linked bubble" begin
     geom = (; length = 10.1, radius = 2.875, leh_radius = 1.55, capsule_radius = 0.9)
     t = hohlraum(; geom..., h = 0.45)
@@ -192,7 +193,7 @@ end
         @test_throws ArgumentError picket_irradiance(ev, :wall; kw..., lpi = true)
         # with lpi = true a ceiling on the reference target checks the reference's
         # model and time, as on another target: another model, none against one, or a model
-        # at another time is an error; a model built alike is the same model
+        # at another time is an error; an identically built model is the same model
         refb = evaluate(sb, x0)
         cl = picket_ceiling(refb, :wall; measure = :average, lpi = true)
         evb = evaluate(sb, x)
@@ -256,9 +257,10 @@ end
     # Inside a constrained run the evaluations keep the element powers of the group sets
     # that ceilings at the beam powers use (`_with_split`, per phase on a phased scenario).
     # The ceilings use these powers instead of depositing again. The powers equal the sums
-    # from a separate deposition, exactly where the compiler builds both loops alike; the
-    # test holds them to 1e-12 in values and partials. The deposition is unchanged. Other
-    # powers, and setup beams that the laser–plasma model changed, are deposited as before.
+    # from a separate deposition, exactly where the compiler builds both loops identically;
+    # the test holds them to 1e-12 in values and partials. The deposition is unchanged.
+    # Other powers, and setup beams that the laser–plasma model changed, are deposited as
+    # before.
     @testset "the deposition in the evaluation serves the ceilings" begin
         x = x0 .+ 0.05 .* sin.(1:length(x0))
         xd = [ForwardDiff.Dual{:split}(x[i], (sin(i), cos(i))) for i in eachindex(x)]
@@ -377,7 +379,7 @@ end
             @test lpi_deposit(linked, s.deposition, eff, τ).element == lpi_deposit(bubble, s.deposition, eff, τ).element
         end
         # a re-pointed design (the outer cones down 0.3 mm toward the waist): E from its
-        # picket fluence against the reference's, as `remake` by hand
+        # picket fluence against the reference fluence, as `remake` by hand
         design = [b.group in (:outer44, :outer50) ? remake(b; aim = b.aim - sign(b.port[3]) * 0.3 * Vec3(0, 0, 1)) : b
                   for b in quads]
         # The scenario's operator serves every aim, so it gives both fluences.

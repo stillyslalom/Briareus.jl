@@ -1,9 +1,9 @@
 # Release builds
 
 The files in this folder build the Briareus desktop installers and the relocatable
-`briareus` backend. The backend is a PackageCompiler application: one system image with
-Briareus, the controllers, the headless commands, and the session server, plus the Julia
-runtime, every artifact, and a launcher `bin/briareus` (`bin/briareus.exe` on Windows)
+`briareus` backend. The backend is a PackageCompiler application: one system image that
+contains Briareus, controllers, headless commands, and session server, plus the Julia
+runtime, all artifacts, and a launcher `bin/briareus` (`bin/briareus.exe` on Windows)
 that needs no Julia installation. `build.jl` also copies the built window page to
 `share/briareus/page`, so a bare `briareus` from the folder serves the window in a browser.
 It copies the package's `data/` folder to `share/briareus/data`, because a path that the
@@ -39,13 +39,13 @@ without either the shell runs `julia` on the checkout's BriareusGUI package. On 
 the NSIS installer installs for the current user and needs no administrator rights.
 
 `.github/workflows/Release.yml` runs these steps on Windows x64, macOS arm64, and Linux
-x64 for a tag `BriareusGUI-v*` or on a manual dispatch. It keeps the backend archive for
-each platform, the Windows setup program, and the macOS disk image as workflow artifacts
-for 30 days. For a tag, a last job attaches the same files to the GitHub release of the
-tag, which TagBot creates together with the tag, and adds a link to them to the notes of
-the core release `v<version>`, the one that GitHub shows as the latest. A manual
-dispatch keeps only the workflow artifacts. Linux has no installer. Its archive holds the
-backend, whose bare `briareus` serves the window in a browser.
+x64 for a tag `BriareusGUI-v*` or on a manual dispatch. It keeps the per-platform backend
+archives, Windows setup program, and macOS disk image as workflow artifacts for 30 days.
+For a tag, a last job attaches the same files to the GitHub release of the tag, which
+TagBot creates together with the tag, and adds a link to them to the notes of the core
+release `v<version>`, the one that GitHub shows as the latest. A manual dispatch keeps
+only the workflow artifacts. Linux has no installer. Its archive contains the backend,
+whose bare `briareus` serves the window in a browser.
 
 The `CI` workflow runs on a root tag `v*` too, but only its documentation job, which
 deploys the versioned documentation. The push of the tagged commit to `main` has already
@@ -126,7 +126,7 @@ arm64, PackageCompiler compiles for the single CPU target `generic`, and the 7 G
 runner completes the compile. Without a certificate, the Tauri bundler signs Briareus.app
 ad hoc (identity `-`), so Gatekeeper warns on first launch.
 
-On the Windows runner, the compiler system image takes 19 minutes, the package precompile
-4 minutes, the precompile run 3 minutes, and the final system image 27 minutes. The
-develop step takes 1 minute, since it skips the precompile that PackageCompiler repeats
-with the system image flags.
+On the Windows runner, the compiler system image takes 19 minutes, and the final system
+image takes 27 minutes. The package precompile takes 4 minutes, and the precompile run
+takes 3 minutes. The develop step takes 1 minute, since it skips the precompile that
+PackageCompiler repeats with the system image flags.

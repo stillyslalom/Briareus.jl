@@ -388,7 +388,7 @@ end
     # the wall's radiance, b_lm/b_00 = -(f α H/B̄) Σ Ω_k Y_lm(u_k)/√(4π) (window facets k
     # of solid angle Ω_k from the center), times the smoothing S_l(x) of a capsule of
     # radius x R: S_l = ∫ K P_l dμ / ∫ K dμ, K = (μ-x)(1-xμ)/(1+x²-2xμ)² for μ > x
-    # (the capsule point's and the wall's cosines over the squared distance). For l = 2
+    # (the capsule-point and wall cosines over the squared distance). For l = 2
     # about the axis this is Lester et al.'s eq. 3 (Phys. Rev. E 114, L023201 (2026)),
     # a₂/a₀ = √5 c₂₀/c₀₀ = 2.5 (n Ω/4π) S₂ f w for windows at 90° (w = αH/B̄), with the
     # sign of P₂(0) < 0 restored: a deficit on the waist is a positive P₂ about the axis.

@@ -1,7 +1,7 @@
 # The data-file check of the smoke test (smoke.sh), run by the built `briareus run`. The
 # application reads data/ from share/briareus/data beside its launcher, so the files load
 # on a machine without the build checkout. The check reads one file of each kind there:
-# the NIF beam table, a digitized table, a Henke table, the Dante responses, and the
+# the NIF beam table, one digitized table, one Henke table, the Dante responses, and
 # built-in diagnostic definitions.
 dir = Briareus._datadir()
 app = normpath(Sys.BINDIR, "..")

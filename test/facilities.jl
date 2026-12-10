@@ -1,6 +1,6 @@
 # Facility beam sets against their published counts and symmetries: NIF's 48 quads and
 # 192 beams (NIF User Guide Table 4-1, the LMF beam table and chamber-geometry figures),
-# OMEGA's 60 beams on a truncated icosahedron, the CPP spots' half widths, and the rows
+# OMEGA's 60 beams on a truncated icosahedron, and the CPP spot half widths with the rows
 # that build them.
 
 @testset "facilities" begin

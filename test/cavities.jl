@@ -69,8 +69,8 @@ using Briareus: RadiationSolution
     # a field of 8 mm about a's center leaves b out: b gives it nothing
     narrow = DanteView(d1...; through = :a_leh_bottom, field_of_view = 8.0, center = :a, pixels = 400)
     @test dante(narrow, bb(lit(:b))).intensity == 0 && !haskey(visible_area(narrow, t), :b)
-    # the views through each hole (no field of view), and a 60 mm field at TCC (a NIF
-    # Dante's, research notes) that takes in both cavities
+    # the views through each hole (no field of view), and a 60 mm field at TCC (the NIF
+    # Dante field, research notes) that takes in both cavities
     hole(p) = dante(DanteView(d1...; through = Symbol(p, :_leh_bottom)), bb(lit(p))).intensity
     wide = DanteView(d1...; through = :a_leh_bottom, field_of_view = 60.0, pixels = 1200)
     @test dante(narrow, bb(lit(:a))).intensity ≈ hole(:a) rtol = 1e-3       # measured 1.2e-4

@@ -1,5 +1,5 @@
 # Builds the relocatable `briareus` application with PackageCompiler: one system image
-# holding Briareus, the controllers, the headless commands, and the session server, and a
+# that contains Briareus, controllers, headless commands, and session server, and a
 # launcher `bin/briareus` (`bin/briareus.exe` on Windows) that needs no Julia installation
 # on the machine that runs it. The built window page (BriareusGUI/frontend/dist, from `npm
 # run build`) is copied to `share/briareus/page`, where `briareus` serves it, and the

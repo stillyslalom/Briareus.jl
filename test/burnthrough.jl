@@ -1,6 +1,6 @@
 # Thin-foil burnthrough tests. The Marshak heat front is checked against closed forms and
 # published self-similar solutions; the file also covers the post-burnthrough transmission,
-# the albedo transition and its energy accounting, the factor cache, and the per-element
+# the albedo transition with its energy accounting, the factor cache, and per-element
 # tracking in `drive_history`.
 
 @testset "heat front" begin
@@ -168,7 +168,7 @@ end
     c = elements(t, :capsule)
     @test sum(late.H[c]) < sum(solve(m, laser; time = 2.0, burnthrough = fill(Inf, nelements(t))).H[c])
 
-    # the open hole, `after = 0`: the old default, albedo and accounting alike (the
+    # the open hole, `after = 0`: the old default, in both albedo and accounting (the
     # intact foil's loss stays absorbed, the excess is transmitted)
     to = windowed(foil(burnthrough = 1.0, after = 0.0))
     mo = RadiationModel(to; F = m.F)
@@ -665,7 +665,7 @@ end
     end
     @test all(ok)
     @test any(x -> any(t -> 0 < t < bt.transmission, x.tr), hn.record)   # a step inside a transition
-    # the re-emitted stored energy of a cooling foil: the wall's, times 1 - s f
+    # a cooling foil re-emits the wall's stored energy times 1 - s f
     wh = Briareus._WallHistory(0.5, 0.05, 250.0, 0.0, 0.3, 0.1)
     αw, Ew, _ = Briareus._wall_split(wm, wh, 200.0)
     for (τ, sx) in ((0.5, 0.0), (1.2, 0.5), (3.0, 1.0))       # burnthrough at 1.0, width 0.4

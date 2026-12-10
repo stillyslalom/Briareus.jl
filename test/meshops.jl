@@ -240,11 +240,11 @@ end
     # The surface is the same, and its only open edges are the outline of the plate.
     @test open_edges(r)[2] ≈ 12 && open_edges(r)[3] == 0
 
-    # A closed can (radius 1, length 2) is built as one sheet. Wall strips span its length,
-    # and the caps are fans of slivers from the axis. Every facet has unshared vertices, and
-    # the windings are scrambled. Every other wall strip is split at the midpoint of its
-    # bottom chord, a point the facet of the cap does not have, which makes a T-junction as
-    # between CAD faces.
+    # A closed can (radius 1, length 2) is built as a single sheet. Wall strips span its
+    # length, and the caps are fans of slivers from the axis. Every facet has unshared
+    # vertices, and the windings are scrambled. Every other wall strip is split at the
+    # midpoint of its bottom chord, a point that the cap facet does not have, which makes a
+    # T-junction as between CAD faces.
     nphi = 48
     facets = NTuple{3,Vec3}[]
     for j in 1:nphi

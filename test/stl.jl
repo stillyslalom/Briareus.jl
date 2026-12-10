@@ -85,7 +85,7 @@ using Printf: @sprintf
                   "  ", kw[5], nl)
         a, b, c, d = Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(0, 1, 0), Vec3(1, 1, 0)
         # several solids from one CAD exporter: CRLF, tabs, upper case, exponents,
-        # a solid name with spaces, an empty solid, an unnamed solid
+        # solid names with spaces, empty solids, and unnamed solids
         path = joinpath(dir, "assembly.stl")
         open(path, "w") do io
             print(io, "solid outer shell\r\n")

@@ -283,7 +283,7 @@ end
     @test_throws ArgumentError clearance_floor(kball).f(evm)
     @test_throws ArgumentError check_constraints(evm, clearance_floor(kball))
     @test clearance_floor(kball).f(evaluate(Scenario(tball, [b0]), [b0])) == [Inf]
-    # NaN is refused alike
+    # NaN is rejected in the same way
     @test_throws ArgumentError keepout_penalty(_NaNKeepOut(0.0), [b0])
 
     # against talis_check's :capture_3w rows: a 5 × 4 mm one-sided foil at TCC tilted 20°,

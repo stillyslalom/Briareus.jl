@@ -233,7 +233,7 @@ end
         k = findfirst(==("all, 1.6 ns"), c.labels)
         w = (1.6 - 1.0) / 1.25
         @test isapprox(J[k, ph.n+1:end], [1.9 * (1 - w), 1.9 * w, 0, 0]; rtol = 1e-12) && all(iszero, J[:, 1:ph.n])
-        # a vector of times in the phases' order, and a function of the beam, alike
+        # a vector of times in the phases' order and a beam function give the same result
         c2 = pulse_ceiling(ph; pulses = b -> hump, times = collect(values(times)), power_max = b -> L, peak = pk)
         @test c2.limit == c.limit && c2.labels == c.labels && c2.f(apply(ph, x)) == v
         @test bounds(ph; scale = Inf, power_max = L, pulses = b -> hump, times = collect(values(times)), peak = pk) ==

@@ -174,7 +174,7 @@ end
     # the least re-pointing's objective (weights per cone)
     shobj = shift_objective(quads; weight = b -> b.group === :outer44 ? 2.0 : 1.0)
     # the pieces of a multi-phase re-pointing: the drive's ceiling, a shifted gate,
-    # phases with their own powers (power scales read inside an objective), a keep-out
+    # phases with separate powers (power scales read inside an objective), a keep-out
     # over every phase, and a picket ceiling measured on another target than its
     # reference's
     dcl = drive_ceiling(ev_ref; fraction = 1.1)
@@ -197,7 +197,7 @@ end
 
     @testset "closures compile once" begin
         history(τ -> with_pulses(quads, pulse, τ), [0.5, 1.0]; record = sol -> sol)
-        # the march and its parts: the setup, the step, the loop and the records
+        # the march and its parts: setup, step, loop, and records
         parts() = (_inf_body_instances(Briareus._init_history_state), _inf_instances(Briareus._solve_history_step!),
                    _inf_instances(Briareus._march_history!), _inf_instances(Briareus._record_history_step!))
         n, np = _inf_body_instances(Briareus._drive_history), parts()
@@ -418,9 +418,12 @@ end
                    Briareus._GroupSplit(Vector{Symbol}[], bp[:b], nelements(t), T)]
             @test (@inferred Briareus._deposit_sets(s.deposition, sets, spl)) isa Vector{Briareus.Deposition{T}}
         end
-        # the pieces of a multi-phase re-pointing: the drive's ceiling, a shifted gate,
-        # the power scales in an objective, a keep-out over every phase, a picket ceiling
-        # on another target than its reference's
+        # the pieces of a multi-phase re-pointing:
+        # - drive ceiling;
+        # - shifted gate;
+        # - power scales in an objective;
+        # - keep-out over every phase;
+        # - picket ceiling on a target other than the reference target.
         for x in (xph2, _inf_duals(xph2))
             T = eltype(x)
             ev = evaluate(pph2, x)

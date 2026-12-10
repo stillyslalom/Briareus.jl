@@ -295,8 +295,8 @@
         end
 
         # a ceiling's reference and the optimized scenario share the laser–plasma model
-        # and its time: another model, or none against one, is an error; a model built
-        # alike is the same model
+        # and its time: another model, or none against one, is an error; an identically
+        # built model is the same model
         bs(f) = Backscatter(:inner23 => f, :inner30 => ([0.0, 5.0], [0.0, 0.1]))
         ceil0 = irradiance_ceiling(evaluate(s, P0), :wall)
         sb = remake(s; lpi = bs(0.1))
@@ -368,8 +368,8 @@
         # the result's stationarity is that residual (every parameter inside the box)
         @test r.stationarity ≈ resid(r.x, mults(r)) rtol = 1e-6
         @test occursin("stationarity", sprint(show, MIME"text/plain"(), r))
-        # the display notes a row `:satisfied` with a positive multiplier (an exact
-        # ceiling's, whose multiplier is its stand-in's at the working limit), here
+        # the display notes a row `:satisfied` with a positive multiplier (from an exact
+        # ceiling, whose multiplier is the stand-in multiplier at the working limit), here
         # written into a copy of the result; the rows themselves are unchanged
         @test !occursin("stand-in", sprint(show, MIME"text/plain"(), r))
         x1 = r.constraints[1]

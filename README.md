@@ -136,7 +136,7 @@ The table maps common VisRad files and tasks to the corresponding Briareus funct
 
 Each check below compares Briareus with an exact or independent reference. The
 [Verification and validation](https://stillyslalom.github.io/Briareus.jl/dev/explanation/verification-validation/)
-page lists every check, its kind, and the test, example, or tutorial that runs it.
+page lists each check with its kind and the test, example, or tutorial that runs it.
 
 - **Exact references**: The integrating-sphere flux matches the closed form within
   round-off. The defocused spot agrees with the exact f-cone convolution to about 1% of

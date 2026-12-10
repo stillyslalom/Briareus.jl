@@ -27,7 +27,7 @@
 # +0.28 at its inner surface (volumetric absorber, their Fig. 14).
 #
 # The M-band group albedo α_M (> 1.8 keV, Au wall and caps; the rest of the gray albedo
-# re-emitted thermally, so totals are the gray solution's) is the one free number: it is
+# re-emitted thermally, so totals match the gray solution) is the one free number: it is
 # scanned, and the α_M with Dewald's F_M ≈ 2 is the calibrated default of the notes.
 #
 # `spot`: the spectrum of the laser spots' converted x-rays (`spectral_solve`'s `spot`):

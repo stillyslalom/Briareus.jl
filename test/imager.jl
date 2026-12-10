@@ -1,7 +1,7 @@
 # Synthetic x-ray pinhole imagers (`src/imager.jl`, kind `xray_imager`): the detected
 # radiance against a direct quadrature of the response over a Planckian, the image's
 # total against the emitter's area, the point-spread function's variance against the
-# disk's and the Gaussian's closed forms, gate integrals against closed forms, and the
+# disk and Gaussian closed forms, gate integrals against closed forms, and the
 # built-in definitions.
 
 using Briareus, Test

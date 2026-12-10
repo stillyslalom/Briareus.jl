@@ -17,8 +17,8 @@
 #   1. every `@ref` in a rendered docstring, a page under docs/src (the generated
 #      tutorials excepted) or a registered Literate tutorial resolves: to a heading
 #      anchor first (Documenter's `slugify`; a slug of several headings is an error,
-#      and a code link captured by a heading is reported too), else to a rendered
-#      docstring; an unqualified name in a docstring must be bound in its module;
+#      and a code link captured by a heading is reported too), or otherwise to a
+#      rendered docstring; an unqualified name in a docstring must be bound in its module;
 #   2. every `@docs` entry names a documented binding;
 #   3. every exported or public name Briareus owns has a docstring, and each of its
 #      docstrings (signatures) is rendered by some block — stricter than `checkdocs`,

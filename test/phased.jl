@@ -23,7 +23,7 @@
     gq = GroupPointing(quads; by = :quad, fields = (:z, :phi), relative = true, mirror = false)
     dk = (; resolution = 0.6, reach = 1.0, level = 0)   # a coarse deposition, for the runs' cost
     sP = Scenario(tP, gq; observe = :capsule, viewfactor_kw = (; closed = true), deposition_kw = dk)
-    vf = (; F = sP.model.F, closed = true)        # the step's and the peak's targets differ in albedo only
+    vf = (; F = sP.model.F, closed = true)        # step and peak targets differ in albedo only
     pulses = Dict(:inner23 => PulseShape([0.0, 2.0, 4.0], [0.1, 0.3, 2.0]),
                   :inner30 => PulseShape([0.0, 2.0, 4.0], [0.1, 0.35, 2.0]),
                   :outer44 => PulseShape([0.0, 2.0, 4.0], [0.4, 0.8, 2.0]),

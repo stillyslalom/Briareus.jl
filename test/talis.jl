@@ -284,7 +284,7 @@
     @test mb.margin ≈ 2 - 1.25 * 1.5 rtol = 1e-9
     @test trow(talis_check(Target(bare(rod(2.5))), [bl]; capture = (), open_ports = [-k]), :management_1w, :stalk).status === :review
     # A stalk and a flat flange in one mesh: the stalk scatters, and the flange, edge-on
-    # to the beam, reflects it forward, far from the port behind. Judged as one unknown
+    # to the beam, reflects it forward, far from the port behind. Judged as a single unknown
     # surface, the ruling of the stalk that faces the beam sent the item to review.
     solid = bare(merge_meshes(rod(1.5), annulus_mesh(1.5, 4.0, -3.0; nr = 3, nphi = 24)))
     rs = talis_check(Target(solid), [bl]; capture = (), open_ports = [-k])

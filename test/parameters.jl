@@ -50,7 +50,7 @@ end
     vals = (inner23 = (z = 3.09, r = -1.09, phi = 0.2), inner30 = (z = 3.63, r = -0.6, phi = -0.1),
             outer44 = (z = 5.2, r = 0.4, phi = 0.0), outer50 = (z = 5.01, r = 0.0, phi = 0.3))
     fields = (:z, :r, :phi)
-    # Quads held as one beam give identical results either way.
+    # Quads held as single beams give identical results either way.
     pb, pq = GroupPointing(quads; fields, unit = :beam), GroupPointing(quads; fields)
     x = parameters(pb; vals...)
     @test initial_parameters(pb) == initial_parameters(pq) && pq.radial == pb.radial
@@ -135,8 +135,8 @@ end
     @test maximum(norm(a.aim - b.aim) for (a, b) in zip(apply(pc, xc), hyb)) < 1e-12
     ph = GroupPointing(hyb; fields = (:z, :r, :split))
     @test maximum(abs.(initial_parameters(ph) .- xc)) < 1e-12
-    # with the split held at the template's, the other fields keep it: the hybrid's quads
-    # moved in z keep their ±s
+    # with the split held at the template split, the other fields keep it: the hybrid's
+    # quads moved in z keep their ±s
     xz = initial_parameters(ph) .+ [f == "z" ? 0.1 : 0.0 for f in last.(split.(parameter_names(ph), '.'))]
     @test maximum(norm(a.aim - b.aim - Vec3(0, 0, 0.1 * sign(b.port[3]))) for (a, b) in zip(apply(ph, xz), hyb)) < 1e-12
     # The relative parameterization shifts the split of each beam and keeps the
@@ -153,8 +153,8 @@ end
     @test parameter_names(p)[4] == beams[1].quad * ".split"
     J = ForwardDiff.jacobian(s -> apply(p, [i == 4 ? s[1] : oftype(s[1], x[i]) for i in eachindex(x)])[1].aim, [x[4]])
     @test J[:, 1] ≈ side(beams[1]) * eφ(beams[1]) rtol = 1e-14
-    # A quad held as one beam is not split. A split per beam, without quads or in the
-    # beam frame, is refused, and spherical fields exclude it.
+    # A quad held as a single beam is not split. A split per beam, without quads or in the
+    # beam frame, is rejected, and spherical fields exclude it.
     q = nif_quads()
     pq = GroupPointing(q; by = :quad, fields = (:z, :split))
     @test [b.aim for b in apply(pq, fill(0.3, nparams(pq)))] == [b.aim for b in apply(pq, repeat([0.3, 0.0], 48))]

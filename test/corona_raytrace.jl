@@ -1,9 +1,9 @@
-# This file holds an independent reference for `CoronaOperator`, a test helper outside the
-# package API. It ray traces in 3-D through a corona n_e(x) by RK4, which is model (c) of
-# the prototype (research notes, "Corona model prototype"). It shares only the beam model
-# with Briareus, the f-cone directions and the best-focus profile. Paths, absorption,
-# angular binning and the harmonic projection are separate code. With the ray parameter τ,
-# where ds = n dτ,
+# This file contains an independent reference for `CoronaOperator`, a test helper outside
+# the package API. It ray traces in 3-D through a corona n_e(x) by RK4, which is model
+# (c) of the prototype (research notes, "Corona model prototype"). It shares only the
+# beam model, f-cone directions, and best-focus profile with Briareus. Paths,
+# absorption, angular binning, and the harmonic projection are separate code. With the
+# ray parameter τ, where ds = n dτ,
 #     dx/dτ = v,   dv/dτ = -∇(n_e/n_c)/2,   d(optical depth)/dτ = (ν_ei/c)(n_e/n_c),
 # so for an isothermal profile the rate is (ν_c/c)(n_e/n_c)² (Kruer, ch. 5). Rays start on a
 # square lattice with spacing `hlat` in the plane normal to the beam through the center, one

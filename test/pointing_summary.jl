@@ -66,7 +66,7 @@ Briareus.keepout_clearance(k::_SummaryKeepOut, beams::AbstractVector{<:Beam}) =
 
     # the capsule drive against a reference design: the ratio of the solid-angle means
     # (`mean_flux`, by the Legendre weights) and the departure per degree, by an
-    # evaluation or by its coefficients alike; a design against itself departs by zero
+    # evaluation or by its coefficients; a design against itself departs by zero
     so = Scenario(t, p; observe = :capsule)
     ref = evaluate(so, quads)
     d = pointing_summary(so, beams; drive_reference = ref)

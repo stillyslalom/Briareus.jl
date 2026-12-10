@@ -1,9 +1,9 @@
-# This file holds the core testsets, from meshes and ray casting through radiation, analysis
-# and optimization. runtests.jl includes it (shard 1) instead of holding these testsets in
-# its body. Inside the outer `@testset` the whole body is one top-level expression, which
-# keeps the locals of every testset alive until the suite ends (about 600 MB). An included
-# file runs each testset as a separate expression, and the locals of each are freed when it
-# ends.
+# This file contains the core testsets, from meshes and ray casting through radiation,
+# analysis, and optimization. runtests.jl includes it (shard 1) instead of placing these
+# testsets in its body. Inside the outer `@testset` the whole body is one top-level
+# expression, which keeps the locals of every testset alive until the suite ends (about
+# 600 MB). An included file runs each testset as a separate expression, and the locals of
+# each are freed when it ends.
 
 @testset "meshes" begin
     s = sphere_mesh(R_SPHERE; ntheta = 16, nphi = 24)
@@ -439,7 +439,7 @@ end
     # points where the law is cut off, and over 80% of those on a grid out to 3 mm across
     # and 10 mm along the beam (0.97 on the order 4.5 spot, 0.85 on order 1.5): beams of
     # order 4.5, 2 and 1.5 (its Gaussian term's bound q ≥ (ln 1000)^(2/n) above 1), one
-    # with a halo, one with its b axis the major one, the hard cut and a taper
+    # with a halo, one with its b axis the major one, the hard cut, and a taper
     xs = [at(s, u, v) for s in (-10.0, -2.0, 0.0, 0.5, 5.0, 8.0), u in -3:0.05:3, v in -3:0.05:3]
     spots = (spot, SuperGaussianSpot(a0, b0; order = 2.0), SuperGaussianSpot(b0, a0; order = 1.5, angle = 0.4),
              SuperGaussianSpot(a0, b0; order = n, halo = 0.2, halo_scale = 2.0))
@@ -1204,8 +1204,8 @@ end
     @test sum(Fc[rim, wl]) ≈ 1 - Ftop rtol = 2e-3
 
     # The patches of a faceted cone tile it exactly, rim chords included, with area π(r₀ +
-    # r₁)s. The cases are frusta both ways, a pointed cone, a near-flat cone and a slightly
-    # tapered cone.
+    # r₁)s. The cases are frusta both ways and pointed, near-flat, and slightly
+    # tapered cones.
     curved_sum(s, m) = sum(Briareus._curved_area(s, (m.vertices[i] for i in tri)...) for tri in m.triangles)
     for (r0, z0, r1, z1) in ((1.0, 1.0, 2.0, 2.0), (0.0, 0.0, 1.5, 3.0), (2.0, 0.0, 1.0, 4.0), (3.0, 0.0, 2.99, 1.0),
                              (1.0, 0.0, 5.0, 0.05))

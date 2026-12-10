@@ -492,7 +492,8 @@ Result of [`optimize_pointing`](@ref). Fields:
   phased scenario.
 - `value`, `initial_value` — the objective at `x` and at the clamped `x0`.
 - `iterations` — the L-BFGS-B iterations completed.
-- `evaluations` — the objective evaluations, each gradient counting as one.
+- `evaluations` — the objective evaluations, with each gradient counted as a single
+  evaluation.
 - `reason` — `:converged`, `:iterations`, `:evaluations`, `:time_limit` or `:callback`.
 - `stopped` — `true` for the last three reasons, which return the best design evaluated
   before the stop.

@@ -70,7 +70,7 @@ end
     # kept elements.
     @test enc.open_area ≈ 2π rtol = 0.1
     # the mount face sees the cavity through the hole with F ≈ 0.016: its flux,
-    # about 0.9 F of the cavity's, is below the threshold
+    # about 0.9 F times the cavity flux, is below the threshold
     near = t.comp_elems[component_index(t, :mount_near)]
     @test 0.005 < only(enc.flux[near]) < 0.05
     @test all(<(0.05), enc.flux[.!enc.kept])
@@ -144,8 +144,9 @@ end
 
 @testset "suggested roles of CAD parts" begin
     au = gold()
-    # A thick-walled hohlraum as one closed solid part, its capsule, a solid stalk, a
-    # backlighter foil and a pair of halfraums (cups open at the waist, each a part) above.
+    # The target contains a thick-walled hohlraum as a single closed solid part, with its
+    # capsule, a solid stalk, a backlighter foil, and a pair of halfraums above it. The
+    # halfraums are cups open at the waist, each a separate part.
     hz = thick_hohlraum(mount = false)
     shell = [Component(c.name, c.mesh, c.material; part = c.name in (:capsule, :shield, :well, :well_out) ? c.name : :hohlraum)
              for c in hz.components]
@@ -167,7 +168,7 @@ end
     @test row(:stalk).kind === :solid && row(:stalk).role === :none
     @test row(:foil).kind === :sheet && row(:foil).role === :foil
     # the two halves of one hohlraum bound the cavity at its center; two halfraums with a
-    # gap each bound one of their own
+    # gap each bound a separate cavity
     @test row(:half_a).role === :wall && row(:half_b).role === :wall && row(:half_a).cavity == row(:half_b).cavity
     @test row(:dual_a).role === :wall && row(:dual_b).role === :wall && row(:dual_a).cavity != row(:dual_b).cavity
     @test length(r.cavities) == 4 && all(c -> c.enclosed >= 0.75, r.cavities)
