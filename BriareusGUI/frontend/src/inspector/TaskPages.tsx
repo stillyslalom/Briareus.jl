@@ -157,10 +157,10 @@ export function DrivePage() {
         {hasFoil && <TextRow label="Spot radius" value={spotRadius} unit="mm about the foil center" tip="The radius of the spot used for the foil statistics" onCommit={(text) => call("br_set_spot_radius", text)} />}
       </Section>
       <Section id="drive.unconverted" title="Unconverted light" help="drive.unconverted">
-        <TextRow label="1ω power ratio" value={ratio1} unit="of each beam's 3ω power (leave blank to disable)" tip="The 1ω power as a fraction of the 3ω power; no default" onCommit={(text) => call("br_unconverted_ratio", 1, text)} />
-        <TextRow label="2ω power ratio" value={ratio2} unit="of each beam's 3ω power (leave blank to disable)" tip="The 2ω power as a fraction of the 3ω power; no default" onCommit={(text) => call("br_unconverted_ratio", 2, text)} />
-        <TextRow label="1ω prepulse" value={prepulse1} unit="TW per beam (leave blank to disable)" tip="A flat 1ω power per beam over the prepulse window; no default" onCommit={(text) => call("br_prepulse", 1, text)} />
-        <TextRow label="2ω prepulse" value={prepulse2} unit="TW per beam (leave blank to disable)" tip="A flat 2ω power per beam, on the beams with 2ω light switched on" onCommit={(text) => call("br_prepulse", 2, text)} />
+        <TextRow label="1ω power ratio" value={ratio1} unit="of each beam's 3ω power" tip="The 1ω power as a fraction of the 3ω power; leave blank to disable" onCommit={(text) => call("br_unconverted_ratio", 1, text)} />
+        <TextRow label="2ω power ratio" value={ratio2} unit="of each beam's 3ω power" tip="The 2ω power as a fraction of the 3ω power; leave blank to disable" onCommit={(text) => call("br_unconverted_ratio", 2, text)} />
+        <TextRow label="1ω prepulse" value={prepulse1} unit="TW per beam" tip="A flat 1ω power per beam over the prepulse window; leave blank to disable" onCommit={(text) => call("br_prepulse", 1, text)} />
+        <TextRow label="2ω prepulse" value={prepulse2} unit="TW per beam" tip="A flat 2ω power per beam, on the beams with 2ω light switched on; leave blank to disable" onCommit={(text) => call("br_prepulse", 2, text)} />
         <TextRow label="Prepulse from" value={prepulseStart} unit="ns" tip="The start of the prepulse window" onCommit={(text) => call("br_prepulse", 3, text)} />
         <TextRow label="Prepulse to" value={prepulseStop} unit="ns" tip="The end of the prepulse window" onCommit={(text) => call("br_prepulse", 4, text)} />
         <TextRow label="Plasma threshold" value={threshold} unit="W/cm² (irradiance checks)" tip="The irradiance threshold for the checks (default 10⁸ W/cm²)" onCommit={(text) => call("br_irr_threshold", text)} />
@@ -250,7 +250,7 @@ export function OptimizePage() {
   return (
     <>
       <Section id="optimize.free" title="Free fields and bounds">
-        <ChoiceRow label="Group parameters by" tip="The beams that share one set of free values" options={groupings} value={by} disabled={running} onPick={(value) => call("br_opt_set_by", value)} />
+        <ChoiceRow label="Group by" tip="The beams that share one set of free values" options={groupings} value={by} disabled={running} onPick={(value) => call("br_opt_set_by", value)} />
         {FREE_FIELDS.map((field) => (
           <FreeRow key={field.key} field={field} disabled={running} call={call} />
         ))}
@@ -517,7 +517,7 @@ export function SweepPage() {
             </span>
           </Row>
         )}
-        <TextRow label="From" value={start} unit={byStep ? unit : "mm (shift from the current position)"} tip="The first value" disabled={running} onCommit={(text) => call("br_sw_edit", "start", text)} />
+        <TextRow label="From" value={start} unit={byStep ? unit : "mm shift"} tip={byStep ? "The first value" : "The first shift from the current position"} disabled={running} onCommit={(text) => call("br_sw_edit", "start", text)} />
         <TextRow label="To" value={stop} unit={unit} tip="The last value" disabled={running} onCommit={(text) => call("br_sw_edit", "stop", text)} />
         <TextRow label="Increment" value={step} unit={steps > 0 ? `${unit}, ${steps} steps` : unit} tip="The change from one step to the next" disabled={running} onCommit={(text) => call("br_sw_edit", "step", text)} />
       </Section>
@@ -627,8 +627,8 @@ export function TalisPage() {
         )}
         {omega1 && (
           <CheckRow
-            label="Draw curved-safe hardware as clear (|R| < 2 or 5 mm)"
-            tip="With the target colored by 1ω disposition, only tight, review, and failing hardware stays colored"
+            label="Show hardware safe by curvature as clear"
+            tip="Hardware with |R| < 2 or 5 mm is safe by curvature; with 1ω disposition coloring, only tight, review, and failing hardware stays colored"
             checked={hideCurved}
             disabled={running}
             onToggle={(on) => call("br_tl_hide_curved", on)}

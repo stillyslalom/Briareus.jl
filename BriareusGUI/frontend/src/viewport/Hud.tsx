@@ -205,7 +205,7 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
   const colorMenu = (): MenuItem[] => [
     ...COLOR_MODES.map(([mode, text]): MenuItem => ({ text, checked: colorBy === mode, run: () => void client.call("br_set_color", mode) })),
     ...(colorBy === "omega1_disposition" || colorBy === "omega1_margin"
-      ? [null, { text: "Draw curved-safe hardware as clear", checked: hideCurved, run: () => void client.call("br_tl_hide_curved", !hideCurved) }]
+      ? [null, { text: "Show hardware safe by curvature as clear", checked: hideCurved, run: () => void client.call("br_tl_hide_curved", !hideCurved) }]
       : []),
   ];
 
