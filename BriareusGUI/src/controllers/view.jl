@@ -193,9 +193,12 @@ ViewState(; cut_components = ()) =
                         Observable(""), Observable(Dict{Symbol,NTuple{2,Float64}}()),
                         Observable(Set{Symbol}()))
 
-# These `ViewState` fields store window state, which is not part of the design. Model
-# tree selection, expansion, and filter, beam table sort order, and camera pose are
-# stored here.
+# `ViewState` fields that store window state, which is not part of the design and is kept
+# for a new design:
+#
+# - model-tree selection, expansion, and filter
+# - beam-table sort order
+# - camera pose
 const _WINDOW_VIEW_FIELDS = (:selection, :extra, :expanded, :tree_filter, :beam_sort, :camera)
 
 """
