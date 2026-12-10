@@ -68,7 +68,7 @@ end
     θ, k = 30.0, 1
     d, r = _triad_design(), _triad_design()
     fr = part_frames(d.target)
-    e = fr[:tcc].R[:, k]                                       # the "Placed in" frame's x
+    e = fr[:tcc].R[:, k]                                       # the parent frame's x
     @test commit_triad!(d.target, i, (:turn, k), θ; axes = :placed)
     ps = copy(r.target.parts[])
     ps[i] = Controllers._with(ps[i]; steps = Briareus.PlacementStep[Briareus.Rotate(fr[:shield].R' * e, θ)])

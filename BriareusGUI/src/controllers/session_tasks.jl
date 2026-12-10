@@ -260,7 +260,7 @@ scan evaluates the drive scenario against the criteria that
 `Briareus.roe_default_criteria` selects from the observed part and the design foils.
 [`build_scenario!`](@ref) first rebuilds the scenario when it is out of date. The report
 is stored in `sess.roe`, and the 3D view colors the beams by tier. A design whose drive
-cannot be computed, or whose beams strike no surface, leaves the reason in
+cannot be computed, or whose beams intersect no surface, leaves the reason in
 `sess.roe.status` and no report. The thresholds are engineering defaults.
 """
 function start_roe!(sess::DesignSession)

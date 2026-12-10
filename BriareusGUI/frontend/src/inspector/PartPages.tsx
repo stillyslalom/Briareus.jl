@@ -14,7 +14,7 @@ import { Button, Buttons, CheckRow, Choice, ChoiceRow, ErrorText, Info, Note, Ro
 const COORDINATES = indexOptions(["Cartesian (x, y, z)", "Cylindrical (r, φ, z)", "Spherical (r, θ, φ)"]);
 const AXES = indexOptions(["x", "y", "z"]);
 const PROFILES = indexOptions(["Cylinder", "Frustraum", "Sections"]);
-const ENDS = indexOptions(["Closed (the cap covers it)", "Entrance hole", "Open (to a package)"]);
+const ENDS = indexOptions(["Closed cap", "Entrance hole", "Open end"]);
 
 /** The presenter's fields of one section, in the presenter's order. */
 function FieldRows({ fields, section, call }: { fields: readonly FieldRow[]; section: string; call: Call }) {
@@ -38,9 +38,9 @@ function PlacedIn({ what, call, help }: { what: string; call: Call; help?: strin
   const frame = Math.max(0, useProperty("partFrame") ?? 0);
   return (
     <ChoiceRow
-      label="Placed in"
+      label="Parent frame"
       help={help}
-      tip={`The parent frame of ${what}; changing it leaves ${what} in place`}
+      tip={`The frame in which ${what} is placed; changing it does not move ${what}`}
       options={indexOptions(labels)}
       value={String(frame)}
       onPick={(_, index) => call("br_part_frame", index)}
@@ -68,9 +68,9 @@ function MoveAlong({ what, call, triadHelp }: { what: string; call: Call; triadH
     <>
       <Row label="Move along" help={triadHelp ? "part.triad" : undefined} fit>
         <span className="inline">
-          <Choice className="short" options={AXES} value={String(axis)} tip={`The axis that ${what} moves along`} onPick={(_, index) => call("br_move_axis", index)} />
+          <Choice className="short" options={AXES} value={String(axis)} tip={`The axis along which ${what} moves`} onPick={(_, index) => call("br_move_axis", index)} />
           <span>of</span>
-          <Choice options={indexOptions(frames)} value={String(frame)} tip={`The frame whose axis ${what} moves along`} onPick={(_, index) => call("br_move_frame", index)} />
+          <Choice options={indexOptions(frames)} value={String(frame)} tip="The frame that defines the move axis" onPick={(_, index) => call("br_move_frame", index)} />
         </span>
       </Row>
       <Row label="by" tip="The step of each click, and of the placement triad's snapped moves">
@@ -85,7 +85,7 @@ function MoveAlong({ what, call, triadHelp }: { what: string; call: Call; triadH
           </button>
         </span>
       </Row>
-      <ChoiceRow label="Triad axes" help="part.triad" tip="The axes that the placement triad moves along and turns about" options={indexOptions(triadAxesLabels)} value={String(triadAxes)} onPick={(_, index) => call("br_triad_axes", index)} />
+      <ChoiceRow label="Triad axes" help="part.triad" tip="The axes for the placement triad's moves and rotations" options={indexOptions(triadAxesLabels)} value={String(triadAxes)} onPick={(_, index) => call("br_triad_axes", index)} />
     </>
   );
 }
@@ -97,7 +97,7 @@ function TriadButton() {
   if (subject === "") return null;
   const on = active === subject;
   return (
-    <button type="button" className={on ? "pressed" : undefined} title={on ? "Remove the placement triad (Esc)" : "Move with the placement triad in the 3D view (G)"} onClick={() => (on ? stopTriad() : startTriad(subject))}>
+    <button type="button" className={on ? "pressed" : undefined} title={on ? "Hide the placement triad (Esc)" : "Move with the placement triad in the 3D view (G)"} onClick={() => (on ? stopTriad() : startTriad(subject))}>
       Move with triad
     </button>
   );
@@ -115,7 +115,7 @@ function StepRows({ rows, call }: { rows: readonly StepRow[]; call: Call }) {
                 <strong>{row.label}</strong> <span className="muted">{row.value}</span>
               </span>
               <span className="section-actions">
-                <button type="button" title="Sweep a number of this step through a range" onClick={() => call("br_step_sweep", row.step)}>
+                <button type="button" title="Sweep a parameter of this step through a range" onClick={() => call("br_step_sweep", row.step)}>
                   Sweep…
                 </button>
                 <button type="button" className="square" title="Apply this step earlier" disabled={row.step <= 1} onClick={() => call("br_step_move", row.step, -1)}>
@@ -195,7 +195,7 @@ function DisplayRow({ call }: { call: Call }) {
   const labels = useProperty("displayLabels") ?? [];
   const display = useProperty("compDisplay") ?? 0;
   const selection = useProperty("selection") ?? "";
-  return <ChoiceRow label="Draw as" help="view.display" tip="Draw the part opaque, semi-transparent, as a wireframe, or not at all; calculations are unaffected" options={indexOptions(labels)} value={String(display)} onPick={(_, index) => call("br_set_display", selection, index)} />;
+  return <ChoiceRow label="Draw as" help="view.display" tip="Opaque, semi-transparent, wireframe, or hidden; calculations are unaffected" options={indexOptions(labels)} value={String(display)} onPick={(_, index) => call("br_set_display", selection, index)} />;
 }
 
 /** The CAD file of a part that was read from one, with the commands that change the file. */
@@ -208,10 +208,10 @@ function CadFile({ call }: { call: Call }) {
   return (
     <>
       <Note text={`File: ${file}`} help="part.cad" />
-      {copy && <Note text={exists ? "Read from the copy saved in the session." : "Read from the copy saved in the session. The file is not on this computer."} />}
+      {copy && <Note text={exists ? "Loaded from the copy saved in the session." : "Loaded from the copy saved in the session. The file is not on this computer."} />}
       <Buttons>
-        <Button text="Relink…" tip="Read this file's parts from another file" onClick={() => openFile({ title: "Read the part's CAD from another file", filters: CAD_FILES }, (path) => call("br_relink_part", path))} />
-        {copy && <Button text="Read from the file" tip="Read the file on disk instead of the saved copy" disabled={!exists} onClick={() => call("br_part_from_source")} />}
+        <Button text="Relink…" tip="Load this file's parts from another file" onClick={() => openFile({ title: "Load the part's CAD from another file", filters: CAD_FILES }, (path) => call("br_relink_part", path))} />
+        {copy && <Button text="Reload from file" tip="Load the file on disk instead of the saved copy" disabled={!exists} onClick={() => call("br_part_from_source")} />}
       </Buttons>
     </>
   );
@@ -252,10 +252,10 @@ export function PartPage() {
         <TextRow label="Name" value={name} tip="Letters, digits, and _" onCommit={(text) => call("br_edit_part", "name", text)} />
         {!hohlraum && <ChoiceRow label="Role" help="part.role" tip="How the analyses treat the part" options={indexOptions(roles)} value={String(role)} onPick={(_, index) => call("br_part_role", index)} />}
         {role === 2 && foils.length > 1 && (
-          <CheckRow label="Active foil, which the foil analyses use" tip="The foil that the drive and the optimization report on" checked={foils[activeFoil] === name} onToggle={(on) => on && call("br_active_foil", foils.indexOf(name))} />
+          <CheckRow label="Active foil for the foil analyses" tip="The drive and optimization results refer to this foil" checked={foils[activeFoil] === name} onToggle={(on) => on && call("br_active_foil", foils.indexOf(name))} />
         )}
-        {!hohlraum && <CheckRow label="Thin film, left out of the drive's cavity (a capsule tent or an LEH window)" tip="Keeps a thin film from sealing the drive's cavity" checked={film} onToggle={(on) => call("br_part_film", on)} />}
-        <CheckRow label="Include in calculations (laser, x-ray drive, clearance)" tip="A part that is left out is drawn, but it enters no calculation" checked={included} onToggle={(on) => call("br_node_include", selection, on)} />
+        {!hohlraum && <CheckRow label="Thin film, excluded from the drive cavity (such as a capsule tent or LEH window)" tip="Prevents a thin film from sealing the drive cavity" checked={film} onToggle={(on) => call("br_part_film", on)} />}
+        <CheckRow label="Include in calculations (laser, x-ray drive, clearance)" tip="An excluded part is still drawn but is not used in any calculation" checked={included} onToggle={(on) => call("br_node_include", selection, on)} />
       </Section>
       <Section id="part.placement" title="Placement" help="part.placement" actions={<TriadButton />}>
         <PlacedIn what="the part" call={call} />
@@ -287,8 +287,8 @@ export function PartPage() {
         <Section id="part.material" title="Material and sidedness">
           <FieldRows fields={fields} section="material" call={call} />
           {!hohlraum && <CheckRow label="Two-sided (both sides radiate and absorb)" checked={twoSided} disabled={aperture} onToggle={(on) => call("br_part_flag", "two_sided", on)} />}
-          {!hohlraum && <CheckRow label="Inward (radiates from the inside, or a flat part from its back)" checked={inward} onToggle={(on) => call("br_part_flag", "inward", on)} />}
-          {!hohlraum && <CheckRow label="Aperture (transparent: rays pass, and its flux is the escaping flux)" checked={aperture} onToggle={(on) => call("br_part_flag", "aperture", on)} />}
+          {!hohlraum && <CheckRow label="Inward (radiates inward, or from the back of a flat part)" checked={inward} onToggle={(on) => call("br_part_flag", "inward", on)} />}
+          {!hohlraum && <CheckRow label="Aperture (transparent)" tip="Rays pass through an aperture, and its flux is the escaping flux" checked={aperture} onToggle={(on) => call("br_part_flag", "aperture", on)} />}
         </Section>
       )}
       {(sphere || hasFields(fields, "mesh")) && (
@@ -358,7 +358,7 @@ export function FramePage() {
       <Note text={isPort ? `Port ${port}: ${info}` : info} help={isPort ? "frames.port" : "frames.intro"} />
       <Section id="frame.identity" title="Identity">
         <TextRow label="Name" value={name} onCommit={(text) => call("br_edit_part", "name", text)} />
-        <CheckRow label="Draw its axes in the 3D view, also while it is not selected" help="frames.axes" tip="x is red, y is green, and z is blue, with the frame's name at its origin" checked={axes} onToggle={(on) => call("br_set_triad", "", on)} />
+        <CheckRow label="Draw axes in the 3D view" help="frames.axes" tip="Draw the axes even when the frame is not selected; x is red, y is green, and z is blue" checked={axes} onToggle={(on) => call("br_set_triad", "", on)} />
       </Section>
       <Section id="part.placement" title="Placement" actions={isPort ? undefined : <TriadButton />}>
         {!isPort && <PlacedIn what="the frame" call={call} />}
@@ -369,8 +369,8 @@ export function FramePage() {
       {!isPort && count <= 1 && <PlacementSteps call={call} />}
       <ErrorText text={error} />
       <Buttons>
-        <Button text="Frame in it" tip="Add a user frame placed in this one" onClick={() => call("br_add_frame")} />
-        <Button text="Transform…" tip="Coordinates of a point or a direction between this frame and another" onClick={() => call("br_open_transform")} />
+        <Button text="Add child frame" tip="Add a user frame whose parent is this frame" onClick={() => call("br_add_frame")} />
+        <Button text="Transform…" tip="Convert a point or direction between this frame and another" onClick={() => call("br_open_transform")} />
         <Button text="Remove frame" onClick={() => call("br_remove_selected")} />
       </Buttons>
     </>
@@ -390,7 +390,7 @@ export function FramesPage() {
       <Note text={count === 0 ? "No user frames" : count === 1 ? "1 user frame" : `${count} user frames`} help="frames.intro" />
       <Buttons>
         <Button text="Add frame" tip="A user frame at TCC, with the chamber's axes" onClick={() => call("br_add_frame")} />
-        <Button text="Transform…" tip="Coordinates of a point or a direction between any two frames" onClick={() => call("br_open_transform")} />
+        <Button text="Transform…" tip="Convert a point or direction between any two frames" onClick={() => call("br_open_transform")} />
       </Buttons>
       <Section id="frames.port" title="Port frame" help="frames.port">
         <ChoiceRow label="Port" tip="A port of the beam set" options={indexOptions(ports)} value={String(chosen)} disabled={ports.length === 0} onPick={(_, index) => setPort(index)} />

@@ -62,12 +62,12 @@ export const pages: HelpPage[] = [
             - Left or middle drag: orbit about the selection, or about the point under the pointer.
             - Right drag, Shift + drag, or Ctrl + middle drag: pan.
             - Click: select. Ctrl + click: add or remove. Esc: clear the selection.
-            - Double click: fit the view to what was clicked. Right click: the commands for what was clicked.
+            - Double-click: fit the view to the clicked object. Right-click: open the clicked object's commands.
             - G: move the selected part with the triad.
 
             **Charts and images**
 
-            - Wheel: zoom. Drag: zoom to a box. Double click: restore the view.
+            - Wheel: zoom. Drag: zoom to a box. Double-click: restore the view.
 
             **Keyboard**
 
@@ -77,20 +77,20 @@ export const pages: HelpPage[] = [
             - Ctrl + S, Ctrl + Shift + S, Ctrl + O: save, save as, open a session.
             - Ctrl + R: compute the drive.
             - [ and ]: step the drive history back and forward.
-            - Ctrl + B, Ctrl + I, Ctrl + J: collapse or open the left, right, and bottom panes. Shift + Space: all of them.
+            - Ctrl + B, Ctrl + I, Ctrl + J: collapse or expand the left, right, and bottom panes. Shift + Space: all of them.
             - F1: Help.`) },
-        { key: "start.turntable", title: "Turntable rotation",
+        { key: "start.turntable", title: "Turntable orbit",
           tip: "Keeps z up while orbiting",
           text: md(`
-            **View ▸ Turntable rotation** keeps the chamber's z axis up while orbiting. It is on by default.
+            **View ▸ Turntable orbit** keeps the chamber's z axis up while orbiting. It is on by default.
 
-            Switched off, the view turns freely about the screen's axes and can roll. Switching it back on levels the view: z points up again.`) },
+            Switched off, the view rotates freely about the screen's axes and can roll. Switching it back on levels the view so that z points up again.`) },
         { key: "start.files", title: "Sessions and exports",
           tip: "Saving the design and writing results",
           text: md(`
             - **File ▸ Save session** writes the whole design (.briar), including the target, beams, settings, and CAD files that it uses.
             - **Save session without CAD files** refers to the CAD files by path instead.
-            - **Export results (CSV)** writes the drive to a folder: fields per element, power per part and per beam, capsule modes, and a copy of the session.
+            - **Export results…** writes the drive to a folder: fields per element, power per part and per beam, capsule modes, and a copy of the session.
 
             With a current drive history, Export results also writes the history:
 
@@ -98,9 +98,9 @@ export const pages: HelpPage[] = [
             - fields per element at every step
             - imager images
 
-            An image open in the image view is written too.`) },
+            An image open in the X-Ray Image plot tab is also written.`) },
         { key: "start.docs", title: "Documentation",
-          tip: "Opens the documentation's page on this window",
+          tip: "Opens the documentation page for this window",
           text: md(`
             **Documentation** opens the Desktop application page of the Briareus documentation: a first session, every panel, and the methods behind the numbers.`) }
     ] },
@@ -108,7 +108,7 @@ export const pages: HelpPage[] = [
         { key: "target.new", title: "New target",
           tip: "A ready-made target with its facility's beams",
           text: md(`
-            **File ▸ New target** replaces the target with a ready-made one and loads the beams of the facility it belongs to.
+            **File ▸ New target** replaces the target with a ready-made one and loads its facility's beams.
 
             **NIF**
 
@@ -134,14 +134,14 @@ export const pages: HelpPage[] = [
             - **Assembly**: a group of the selected parts.
             - **Frame**: a named origin with axes.
 
-            A new part appears at the chamber center (TCC), selected. Set its size and place in Properties.`) },
+            A new part appears at the chamber center (TCC), selected. Set its size and position in Properties.`) },
         { key: "target.remove", title: "Removing",
           tip: "Remove deletes everything selected",
           text: md(`
             Select parts, assemblies, frames, or windows, then right-click ▸ **Remove** (or press Delete). Everything selected is removed as a single undoable edit, and Undo restores it.
 
             - An assembly is removed with its contents.
-            - Parts that were placed in a removed part's frame stay where they are. They are then placed in the next frame up (a capsule left behind by its hohlraum is placed at TCC).
+            - Parts placed in a removed part's frame keep their positions and move to the next frame up. For example, a capsule whose hohlraum is removed is placed at TCC.
             - Beams that aimed in a removed frame keep their aim points.
             - A hohlraum's pieces (wall, caps, entrance holes) cannot be removed; hide them or change the hohlraum's ends instead.`) },
         { key: "target.mesh", title: "Mesh",
@@ -165,14 +165,14 @@ export const pages: HelpPage[] = [
             - **Include in calculations** includes or excludes all of it.
             - A member can still be placed in another frame, such as a capsule in its hohlraum's frame.
 
-            The analyses see the parts only; the tree is for organizing.`) },
+            The analyses use only the parts; assemblies only organize the tree.`) },
         { key: "assembly.commands", title: "Tree commands",
           tip: "Right-click a row for its commands",
           text: md(`
             Right-click a row in the Model Tree for these commands:
 
-            - **New assembly of the selection** groups the selected parts.
-            - **Move into assembly…** moves them to another assembly or to the top level. They stay where they are in space.
+            - **New assembly from selection** groups the selected parts.
+            - **Move into assembly…** moves them to another assembly or to the top level. Their positions in space do not change.
             - **Ungroup** removes the assembly and keeps its members.
             - **Rename…** renames a part, assembly, or frame, and updates every reference to it.
             - **Remove** removes everything selected.
@@ -199,7 +199,7 @@ export const pages: HelpPage[] = [
     ] },
     { key: "frames", title: "Frames", items: [
         { key: "frames.intro", title: "Frames",
-          tip: "A named origin and axes to place parts and aim beams in",
+          tip: "A named origin and axes for placing parts and aiming beams",
           text: md(`
             A frame is a named origin with axes and no geometry. Parts can be placed in it, and beams can aim in it. Both move with the frame.
 
@@ -219,7 +219,7 @@ export const pages: HelpPage[] = [
           text: md(`
             **Tools ▸ Coordinate transform** converts a point or a direction from one frame to another, in Cartesian, cylindrical, or spherical coordinates (mm and degrees).
 
-            A direction turns with the frames but ignores their origins.
+            A direction rotates with the frames but ignores their origins.
 
             **Create frame** adds a frame at the point (or with z along the direction).`) },
         { key: "frames.axes", title: "Frame axes",
@@ -233,33 +233,33 @@ export const pages: HelpPage[] = [
         { key: "part.placement", title: "Placing a part",
           tip: "Position, tilt, and rotation in a frame",
           text: md(`
-            A part is placed in a frame (**Placed in**): TCC, a user frame, or another part's frame.
+            **Parent frame** sets the frame in which a part is placed: TCC, a user frame, or another part's frame.
 
             - **x, y, z**: its center in that frame. **Position in** switches to cylindrical or spherical coordinates.
-            - **θ, φ**: the direction its axis (its local z) is tilted to.
-            - **Rotation**: its turn about that axis.
+            - **θ, φ**: the direction of its axis (its local z).
+            - **Rotation**: its rotation angle about that axis.
 
             A disk, washer, or rectangle faces along its axis. Choosing another frame leaves the part in place.
 
             To move a part by a step, use **Move along** or drag the triad in the 3D view.`) },
         { key: "part.triad", title: "Moving with the triad",
-          tip: "Press G, then drag an arrow to move or a ring to turn",
+          tip: "Press G, then drag an arrow to move or a ring to rotate",
           text: md(`
             The triad moves the selected part in the 3D view. **Triad axes** in the Placement section sets the axes that it uses:
 
             - **Part**: the part axes, as placed. This is the default.
-            - **Placed in**: the axes of the part's parent frame.
+            - **Parent frame**: the axes of the part's parent frame.
             - **Chamber**: the target chamber axes.
 
             To show the triad, select a part and press **G**, right-click the part and pick **Move with triad**, or click **Move with triad** in the Placement section. Selecting a part does not show the triad.
 
             - Drag an **arrow** to move the part along that axis.
             - Drag a **square** to move the part in that plane.
-            - Drag a **ring** to turn the part about that axis.
+            - Drag a **ring** to rotate the part about that axis.
 
-            A drag follows the pointer. Hold **Shift** to snap a move to the **Move along** step and a turn to 15°. Hold **Ctrl** with **Shift** to snap to a tenth of that step and to 1°.
+            During a drag, the part moves with the pointer. Hold **Shift** to snap a move to the **Move along** step and a rotation to 15°. Hold **Ctrl** with **Shift** to snap to a tenth of that step and to 1°.
 
-            Click a handle to type an exact amount. Each drag or typed amount is one undo step. **Done** or **Esc** leaves the triad.`) },
+            Click a handle to type an exact amount. Each drag or typed amount is one undo step. **Done** or **Esc** hides the triad.`) },
         { key: "part.steps", title: "Placement steps",
           tip: "Relations and moves applied after the placement fields",
           text: md(`
@@ -295,10 +295,10 @@ export const pages: HelpPage[] = [
             A hohlraum part lies along its local z axis. Each end is one of:
 
             - **Entrance hole**: a cap with a hole of the LEH radius.
-            - **Closed**: a full cap.
-            - **Open**: no cap at all, as on a halfraum closed by a package.
+            - **Closed cap**: a full cap.
+            - **Open end**: no cap at all, as on a halfraum closed by a package.
 
-            Each end has a frame with z pointing out of the hohlraum, and each window has one at its center. Beams aim in these frames and follow the hohlraum when it moves.`) },
+            Each end has a frame with z pointing out of the hohlraum, and each window has one at its center. Beams aim in these frames and move with the hohlraum.`) },
         { key: "part.profile", title: "Wall profile",
           tip: "Cylinder, frustraum, or sections",
           text: md(`
@@ -323,7 +323,7 @@ export const pages: HelpPage[] = [
             With **Closing entrance holes** on, each hole has an open radius for x-rays, and the lip outside that radius closes during the pulse:
 
             - before the closure time, the lip lets x-rays out;
-            - over the closure duration, it turns into plasma that re-emits like the wall.
+            - over the closure duration, it becomes plasma that re-emits like the wall.
 
             Laser light passes throughout. The drive history models the closure over time.
 
@@ -333,13 +333,13 @@ export const pages: HelpPage[] = [
           text: md(`
             **Insert ▸ Mesh from STL file** adds a part from a CAD export. Its surface is remeshed to the part's element size. Set **Scale** to the file's unit in mm (25.4 for inches).
 
-            A session saved with its CAD files reads the saved copies. **Read from the file** reads the file on disk again, and **Relink…** points the part at another file.`) },
+            A session saved with its CAD files loads the saved copies. **Reload from file** loads the file on disk again, and **Relink…** points the part at another file.`) },
         { key: "part.visrad", title: "VisRad objects",
           tip: "Objects imported from a VisRad workspace",
           text: md(`
             Objects from an imported VisRad workspace keep VisRad's grid unless given an element size.
 
-            Mounting hardware far from the target is only drawn after an import. Tick **Include in calculations** for the laser and the clearance check to see it.`) }
+            Mounting hardware far from the target is only drawn after an import. Select **Include in calculations** to include it in the laser calculations and the clearance check.`) }
     ] },
     { key: "beams", title: "Beams", items: [
         { key: "beams.intro", title: "The beam set",
@@ -365,9 +365,9 @@ export const pages: HelpPage[] = [
             Select a group, quad, or beam to see its pointing and power in Properties. An edit sets that value on every beam under the row.
 
             - The **dots** stand for the 1ω, 2ω, and 3ω light. A dot in the top row is filled when that light is in the calculations, and a dot in the bottom row is filled when it is drawn. A pale dot means that only some of the beams are included.
-            - Click a dot to switch it. To switch beams on or off, click the top-right dot (3ω, calculations) or tick the **On** box in the **Beams** tab.
+            - Click a dot to switch it. To switch beams on or off, click the top-right dot (3ω, calculations) or select the **On** box in the **Beams** tab.
 
-            Clicking a beam in the 3D view selects its quad while the quad's row is closed in the tree. Open the quad's row to pick single beams.`) },
+            Clicking a beam in the 3D view selects its quad while the quad's row is collapsed in the tree. Expand the quad's row to select single beams.`) },
         { key: "beams.table", title: "Beam table",
           tip: "Pointing and power per cone, quad, or beam",
           text: md(`
@@ -385,14 +385,14 @@ export const pages: HelpPage[] = [
           text: md(`
             A preset replaces the beams with a facility's set, aimed for the current target.
 
-            - Hohlraum presets aim into the entrance holes and follow the hohlraum when it moves.
+            - Hohlraum presets aim into the entrance holes and move with the hohlraum.
             - The OMEGA backlighter set aims at the active foil.
 
             The pointing is an illustrative default; no shot used it.`) },
         { key: "beams.display", title: "Rays and volumes",
           tip: "How beams are drawn",
           text: md(`
-            - **Rays**: each beam's axis, up to the point where it strikes the target (diamond). The dot is the aim point.
+            - **Rays**: each beam's axis, up to its intercept with the target (diamond). The dot is the aim point.
             - **Volumes**: each beam's envelope, cut where it meets the target. Clipping on a lip or capsule shows directly.
             - **Hidden**: no beams drawn.
 
@@ -408,7 +408,7 @@ export const pages: HelpPage[] = [
           text: md(`
             **x, y, z** point every selected beam at one spot, in the coordinates of the **aim frame**.
 
-            Beams aimed in a part's frame follow the part when it moves. Choosing another aim frame leaves the aim point in place. **Aim at the frame's center** moves it to the frame's origin.`) },
+            Beams aimed in a part's frame move with the part. Choosing another aim frame leaves the aim point in place. **Aim at the frame's center** moves it to the frame's origin.`) },
         { key: "beams.group", title: "Groups",
           tip: "Named sets of beams edited together",
           text: md(`
@@ -421,7 +421,7 @@ export const pages: HelpPage[] = [
             A NIF quad can be represented as one beam or as its four beams.
 
             - **Split into beams** gives each beam a separate port, so the laser deposition is computed per beam.
-            - **Merge into quads** goes back to one beam per quad.
+            - **Merge into quads** restores one beam per quad.
 
             Both work on a quad, a group, or all beams (right-click the row).
 
@@ -430,9 +430,9 @@ export const pages: HelpPage[] = [
             - Its row sets one aim point for its beams. Aim r and the tangential offset are measured in the quad's port azimuth.
             - Its power is given per quad and shared by its beams.
             - Pulse tables with cone or quad columns give the power per quad.
-            - The optimizer per cone or per quad keeps each quad's beams on one aim point.
+            - The per-cone and per-quad optimizers assign one aim point to each quad's beams.
 
-            To point a quad's beams apart, open its row and edit single beams. The drive must be computed again after a split or a merge.`) }
+            To point a quad's beams apart, expand its row and edit single beams. Compute the drive again after a split or merge.`) }
     ] },
     { key: "drive", title: "Drive", items: [
         { key: "drive.intro", title: "Computing the drive",
@@ -453,7 +453,7 @@ export const pages: HelpPage[] = [
           text: md(`
             With **Compute the drive on the cavity around a point**, only the surfaces that bound the free space around that point enter the x-ray drive. The outer faces and mounting hardware of a CAD assembly are excluded.
 
-            Thin films drawn as solids, such as a capsule tent or an LEH window, would enclose the point. Tick **Thin film** on those parts.
+            Thin films drawn as solids, such as a capsule tent or an LEH window, would enclose the point. Select **Thin film** on those parts.
 
             The clearance and TaLIS checks always use the whole target.`) },
         { key: "drive.unconverted", title: "Unconverted light",
@@ -467,13 +467,13 @@ export const pages: HelpPage[] = [
         { key: "drive.walls", title: "Hohlraum wall",
           tip: "The wall's radiation temperature",
           text: md(`
-            The wall temperature is the radiation temperature of the mean x-ray flux on a hohlraum's wall pieces.
+            The wall temperature is the radiation temperature that corresponds to the mean x-ray flux on a hohlraum's wall pieces.
 
             A target with several hohlraums has one per hohlraum: choose which to show. The drive history charts each.`) },
         { key: "drive.modes", title: "Capsule modes",
           tip: "εₗ: the drive asymmetry at mode l",
           text: md(`
-            **εₗ** is the amplitude of mode l of the x-ray flux on the capsule, relative to the mean, over all azimuthal orders.
+            **εₗ** is the mode-l amplitude of the capsule's x-ray flux, relative to the mean and taken over all azimuthal orders.
 
             **Pₗ/P₀** is the axisymmetric (Legendre) part. The two agree for an axisymmetric drive.`) },
         { key: "drive.retune", title: "Retune to a reference drive",
@@ -482,11 +482,11 @@ export const pages: HelpPage[] = [
             **Compute ▸ Retune to a reference drive** adjusts the pulses of the enabled beams so that they reproduce a reference shot's drive.
 
             1. Disable the beams this shot loses.
-            2. Give the reference shot's pulse table (all beams firing).
+            2. Choose the reference shot's pulse table, with all beams firing.
             3. Choose one power per quad, cone, or beam, and a power limit.
             4. Press **Retune**. The result is written as a new pulse table.
 
-            **Target** sets the drive to match: the reference drive, or a uniform drive at the reference level or at a set level. **Fire the retuned pulses** loads the result as the session's pulses.
+            **Target** sets the drive to match: the reference drive, or a uniform drive at the reference level or at a set level. **Load retuned pulses into session** replaces the session's pulses with the result.
 
             Cone and quad columns give the power per quad, in the reference table and in the new one. If the Time tab is set to **TW per beam**, both are per beam.`) }
     ] },
@@ -494,9 +494,9 @@ export const pages: HelpPage[] = [
         { key: "time.pulses", title: "Pulses",
           tip: "The laser power of each group against time",
           text: md(`
-            **Pulses ▾** sets the pulses the beams fire:
+            **Pulses ▾** sets the beam pulses:
 
-            - **Pulse table…** reads a CSV file: power in TW against time_ns, one column per cone, quad, or beam.
+            - **Pulse table (CSV)…** loads a CSV file with power in TW against time in ns (column \`time_ns\`) and one column per cone, quad, or beam.
             - **Published shapes** scales a published NIF pulse to the beams, each reaching its power at the peak.
 
             A cone column or quad column gives the power **per quad**, shared by the quad's beams, so the pulses fire the same whether quads are split or not. Switch the box beside Pulses ▾ to **TW per beam** if the table gives each beam's power.
@@ -581,7 +581,7 @@ export const pages: HelpPage[] = [
             Diagnostics are defined in TOML files. The directories that contain them are listed under **Diagnostic directories**, at the right of the **Diagnostics** tab. The built-in definitions are read first.
 
             - **Add directory…** adds a directory and saves it for later sessions.
-            - **Refresh** reads every definition again.
+            - **Refresh** reloads every definition.
             - **Problems** lists the errors found, with their files.
 
             A definition with the same id as an earlier one replaces it. A session saves the definitions it records, so it opens without the directories.`) }
@@ -590,7 +590,7 @@ export const pages: HelpPage[] = [
         { key: "optimize.intro", title: "Optimized parameters",
           tip: "Pointing and power, within bounds, for an objective",
           text: md(`
-            The optimization varies the pointing fields that are ticked as free, within ± bounds around the current values, to minimize an objective. It runs in the background; canceling keeps the best design so far.
+            The optimization varies the pointing fields that are checked as free, within ± bounds around the current values, to minimize an objective. It runs in the background, and canceling keeps the best design found before the cancel.
 
             - Parameters are per cone, quad, or beam.
             - Aims are free either in the chamber (z, r, tangential offset) or in each beam's aim frame.
@@ -615,7 +615,7 @@ export const pages: HelpPage[] = [
           text: md(`
             The check finds how close each enabled beam comes to the hardware in the worst case over the pointing, positioning, hardware, and focus errors.
 
-            Give each component a role: **target** for surfaces that the beams strike, **hardware** for components that the beams must clear, or none. Only hardware that a beam passes before it reaches a target is checked.
+            Give each component a role: **Target** for surfaces that intercept the beams, **Check clearance** for hardware that the beams must clear, or **Ignore**. Only hardware that a beam passes before it reaches a target is checked.
 
             The fail and review thresholds are engineering defaults.`) },
         { key: "clearance.errors", title: "Envelope and errors",
@@ -639,13 +639,13 @@ export const pages: HelpPage[] = [
 
             Parts placed in the moving part's frame, and beams aimed in it, move with it.`) },
         { key: "sweep.steps", title: "Sweeping a placement step",
-          tip: "Vary one number of a placement step instead",
+          tip: "Vary one parameter of a placement step instead",
           text: md(`
-            Instead of moving along an axis, a sweep can vary one number of a placement step, such as a distance, angle, or coordinate. Everything that depends on the part moves with it at each value, rotations included.`) },
+            Instead of moving along an axis, a sweep can vary one parameter of a placement step, such as a distance, angle, or coordinate. Everything that depends on the part moves with it at each value, rotations included.`) },
         { key: "sweep.results", title: "Results",
           tip: "One row per step",
           text: md(`
-            Each row is one step, with the least clearance and its location, failing pairs, line of sight, captured power, and objective.
+            Each row is one step, with the minimum clearance and its location, failing pairs, line of sight, captured power, and objective.
 
             Click a row or the chart to select a step. Double-click a row, or press **Apply step**, to move the part there.`) }
     ] },
@@ -655,7 +655,7 @@ export const pages: HelpPage[] = [
           text: md(`
             The TaLIS checks apply NIF's target-configuration rules to each enabled beam: 3ω capture, incidence and clearance, 1ω clearance and unconverted light, and the TAS stay-in zone.
 
-            Each is judged in the worst case over the clearance check's errors plus the rule tolerance.`) },
+            Each check uses the worst case over the clearance check's errors plus the rule tolerance.`) },
         { key: "talis.tolerance", title: "Rule tolerance",
           tip: "A rotation of the component, as a lateral allowance",
           text: md(`
@@ -685,7 +685,7 @@ export const pages: HelpPage[] = [
         { key: "view.cutaway", title: "Cutaway",
           tip: "Hide part of the target to see inside",
           text: md(`
-            **Cutaway** removes part of the target from the drawing. Calculations still see the whole target.
+            **Cutaway** removes part of the target from the drawing. Calculations still use the whole target.
 
             - A **sector** removes a slice about an axis: set its center azimuth and width.
             - A **plane** removes one side: set its normal, point, and offset.
@@ -694,17 +694,17 @@ export const pages: HelpPage[] = [
         { key: "view.cut", title: "Cutaway angles",
           tip: "Azimuth runs from +x toward +y about z",
           text: md(`
-            The azimuth about z runs from +x toward +y; about x from +y toward +z; about y from +z toward +x.`) },
+            The azimuth about z runs from +x toward +y. The azimuth about x runs from +y toward +z, and the azimuth about y runs from +z toward +x.`) },
         { key: "view.display", title: "Display modes",
           tip: "Opaque, semi-transparent, wireframe, or hidden",
           text: md(`
-            A component is drawn opaque, semi-transparent, as a wireframe, or not at all. Set it in the component's properties or its right-click menu.
+            A component is drawn opaque, semi-transparent, or as a wireframe, or it is hidden. Set the mode in the component's properties or its right-click menu.
 
-            This only changes the drawing. Whether a component takes part in the calculations is set by **Include in calculations**.`) },
+            The display mode changes only the drawing. **Include in calculations** sets whether the calculations use a component.`) },
         { key: "view.image", title: "Maps and images",
-          tip: "Wheel zooms, drag zooms to a box, double click restores",
+          tip: "Wheel zooms, drag zooms to a box, double-click restores",
           text: md(`
-            The flux map, x-ray image, and diagnostic images open as plot tabs beside the 3D view. Each zooms with the wheel or a dragged box, and a double click restores the view.
+            The flux map, x-ray image, and diagnostic images open as plot tabs beside the 3D view. Each zooms with the wheel or a dragged box, and a double-click restores the view.
 
             **Pop out** moves a plot to a separate window, and **Dock back** returns it.`) }
     ] }

@@ -155,7 +155,7 @@ function _sweep_step(ts, part::Symbol, k::Integer, key::Symbol)
     steps = ts.parts[][i].steps
     1 <= k <= length(steps) || throw(ArgumentError("$part has no placement step $k"))
     any(n -> n[1] === key, step_numbers(steps[k])) ||
-        throw(ArgumentError("placement step $k of $part has no number $key"))
+        throw(ArgumentError("placement step $k of $part has no parameter $key"))
     return steps[k]
 end
 
@@ -519,7 +519,7 @@ function _sweep_inputs(sess)
     isempty(idx) && throw(ArgumentError("no beams are enabled"))
     rv = sess.review
     if sw.clearance[]
-        isempty(rv.targets[]) && throw(ArgumentError("choose the components that the beams strike (Clearance)"))
+        isempty(rv.targets[]) && throw(ArgumentError("choose the components that intercept the beams (Clearance)"))
         isempty(rv.hardware[]) && throw(ArgumentError("choose hardware to check (Clearance)"))
     end
     q = sw.quality[]

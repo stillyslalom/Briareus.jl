@@ -64,7 +64,7 @@ export function RetunePanel() {
           </button>
         </span>
       </Row>
-      <Row label="Retuned pulses" tip="The file that the retuned pulse table is written to">
+      <Row label="Retuned pulses" tip="The output file for the retuned pulse table">
         <span className="path-field">
           <Field value={out} placeholder="file to write" onChange={setOut} />
           <button type="button" onClick={pickOut}>
@@ -76,28 +76,28 @@ export function RetunePanel() {
       <Row label="Power limit" unit="× reference" tip="The upper limit of each retuned power, as a multiple of its reference">
         <Field value={cap} onChange={setCap} />
       </Row>
-      <Row label="Power change penalty" unit="weight" tip="Penalty weight on power changes from the reference; set 0 for none, or try 1e-4">
+      <Row label="Power change penalty" unit="weight" tip="Penalty weight on power changes from the reference; 0 disables the penalty, and 1e-4 is a typical start">
         <Field value={stay} onChange={setStay} />
       </Row>
       {holds.length > 1 && (
         <ChoiceRow
-          label="Holds"
-          tip="Match the observed surface's x-rays, or the foil's laser spot"
+          label="Match"
+          tip="The quantity to match: the observed surface's x-ray drive or the foil's laser spot"
           options={labels.map((text, index) => ({ value: String(index), text }))}
           value={String(choice)}
           onPick={(_, index) => setHold(index)}
         />
       )}
-      <ChoiceRow label="Target" tip="Match the reference's drive as it is, or aim for a uniform drive" options={TARGETS} value={target} onPick={setTarget} />
+      <ChoiceRow label="Target" tip="Match the reference drive shape, or a uniform drive" options={TARGETS} value={target} onPick={setTarget} />
       {target === "uniform" && (
-        <Row label="Level" unit={kind === "capsule" ? "Tᵣ (eV)" : "TW/mm²"} tip="The level to hold at every time; empty for the reference's level">
-          <Field value={level} placeholder="reference's" onChange={setLevel} />
+        <Row label="Level" unit={kind === "capsule" ? "Tᵣ (eV)" : "TW/mm²"} tip="The drive level at every time (leave blank to use the reference level)">
+          <Field value={level} placeholder="reference level" onChange={setLevel} />
         </Row>
       )}
-      <div className="check-row" title="Load the retuned pulses as the session's pulses">
+      <div className="check-row" title="Replace the session's pulses with the retuned pulses">
         <label>
           <input type="checkbox" checked={load} onChange={(event) => setLoad(event.target.checked)} />
-          <span>Fire the retuned pulses</span>
+          <span>Load retuned pulses into session</span>
         </label>
       </div>
       <Buttons>
@@ -127,8 +127,8 @@ const CAD_STEPS = [
   },
   {
     title: "3. Assign and preview",
-    note: "The suggested roles are given, and a CAD capsule is fitted with a sphere. The list shows the curved surfaces that the drive fits to the parts with a role.",
-    action: "Give the suggested roles",
+    note: "This step assigns the suggested roles and fits a sphere to a CAD capsule. The list shows the curved surfaces that the drive fits to the parts with a role.",
+    action: "Assign suggested roles",
   },
 ] as const;
 

@@ -29,7 +29,7 @@ axes. The triad is always drawn at the part origin.
 const TRIAD_AXES = (:part, :placed, :chamber)
 
 "Labels for [`TRIAD_AXES`](@ref), in the same order."
-const TRIAD_AXES_LABELS = ("Part", "Placed in", "Chamber")
+const TRIAD_AXES_LABELS = ("Part", "Parent frame", "Chamber")
 
 # The name of the frame whose axes the triad of part `p` uses.
 function _triad_axes_frame(p::PartSpec, axes::Symbol)

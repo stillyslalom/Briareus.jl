@@ -105,7 +105,7 @@ function _talis_inputs(sess::DesignSession)
     :talis in session_tasks(sess) || return "the TaLIS rules apply to NIF beams, and this design is not on NIF"
     beams = active_beams(sess.beams)
     isempty(beams) && return "no beams are enabled"
-    isempty(sess.talis.capture[]) && return "no capture component: choose the components that the beams strike and save the design"
+    isempty(sess.talis.capture[]) && return "no capture component: choose the components that intercept the beams and save the design"
     return (; target = sess.target.target[], beams, kw = talis_kwargs(sess.talis, sess.review))
 end
 
@@ -155,7 +155,7 @@ Run the `briareus roe` command on a session.
 4. Write the packet into the folder `out` (`Briareus.write_roe_packet`).
 
 `notes` lists the criteria used and the reason for each. A design whose scenario cannot
-be built, or whose beams strike no surface, throws an `ArgumentError`.
+be built, or whose beams intersect no surface, throws an `ArgumentError`.
 """
 function roe_command(sess::DesignSession, out::AbstractString; json::Bool = false,
                      title::AbstractString = "Beam rules of engagement")

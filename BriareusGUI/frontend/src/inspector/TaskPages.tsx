@@ -146,24 +146,24 @@ export function DrivePage() {
       <Section id="drive.show" title="Show">
         <ChoiceRow
           label="Color the target by"
-          tip="Color by component, by a drive field (W/cm²), or by the TaLIS check's 1ω verdict or margin"
+          tip="Component, drive field (W/cm²), or the TaLIS check's 1ω verdict or margin"
           options={COLOR_MODES}
           value={colorBy}
           onPick={(value) => call("br_set_color", value)}
         />
         {foilNames.length > 1 && (
-          <ChoiceRow label="Active foil" tip="The foil that the drive and the optimization report on" options={indexOptions(foilNames)} value={String(activeFoil)} onPick={(_, index) => call("br_active_foil", index)} />
+          <ChoiceRow label="Active foil" tip="The foil to which the drive and optimization results refer" options={indexOptions(foilNames)} value={String(activeFoil)} onPick={(_, index) => call("br_active_foil", index)} />
         )}
-        {hasFoil && <TextRow label="Spot radius" value={spotRadius} unit="mm about the foil center" tip="The radius of the spot that the foil statistics cover" onCommit={(text) => call("br_set_spot_radius", text)} />}
+        {hasFoil && <TextRow label="Spot radius" value={spotRadius} unit="mm about the foil center" tip="The radius of the spot used for the foil statistics" onCommit={(text) => call("br_set_spot_radius", text)} />}
       </Section>
       <Section id="drive.unconverted" title="Unconverted light" help="drive.unconverted">
-        <TextRow label="1ω power ratio" value={ratio1} unit="of each beam's 3ω power (empty: off)" tip="The 1ω power as a fraction of the 3ω power; no default" onCommit={(text) => call("br_unconverted_ratio", 1, text)} />
-        <TextRow label="2ω power ratio" value={ratio2} unit="of each beam's 3ω power (empty: off)" tip="The 2ω power as a fraction of the 3ω power; no default" onCommit={(text) => call("br_unconverted_ratio", 2, text)} />
-        <TextRow label="1ω prepulse" value={prepulse1} unit="TW per beam (empty: off)" tip="A flat 1ω power per beam over the prepulse window; no default" onCommit={(text) => call("br_prepulse", 1, text)} />
-        <TextRow label="2ω prepulse" value={prepulse2} unit="TW per beam (empty: off)" tip="A flat 2ω power per beam, on the beams whose 2ω light takes part" onCommit={(text) => call("br_prepulse", 2, text)} />
+        <TextRow label="1ω power ratio" value={ratio1} unit="of each beam's 3ω power (leave blank to disable)" tip="The 1ω power as a fraction of the 3ω power; no default" onCommit={(text) => call("br_unconverted_ratio", 1, text)} />
+        <TextRow label="2ω power ratio" value={ratio2} unit="of each beam's 3ω power (leave blank to disable)" tip="The 2ω power as a fraction of the 3ω power; no default" onCommit={(text) => call("br_unconverted_ratio", 2, text)} />
+        <TextRow label="1ω prepulse" value={prepulse1} unit="TW per beam (leave blank to disable)" tip="A flat 1ω power per beam over the prepulse window; no default" onCommit={(text) => call("br_prepulse", 1, text)} />
+        <TextRow label="2ω prepulse" value={prepulse2} unit="TW per beam (leave blank to disable)" tip="A flat 2ω power per beam, on the beams with 2ω light switched on" onCommit={(text) => call("br_prepulse", 2, text)} />
         <TextRow label="Prepulse from" value={prepulseStart} unit="ns" tip="The start of the prepulse window" onCommit={(text) => call("br_prepulse", 3, text)} />
         <TextRow label="Prepulse to" value={prepulseStop} unit="ns" tip="The end of the prepulse window" onCommit={(text) => call("br_prepulse", 4, text)} />
-        <TextRow label="Plasma threshold" value={threshold} unit="W/cm² (irradiance checks)" tip="The irradiance that the checks compare with (default 10⁸ W/cm²)" onCommit={(text) => call("br_irr_threshold", text)} />
+        <TextRow label="Plasma threshold" value={threshold} unit="W/cm² (irradiance checks)" tip="The irradiance threshold for the checks (default 10⁸ W/cm²)" onCommit={(text) => call("br_irr_threshold", text)} />
         <Note text={unconverted} />
       </Section>
     </>
@@ -171,14 +171,14 @@ export function DrivePage() {
 }
 
 const FREE_FIELDS = [
-  { key: "z", label: "Aim z (chamber)", unit: "± mm", tip: "The aim's z, free within this many mm of the beam table's value" },
-  { key: "r", label: "Aim r (chamber)", unit: "± mm", tip: "The aim's radial offset, free within this many mm" },
-  { key: "phi", label: "Tangential offset", unit: "± mm", tip: "The aim's tangential offset, free within this many mm" },
-  { key: "u", label: "Aim u (frame x)", unit: "± mm in the aim frame", tip: "The aim along x of its frame (on a foil's frame, across the face)" },
-  { key: "v", label: "Aim v (frame y)", unit: "± mm in the aim frame", tip: "The aim along y of its frame (on a foil's frame, across the face)" },
-  { key: "w", label: "Aim w (frame z)", unit: "± mm in the aim frame", tip: "The aim along z of its frame (on a foil's frame, along the normal)" },
-  { key: "defocus", label: "Defocus", unit: "± mm", tip: "The defocus, free within this many mm of the beam table's value" },
-  { key: "power", label: "Power", unit: "± fraction of the start", tip: "The power, free within this fraction of the beam table's value" },
+  { key: "z", label: "Aim z (chamber)", unit: "± mm", tip: "The aim z varies within ± this distance of the beam table value" },
+  { key: "r", label: "Aim r (chamber)", unit: "± mm", tip: "The radial aim offset varies within ± this distance" },
+  { key: "phi", label: "Tangential offset", unit: "± mm", tip: "The tangential aim offset varies within ± this distance" },
+  { key: "u", label: "Aim u (frame x)", unit: "± mm in the aim frame", tip: "The aim along the aim frame's x axis (across the face for a foil frame)" },
+  { key: "v", label: "Aim v (frame y)", unit: "± mm in the aim frame", tip: "The aim along the aim frame's y axis (across the face for a foil frame)" },
+  { key: "w", label: "Aim w (frame z)", unit: "± mm in the aim frame", tip: "The aim along the aim frame's z axis (along the normal for a foil frame)" },
+  { key: "defocus", label: "Defocus", unit: "± mm", tip: "The defocus varies within ± this distance of the beam table value" },
+  { key: "power", label: "Power", unit: "± fraction of the start value", tip: "The power varies within ± this fraction of the beam table value" },
 ] as const;
 
 type FreeField = (typeof FREE_FIELDS)[number];
@@ -207,7 +207,7 @@ const MODES = [1, 2, 3, 4] as const;
 function ModeWeight({ degree, disabled, call }: { degree: (typeof MODES)[number]; disabled: boolean; call: Call }) {
   const weight = useProperty(`optW${degree}`) ?? "";
   return (
-    <label title={`The weight of mode ℓ = ${degree} (0: left out)`}>
+    <label title={`The weight of mode ℓ = ${degree}; 0 excludes the mode`}>
       <span className="row-unit">ℓ{degree}</span>
       <EditBox value={weight} disabled={disabled} onCommit={(text) => call("br_opt_edit", `w${degree}`, text)} />
     </label>
@@ -250,7 +250,7 @@ export function OptimizePage() {
   return (
     <>
       <Section id="optimize.free" title="Free fields and bounds">
-        <ChoiceRow label="Parameters per" tip="The beams that share one set of free values" options={groupings} value={by} disabled={running} onPick={(value) => call("br_opt_set_by", value)} />
+        <ChoiceRow label="Group parameters by" tip="The beams that share one set of free values" options={groupings} value={by} disabled={running} onPick={(value) => call("br_opt_set_by", value)} />
         {FREE_FIELDS.map((field) => (
           <FreeRow key={field.key} field={field} disabled={running} call={call} />
         ))}
@@ -265,7 +265,7 @@ export function OptimizePage() {
           onPick={(value) => call("br_opt_objective", value)}
         />
         {modes && (
-          <Row label="Mode weights" tip="The weight of each degree ℓ in the objective (0: left out)" fit>
+          <Row label="Mode weights" tip="The weight of each degree ℓ in the objective; 0 excludes the degree" fit>
             <span className="mode-weights">
               {MODES.map((degree) => (
                 <ModeWeight key={degree} degree={degree} disabled={running} call={call} />
@@ -288,7 +288,7 @@ export function OptimizePage() {
             checked={capsule}
             value={capsuleMin}
             unit="mm clearance"
-            tip="Keep every beam's worst-case envelope this far off the capsule"
+            tip="The minimum clearance between each beam's worst-case envelope and the capsule"
             disabled={running}
             boxDisabled={!capsule}
             onToggle={(on) => call("br_opt_capsule", on)}
@@ -301,7 +301,7 @@ export function OptimizePage() {
             checked={keepout}
             value={keepoutMin}
             unit="mm clearance"
-            tip="Keep every beam's worst-case envelope this far off the LEH rims"
+            tip="The minimum clearance between each beam's worst-case envelope and the LEH rims"
             disabled={running}
             boxDisabled={!keepout}
             onToggle={(on) => call("br_opt_keepout", on)}
@@ -309,17 +309,17 @@ export function OptimizePage() {
           />
         )}
         {face && (
-          <TextRow label="Uniformity weight" value={uniformity} unit="× (RMS/start RMS)²" tip="The weight on the face's nonuniformity (1: the shape comes first)" disabled={running} onCommit={(text) => call("br_opt_edit", "uniformity", text)} />
+          <TextRow label="Uniformity weight" value={uniformity} unit="× (RMS/start RMS)²" tip="The weight on the face's nonuniformity; at 1, the drive shape takes priority" disabled={running} onCommit={(text) => call("br_opt_edit", "uniformity", text)} />
         )}
         {foil && <TextRow label="Spill weight" value={spill} unit="power outside the spot" tip="The weight on the power that misses the spot" disabled={running} onCommit={(text) => call("br_opt_edit", "spill", text)} />}
       </Section>
       <Section id="optimize.limits" title="Limits">
-        <TextRow label="Iterations" value={iterations === undefined ? "" : String(iterations)} unit="L-BFGS-B iterations" tip="The most iterations of the optimizer" disabled={running} onCommit={(text) => call("br_opt_edit", "iterations", text)} />
+        <TextRow label="Iterations" value={iterations === undefined ? "" : String(iterations)} unit="L-BFGS-B iterations" tip="The maximum number of optimizer iterations" disabled={running} onCommit={(text) => call("br_opt_edit", "iterations", text)} />
         <TextRow
           label="Evaluations"
           value={evaluations === undefined ? "" : String(evaluations)}
           unit="of the objective"
-          tip="The most evaluations of the objective, which bounds the run time"
+          tip="The maximum number of objective evaluations, which bounds the run time"
           disabled={running}
           onCommit={(text) => call("br_opt_edit", "max_evaluations", text)}
         />
@@ -327,7 +327,7 @@ export function OptimizePage() {
       <ErrorText text={error} />
       <Buttons>
         <Button text="Optimize" primary disabled={running || !driveCurrent} tip="Optimize the pointing in the background" onClick={() => call("br_opt_start")} />
-        <Button text="Cancel" disabled={!running} tip="Stop the optimization and keep the best design so far" onClick={() => call("br_opt_cancel")} />
+        <Button text="Cancel" disabled={!running} tip="Stop the optimization and keep the best design found" onClick={() => call("br_opt_cancel")} />
         <Button text={applied ? "Applied" : "Apply result"} disabled={!hasResult || applied || running} tip="Write the optimized pointing into the beam table" onClick={() => call("br_opt_accept")} />
       </Buttons>
       {driveCurrent ? <Note text={progress} /> : <Note text="Compute the drive first (Compute ▸ Drive)." tone="warning" />}
@@ -336,7 +336,7 @@ export function OptimizePage() {
 }
 
 const CLEARANCE_ROLES: Option[] = [
-  { value: "target", text: "Beams strike it" },
+  { value: "target", text: "Target" },
   { value: "hardware", text: "Check clearance" },
   { value: "none", text: "Ignore" },
 ];
@@ -380,7 +380,7 @@ export function ClearancePage() {
   return (
     <>
       <Section id="clearance.components" title="Components">
-        <RoleRows rows={components} roles={CLEARANCE_ROLES} tip="Whether the beams strike the component, must stay clear of it, or ignore it" disabled={running} onPick={(name, role) => call("br_rv_role", name, role)} />
+        <RoleRows rows={components} roles={CLEARANCE_ROLES} tip="Whether the component intercepts the beams, needs clearance from them, or is ignored" disabled={running} onPick={(name, role) => call("br_rv_role", name, role)} />
       </Section>
       <Section id="clearance.errors" title="Envelope and errors" help="clearance.errors">
         <TextRow label="Contour" value={peak} unit="of each spot's peak" tip="The spot contour that bounds the beam, as a fraction of the peak" disabled={locked} onCommit={(text) => call("br_rv_edit", "peak_fraction", text)} />
@@ -394,12 +394,12 @@ export function ClearancePage() {
       <ErrorText text={error} />
       <Buttons>
         <Button text="Check clearance" primary disabled={running} tip="Check the clearance in the background" onClick={() => call("br_rv_start")} />
-        <Button text="Cancel" disabled={!running} tip="Stop the check and keep the beams checked so far" onClick={() => call("br_rv_cancel")} />
+        <Button text="Cancel" disabled={!running} tip="Stop the check and keep the results for the beams already checked" onClick={() => call("br_rv_cancel")} />
       </Buttons>
       {running && <Progress done={done} total={total} />}
       <Status
         running={running}
-        progress={`checked ${done} of ${total} beams`}
+        progress={`Checked ${done} of ${total} beams`}
         stale={stale}
         staleText={`Out of date. ${brief}`}
         staleTip="The beams, target, or settings changed since this check"
@@ -412,7 +412,7 @@ export function ClearancePage() {
           checked={mapShown}
           onToggle={(on) => call("br_cm_show", on)}
         />
-        <CheckRow label="Shadowed by the target" tip="Draw in gray the light and the views that a part of the target already blocks" checked={mapShadows} onToggle={(on) => call("br_cm_shadows", on)} />
+        <CheckRow label="Shadowed by the target" tip="Gray out the light and lines of sight that the target already blocks" checked={mapShadows} onToggle={(on) => call("br_cm_shadows", on)} />
         <ChoiceRow
           label="Surface"
           tip="Sphere: directions from TCC at one distance; Plane: a slice through the mounting zone"
@@ -420,9 +420,9 @@ export function ClearancePage() {
           value={plane ? "plane" : "sphere"}
           onPick={(value) => call("br_cm_surface", value)}
         />
-        {!plane && <TextRow label="Radius" value={mapRadius} unit="mm from TCC" tip="The distance from TCC at which the hardware is to be placed" onCommit={(text) => call("br_cm_radius", text)} />}
+        {!plane && <TextRow label="Radius" value={mapRadius} unit="mm from TCC" tip="The planned hardware distance from TCC" onCommit={(text) => call("br_cm_radius", text)} />}
         {plane && <TextRow label="Point" value={mapPoint} unit="x, y, z mm" tip="A point on the plane, at the center of the map" onCommit={(text) => call("br_cm_edit", "point", text)} />}
-        {plane && <TextRow label="Normal" value={mapNormal} unit="x, y, z" tip="The direction across the plane" onCommit={(text) => call("br_cm_edit", "normal", text)} />}
+        {plane && <TextRow label="Normal" value={mapNormal} unit="x, y, z" tip="The plane's normal vector" onCommit={(text) => call("br_cm_edit", "normal", text)} />}
         {plane && <TextRow label="Half-width" value={mapExtent} unit="mm" tip="The map spans this distance on each side of the point" onCommit={(text) => call("br_cm_edit", "extent", text)} />}
         <ErrorText text={mapError} />
         {mapShown &&
@@ -492,12 +492,12 @@ export function SweepPage() {
   return (
     <>
       <Section id="sweep.move" title="Move">
-        <ChoiceRow label="Part" tip="The part to move; the parts placed in it move with it" options={indexOptions(subjects)} value={String(subject)} placeholder="(add a part)" disabled={running} onPick={(_, index) => call("br_sw_subject", index)} />
+        <ChoiceRow label="Part" tip="The part to move; parts placed in its frame move with it" options={indexOptions(subjects)} value={String(subject)} placeholder="(add a part)" disabled={running} onPick={(_, index) => call("br_sw_subject", index)} />
         <ChoiceRow label="Vary" help="sweep.steps" tip="Move along an axis, or vary a placement step" options={SWEEP_MODES} value={String(mode)} disabled={running} onPick={(_, index) => call("br_sw_mode", index)} />
         {byStep && (
           <ChoiceRow
             label="Step"
-            tip="The placement step whose number the sweep varies"
+            tip="The placement step whose parameter the sweep varies"
             options={indexOptions(stepChoices)}
             value={String(stepIndex)}
             placeholder={stepChoices.length === 0 ? "(the part has no placement steps)" : "(choose a step)"}
@@ -506,18 +506,18 @@ export function SweepPage() {
           />
         )}
         {byStep && (
-          <ChoiceRow label="Number" tip="The number of the step to vary" options={indexOptions(numbers)} value={String(number)} placeholder="(choose a step)" disabled={running} onPick={(_, index) => call("br_sw_number", index)} />
+          <ChoiceRow label="Parameter" tip="The step parameter to vary" options={indexOptions(numbers)} value={String(number)} placeholder="(choose a step)" disabled={running} onPick={(_, index) => call("br_sw_number", index)} />
         )}
         {!byStep && (
           <Row label="Along" fit>
             <span className="inline">
-              <Choice className="short" options={AXES} value={String(axis)} tip="The axis that the part moves along" disabled={running} onPick={(_, index) => call("br_sw_axis", index)} />
+              <Choice className="short" options={AXES} value={String(axis)} tip="The axis along which the part moves" disabled={running} onPick={(_, index) => call("br_sw_axis", index)} />
               <span>of</span>
-              <Choice options={indexOptions(frames)} value={String(frame)} tip="The frame whose axis the part moves along" disabled={running} onPick={(_, index) => call("br_sw_frame", index)} />
+              <Choice options={indexOptions(frames)} value={String(frame)} tip="The frame that defines the move axis" disabled={running} onPick={(_, index) => call("br_sw_frame", index)} />
             </span>
           </Row>
         )}
-        <TextRow label="From" value={start} unit={byStep ? unit : "mm (shift from the current place)"} tip="The first value" disabled={running} onCommit={(text) => call("br_sw_edit", "start", text)} />
+        <TextRow label="From" value={start} unit={byStep ? unit : "mm (shift from the current position)"} tip="The first value" disabled={running} onCommit={(text) => call("br_sw_edit", "start", text)} />
         <TextRow label="To" value={stop} unit={unit} tip="The last value" disabled={running} onCommit={(text) => call("br_sw_edit", "stop", text)} />
         <TextRow label="Increment" value={step} unit={steps > 0 ? `${unit}, ${steps} steps` : unit} tip="The change from one step to the next" disabled={running} onCommit={(text) => call("br_sw_edit", "step", text)} />
       </Section>
@@ -533,12 +533,12 @@ export function SweepPage() {
         />
         {los && (
           <div className="task-nested">
-            <ChoiceRow label="Through" tip="The part that the line of sight passes through" options={indexOptions(objects)} value={String(object)} disabled={running} onPick={(_, index) => call("br_sw_object", index)} />
+            <ChoiceRow label="Through" tip="The part that the line of sight crosses" options={indexOptions(objects)} value={String(object)} disabled={running} onPick={(_, index) => call("br_sw_object", index)} />
             <TextRow
               label="Toward θ"
               value={losTheta}
-              unit="° (empty: from the foil to the object)"
-              tip="The polar angle of the line of sight; empty: from the foil to the object"
+              unit="° (leave blank for the foil-to-object direction)"
+              tip="The polar angle of the line of sight; a blank field uses the direction from the foil to the object"
               disabled={running}
               onCommit={(text) => call("br_sw_edit", "los_theta", text)}
             />
@@ -547,8 +547,8 @@ export function SweepPage() {
         )}
         <SweepCheck
           name="capture"
-          label="Power that the foil captures (least fraction per beam)"
-          tip={hasFoil ? "The least fraction of a beam's power that the active foil absorbs" : foilTip}
+          label="Power captured by the foil (minimum fraction per beam)"
+          tip={hasFoil ? "The minimum fraction of a beam's power that the active foil absorbs" : foilTip}
           checked={capture}
           disabled={running || !hasFoil}
           call={call}
@@ -559,16 +559,16 @@ export function SweepPage() {
       <ErrorText text={error} />
       <Buttons>
         <Button text="Sweep" primary disabled={running} tip="Check each step in the background" onClick={() => call("br_sw_start")} />
-        <Button text="Cancel" disabled={!running} tip="Stop the sweep and keep the steps checked so far" onClick={() => call("br_sw_cancel")} />
+        <Button text="Cancel" disabled={!running} tip="Stop the sweep and keep the steps already checked" onClick={() => call("br_sw_cancel")} />
       </Buttons>
       {running && <Progress done={done} total={total} />}
-      <Status running={running} progress={`step ${done} of ${total}`} stale={stale} staleText={`Out of date. ${brief}`} staleTip="The design or the settings changed since this sweep" text={status} />
+      <Status running={running} progress={`Step ${done} of ${total}`} stale={stale} staleText={`Out of date. ${brief}`} staleTip="The design or the settings changed since this sweep" text={status} />
     </>
   );
 }
 
 const TALIS_ROLES: Option[] = [
-  { value: "capture", text: "Capture: beams strike it" },
+  { value: "capture", text: "Capture" },
   { value: "hardware", text: "Check 3ω and 1ω clearance" },
   { value: "diagnostic", text: "Diagnostic: 3ω, and 10–25 mm from 1ω" },
   { value: "none", text: "Ignore" },
@@ -576,8 +576,8 @@ const TALIS_ROLES: Option[] = [
 
 const PIVOTS: Option[] = [
   { value: "tcc", text: "TCC" },
-  { value: "aim", text: "The aim point" },
-  { value: "max", text: "The farther of the two" },
+  { value: "aim", text: "Aim point" },
+  { value: "max", text: "TCC or aim point, whichever is farther" },
   { value: "point", text: "A point (x, y, z mm)" },
 ];
 
@@ -611,8 +611,8 @@ export function TalisPage() {
       </Section>
       <Section id="talis.tolerance" title="Rule tolerance" help="talis.tolerance">
         <Note text={`The checks use the clearance check's errors and ${sampling} sampling.`} />
-        <TextRow label="Tolerance" value={tolerance} unit="degrees (0: none)" tip="The rotation of the component off nominal, in the worst direction" disabled={running} onCommit={(text) => call("br_tl_edit", "tolerance", text)} />
-        <ChoiceRow label="Distance r from" tip="The point that the tolerance rotates the component about" options={PIVOTS} value={pivot} disabled={running} onPick={(value) => call("br_tl_pivot", value)} />
+        <TextRow label="Tolerance" value={tolerance} unit="degrees (0 disables)" tip="The rotation of the component off nominal, in the worst direction" disabled={running} onCommit={(text) => call("br_tl_edit", "tolerance", text)} />
+        <ChoiceRow label="Pivot for r" tip="The pivot of the tolerance rotation, from which r is measured" options={PIVOTS} value={pivot} disabled={running} onPick={(value) => call("br_tl_pivot", value)} />
         {pivot === "point" && <TextRow label="Pivot point" value={pivotPoint} unit="x, y, z (mm)" tip="In the chamber frame (TCC)" disabled={running} onCommit={(text) => call("br_tl_edit", "pivot_point", text)} />}
         <CheckRow label="1ω rules (NIF beams only)" tip="Also check the 1ω rules" checked={omega1} disabled={running} onToggle={(on) => call("br_tl_omega1", on)} />
         {omega1 && (
@@ -640,7 +640,7 @@ export function TalisPage() {
         <Button text="Run TaLIS checks" primary disabled={running} tip="Run the checks in the background" onClick={() => call("br_tl_start")} />
         <Button text="Cancel" disabled={!running} tip="Stop the checks" onClick={() => call("br_tl_cancel")} />
       </Buttons>
-      <Status running={running} progress={`checking… ${elapsed}`} stale={stale} staleText={`Out of date. ${brief}`} staleTip="The beams, target, or settings changed since this check" text={status} />
+      <Status running={running} progress={`Checking… ${elapsed}`} stale={stale} staleText={`Out of date. ${brief}`} staleTip="The beams, target, or settings changed since this check" text={status} />
     </>
   );
 }

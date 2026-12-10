@@ -39,10 +39,10 @@ const TALIS_TOLERANCE_NOTE =
 State of the TaLIS checks. The error stack and hardware sampling come from the
 [`ReviewState`](@ref).
 
-- `capture`: components that the beams are meant to strike, such as backlighter foils,
+- `capture`: components that are meant to intercept the beams, such as backlighter foils,
   capture surfaces, and a hohlraum wall.
 - `hardware`: other components checked for 3ω and 1ω clearance. Capture components are
-  also checked, for beams that strike elsewhere.
+  also checked, for beams that they do not intercept.
 - `diagnostics`: diagnostic hardware, checked for 3ω clearance and kept 10–25 mm from
   1ω light (the `diagnostics` keyword of `talis_check`).
 - `tolerance`: the rule tolerance (degrees).
@@ -227,7 +227,7 @@ function start_talis!(tl::TaLISState, rv::ReviewState, t::Target, beams::Abstrac
                       deliver = f -> f(), spawn::Bool = true)
     tl.running[] && return tl
     msg = isempty(beams) ? "no beams are enabled" :
-          isempty(tl.capture[]) ? "choose the capture components that the beams strike" : nothing
+          isempty(tl.capture[]) ? "choose the capture components that intercept the beams" : nothing
     msg === nothing || (tl.status[] = msg; return tl)
     kw = talis_kwargs(tl, rv)
     bs = collect(beams)

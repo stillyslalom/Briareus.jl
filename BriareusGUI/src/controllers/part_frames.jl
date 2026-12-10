@@ -353,7 +353,7 @@ The value of the number `key` of a placement step ([`step_numbers`](@ref)).
 function step_number(st::PlacementStep, key::Symbol)
     haskey(_STEP_COORDS, key) && return Float64(getfield(st, Symbol(_STEP_COORDS[key][1]))[_STEP_COORDS[key][2]])
     v = hasfield(typeof(st), key) ? getfield(st, key) : nothing
-    v isa Real || throw(ArgumentError("a $(step_kind(st)) step has no number $key"))
+    v isa Real || throw(ArgumentError("a $(step_kind(st)) step has no parameter $key"))
     return Float64(v)
 end
 

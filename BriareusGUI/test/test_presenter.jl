@@ -150,7 +150,7 @@ end
         P.br_triad_move("hohlraum", "move", 3, "0.25")
         @test P.br_triad_frame("hohlraum")[1:3] ≈ origin0 + [0, 0, 0.25] && occursin("by +0.25 mm along z of hohlraum", s.status[])
         # The triad axes choice applies to the drawn frame, preview, and move.
-        @test sh.shown["triadAxes"] == 0 && sh.shown["triadAxesLabels"] == ["Part", "Placed in", "Chamber"]
+        @test sh.shown["triadAxes"] == 0 && sh.shown["triadAxesLabels"] == ["Part", "Parent frame", "Chamber"]
         P.br_triad_axes(2)
         @test sh.shown["triadAxes"] == 2 && P.br_triad_preview("hohlraum", "move", 1, 0.1)["text"] == "+0.1 mm along x of tcc"
         P.br_triad_move("hohlraum", "move", 1, 0.1)

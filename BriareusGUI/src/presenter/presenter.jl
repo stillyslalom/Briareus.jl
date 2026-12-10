@@ -719,7 +719,7 @@ function _refresh_beam_props!(sh::Presenter, kind::Symbol, key)
     b = bs[idx[1]]
     p = beam_path(t, b)
     land = n.count > 1 ? "" : p.component === :missed ? "; misses the target" :
-           "; axis strikes " * _in_text(t, p.component)
+           "; axis intersects " * _in_text(t, p.component)
     spot = @sprintf("spot %.3g × %.3g mm (order %.3g), f/%.3g", b.spot.a, b.spot.b,
                     b.spot.order, b.fnumber)
     θ, φ = port_angles(b)
@@ -1060,7 +1060,7 @@ end
 
 _unit(u::Symbol) = u === :deg ? "°" : String(u)
 # A margin or distance; ±Inf means the rule found nothing to measure (no free edge, all
-# hardware downstream of the landing point).
+# hardware downstream of the intercept point).
 _val(x::Real, u::Symbol) = isfinite(x) ? @sprintf("%+.3f %s", x, _unit(u)) : x > 0 ? "n/a" : "–"
 _val0(x::Real, u::Symbol) = isfinite(x) ? @sprintf("%.3f %s", x, _unit(u)) : x > 0 ? "n/a" : "–"
 

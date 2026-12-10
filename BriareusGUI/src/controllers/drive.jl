@@ -836,7 +836,7 @@ the delivered power) that `Briareus.report` lists. The rows give each part's abs
 power and back-side (outside) loss in target order, named as in the model tree. Parts
 below `minor` × the delivered power are summed on one row. The last row is the residual,
 delivered less absorbed and clipped power, when it is not below that fraction. A positive
-residual is `missed`, light that strikes nothing. A negative residual is
+residual is `missed`, light that intersects no surface. A negative residual is
 `quadrature excess`, where the deposition quadrature counts more power than the beams
 deliver.
 """

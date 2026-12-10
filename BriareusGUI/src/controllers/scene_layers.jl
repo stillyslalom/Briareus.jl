@@ -720,7 +720,7 @@ function _beam_colors(sess::DesignSession)
 end
 
 # The beams as rays (each axis from its start to where it meets the target, with the aim
-# and landing points) and as volumes (each envelope cut where it meets the target).
+# and intercept points) and as volumes (each envelope cut where it meets the target).
 function _beams_layer(sess::DesignSession)
     t = sess.target.target[]
     bs = sess.beams.beams[]
@@ -737,7 +737,7 @@ function _beams_layer(sess::DesignSession)
         rays = SceneSegments(segs, repeat(cols; inner = 2))
         aims = ScenePoints([_point(p.aim) for p in paths], cols)
         landed = [p.component !== :missed for p in paths]
-        # landing markers just in front of the surface, so they do not show through it
+        # intercept markers just in front of the surface, so they do not show through it
         δ = 2e-3 * t.scale
         hp = ScenePoint[_point(p.stop - δ * normalize(p.stop - p.start)) for (p, l) in zip(paths, landed) if l]
         hits = ScenePoints(hp, cols[landed])
@@ -1144,7 +1144,7 @@ end
     selection_bounds(sess) -> Union{Nothing,Tuple{Vec3,Float64}}
 
 Return the center and radius of a sphere that bounds the selected components, or the aim
-and landing points of the selected beams. The result is `nothing` without a component or
+and intercept points of the selected beams. The result is `nothing` without a component or
 beam selection.
 """
 function selection_bounds(sess::DesignSession)

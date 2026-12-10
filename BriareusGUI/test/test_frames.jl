@@ -409,7 +409,7 @@ end
     @test set_sweep_step!(s, :shield, 2, :distance)
     d0 = step_number(ts.parts[][i].steps[2], :distance)
     @test sw.mode[] === :step && sw.start[] == d0 - 1 && sw.stop[] == d0 + 1 && sw.step[] == 0.25
-    @test !set_sweep_step!(s, :shield, 1, :distance) && occursin("no number distance", sw.error[])
+    @test !set_sweep_step!(s, :shield, 1, :distance) && occursin("no parameter distance", sw.error[])
     # the rigidly moved design against the design rebuilt with each value
     verts(t) = Dict(c.name => c.mesh.vertices for c in t.components if c.name in (:shield, :tab, :snout))
     function against_rebuilt(design, values, rebuild!)

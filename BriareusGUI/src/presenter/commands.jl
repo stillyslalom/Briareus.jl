@@ -659,7 +659,7 @@ function _step_rows(sess, i)
         if hasfield(typeof(st), :ref)
             opts, labels = _step_ref_options(sess, p, st)
             cur = something(st.ref, Symbol(""))
-            label = st isa Offset ? "Along the axes of" : st isa Roll ? "From the axes of" : "Frame"
+            label = st isa Offset ? "Offset frame" : st isa Roll ? "Reference frame" : "Frame"
             push!(rows, StepRow(k, "choice", "ref", label, "", "", join(labels, "|"),
                                 something(findfirst(==(cur), opts), 1) - 1))
         end
@@ -1441,7 +1441,7 @@ function _sweep_step_number!(sess, part::Symbol, k::Integer, j::Integer = 0)
     steps = sess.target.parts[][i].steps
     1 <= k <= length(steps) || return false
     nums = step_numbers(steps[k])
-    isempty(nums) && return (sess.sweep.error[] = "placement step $k has no number to sweep"; false)
+    isempty(nums) && return (sess.sweep.error[] = "placement step $k has no parameter to sweep"; false)
     return set_sweep_step!(sess, part, k, nums[clamp(j + 1, 1, length(nums))][1])
 end
 br_sw_step(i) = _with_shell(sh -> _sweep_step_number!(sh.sess, sweep_subject(sh.sess), Int(i) + 1))
@@ -1696,7 +1696,7 @@ end
 # The guided preparation of a CAD target (Target ▸ Prepare CAD target): the text of step
 # `step` (0, the STL parts and their pieces; 1, the suggested roles; 2, the curvature
 # fits of the parts with a role), and its action (split every part of several pieces;
-# detect again; give the suggested roles), which returns the new text of the step.
+# detect again; assign the suggested roles), which returns the new text of the step.
 function br_cad_prep(step)
     sh = current_presenter()
     sh === nothing && return ""
@@ -1712,7 +1712,7 @@ function br_cad_prep(step)
             return suggest_cad_roles(sess).text
         else
             pv = curvature_preview(sess)
-            isempty(pv) && return "No part has a role yet. Click Give the suggested roles."
+            isempty(pv) && return "No part has a role yet. Click Assign suggested roles."
             role(n) = (i = part_index(sess.target, n); i === nothing ? "" : String(part_role(sess.target.parts[][i])))
             return join((@sprintf("%-20s %-9s cylinders %d, cones %d, spheres %d, tori %d, %.0f%% flat", r.part,
                                   role(r.part), r.cylinders, r.cones, r.spheres, r.tori, 100 * r.flat) for r in pv), "\n")
@@ -1737,7 +1737,7 @@ function br_cad_prep_act(step)
         n > 0 && (sess.status[] = "split $n STL part$(n == 1 ? "" : "s") into their pieces")
     elseif k == 2
         failed = apply_cad_roles!(sess)
-        sess.status[] = isempty(failed) ? "gave the suggested roles" : "roles not given: " * join(failed, "; ")
+        sess.status[] = isempty(failed) ? "assigned the suggested roles" : "roles not assigned: " * join(failed, "; ")
     end
     return br_cad_prep(k)
 end

@@ -264,9 +264,9 @@ panes.
    `briareus design.briar`, opens either form and computes the results again on load.
 
    An opened design loads the CAD copies saved with it. When a source file has changed on
-   disk since the save, a dialog offers to read the changed files or keep the saved
+   disk since the save, a dialog offers to reload the changed files or keep the saved
    copies. Afterward, *Relink…* in the part properties points the part at another file,
-   and *Read from the file* loads it again from the source. Briareus loads session files
+   and *Reload from file* loads it again from the source. Briareus loads session files
    in the current format only. It rejects a file in another format version with an error
    that names the version found and the version supported, and it does not convert
    earlier formats.
@@ -293,7 +293,7 @@ panes.
    tab shows. The pane layout is not part of a session.
 
 Two further steps reuse the drive's view factors without computing them again. Compute ▸
-X-ray image along the view renders an x-ray image of the target, and the *Time* tab
+X-ray image from current view renders an x-ray image of the target, and the *Time* tab
 solves the drive through a pulse.
 
 ![An x-ray image of the hohlraum seen through its top entrance hole, 20° off the axis, in the X-Ray Image plot tab, docked beside the 3D view with the beams drawn as volumes.](assets/gui/xray.png)
@@ -523,7 +523,7 @@ below).
 concentric with an axis, a distance from a point, facing a point, being parallel to an
 axis, a roll from a direction, and relative offsets and rotations. The heading of each
 step names what it fixes, and its buttons move the step earlier or later, remove it, or
-sweep one of its numbers.
+sweep one of its parameters.
 
 The page rejects a step that undoes an earlier one and names both steps
 ([`placement_report`](@ref)). The placement fields supply the degrees of freedom that no
@@ -569,8 +569,8 @@ The *Role* of a part marks it for the analyses and leaves the part name unchange
   (`fit_sphere`) replaces the capsule, so a fill tube does not count.
 - *Backlighter foil* marks a flat part or a mesh as a foil.
 - *Wall* marks a re-emitting cavity surface. The surface enters the drive history's wall
-  temperature, and the clearance and TaLIS checks treat it as a surface that the beams
-  strike, as they treat a hohlraum part's wall.
+  temperature, and the clearance and TaLIS checks treat it as a surface that intercepts
+  the beams, as they treat a hohlraum part's wall.
 - *Thin film* leaves the part out of the drive cavity (see CAD workspaces and large
   targets below).
 
@@ -578,7 +578,7 @@ Any number of parts can be foils or walls. Choose the *active foil* with *Active
 the Drive page, or with the check box in the part properties, which appears when there
 are two or more foils. The drive and the optimization use the spot statistics, map, and
 objective of the active foil, and the sweep checks its line of sight and captured power.
-The clearance and TaLIS checks treat every foil as a surface that the beams strike. The
+The clearance and TaLIS checks treat every foil as a surface that intercepts the beams. The
 model tree marks every foil and, when there are several, the active one.
 
 #### User frames
@@ -617,7 +617,7 @@ the frame of the active foil, and *Look along beam* views the target from the be
 
 Beams belong to groups, as in VisRad's clusters. The group of a beam is its cone by
 default, or any named set such as "backlighter". Move beams to a group with *Move* in
-the *Group* section of the beam properties, or with *Move to a new group…* in the
+the *Group* section of the beam properties, or with *Move to group…* in the
 right-click menu of the tree. A group is edited, switched, and optimized as a unit, and
 its members keep their cone for the laser–plasma models.
 
@@ -633,7 +633,7 @@ the quad ([`GroupPointing`](@ref)'s `unit = :quad`).
 The beams of a quad with equal values therefore share one aim point, which matches the
 aim of the unsplit quad to under a micron. The mean of the four ports of a quad matches
 the quad port to 0.004°. Measured in the azimuth of each beam instead, the aims of a
-23.5° quad would land 0.2 mm apart per mm of aim r. The cone and quad rows, the 192-beam
+23.5° quad would lie 0.2 mm apart per mm of aim r. The cone and quad rows, the 192-beam
 preset, and the per-cone or per-quad optimizer all keep one aim point per quad, so point
 the beams of a quad apart only from their individual rows.
 
@@ -681,7 +681,7 @@ and *Fit selection* frame the target or the selection. *Look from ▾* lists vie
 selected beam's port, along each diagnostic line of sight, and from a port at typed
 angles θ and φ. *Cutaway* switches the cut on and off, and the ▾ beside it lists
 the cut settings. *Beams ▾* sets the beam style, drawn length, beam coloring, and 1ω
-contour, *Color ▾* sets the target coloring, and *Picture* saves the view as a PNG
+contour, *Color ▾* sets the target coloring, and *Save image* saves the view as a PNG
 image, as File ▸ Save view as image does.
 
 The view cube turns with the camera. A click on the middle of a face looks straight at
@@ -720,7 +720,7 @@ diagnostic overlay* in the *Look from ▾* menu removes the outline and the imag
 #### Placement triad
 
 The placement triad moves a part, assembly, or user frame in the 3D view, along the axes
-of its parent frame (Properties ▸ *Placed in*). To show it, select the part
+of its parent frame (Properties ▸ *Parent frame*). To show it, select the part
 and press G, choose *Move with triad* in the right-click menu, or press *Move with triad*
 in the heading of the Placement section. A selected piece or window moves its part.
 Selecting a part does not show the triad. A bar over the view names the moved part, and
@@ -760,8 +760,8 @@ offset, and the rotation about a line of sight. A plane can also come from the g
 
 - *Through* the selected component places the point at the component centroid and, for a
   flat component such as a window, foil, or disk, uses its mean normal.
-- *Facing it*, under *Line of sight*, turns the normal toward a direction, either a beam
-  port picked from the list or typed θ, φ.
+- *Perpendicular to line of sight*, under *Line of sight*, points the normal toward a
+  direction, either a beam port picked from the list or typed θ, φ.
 - *Containing the line of sight* lays the plane along the line from TCC, or from the
   centroid of the selected component, toward that direction, turned about the line by the
   *Rotation* slider. At 0° the plane is vertical, and at 90° it contains the horizontal
@@ -796,7 +796,7 @@ a design imported from a VisRad workspace that saves its laser deposition, the c
 *Absorbed laser, Briareus − VisRad* shows the absorbed-intensity difference on a
 diverging scale. The VisRad values are resampled onto the mesh of the window.
 
-The Drive tab of such a design adds an *Against VisRad* table, which lists per object the
+The Drive tab of such a design adds a *VisRad comparison* table, which lists per object the
 absorbed laser power from both codes and the area-weighted rms, largest difference, and
 correlation of the absorbed flux. These are the laser rows of [`compare_visrad`](@ref),
 with VisRad resampled ([`visrad_residuals`](@ref)).
@@ -835,8 +835,8 @@ view state. In a browser, the plot window is a pop-up window, which a pop-up blo
 stop. In the desktop application, the plot windows reopen at the next start where they
 were left.
 
-Compute ▸ X-ray image along the view (`xray_image!`) renders the x-ray image, and
-*Render along the 3D view* in the image's View menu renders it again for the current
+Compute ▸ X-ray image from current view (`xray_image!`) renders the x-ray image, and
+*Render from current view* in the image's View menu renders it again for the current
 view. The image keeps the framing of the 3D view and passes through transparent
 apertures, so a hohlraum is imaged inside through its entrance holes. The image updates
 with the drive as beams are edited.
@@ -846,7 +846,7 @@ with the drive as beams are edited.
 The bottom pane holds the *Beams* tab and the results tabs: Drive, Time, Diagnostics,
 Optimization, Clearance, Sweep, and TaLIS. The Properties page of each analysis, shown by
 its row in the model tree or by its Compute command, holds its settings and run buttons.
-The results tab holds the tables of its latest result and shows *Inputs changed since*
+The results tab holds the tables of its latest result and shows *Out of date*
 when the design or a setting has changed. Compute ▸ Drive and Compute ▸ Drive history
 open the bottom pane at their tab.
 
@@ -1004,7 +1004,7 @@ closest beam per component and then every pair, with rows colored pass, review, 
 
 The Clearance page also maps the shot keep-outs onto a sphere centered at target chamber
 center ([`corridor_map`](@ref)) with a configurable radius. The sphere is blue where 3ω
-light crosses it, vermilion in 1ω light, and purple in the line of sight of a ticked
+light crosses it, vermilion in 1ω light, and purple in the line of sight of a selected
 diagnostic. The open region, where new hardware such as stalks and shields fits, is
 green, or yellow where its margin is below the tight threshold of the TaLIS page. The map
 uses the errors of the clearance check and the rule tolerance of the TaLIS checks, and a
@@ -1022,7 +1022,7 @@ Where every line of light that reaches a sample, through the focal spot and with
 f-cone, meets a part on the way from the lens, that beam does not keep the sample out.
 Where no keep-out remains, the sample is drawn gray, and the status line gives the share
 of the surface where the target shadows a keep-out and the share it leaves open. The map
-is marked out of date when the beams, ticked diagnostics, target, or settings change,
+is marked out of date when the beams, selected diagnostics, target, or settings change,
 and the session does not save it.
 
 #### Sweep tab
@@ -1045,10 +1045,10 @@ pairs, the line of sight, and the captured power. *Chart* opens the Placement Sw
 tab, which plots the minimum clearance and the blocked fraction of the line of sight
 against the shift.
 
-Instead of a shift, the sweep can step a number in one of the placement steps of the
-part, such as a distance, angle, or coordinate, set with *Sweep…* on the step
-heading. Every part whose frame changes, including the parts facing it, then moves
-rigidly with it at each value. A click on the chart or a row selects a step, drawn as an
+Instead of a shift, the sweep can step a parameter of one of the part's placement steps,
+such as a distance, angle, or coordinate, set with *Sweep…* on the step heading. Every
+part whose frame changes, including the parts facing it, then moves rigidly with it at
+each value. A click on the chart or a row selects a step, drawn as an
 orange ghost of the moved parts beside the design. *Apply step*, or a double click on a
 row, moves the part there as a single undoable edit, with the re-optimized pointing when
 the sweep re-optimized. The sweep is marked out of date when the design or a setting it

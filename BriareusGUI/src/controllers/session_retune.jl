@@ -291,7 +291,7 @@ scenario, which must be current, and with the drive's spot radius and the active
 or a uniform drive (`:uniform`), at the reference level or at `level` (TW/mm², as in
 `retune_pulses`).
 
-With `load`, the beams then fire the new pulses, which become the Time panel pulses (as
+With `load`, the retune loads the new pulses into the session as the Time panel pulses (as
 [`load_pulses!`](@ref) of `out`, before the CSV rounding). Undo reverts this edit. The
 disabled beams are the beams that the shot loses. When the drive has a radiation model,
 the retune keeps the observed surface's drive constant: a capsule's modes or a flat
@@ -353,7 +353,7 @@ function retune_to_reference!(sess::DesignSession, table::AbstractString, out::A
                               reference_by = _pulse_key(beams, pulses), nodes, beams, enabled,
                               table = (; cluster = copy(bt.cluster[]), colors = cluster_colors(bt)),
                               before = v.before, after = v.after, reference = v.reference)
-        # The beams fire the new pulses if the table beams did not change during the run.
+        # The session loads the new pulses if the table beams did not change during the run.
         loaded = load && length(bt.beams[]) == length(beams) &&
                  all(b -> haskey(v.pulses, Briareus.GUIAPI.beam_key(by)(b)), bt.beams[])
         loaded && _set_pulses!(sess, _table_pulses(v.pulses, by, basename(out); unit))
@@ -379,7 +379,7 @@ function retune_to_reference!(sess::DesignSession, table::AbstractString, out::A
                                           rms(v.reference), Δ(v.before), Δ(v.after), basename(out))
         end
         sess.status[] = "wrote the retuned pulses to " * basename(out) *
-                        (loaded ? "; the beams fire them (Undo takes them back)" : "")
+                        (loaded ? "; loaded them into the session (Undo restores the previous pulses)" : "")
     end)
     return sess
 end

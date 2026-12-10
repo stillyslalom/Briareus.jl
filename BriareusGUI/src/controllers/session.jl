@@ -160,7 +160,7 @@ function Base.show(io::IO, s::DesignSession)
 end
 
 # The checks' default roles for the components of `t`, from the parts'
-# roles (walls, the observed surface and the foils are where the beams land).
+# roles (walls, the observed surface, and the foils intercept the beams).
 function _default_selections!(sess::DesignSession, t::Target)
     l = _landing(sess.target, t)
     default_selection!(sess.review, t; l.lands_on)

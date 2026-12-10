@@ -77,7 +77,7 @@ function ResultBar({ summary, help, stale, children }: { summary: string; help: 
       <strong>{summary}</strong>
       <Info topic={help} />
       <span className="results-bar-fill" />
-      {stale && <span className="warning-text" title="The design or the settings changed since this result">Inputs changed since</span>}
+      {stale && <span className="warning-text" title="The design or the settings changed since this result">Out of date</span>}
       {children}
     </div>
   );
@@ -204,14 +204,14 @@ export function DriveResults({ dock }: { dock: DockviewApi }) {
             columns={[
               { head: "Absorbed by", cell: (row) => row.name },
               { head: "Power (TW)", cell: (row) => row.power },
-              { head: "Of delivered", cell: (row) => row.percent },
+              { head: "Share of delivered", cell: (row) => row.percent },
             ]}
             rows={powers}
             rowKey={(row) => row.name}
           />
         </Block>
         {visrad.length > 0 && (
-          <Block title="Against VisRad">
+          <Block title="VisRad comparison">
             <p className="muted">Absorbed power (TW); flux by element</p>
             <Table columns={VISRAD_COLUMNS} rows={visrad} rowKey={(row) => row.object} />
           </Block>
@@ -307,7 +307,7 @@ export function ClearanceResults({ dock }: { dock: DockviewApi }) {
       <ul className="results-list">
         {worst.map((row) => (
           <li key={row.component} className={statusClass(row.status)}>
-            {row.component}: {row.beam}; {row.worst === "–" ? "no hardware point before the landing" : `clearance ${row.worst} mm (nominal ${row.nominal} mm)`}; {row.power} TW; {row.status}
+            {row.component}: {row.beam}; {row.worst === "–" ? "no hardware point before the intercept" : `clearance ${row.worst} mm (nominal ${row.nominal} mm)`}; {row.power} TW; {row.status}
           </li>
         ))}
       </ul>
@@ -353,7 +353,7 @@ export function SweepResults({ dock }: { dock: DockviewApi }) {
   return (
     <div className="results">
       <ResultBar summary={title} help="sweep.results" stale={stale}>
-        <Button text="Chart" tip="Open the chart of the least clearance against the step as a plot tab" onClick={() => openPlot(dock, "sweep_chart")} />
+        <Button text="Chart" tip="Open the chart of minimum clearance against step as a plot tab" onClick={() => openPlot(dock, "sweep_chart")} />
         <Button text="Apply step" disabled={!applicable} tip="Move the part to the selected step as a single undoable edit" onClick={() => call("br_sw_apply", selected)} />
       </ResultBar>
       {running && <progress className="task-progress" value={done} max={Math.max(1, total)} />}

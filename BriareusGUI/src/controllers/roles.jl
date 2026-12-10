@@ -337,8 +337,8 @@ end
 
 Return the components of `t` that belong to a backlighter foil, active or not. These are
 the components of each part with the foil role, and VisRad part components carry the
-part name as a prefix. The clearance and TaLIS checks treat them as surfaces that the
-beams strike.
+part name as a prefix. The clearance and TaLIS checks treat them as surfaces that
+intercept the beams.
 """
 foil_components(ts::TargetSetup, t::Target = ts.target[]) = _held_components(ts, t, p -> p.foil, ())
 
@@ -376,10 +376,10 @@ function _held_components(ts::TargetSetup, t::Target, holds, named)
     return out
 end
 
-# The surfaces the clearance check lands the beams on by default (`lands_on`: walls, the
-# observed surface, the foils) and those the TaLIS check leaves out (`observed`), as part
-# and component names of `t` (the checks list parts: the parts of the wall and observed
-# components join them; the foils by component).
+# The default surfaces that intercept the beams in the clearance check (`lands_on`, which
+# lists walls, the observed surface, and foils) and the surfaces that the TaLIS check
+# excludes (`observed`), as part and component names of `t` (the checks list parts: the
+# parts of the wall and observed components join them; the foils by component).
 function _landing(ts::TargetSetup, t::Target = ts.target[])
     obs = _with_parts(t, observed_components(ts, t))
     # The caps of a hohlraum part hold the wall role for the drive, but the checks keep

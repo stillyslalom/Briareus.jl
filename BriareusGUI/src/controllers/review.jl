@@ -27,8 +27,8 @@ const REVIEW_VIEWS = (:clearance, :talis)
 
 State of the clearance check.
 
-- `targets`: components that the beams should strike. Hardware beyond the point where a
-  beam strikes its target is not checked.
+- `targets`: components that should intercept the beams. Hardware beyond a beam's
+  intercept with its target is not checked.
 - `hardware`: checked components.
 - `peak_fraction`: envelope contour, as a fraction of each spot's peak.
 - `wings`: whether to include the clearance-only `nif_wings` far field.
@@ -95,8 +95,8 @@ end
 """
     default_selection!(rv::ReviewState, t::Target; lands_on = ())
 
-Choose the beam targets and hardware among a target's components. The beams strike the
-surfaces named in `lands_on`. A session passes the parts with the wall, observed, and
+Choose the beam targets and hardware among a target's components. The surfaces listed in
+`lands_on` intercept the beams. A session passes the parts with the wall, observed, and
 foil roles, such as the wall and capsule of a hohlraum and every backlighter foil. All
 other components, such as LEH caps, closed diagnostic windows, and a main-target sphere,
 are checked as hardware. Components with an earlier selection keep their roles, and new
@@ -192,7 +192,7 @@ function start_clearance!(rv::ReviewState, t::Target, beams::AbstractVector;
                           deliver = f -> f(), spawn::Bool = true, batch::Integer = review_batch())
     rv.running[] && return rv
     msg = isempty(beams) ? "no beams are enabled" :
-          isempty(rv.targets[]) ? "choose the components that the beams strike" :
+          isempty(rv.targets[]) ? "choose the components that intercept the beams" :
           isempty(rv.hardware[]) ? "choose hardware to check" : nothing
     msg === nothing || (rv.status[] = msg; return rv)
     kw = clearance_kwargs(rv)
@@ -296,8 +296,8 @@ end
     review_stale(rv::ReviewState, target, beams) -> Bool
 
 Whether anything the last check depends on changed since: the target, the enabled
-beams, or any setting (`clearance_kwargs`: landing targets and hardware, contour,
-wings, error stack, sampling).
+beams, or any `clearance_kwargs` setting, such as the beam targets, hardware, contour,
+wings, error stack, or sampling.
 """
 function review_stale(rv::ReviewState, t::Target, beams::AbstractVector)
     inp = rv.inputs[]

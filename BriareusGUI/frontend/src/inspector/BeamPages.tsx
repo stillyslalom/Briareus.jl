@@ -62,7 +62,7 @@ export function TargetPage() {
 }
 
 const BEAM_STYLES: Option[] = [
-  { value: "rays", text: "Rays (axis to landing)" },
+  { value: "rays", text: "Rays (axis to intercept)" },
   { value: "volumes", text: "Volumes (envelope)" },
   { value: "off", text: "Hidden" },
 ];
@@ -131,7 +131,7 @@ export function BeamsPage() {
       </Section>
       <Section id="beams.display" title="Display" help="beams.display">
         <ChoiceRow label="Draw beams as" tip="Draw the beams as rays or volumes, or hide them; calculations are unaffected" options={BEAM_STYLES} value={style} onPick={(value) => call("br_beam_style", value)} />
-        <ChoiceRow label="Color beams by" tip="By cone, by status in the latest check, or by outage tier" options={BEAM_COLORS} value={color} onPick={(value) => call("br_beam_color", value)} />
+        <ChoiceRow label="Color beams by" tip="Cone, status in the latest check, or outage tier" options={BEAM_COLORS} value={color} onPick={(value) => call("br_beam_color", value)} />
         <TextRow label="Drawn length" value={length} unit="mm before the aim" tip="Leave empty for an automatic length" onCommit={(text) => call("br_beam_length", text)} />
       </Section>
       <Section id="beams.outages" title="Outages">
@@ -171,7 +171,7 @@ function LightMatrix({ matrix, live, mixedOn, selection, call }: { matrix: strin
           ? harmonic === 2
             ? mixedOn
               ? "Some of these beams are off"
-              : "The beams fire"
+              : "The beams are on"
             : `${name} light in the drive`
           : harmonic === 2
             ? "Draw the beams (drawing only)"
@@ -268,7 +268,7 @@ export function BeamPage() {
   const merge = useProperty("bnMerge") ?? 0;
   const error = useProperty("beamsError") ?? "";
   const edit = (field: string) => (text: string) => call("br_edit_node", field, text);
-  const aimTip = `In ${aimLabel}. The box shows the mean aim.`;
+  const aimTip = `In ${aimLabel}; the value is the mean over the selected beams`;
   const perQuad = powerUnit === "quad";
   return (
     <>
@@ -280,7 +280,7 @@ export function BeamPage() {
         <TextRow label="Aim z" value={z} unit={mirrored ? "mm, mirrored below TCC" : "mm"} tip="The aim along the hohlraum axis, mirrored for the lower beams" onCommit={edit("z")} />
         <TextRow label="Aim r" value={r} unit="mm toward the port azimuth" tip="The radial aim offset in the port azimuth (on NIF, the quad's azimuth)" onCommit={edit("r")} />
         <TextRow label="Tangential offset" value={phi} unit="mm, counterclockwise" tip="The aim offset across that azimuth" onCommit={edit("phi")} />
-        <TextRow label="Defocus" value={defocus} unit="mm (+: beyond the aim)" tip="Best focus lies this far beyond the aim point" onCommit={edit("defocus")} />
+        <TextRow label="Defocus" value={defocus} unit="mm, + beyond the aim" tip="The distance from the aim point to best focus; positive values place focus beyond the aim" onCommit={edit("defocus")} />
         <TextRow label="Power" value={power} unit={perQuad ? "TW per quad" : "TW per beam"} tip={perQuad ? "The 3ω power of each selected quad, shared by its beams" : "The 3ω power of each selected beam"} onCommit={edit("power")} />
       </Section>
       <Section id="beam.aim" title="Aim point" help="beams.aim">
@@ -289,7 +289,7 @@ export function BeamPage() {
           tip="The frame of the aim point; the beams move with this frame"
           options={indexOptions(aimChoices)}
           value={String(aimFrame)}
-          placeholder="(several)"
+          placeholder="(mixed)"
           onPick={(_, index) => call("br_aim_frame", index)}
         />
         <TextRow label="x" value={aimX} unit="mm" tip={aimTip} onCommit={edit("aim_x")} />
@@ -307,7 +307,7 @@ export function BeamPage() {
         <Section id="beam.quads" title="Quads" help="beams.quad">
           <Buttons>
             {split > 0 && <Button text={split === 1 ? "Split into beams" : `Split ${split} quads into beams`} tip="Four beams per quad, each from a separate port" onClick={() => call("br_split_quads", "")} />}
-            {merge > 0 && <Button text={merge === 1 ? "Merge into quad" : `Merge into ${merge} quads`} tip="One beam per quad again" onClick={() => call("br_merge_quads", "")} />}
+            {merge > 0 && <Button text={merge === 1 ? "Merge into quad" : `Merge into ${merge} quads`} tip="Restore one beam per quad" onClick={() => call("br_merge_quads", "")} />}
           </Buttons>
         </Section>
       )}

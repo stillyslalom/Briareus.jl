@@ -5,9 +5,9 @@
 # uses no GL.
 
 """
-Ways the viewer draws beams: `:off`, `:rays` (each beam's axis from its start to where
-it lands, the aim point marked) and `:volumes` (the beam envelope, cut where its edge
-rays meet the target).
+Beam drawing styles for the viewer. `:off` hides the beams, and `:rays` draws each beam's
+axis from its start to its intercept with the target, with the aim point marked.
+`:volumes` draws the beam envelope, cut where its edge rays meet the target.
 """
 const BEAM_STYLES = (:off, :rays, :volumes)
 
@@ -21,7 +21,7 @@ A beam axis in the viewer.
 - `focus`: the best-focus point.
 - `stop`: where the axis meets the first opaque surface, or `length` mm past the aim
   when it meets none.
-- `component`: the name of the component that the axis strikes, or `:missed` when there
+- `component`: the name of the component that the axis intersects, or `:missed` when there
   is none.
 """
 struct BeamPath
