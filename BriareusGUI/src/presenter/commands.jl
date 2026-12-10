@@ -482,8 +482,21 @@ function _frame_label(f::Symbol, ts = (sh = current_presenter(); sh === nothing 
         p !== nothing && p.kind === :assembly && return "Assembly: " * s
         return "Part: " * s
     end
+    return _piece_frame_label(s, i)
+end
+# Format a piece frame's name, such as "frustraum ▸ bottom LEH and cap" for
+# `frustraum.leh_bottom`. `i` is the index of the dot.
+function _piece_frame_label(s::AbstractString, i::Integer)
     piece = s[i+1:end]
     return s[1:i-1] * " ▸ " * get(_PIECE_FRAME_LABELS, piece, replace(piece, "_" => " "))
+end
+# Format a frame name for the Frame column in the Beams tab. The name is "chamber", a part
+# name, or a piece frame name as formatted by `_frame_label`.
+function _frame_column_label(f::Symbol)
+    f === :tcc && return "chamber"
+    s = String(f)
+    i = findfirst('.', s)
+    return i === nothing ? s : _piece_frame_label(s, i)
 end
 const _PIECE_FRAME_LABELS = Dict("leh_top" => "top LEH and cap", "leh_bottom" => "bottom LEH and cap")
 # A part's frame and its pieces' (`piece_frame_defs`), in order.
@@ -1587,7 +1600,7 @@ function br_cut_through_selected()
         v = sh.sess.view
         cut_through_component!(v, sh.sess.target.target[], name)
         Controllers._assign!(v.cutaway, true)
-        sh.sess.status[] = "cut plane through $(component_label(name))" *
+        sh.sess.status[] = "cut plane through $(component_text(sh.sess.target.target[], name))" *
                            (v.cut_line[] == (0.0, 0.0, 0.0) ? "" : ", containing the line of sight")
     end
 end
@@ -1679,14 +1692,14 @@ function br_cad_prep(step)
     try
         if k == 0
             rows = cad_prep_rows(sess.target)
-            isempty(rows) && return "No STL part: Insert ▸ Mesh from STL file adds one."
+            isempty(rows) && return "No STL part yet. Choose Insert ▸ Mesh from STL file… to add one."
             return join((@sprintf("%-24s %-24s %7d facets  %d piece%s", r.name, r.file, r.facets, r.pieces,
                                   r.pieces == 1 ? "" : "s") for r in rows), "\n")
         elseif k == 1
             return suggest_cad_roles(sess).text
         else
             pv = curvature_preview(sess)
-            isempty(pv) && return "No part has a role yet: give the suggested roles."
+            isempty(pv) && return "No part has a role yet. Click Give the suggested roles."
             role(n) = (i = part_index(sess.target, n); i === nothing ? "" : String(part_role(sess.target.parts[][i])))
             return join((@sprintf("%-20s %-9s cylinders %d, cones %d, spheres %d, tori %d, %.0f%% flat", r.part,
                                   role(r.part), r.cylinders, r.cones, r.spheres, r.tori, 100 * r.flat) for r in pv), "\n")

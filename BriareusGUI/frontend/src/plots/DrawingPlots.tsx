@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useProperty, useSession } from "../session/session";
 import type { PlotView } from "./catalog";
-import { CORRIDOR_COLORS, corridorLayout, parseDrawing, portLayout, sliceLayout, tierColor, type CorridorDrawing, type OutageRow, type PortMark, type SliceDrawing } from "./drawings";
+import { CORRIDOR_COLORS, corridorLayout, parseDrawing, portLayout, sliceLayout, tierColor, type CorridorDrawing, type OutageRow, type PortDrawing, type SliceDrawing } from "./drawings";
 import { DRAWING_INK, svgOfElement } from "./exports";
 import type { PlotActions, PlotStatus } from "./PlotChrome";
 
@@ -26,9 +26,12 @@ export function useSize<T extends HTMLElement>(): [RefObject<T | null>, { width:
   useLayoutEffect(() => {
     const element = ref.current;
     if (element === null) return;
+    // The drawing size excludes the element's padding.
     const measure = () => {
-      const box = element.getBoundingClientRect();
-      setSize((before) => (before.width === box.width && before.height === box.height ? before : { width: box.width, height: box.height }));
+      const style = getComputedStyle(element);
+      const width = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const height = element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      setSize((before) => (before.width === width && before.height === height ? before : { width, height }));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -168,14 +171,17 @@ export function CorridorPlot({ actions, report, empty }: PlotBodyProps) {
 
 export function PortMapPlot({ actions, report, empty }: PlotBodyProps) {
   const session = useSession();
-  const marks = parseDrawing<PortMark[]>(useProperty("roePorts"));
+  const ports = parseDrawing<PortDrawing>(useProperty("roePorts"));
+  const marks = ports?.marks ?? null;
   const text = useProperty("roeText") ?? "";
   const outage = useProperty("roeOutageText") ?? "";
   const scores = parseDrawing<OutageRow[]>(useProperty("roeOutageRows")) ?? [];
   const [box, size] = useSize<HTMLDivElement>();
   const svg = useRef<SVGSVGElement | null>(null);
   const [hover, setHover] = useState("");
-  useReport(report, text, text.endsWith("(out of date)"));
+  // The scan summary has several lines, so it is shown above the map, not in the title.
+  const stale = text.endsWith("(out of date)");
+  useReport(report, "", stale);
   useLayoutEffect(() => {
     actions.current = {
       svg: () => (svg.current === null ? null : svgOfElement(svg.current)),
@@ -185,7 +191,8 @@ export function PortMapPlot({ actions, report, empty }: PlotBodyProps) {
   });
   const layout = marks !== null ? portLayout(marks, size.width, size.height) : null;
   return (
-    <div className="plot-column">
+    <div className="plot-column port-map">
+      {marks !== null && text !== "" && <div className="plot-summary">{stale ? text.slice(0, -" (out of date)".length) : text}</div>}
       <div className="plot-drawing" ref={box}>
         <Frame shown={marks !== null} empty={empty}>
           {layout !== null && layout.width >= 100 && (
@@ -196,7 +203,7 @@ export function PortMapPlot({ actions, report, empty }: PlotBodyProps) {
                 ))}
               </g>
               {layout.notes.map((note) => (
-                <text key={note.text} x={note.x} y={note.y} fill={DRAWING_INK} fontSize={11}>
+                <text key={note.text} x={note.x} y={note.y} fill={DRAWING_INK} fontSize={11} textAnchor="middle">
                   {note.text}
                 </text>
               ))}
@@ -222,9 +229,24 @@ export function PortMapPlot({ actions, report, empty }: PlotBodyProps) {
           )}
         </Frame>
       </div>
-      {marks !== null && <div className="plot-note">{hover !== "" ? hover : outage !== "" ? outage : "Click a mark to add it to a hypothetical outage, or to remove it."}</div>}
+      {ports !== null && (
+        <div className="plot-legend port-legend">
+          {ports.legend.tiers.map((entry) => (
+            <span key={entry.tier}>
+              <i className="tier-swatch" style={{ background: tierColor(entry.tier) }} />
+              {entry.label}
+            </span>
+          ))}
+          {ports.legend.notes.map((note) => (
+            <span key={note} className="legend-note">
+              {note}
+            </span>
+          ))}
+        </div>
+      )}
+      {marks !== null && <div className="plot-note">{hover !== "" ? hover : outage !== "" ? outage : "Click a disk to add it to the hypothetical outage, and click it again to remove it."}</div>}
       {marks !== null && scores.length > 0 && (
-        <div className="outage-scores" title="The picked units' scores against every criterion of the scan; bold: the criterion that sets the tier">
+        <div className="outage-scores" title="Picked-unit scores for each criterion; the outage tier is set by the criterion in bold">
           <table className="result-table">
             <thead>
               <tr>

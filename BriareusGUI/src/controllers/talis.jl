@@ -409,9 +409,9 @@ the center `p`, `q` and the half side. `hardware` holds the hardware cross-secti
 numbers per segment, and `caliper` holds the two ends of the shortest distance, whose
 length is `distance` and whose label is `distance_text`. `bar` is the length of a scale
 bar that fits in a quarter of the region, 1, 2, or 5 times a power of ten, and `bar_text`
-is its label. `caption` is [`slice_text`](@ref).
+is its label. `caption` is [`slice_text`](@ref), with the part labeled as in target `t`.
 """
-function slice_drawing(sl)
+function slice_drawing(sl, t = nothing)
     sq(s) = Float64[s.center..., s.half]
     span = (sl.window[2] - sl.window[1]) / 4
     bar = exp10(floor(log10(span)))
@@ -420,17 +420,20 @@ function slice_drawing(sl)
             hardware = Float64[x for (u, v) in sl.hardware for x in (u..., v...)],
             caliper = Float64[sl.caliper[1]..., sl.caliper[2]...], distance = Float64(sl.distance),
             distance_text = @sprintf("%.3f mm", sl.distance), bar, bar_text = @sprintf("%g mm", bar),
-            caption = slice_text(sl))
+            caption = slice_text(sl, t))
 end
 
 """
-    slice_text(slice) -> String
+    slice_text(slice, t = nothing) -> String
 
 The caption of the slice of the TaLIS tab: the beam and part, the worst-case 1ω margin, the
-axial station of the plane and the focus offset at which the footprint is closest.
+axial station of the plane and the focus offset at which the footprint is closest. With
+target `t`, the part is labeled by [`component_text`](@ref).
 """
-slice_text(sl) = @sprintf("%s / %s: 1ω margin %+.3f mm, in the plane %.2f mm past the 3ω focus (focus %+g mm)",
-                          sl.beam, component_label(sl.component), sl.margin, sl.s_star, sl.focus_shift)
+slice_text(sl, t = nothing) =
+    @sprintf("%s / %s: 1ω margin %+.3f mm, in the plane %.2f mm past the 3ω focus (focus %+g mm)", sl.beam,
+             t === nothing ? component_label(sl.component) : component_text(t, sl.component), sl.margin, sl.s_star,
+             sl.focus_shift)
 
 """
     pinch_approaches(tl::TaLISState, part; threshold = 1.0) -> Vector{Omega1Approach}
@@ -660,7 +663,7 @@ function talis_brief(tl::TaLISState)
     nf = count(x -> x.status === :fail, r.rows)
     nr = count(x -> x.status === :review, r.rows)
     nb = length(unique(x.beam for x in r.rows if x.rule !== :tas_stay_in))
-    return @sprintf("%d beams, %d checks: %d fail, %d review", nb, length(r.rows), nf, nr)
+    return string(counted(nb, "beam"), ", ", counted(length(r.rows), "check"), ": ", nf, " fail, ", nr, " review")
 end
 
 """

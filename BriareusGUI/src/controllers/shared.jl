@@ -68,6 +68,16 @@ function _parse_number(str::AbstractString, what::AbstractString; positive::Bool
 end
 _parse_number(x::Real, what::AbstractString; kwargs...) = _parse_number(string(x), what; kwargs...)
 
+"""
+    counted(n, word, plural = word * "s") -> String
+
+Format count `n` with `word` in the singular or with `plural`, as in "1 beam" and
+"3 beams". Pass `plural` for an irregular plural: `counted(2, "line of sight", "lines of
+sight")` returns "2 lines of sight".
+"""
+counted(n::Integer, word::AbstractString, plural::AbstractString = word * "s") =
+    string(n, " ", n == 1 ? word : plural)
+
 # Flux in TW/mm² as W/cm² text.
 _wcm2(x::Real) = @sprintf("%.3g", to_Wcm2(x))
 

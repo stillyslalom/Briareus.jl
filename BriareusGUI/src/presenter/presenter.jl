@@ -369,7 +369,7 @@ function _refresh_view!(sh::Presenter)
     _set!(sh, "roeText", rs.status[] * (roe_stale(sh.sess) ? " (out of date)" : ""))
     _set!(sh, "roeBeamText", isempty(sel) || rs.report[] === nothing ? "" : roe_beam_text(rs, bs[sel[1]].name))
     ports = plot_payload(sh.sess, :roe_ports)
-    _set!(sh, "roePorts", ports === nothing ? "" : JSON.json(ports["marks"]))
+    _set!(sh, "roePorts", ports === nothing ? "" : JSON.json(ports))
     _set!(sh, "roeOutageText", roe_outage_text(rs))
     _set!(sh, "roeOutageRows", _roe_rows_json(roe_outage_rows(rs)))
     _set!(sh, "beamLength", v.beam_length[] > 0 ? _num(v.beam_length[]) : "")
@@ -400,12 +400,12 @@ function _refresh_view!(sh::Presenter)
     _set!(sh, "cutLinePhi", any(!=(0), line) ? @sprintf("%.2f", lφ) : "0")
     _set!(sh, "cutAtTcc", norm(Briareus.Vec3(v.cut_point[]...)) < 1e-9)
     _set!(sh, "cutRotation", v.cut_rotation[])
-    sel = selected_component(sh.sess)
-    _set!(sh, "cutSelected", sel === nothing ? "" : component_label(sel))
-    _set!(sh, "cutScale", 1.1 * sh.sess.target.target[].scale)
     t = sh.sess.target.target[]
+    sel = selected_component(sh.sess)
+    _set!(sh, "cutSelected", sel === nothing ? "" : component_text(t, sel))
+    _set!(sh, "cutScale", 1.1 * t.scale)
     _set!(sh, "cutChoices", [String(c.name) for c in t.components if c.kind === :surface])
-    _set!(sh, "cutLabels", [component_label(c.name) for c in t.components if c.kind === :surface])
+    _set!(sh, "cutLabels", [component_text(t, c.name) for c in t.components if c.kind === :surface])
     _set!(sh, "cutSet", sort([String(n) for n in v.cut_components[]]))
     busy = String[]
     dr, st, rv, tl = sh.sess.drive, sh.sess.optimize, sh.sess.review, sh.sess.talis
@@ -502,7 +502,7 @@ function _refresh_beams!(sh::Presenter)
              BeamRow(i, r.key, r.count, @sprintf("%.2f", r.theta), isnan(r.phi) ? "–" : @sprintf("%.2f", r.phi),
                      _fix(r.z), _fix(r.r), _fix(r.phi_offset), _fix(r.defocus), _num(r.power),
                      r.enabled === missing ? 2 : r.enabled ? 1 : 0,
-                     f === nothing ? "mixed" : f === :tcc ? "chamber" : String(f),
+                     f === nothing ? "mixed" : _frame_column_label(f),
                      f === nothing ? "The row's beams aim in different frames" :
                      "Aims held in " * (f === :tcc ? "the chamber (TCC)" : _frame_label(f))))
             for i in beam_row_order(br, col, desc)]
@@ -716,7 +716,7 @@ function _refresh_beam_props!(sh::Presenter, kind::Symbol, key)
     b = bs[idx[1]]
     p = beam_path(t, b)
     land = n.count > 1 ? "" : p.component === :missed ? "; misses the target" :
-           "; axis lands on " * _in_text(p.component)
+           "; axis lands on " * _in_text(t, p.component)
     spot = @sprintf("spot %.3g × %.3g mm (order %.3g), f/%.3g", b.spot.a, b.spot.b,
                     b.spot.order, b.fnumber)
     θ, φ = port_angles(b)
@@ -944,12 +944,12 @@ function _refresh_optimize!(sh::Presenter)
     return
 end
 
-# A component named within a sentence: "the top cap"-style labels in lower case, a
-# user's part name as it is.
-_in_text(n::Symbol) = (l = component_label(n); l == String(n) ? l : lowercasefirst(l))
+# Name a component of target `t` within a sentence. Labels such as "Top cap" are
+# lowercased, and a user's part name is unchanged.
+_in_text(t, n::Symbol) = (l = component_text(t, n); l == String(n) || occursin('▸', l) ? l : lowercasefirst(l))
 
-function _clear_row(x)
-    return ClearRow(x.beam, component_label(x.component), String(x.status), _fix(x.clearance),
+function _clear_row(x, t)
+    return ClearRow(x.beam, component_text(t, x.component), String(x.status), _fix(x.clearance),
                     _fix(x.nominal), @sprintf("%.3g", x.power), @sprintf("%.3g", x.peak_intensity))
 end
 
@@ -985,11 +985,12 @@ function _refresh_review!(sh::Presenter)
                          corridor_stale(cm, rv, sess.talis, active_beams(sess.beams), corridor_sight_lines(sess);
                                         target = sess.target.target[]))
     _set!(sh, "cmShadows", cm.shadows[])
-    comps = [CompRow(String(n), component_label(n), n in rv.targets[] ? "target" : n in rv.hardware[] ? "hardware" : "none")
-             for n in surface_names(sess.target.target[])]
+    t = sess.target.target[]
+    comps = [CompRow(String(n), component_text(t, n), n in rv.targets[] ? "target" : n in rv.hardware[] ? "hardware" : "none")
+             for n in surface_names(t)]
     _sync_rows!(sh, :compModel, comps)
-    _sync_rows!(sh, :clearModel, ClearRow[_clear_row(x) for x in clearance_rows(rv)])
-    _sync_rows!(sh, :worstModel, ClearRow[_clear_row(x) for x in worst_rows(rv)])
+    _sync_rows!(sh, :clearModel, ClearRow[_clear_row(x, t) for x in clearance_rows(rv)])
+    _sync_rows!(sh, :worstModel, ClearRow[_clear_row(x, t) for x in worst_rows(rv)])
     return
 end
 
@@ -1022,7 +1023,7 @@ function _refresh_sweep!(sh::Presenter)
         _set!(sh, "sw_" * String(k), getfield(sw, k)[])
     end
     objs = [:none; surface_names(sess.target.target[])]
-    _set!(sh, "swObjects", [o === :none ? "(none)" : component_label(o) for o in objs])
+    _set!(sh, "swObjects", [o === :none ? "(none)" : component_text(sess.target.target[], o) for o in objs])
     _set!(sh, "swObject", something(findfirst(==(sweep_los_object(sess)), objs), 1) - 1)
     _set!(sh, "swQuality", String(sw.quality[]))
     _set!(sh, "swRunning", sw.running[])
@@ -1059,8 +1060,8 @@ _unit(u::Symbol) = u === :deg ? "°" : String(u)
 _val(x::Real, u::Symbol) = isfinite(x) ? @sprintf("%+.3f %s", x, _unit(u)) : x > 0 ? "n/a" : "–"
 _val0(x::Real, u::Symbol) = isfinite(x) ? @sprintf("%.3f %s", x, _unit(u)) : x > 0 ? "n/a" : "–"
 
-function _talis_row(x::TaLISRow)
-    return TalisRow(x.beam, get(TALIS_RULE_LABELS, x.rule, String(x.rule)), component_label(x.component),
+function _talis_row(x::TaLISRow, t)
+    return TalisRow(x.beam, get(TALIS_RULE_LABELS, x.rule, String(x.rule)), component_text(t, x.component),
                     String(x.status), _val(x.margin, x.unit), _val0(x.worst, x.unit),
                     _val0(x.nominal, x.unit), _val0(x.required, x.unit), x.note)
 end
@@ -1080,7 +1081,7 @@ function _refresh_talis!(sh::Presenter)
     _set!(sh, "tlPinch", tl.pinch[])
     sl = tl.focus[] === nothing ? nothing : tl.focus[].slice
     _set!(sh, "tlSlice", _plot_json(sess, :slice))
-    _set!(sh, "tlSliceText", sl === nothing ? "" : slice_text(sl))
+    _set!(sh, "tlSliceText", sl === nothing ? "" : slice_text(sl, sess.target.target[]))
     _set!(sh, "tlRunning", tl.running[])
     _set!(sh, "tlElapsed", tl.running[] ? Controllers._seconds(time() - tl.started[]) : "")
     _set!(sh, "tlStatus", tl.status[])
@@ -1088,20 +1089,20 @@ function _refresh_talis!(sh::Presenter)
     _set!(sh, "tlHasReport", tl.report[] !== nothing)
     _set!(sh, "tlBrief", talis_brief(tl))
     _set!(sh, "tlStale", talis_stale(tl, sess.review, sess.target.target[], active_beams(sess.beams)))
-    comps = [CompRow(String(n), component_label(n), String(talis_role(tl, n)))
-             for n in surface_names(sess.target.target[])]
+    t = sess.target.target[]
+    comps = [CompRow(String(n), component_text(t, n), String(talis_role(tl, n))) for n in surface_names(t)]
     _sync_rows!(sh, :talisCompModel, comps)
     # The rows, often hundreds, change only with the report, so they are not re-sent on
     # every refresh.
     if get(sh.shown, "_talisReport", missing) !== tl.report[]
         sh.shown["_talisReport"] = tl.report[]
         rules = [RuleRow(r.label, r.requirement, r.pass, r.review, r.fail,
-                         _val(r.worst.margin, r.worst.unit), r.worst.beam * " / " * component_label(r.worst.component),
+                         _val(r.worst.margin, r.worst.unit), r.worst.beam * " / " * component_text(t, r.worst.component),
                          r.fail > 0 ? "fail" : r.review > 0 ? "review" : "pass")
                  for r in talis_rule_rows(tl)]
         _sync_rows!(sh, :ruleModel, rules)
         _sync_rows!(sh, :talisModel,
-                    TalisRow[_talis_row(x) for x in talis_rows(tl)])
+                    TalisRow[_talis_row(x, t) for x in talis_rows(tl)])
     end
     _sync_rows!(sh, :noteModel,
                 NoteRow[NoteRow(String(n.kind), n.text) for n in talis_notes(tl)])
@@ -1113,9 +1114,9 @@ end
 _plot_json(sess, name::Symbol) = (p = plot_payload(sess, name); p === nothing ? "" : JSON.json(p))
 
 function _roe_rows_json(rows)
-    item(r) = @sprintf("{\"criterion\":\"%s\",\"score\":\"%.3g%s\",\"green\":\"%.3g\",\"amber\":\"%.3g\",\"tier\":\"%s\",\"binding\":%s}",
-                       escape_string(r.criterion), r.score, isempty(r.label) ? "" : " " * escape_string(r.label),
-                       r.green, r.amber, r.tier, r.binding)
+    item(r) = @sprintf("{\"criterion\":\"%s\",\"score\":\"%s\",\"green\":\"%s\",\"amber\":\"%s\",\"tier\":\"%s\",\"binding\":%s}",
+                       escape_string(r.criterion), escape_string(r.texts.score), escape_string(r.texts.green),
+                       escape_string(r.texts.amber), r.tier, r.binding)
     return "[" * join((item(r) for r in rows), ",") * "]"
 end
 

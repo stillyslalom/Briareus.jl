@@ -757,7 +757,7 @@ function sweep_chart(sess)
     r === nothing && return (; chart = :sweep, title = "Placement sweep", xlabel,
                              left = (; label = "", series = NamedTuple[]), right = nothing,
                              legend = NamedTuple[], cursor = NaN,
-                             empty = "Set up the sweep in Properties (select it in the model tree) and run it")
+                             empty = "No sweep yet. Select Placement sweep under Analyses in the Model Tree to run it.")
     x = [w.value for w in r.rows]
     left = NamedTuple[]
     any(w -> isfinite(w.min_clearance), r.rows) &&

@@ -45,12 +45,12 @@ function plot_data(sess::DesignSession, name::Symbol; chart::Symbol = sess.time.
     name === :diagnostic_image && return diagnostic_image(sess, id, frame)
     if name === :slice
         f = sess.talis.focus[]
-        return f === nothing || f.slice === nothing ? nothing : slice_drawing(f.slice)
+        return f === nothing || f.slice === nothing ? nothing : slice_drawing(f.slice, sess.target.target[])
     elseif name === :corridor
         m = sess.corridor.map[]
         return m === nothing ? nothing : corridor_drawing(m; tight = sess.talis.tight[])
     end
-    return roe_port_drawing(sess.roe)
+    return roe_port_drawing(sess.roe, sess.target.target[])
 end
 
 """

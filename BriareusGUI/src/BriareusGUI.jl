@@ -84,7 +84,7 @@ include("controllers/plots.jl")               # the plots as data, and their exp
 export display_number
 export import_visrad_workspace!, export_visrad_workspace, export_results, retune_pulses,
        visrad_parity, visrad_parity_rows, ROEState, roe_tiers, roe_beam_text, start_roe!, roe_stale,
-       roe_stands_for, roe_summary, diagnostic_sights, look_from_diagnostic, sight_image,
+       roe_stands_for, roe_summary, roe_criterion_label, roe_value_text, diagnostic_sights, look_from_diagnostic, sight_image,
        CAD_PREP_STEPS, CAD_PREP_LABELS, cad_prep_rows, split_cad_part!, suggest_cad_roles, apply_cad_roles!,
        curvature_preview, roe_marks, roe_port_drawing, roe_outage_rows, roe_outage_text, pick_outage!, clear_outage!,
        retune_to_reference!, session_state, restore!, save_session, load_session!, session_script,
@@ -186,7 +186,7 @@ export ViewState, COLOR_MODES, COLOR_LABELS, BEAM_COLORINGS, PART_COLORS, GROUP_
        set_color_scale!, picked_beam_id,
        selected_components, node_components,
        selection_kind, component_id, beam_id, model_tree, node_beams, selected_beams,
-       selected_component, component_label, piece_label, window_of, part_node_id, frame_detail,
+       selected_component, component_label, component_text, piece_label, window_of, part_node_id, frame_detail,
        set_triad!, drawn_triads
 export SceneLayers, SCENE_LAYERS, scene_layers, scene_layer, layer_revision, on_layers, ScenePoint, SceneColor,
        SceneTriangles, SceneSegments, ScenePoints, SceneLabels, scene_color, show_sight!, clear_sight!,

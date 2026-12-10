@@ -102,8 +102,8 @@ function build_scenario!(sess::DesignSession)
         dr.enclosure[] = enc
         dr.cavity_index[] = index
         dr.scenario[] = s
-        dr.status[] = @sprintf("built in %s: %d elements, %d beams", _seconds(dr.build_seconds[]),
-                               nelements(s.target), length(beams)) *
+        dr.status[] = @sprintf("built in %s: %d elements, %s", _seconds(dr.build_seconds[]),
+                               nelements(s.target), counted(length(beams), "beam")) *
                       (enc === nothing ? "" : @sprintf(" (the cavity: %d of the target's %d elements)",
                                                        nelements(s.target), nelements(t))) *
                       (cavity !== nothing && enc === nothing ?

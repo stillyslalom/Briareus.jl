@@ -76,7 +76,7 @@ changes the drawing only: whether it takes part in the calculations is separate
 const DISPLAY_MODES = (:opaque, :transparent, :wireframe, :invisible)
 
 const DISPLAY_LABELS = Dict(:opaque => "Opaque", :transparent => "Semi-transparent",
-                            :wireframe => "Wireframe", :invisible => "Invisible")
+                            :wireframe => "Wireframe", :invisible => "Hidden")
 
 """
 Kinds of cutaway: `:sector` (a pie slice about a coordinate axis, optionally bounded
@@ -729,7 +729,26 @@ function component_label(name::Symbol)
     haskey(_COMPONENT_LABELS, name) && return _COMPONENT_LABELS[name]
     hole = shown_component(name)
     hole !== name && haskey(_COMPONENT_LABELS, hole) && return _COMPONENT_LABELS[hole] * " lip"
+    m = match(r"^wall_(\d+)$", String(name))       # Profiled walls are made in numbered sections.
+    m === nothing || return "Wall " * m[1]
     return String(name)
+end
+
+"""
+    component_text(t::Target, name::Symbol) -> String
+
+Return the label for component `name` of target `t` in menus, tables, and status lines.
+A piece of a part in pieces is labeled as in the Model Tree ("Wall" for `:hohlraum_wall`),
+preceded by its part's name ("hohlraum ▸ Wall") when the target has more than one part in
+pieces. Any other component is labeled by [`component_label`](@ref).
+"""
+function component_text(t::Target, name::Symbol)
+    k = findfirst(c -> c.name === name, t.components)
+    k === nothing && return component_label(name)
+    c = t.components[k]
+    _is_piece(c) || return component_label(name)
+    several = length(unique(q.part for q in t.components if _is_piece(q))) > 1
+    return several ? String(c.part) * " ▸ " * piece_label(name, c.part) : piece_label(name, c.part)
 end
 
 """

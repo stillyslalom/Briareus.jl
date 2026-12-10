@@ -419,11 +419,11 @@ function target_summary(ts::TargetSetup)
     nh = count(p -> p.kind === :hohlraum, ps)
     nw = sum(p -> length(p.windows), ps; init = 0)
     no = count(p -> !(p.kind in (:hohlraum, :frame, :assembly)), ps)
-    kind = nh == 0 ? "target" : nh == 1 ? "hohlraum" : "$nh hohlraums"
-    nw > 0 && (kind *= nw == 1 ? " with 1 window" : " with $nw windows")
-    no > 0 && (kind *= nh == 0 ? (no == 1 ? " of 1 part" : " of $no parts") : no == 1 ? " + 1 part" : " + $no parts")
+    kind = nh == 0 ? "Target" : nh == 1 ? "Hohlraum" : "$nh hohlraums"
+    nw > 0 && (kind *= " with " * counted(nw, "window"))
+    no > 0 && (kind *= (nh == 0 ? " of " : " + ") * counted(no, "part"))
     w = target_waiting(ts)
-    return "$kind, $(nelements(t)) elements" * (isempty(w) ? "" : "; " * w)
+    return "$kind, $(counted(nelements(t), "element"))" * (isempty(w) ? "" : "; " * w)
 end
 
 """

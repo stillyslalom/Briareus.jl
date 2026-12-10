@@ -305,7 +305,7 @@ end
     m = cs.map[]
     ref = corridor_map([b]; sight_lines = sl, radius = 50.0, kw...)
     @test m.margin == ref.margin && m.sources == [(:omega3, "b"), (:omega1, "b"), (:sight, "cam")]
-    @test startswith(cs.status[], "sphere of 50 mm about TCC: ") && occursin("1 beams, 1 lines of sight", cs.status[])
+    @test startswith(cs.status[], "sphere of 50 mm about TCC: ") && occursin("1 beam, 1 line of sight", cs.status[])
     @test occursin("widest margin", cs.status[]) && !occursin(" %", cs.status[])
     @test !corridor_stale(cs, rv, tl, [b], sl) && corridor_stale(cs, rv, tl, Beam[], sl) &&
           corridor_stale(cs, rv, tl, [b], SightLine[])
@@ -469,9 +469,15 @@ end
     i = argmax([o.scores[o.binding] for o in r.singles])
     u, o = r.units[i], r.singles[i]
     text = roe_beam_text(rs, u.name)
-    @test occursin(string(r.tiers[i]), text) && occursin(string(r.criteria[o.binding].name), text) && occursin("amber ≤", text)
+    @test occursin(string(r.tiers[i]), text) && occursin(lowercase(roe_criterion_label(r.criteria[o.binding])), lowercase(text)) &&
+          occursin("amber ≤", text) && occursin(string("Losing ", u.kind, " ", u.name, " is "), text) &&
+          occursin(roe_value_text(r.criteria[o.binding], o.scores[o.binding]), text)
     @test roe_beam_text(rs, "nonesuch") == ""
-    @test occursin("units against drive", rs.status[]) && occursin("engineering defaults", rs.status[])
+    @test startswith(rs.status[], "96 units scored on drive flux, P2, P4, and hot-spot velocity (engineering defaults)\n")
+    # Criteria have display names, and their values are formatted with units.
+    @test roe_criterion_label(roe_face_flux()) == "Face flux" && roe_criterion_label(roe_mode(2)) == "P2"
+    @test roe_value_text(roe_face_flux(), 0.00746) == "0.746%" && roe_value_text(roe_face_flux(), 0.02) == "2%"
+    @test roe_value_text(roe_mode(2), 0.012) == "1.2% of P0" && roe_value_text(roe_temperature(), 3.0) == "3 eV"
     # The port map of the Outages tab, by quad, in the colors of the tiers of the quads
     # and of their single beams.
     ms = roe_marks(rs)
@@ -482,9 +488,10 @@ end
           [(p.x, p.y, p.upper) for p in pd] == [(m.x, m.y, m.hemisphere === :upper) for m in ms]
     # one role (every quad drives the hohlraum): no badges
     @test length(unique(m.role for m in ms)) == 1 && all(m -> m.badge == "", ms) && all(p -> p.badge == "", pd)
-    # the line under the pointer: the name, the tier, a differing beam tier, and the role
-    @test all(p -> startswith(p.text, p.name * ": red") && endswith(p.text, ", role " * p.role) &&
-                   occursin("one of its beams", p.text) == (p.beam ∉ ("none", "red")), pd)
+    # The pointer line contains the unit name, tier, differing beam tier, and absorbing part.
+    @test all(p -> startswith(p.text, p.name * ": red if lost") && occursin("; most light is absorbed on ", p.text) &&
+                   occursin("if one beam is lost", p.text) == (p.beam ∉ ("none", "red")), pd)
+    @test first(roe_port_drawing(rs).legend.notes) == "Each disk is one quad. Its color is the outage tier if that quad is lost."
     # the map as a payload, and exported as the core drawing of the report
     @test [p["name"] for p in plot_payload(sess, :roe_ports)["marks"]] == [m.name for m in ms]
     svg = read(export_plot(sess, :roe_ports, joinpath(mktempdir(), "ports.svg")), String)
@@ -502,14 +509,15 @@ end
     o3 = rs.outage[]
     @test o3.scores == roe_outage(r, sc, beams, [a, b, c]).scores && o3.beams == [1, 2, 3]
     rows = roe_outage_rows(rs)
-    @test [x.criterion for x in rows] == ["drive", "P2", "P4", "hotspot_velocity"] && count(x -> x.binding, rows) == 1
-    @test startswith(roe_outage_text(rs), "outage of $a, $b, $c (12 beams): $(o3.tier), bound by ")
+    @test [x.criterion for x in rows] == ["Drive flux", "P2", "P4", "Hot-spot velocity"] && count(x -> x.binding, rows) == 1
+    @test rows[1].texts.green == "2%" && endswith(rows[2].texts.score, "% of P0")
+    @test startswith(roe_outage_text(rs), "Losing $a, $b, and $c (12 beams) is $(o3.tier): ")
     pick_outage!(sess, a)
     @test rs.picked[] == [b, c] && rs.outage[].beams == [2, 3]
     # one beam of a quad, as a quarter of its power
     clear_outage!(sess)
     pick_outage!(sess, r.units[1].name)
-    @test rs.outage[].shares == [0.25] && startswith(roe_outage_text(rs), "outage of $(r.units[1].name) (1 beam): ")
+    @test rs.outage[].shares == [0.25] && startswith(roe_outage_text(rs), "Losing $(r.units[1].name) (1 beam) is ")
     @test [m.name for m in roe_marks(rs) if m.picked] == [r.beams[1]]
     @test_throws ArgumentError pick_outage!(sess, "nonesuch")
     clear_outage!(sess)

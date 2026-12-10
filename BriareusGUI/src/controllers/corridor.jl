@@ -142,8 +142,8 @@ function corridor_text(m::CorridorMap; tight::Real = 1.0)
     elseif isfinite(best) && best > 0
         @printf(io, "; widest margin %.1f mm at (%.1f, %.1f) mm in the plane", best, m.u[at[1]], m.v[at[2]])
     end
-    @printf(io, "; %d beams%s, %d lines of sight", n(:omega3), all(isinf, m.omega1) ? "" : " with 1ω footprints",
-            n(:sight))
+    print(io, "; ", counted(n(:omega3), "beam"), all(isinf, m.omega1) ? "" : " with 1ω footprints", ", ",
+          counted(n(:sight), "line of sight", "lines of sight"))
     return String(take!(io))
 end
 

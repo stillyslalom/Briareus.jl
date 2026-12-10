@@ -107,7 +107,7 @@ function _shape_pulses(step::Real, key::Symbol = :n221204)
     times = collect(range(first(t), last(t); step))
     shot = uppercase(String(key))
     return (; kind = :shape, table = nothing, by = :beam, shape, nodes = collect(t), times,
-            step = Float64(step), label = "$shot's pulse shape × the beams' powers", key)
+            step = Float64(step), label = "$shot pulse shape, scaled to each beam's power", key)
 end
 
 # The pulses `src` as plain data for a session: a table's data itself (its keys' times and
@@ -381,7 +381,7 @@ function start_history!(sess::DesignSession)
             tm.history[] = h
             _assign!(tm.chart, :drive)
             k = argmax(h.Tr)
-            tm.status[] = @sprintf("%d steps in %s, peak %s %.1f eV at %.2f ns", length(h.time),
+            tm.status[] = @sprintf("%s in %s, peak %s %.1f eV at %.2f ns", counted(length(h.time), "step"),
                                    _seconds(h.seconds), _tr_label(h), h.Tr[k], h.time[k])
         end
     end)

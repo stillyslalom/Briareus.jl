@@ -407,8 +407,8 @@ function _finish_optimize!(st::OptimizeState, out)
               v.reason === :iterations ? "reached the iteration limit" :
               v.reason === :evaluations ? "reached the evaluation limit; kept the best design" :
               "canceled; kept the best design so far"
-        st.status[] = how * @sprintf(": objective %.4g → %.4g in %d iterations, %d evaluations, %s",
-                                     v.initial_value, v.value, v.iterations, v.evaluations,
+        st.status[] = how * @sprintf(": objective %.4g → %.4g in %s, %s, %s", v.initial_value, v.value,
+                                     counted(v.iterations, "iteration"), counted(v.evaluations, "evaluation"),
                                      _seconds(v.seconds))
     else
         st.status[] = "failed: " * _errmsg(out.err)

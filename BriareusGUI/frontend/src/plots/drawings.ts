@@ -43,6 +43,12 @@ export interface PortMark {
   text: string;
 }
 
+/** A port map from `Controllers.roe_port_drawing` has marks and a legend with tiers and notes. */
+export interface PortDrawing {
+  marks: PortMark[];
+  legend: { tiers: { tier: string; label: string }[]; notes: string[] };
+}
+
 /** One criterion's score for the units picked on the port map (`roeOutageRows`). The texts come formatted from the server. */
 export interface OutageRow {
   criterion: string;
@@ -217,6 +223,7 @@ export interface PortLayout {
   r: number;
   rings: Circle[];
   spots: PortSpot[];
+  /** Hemisphere captions are centered on `x`. */
   notes: Label[];
 }
 
@@ -230,7 +237,7 @@ export function portLayout(marks: readonly PortMark[], width: number, height: nu
   for (const upper of [true, false]) {
     const [cx, cy] = center(upper);
     for (let g = 1; g <= 3; g++) rings.push({ cx, cy, r: (radius * g) / 3 });
-    notes.push({ x: cx - radius, y: size + 12, text: upper ? "upper hemisphere" : "lower hemisphere, seen from above" });
+    notes.push({ x: cx, y: size + 12, text: upper ? "Upper hemisphere" : "Lower hemisphere, from above" });
   }
   const spots = marks.map((mark): PortSpot => {
     const [cx, cy] = center(mark.upper);

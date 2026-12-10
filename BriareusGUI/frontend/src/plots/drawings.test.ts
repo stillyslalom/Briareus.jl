@@ -74,7 +74,7 @@ describe("portLayout", () => {
     expect(layout.r).toBe(9);
     expect(layout.spots[0]).toMatchObject({ x: 392, y: 200 });
     expect(layout.spots[1]).toMatchObject({ x: 616, y: 8 });
-    expect(layout.notes.map((note) => note.text)).toEqual(["upper hemisphere", "lower hemisphere, seen from above"]);
+    expect(layout.notes.map((note) => note.text)).toEqual(["Upper hemisphere", "Lower hemisphere, from above"]);
   });
 
   it("shows the tier of single beams as an inner dot only when it differs", () => {

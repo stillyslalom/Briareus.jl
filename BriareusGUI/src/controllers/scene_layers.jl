@@ -1086,10 +1086,7 @@ function pick_text(s::SceneLayers, pick)
     elseif pick.kind === :surface
         t = sess.target.target[]
         c = t.components[t.tri_comp[pick.triangle]]
-        # a hohlraum piece as the model tree names it, after its part when the target has several
-        several = length(unique(q.part for q in t.components if _is_piece(q))) > 1
-        name = !_is_piece(c) ? component_label(c.name) :
-               (several ? String(c.part) * ", " : "") * piece_label(c.name, c.part)
+        name = component_text(t, c.name)
         verdict = _disposition_text(sess, pick.triangle)
         isempty(verdict) || return name * ": " * verdict
         col = scene_layer(s, :coloring)

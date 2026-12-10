@@ -303,10 +303,11 @@ end
 """
     roe_summary(report) -> String
 
-The line about a rules-of-engagement scan in the Outages tab: the criteria, and for
-quads and for beams the numbers of critical units, of units that need approval and of
-units that may drop. Beams that are a share of a quad held as one beam are counted as
-"one of four beams" ([`roe_stands_for`](@ref)).
+Return the Outages summary of a rules-of-engagement scan as lines of text. The first line
+is the list of criteria ([`roe_criterion_label`](@ref)). Each later line is for quads or
+for beams, with counts of critical units, units that need approval, and units that may
+drop. Beams that are a share of a quad held as one beam are counted as "single beams (one
+of four in a quad)" ([`roe_stands_for`](@ref)).
 """
 function roe_summary(r::ROEReport)
     part(kind) = (is = [i for i in eachindex(r.units) if r.units[i].kind === kind];
@@ -314,9 +315,9 @@ function roe_summary(r::ROEReport)
                   word = kind === :quad ? "quads" : any(i -> r.units[i].share < 1, is) ? "single beams (one of four in a quad)" : "beams";
                   isempty(is) ? nothing : string(length(is), " ", word, ": ", n(:red), " critical, ", n(:amber),
                                                  " need approval, ", n(:green), " may drop"))
-    kinds = filter(!isnothing, [part(:beam), part(:quad)])
-    return string(length(r.units), " units against ", join((c.name for c in r.criteria), ", "), "; ",
-                  join(kinds, "; "), " (engineering defaults)")
+    kinds = filter(!isnothing, [part(:quad), part(:beam)])
+    criteria = _word_list([_in_sentence(roe_criterion_label(c)) for c in r.criteria])
+    return string(counted(length(r.units), "unit"), " scored on ", criteria, " (engineering defaults)\n", join(kinds, "\n"))
 end
 
 """

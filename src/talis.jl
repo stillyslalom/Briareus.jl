@@ -396,11 +396,11 @@ function talis_check(t::Target, beams::AbstractVector{<:Beam}; capture,
     notes = String[]
     skipped = [b.name for (b, bl) in zip(vb, bls) if bl === nothing]
     omega1 && !isempty(skipped) && !isempty(o1_idx) &&
-        push!(notes, "1ω rules for beams without a NIF quad name or an `offsets` entry: " *
+        push!(notes, "1ω rules for beams without a NIF quad name or 1ω offsets: " *
                      join(first(skipped, 12), ", ") * (length(skipped) > 12 ? ", …" : ""))
     omega1 || push!(notes, "1ω rules (omega1 = false)")
     omega1 && isempty(dg_idx) && any(!isnothing, bls) &&
-        push!(notes, "diagnostics to 1ω light (10 mm at TCC to 25 mm at 1 m): no `diagnostics` given")
+        push!(notes, "diagnostics to 1ω light (10 mm at TCC to 25 mm at 1 m): no diagnostics listed")
     any(_is_nif, vb) || push!(notes, "TAS stay-in zone (no NIF beams)")
     settings = (; tolerance = Float64(tolerance), pivot = tol.pivot, pivot_point = tol.point,
                 pivot_text = _pivot_text(tol), transverse = Float64(R),
