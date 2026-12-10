@@ -156,6 +156,16 @@ a short list"; "its wall, a cap, and the LEH"). Instead, use one of these forms:
   results"
 - bullets, for four or more items
 
+The rule also applies to bulleted lists. Stacking the items vertically does not remove the
+repetition, so a list of noun phrases does not start every item with "the":
+
+```
+# Return, at the rim point `x` with tangent `t` (dx/dτ):
+# - distance to the envelope
+# - τ-slope of the Sampson part
+# - axial position s and its τ-slope
+```
+
 The same applies to pairs: write "the walls and capsule", not "the walls and the
 capsule". Keep both articles only when the sentence needs them, as after "between" ("the
 angle between the beam axis and the line of sight"), for a contrast, or when the two nouns
