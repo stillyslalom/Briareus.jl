@@ -849,6 +849,7 @@ function _tree_rows(sess, ex)
         # drawn as a ghost, to be put back); lips are shown with their entrance holes
         byp = Dict{Symbol,Vector{Tuple{Component,Bool}}}()
         seen = Symbol[]
+        omitted, checked = sess.drive.omitted[], _checked_parts(sess)
         for (tt, incalc) in ((t, true), (ts.ghost[], false))
             tt === nothing && continue
             for c in tt.components
@@ -861,7 +862,10 @@ function _tree_rows(sess, ex)
             if incalc
                 kindtxt = c.kind === :aperture ? (c.name in lips ? "closing aperture" : "aperture") :
                           c.two_sided ? "two-sided" : ""
-                kindtxt = join(filter(!isempty, [foiltxt(c), roletxt(c), kindtxt]), ", ")
+                kindtxt = join(filter(!isempty, [foiltxt(c), roletxt(c), kindtxt,
+                                                 c.part in omitted ? "checks only" : "",
+                                                 c.kind === :surface && !(c.part in checked) ?
+                                                 "drive only" : ""]), ", ")
                 push!(rows, crow(component_id(ts, c.name), label(c), kindtxt, c.name;
                                  color = get(cols, c.name, ""), depth))
             else

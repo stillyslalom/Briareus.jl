@@ -2,6 +2,8 @@
 # script would run them) and through a window-style delivery queue. A coarse hohlraum keeps
 # the view factors to seconds.
 
+using LinearAlgebra: norm
+
 const SESS = DesignSession(resolution = :coarse)
 
 @testset "drive (no GL)" begin
@@ -286,6 +288,120 @@ end
     notify(bt.enabled)
 end
 
+@testset "parts in the drive only or in the checks only (no GL)" begin
+    s = DesignSession(resolution = :coarse)
+    # A 3 mm plate above the top entrance hole blocks the upper beams.
+    add_part!(s.target, :rectangle)
+    k = length(s.target.parts[])
+    foreach(((key, v),) -> edit_part!(s.target, k, key, v), ((:z, "6"), (:r1, "3"), (:r2, "3")))
+    state() = (part_in_drive(s, :rectangle_1), part_in_checks(s, :rectangle_1),
+               :rectangle_1 in s.target.excluded[], :rectangle_1 in s.drive.omitted[])
+    checked(name) = name in s.review.hardware[] && name in s.talis.hardware[]
+    plate_rows() = count(r -> r.component === :rectangle_1, s.review.report[].rows)
+    build_scenario!(s)
+    t = s.target.target[]
+    n, nplate = nelements(t), length(elements(t, :rectangle_1))
+    # the capsule's mean flux, and whether the plate absorbs laser power in the drive
+    flux() = s.drive.result[].mean_flux
+    lit() = any(r -> r.name == "rectangle_1" && r.power > 1, s.drive.result[].power)
+    F0 = flux()
+    @test state() == (true, true, false, false) && checked(:rectangle_1) && s.drive.scenario[].target === t && lit()
+    start_clearance!(s; spawn = false)
+    @test plate_rows() > 0
+
+    # In the checks only: the part stays in the target with its roles, and the drive is
+    # built on the target without it. The plate no longer shadows the wall.
+    set_part_included!(s, [:rectangle_1], :drive, false)
+    @test state() == (false, true, false, true) && drive_stale(s) && s.target.target[] === t && checked(:rectangle_1)
+    build_scenario!(s)
+    sc = s.drive.scenario[]
+    index = s.drive.cavity_index[]
+    @test !drive_stale(s) && nelements(sc.target) == n - nplate && !(:rectangle_1 in Briareus.parts(sc.target))
+    # Each drive element is its target element, and no drive element is on the plate.
+    @test allunique(index) && isempty(intersect(index, elements(t, :rectangle_1))) &&
+          sc.target.elem_centroid == t.elem_centroid[index] && sc.target.elem_area == t.elem_area[index]
+    @test flux() > 1.05 * F0 && !lit() && occursin("1 part excluded from the drive", s.drive.status[])
+    detail() = only(r.detail for r in model_tree(s; all_rows = true) if r.id == "part:rectangle_1")
+    @test detail() == "checks only"
+    start_clearance!(s; spawn = false)
+    @test plate_rows() > 0
+
+    # In neither group, the part is excluded from the target, and it returns to the drive
+    # without a role in either check.
+    set_part_included!(s, [:rectangle_1], :checks, false)
+    @test state() == (false, false, true, false) && s.target.ghost[] !== nothing
+    set_part_included!(s, [:rectangle_1], :drive, true)
+    @test state() == (true, false, false, false) && !(:rectangle_1 in s.review.hardware[]) &&
+          !(:rectangle_1 in s.talis.hardware[])
+    @test detail() == "drive only" && s.status[] == "Included rectangle_1 in the laser and x-ray drive"
+    start_clearance!(s; spawn = false)
+    @test plate_rows() == 0
+    build_scenario!(s)
+    @test s.drive.scenario[].target === s.target.target[] && isapprox(flux(), F0; rtol = 1e-9) && lit()
+    set_part_included!(s, [:rectangle_1], :checks, true)
+    @test state() == (true, true, false, false) && checked(:rectangle_1) && detail() == "" &&
+          s.status[] == "Included rectangle_1 in the clearance and TaLIS checks"
+    # From neither group, the checks restore the part to the target without the drive.
+    set_part_included!(s, [:rectangle_1], :checks, false)
+    set_part_included!(s, [:rectangle_1], :drive, false)
+    set_part_included!(s, [:rectangle_1], :checks, true)
+    @test state() == (false, true, false, true) && checked(:rectangle_1)
+    # Including the part as a whole puts it in both groups.
+    include_components!(s, [:rectangle_1], true)
+    @test state() == (true, true, false, false)
+
+    # A hohlraum and a part with a role cannot be in the checks only, in either order.
+    reason = "a hohlraum or a part with a role needs the laser and x-ray drive, so "
+    refused(name) = "$name: $(reason)it cannot be in the checks only"
+    @test !set_part_included!(s, [:capsule, :hohlraum, :rectangle_1], :drive, false) && isempty(s.drive.omitted[]) &&
+          s.target.error[] == reason * "these parts cannot be in the checks only: capsule, hohlraum"
+    @test !set_part_included!(s, [:capsule], :drive, false) && s.target.error[] == refused(:capsule)
+    @test !set_part_included!(s, [:hohlraum], :drive, false) && s.target.error[] == refused(:hohlraum) &&
+          isempty(s.drive.omitted[])
+    @test set_part_included!(s, [:capsule], :checks, false) && isempty(s.target.error[])
+    set_part_included!(s, [:capsule], :drive, false)
+    @test :capsule in s.target.excluded[]
+    @test !set_part_included!(s, [:capsule], :checks, true) && :capsule in s.target.excluded[]
+    set_part_included!(s, [:capsule], :drive, true)
+    set_part_included!(s, [:capsule], :checks, true)
+    @test part_in_drive(s, :capsule) && part_in_checks(s, :capsule) && :capsule in s.review.targets[]
+
+    # The checks use surfaces only. An aperture is in the drive or excluded as a whole.
+    add_part!(s.target, :disk)
+    set_part_flag!(s.target, length(s.target.parts[]), :aperture, true)
+    @test part_in_drive(s, :disk_1) && !part_in_checks(s, :disk_1)
+    set_part_included!(s, [:disk_1], :checks, true)
+    set_part_included!(s, [:disk_1], :checks, false)
+    @test part_in_drive(s, :disk_1) && !(:disk_1 in s.target.excluded[]) && isempty(s.drive.omitted[])
+    set_part_included!(s, [:disk_1], :drive, false)
+    @test :disk_1 in s.target.excluded[] && isempty(s.drive.omitted[])
+    set_part_included!(s, [:disk_1], :checks, true)
+    @test :disk_1 in s.target.excluded[]
+    set_part_included!(s, [:disk_1], :drive, true)
+    @test part_in_drive(s, :disk_1) && isempty(s.target.excluded[])
+
+    # A part in the checks only returns to the drive when it gets a role.
+    set_part_included!(s, [:rectangle_1], :drive, false)
+    @test set_part_role!(s.target, part_index(s.target, :rectangle_1), :wall) && isempty(s.drive.omitted[]) &&
+          part_in_drive(s, :rectangle_1)
+    set_part_role!(s.target, part_index(s.target, :rectangle_1), :none)
+
+    # The setting is saved with the session and follows a rename.
+    set_part_included!(s, [:rectangle_1], :drive, false)
+    @test session_state(s)["drive"]["omitted"] == ["rectangle_1"]
+    edit_part!(s.target, part_index(s.target, :rectangle_1), :name, "shield")
+    @test s.drive.omitted[] == Set([:shield])
+    set_part_included!(s, [:capsule], :checks, false)
+    mktempdir() do dir
+        path = joinpath(dir, "omitted.briar.toml")
+        save_session(path, s)
+        s2 = DesignSession(resolution = :coarse)
+        load_session!(s2, path)
+        @test s2.drive.omitted[] == Set([:shield]) && !part_in_drive(s2, :shield) && part_in_checks(s2, :shield)
+        @test part_in_drive(s2, :capsule) && !part_in_checks(s2, :capsule) && part_in_checks(s2, :hohlraum)
+    end
+end
+
 @testset "background jobs through a delivery queue (no GL)" begin
     # As in the window, jobs run on workers and their updates wait in a queue for the GUI
     # thread. Nothing changes until the queue is drained.
@@ -340,6 +456,82 @@ end
     @test review_batch() >= 4
     Controllers._abandon_jobs!(sess)
     @test !sess.drive.building[]
+end
+
+@testset "an observed capsule and a foil together (no GL)" begin
+    # The starter hohlraum has a capsule. A two-sided foil beside it faces along y, and
+    # one quad is aimed at the foil side that faces away from the target center.
+    sess = DesignSession(resolution = :coarse)
+    ts, bt, dr = sess.target, sess.beams, sess.drive
+    ports = [b.port for b in bt.beams[]]
+    k = argmin(i -> ports[i][2], eachindex(ports))
+    edit_beam_set!(bt, [k], :aim_y, "-8.0")
+    z0 = bt.beams[][k].aim[3]
+    @test add_part!(ts, :rectangle; name = :backlighter, two_sided = true, y = -8.0, z = z0, r1 = 2.0, r2 = 1.0,
+                    h = 0.25, theta = 90.0, phi = 90.0)
+    @test set_part_role!(ts, part_index(ts, :backlighter), :foil) && active_foil(ts) === :backlighter
+    set_cavity!(dr, false)
+    build_scenario!(sess)
+    res = dr.result[]
+    t = res.evaluation.scenario.target
+    P = res.evaluation.deposition.element
+    es = elements(t, :backlighter)
+    lit = [e for e in es if t.elem_normal[e][2] < -0.99]
+    @test sum(P[lit]) > 0.5 * bt.beams[][k].power && sum(P[setdiff(es, lit)]) == 0
+    # the capsule and the foil are both reported
+    fm, cm = foil_map(dr), flux_map(dr)
+    @test cm.kind === :capsule && !isempty(res.modes) && fm.kind === :foil
+    @test (fm.xlabel, fm.ylabel) == ("x (mm)", "z (mm)") && minimum(fm.x) ≈ -0.5 && maximum(fm.y) - z0 ≈ 1   # the foil edges
+    @test maximum(fm.values) ≈ 1e14 * maximum(P[lit] ./ t.elem_area[lit])
+    @test res.spot.fraction ≈ sum(P[[e for e in lit if norm(t.elem_centroid[e] - Briareus.Vec3(0, -8, z0)) <= res.spot.radius]]) /
+                              res.evaluation.deposition.delivered
+    @test occursin("capsule", drive_summary(res)) && occursin("; foil spot", drive_summary(res))
+    @test plot_payload(sess, :foil_map)["kind"] == "foil" && plot_payload(sess, :flux_map)["kind"] == "capsule"
+    # the lit side is the side with more absorbed power, and the front without any
+    side = only(unique(t.elem_side[lit]))
+    @test Controllers._foil_side(t, :backlighter, P) == side && Controllers._foil_side(t, :backlighter, zero(P)) == 1 &&
+          Controllers._foil_side(t, :backlighter, [e in lit ? 0.0 : 1.0 for e in eachindex(P)]) == -side
+    # A foil turned 30° from the chamber axes is mapped in its plane about its centroid.
+    @test edit_part!(ts, part_index(ts, :backlighter), :phi, "60")
+    lk = Controllers._foil_lookup(ts.target[], :backlighter)
+    @test (lk.front.xlabel, lk.front.ylabel) == ("u (mm)", "v (mm)") && lk.back !== nothing &&
+          minimum(lk.front.x) ≈ -0.5 && maximum(lk.front.y) ≈ 1
+end
+
+@testset "a curved backlighter foil (no GL)" begin
+    # A two-sided band about the z axis, 3 mm in radius and 1 mm tall. One quad is aimed at
+    # its outer face on the x axis, and the other quads have no power.
+    sess = DesignSession(starter = :none, resolution = :coarse)
+    ts, bt, dr = sess.target, sess.beams, sess.drive
+    @test add_part!(ts, :cylinder; name = :band, two_sided = true, r1 = 3.0, length = 1.0, h = 0.25)
+    @test set_part_role!(ts, part_index(ts, :band), :foil) && active_foil(ts) === :band
+    ports = [b.port for b in bt.beams[]]
+    k = argmax(i -> ports[i][1], eachindex(ports))
+    edit_beam_set!(bt, setdiff(eachindex(ports), [k]), :power, "0")
+    edit_beam_set!(bt, [k], :aim_x, "3.0")
+    edit_beam_set!(bt, [k], :aim_z, "0.0")
+    aim = bt.beams[][k].aim
+    set_cavity!(dr, false)
+    build_scenario!(sess)
+    res = dr.result[]
+    t = res.evaluation.scenario.target
+    P = res.evaluation.deposition.element
+    es = elements(t, :band)
+    outer = [e for e in es if t.elem_normal[e][1] * t.elem_centroid[e][1] + t.elem_normal[e][2] * t.elem_centroid[e][2] > 0]
+    @test norm(aim - Briareus.Vec3(3, 0, 0)) < 1e-9 && sum(P[outer]) > 0.2 * bt.beams[][k].power && sum(P[setdiff(es, outer)]) == 0
+    # The map is the lit face unrolled into arc length and axial position. Its extent is
+    # the band's circumference and height.
+    fm = foil_map(dr)
+    @test (fm.xlabel, fm.ylabel) == ("arc length (mm)", "axial position (mm)") && fm == flux_map(dr)
+    @test isapprox(maximum(fm.x) - minimum(fm.x), 2π * 3; rtol = 0.01) &&
+          isapprox(minimum(fm.y), -0.5; atol = 0.01) && isapprox(maximum(fm.y), 0.5; atol = 0.01)
+    @test maximum(fm.values) ≈ 1e14 * maximum(P[outer] ./ t.elem_area[outer])
+    # The band's center lies on its axis, so the spot is taken about the laser spot.
+    side = only(unique(t.elem_side[outer]))
+    c = Controllers._spot_center(t, :band, side, P)
+    @test Controllers._spot_elements(t, :band, res.spot.radius, side) === nothing && norm(c - aim) < 0.5
+    near = [e for e in outer if norm(t.elem_centroid[e] - c) <= res.spot.radius]
+    @test res.spot.fraction ≈ sum(P[near]) / res.evaluation.deposition.delivered && res.spot.mean > 0
 end
 
 @testset "foil target (no GL)" begin

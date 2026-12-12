@@ -151,6 +151,8 @@ function set_piece_role!(ts::TargetSetup, name::Symbol, role::Symbol)
     roles = copy(q.piece_roles)
     role === _default_piece_role(q, s) ? delete!(roles, s) : (roles[s] = role)
     ps[i] = _with(q; piece_roles = roles)
+    # A CAD capsule that loses the observed role to the piece returns to its CAD surface.
+    _capsule_changed(ts.parts[], ps) && return _try_build!(ts; parts = ps)
     ts.error[] = ""
     ts.parts[] = ps                                      # the geometry is unchanged
     return true
@@ -414,31 +416,33 @@ end
     set_part_role!(ts::TargetSetup, i, role::Symbol; done = () -> nothing) -> Bool
 
 Give part `i` a role in the analyses, one of [`PART_ROLES`](@ref). The part keeps its
-name, and its components, and therefore the target, are unchanged. A hohlraum part takes
-no role; its pieces have separate roles, with the wall role on the wall and caps by
+name and its place in the model tree. Its components, and therefore the target, are
+unchanged, except for a CAD part that gains or loses the observed role. A hohlraum part
+takes no role; its pieces have separate roles, with the wall role on the wall and caps by
 default (see [`set_piece_role!`](@ref)).
 
 - `:foil` marks the part as a foil, which is a backlighter whose spot the foil objective
-  makes uniform. It applies to a disk, rectangle, or mesh, or to a VisRad rectangle or
-  CAD part. The part becomes the active foil ([`active_foil`](@ref)) when the design had
+  makes uniform. It applies to a disk, rectangle, cylinder, or mesh, or to a VisRad
+  object of one of these shapes. A cylinder is a curved foil, such as a band around the
+  target. The part becomes the active foil ([`active_foil`](@ref)) when the design had
   none.
 - `:observed` makes the part the observed surface ([`observed_name`](@ref)), and the
   previous observed part or piece loses the role. The observed surface is a sphere or a
   flat face. For a sphere, which is a capsule, the mode analysis and keep-out use its
   center and radius. A flat face is a one-sided rectangle or disk, or a VisRad rectangle
-  ([`observed_flat`](@ref)). Such parts take the role directly. A CAD part, such as a
-  capsule with its fill tube, is replaced in the calculations by a fitted sphere part
-  ([`fit_sphere`](@ref)), which takes the role while the CAD part is excluded. The
-  sphere is named `capsule`, or `capsule_2`, … when that name is taken. It uses the
-  target's capsule element size and the CAD part's albedo and conversion.
+  ([`observed_flat`](@ref)). A CAD part, such as a capsule with its fill tube, also
+  takes the role. The calculations then use the sphere fitted to its file facets
+  ([`fit_sphere`](@ref)) as the part's component, with the target's capsule element
+  size and the part's albedo and conversion. The part returns to its CAD surface when it
+  loses the role.
 - `:wall` marks a re-emitting cavity wall ([`wall_names`](@ref)) and applies to any
   surface except an aperture.
 - `:none` clears the part's role.
 
 A role that the part cannot take sets `error` and returns `false`. In a window
-(`spawn[]`), a large CAD capsule is fitted on a worker (see [`TargetSetup`](@ref)). The
-result `true` then means that the fit is under way, and `done()` runs once the role is
-set, or immediately when no fit is needed.
+(`spawn[]`), a large CAD capsule is first fitted on a worker (see [`TargetSetup`](@ref)).
+The result `true` then means that the fit is under way, and `done()` runs once the role
+is set, or immediately when no fit is needed.
 """
 function set_part_role!(ts::TargetSetup, i::Integer, role::Symbol; done = () -> nothing)
     _check_part_index(ts, i)
@@ -461,8 +465,8 @@ function set_part_role!(ts::TargetSetup, i::Integer, role::Symbol; done = () -> 
         # (a two-sided face faces both ways: not a flat face, `observed_flat`)
         role === :observed && shape in _FLAT_OBSERVED && p.two_sided &&
             throw(ArgumentError("the observed face is one-sided: make the part one-sided first"))
-        role === :foil && !(shape in (:rectangle, :disk, :mesh)) &&
-            throw(ArgumentError("the backlighter foil is a flat part (a rectangle or disk) or a mesh"))
+        role === :foil && !(shape in (:rectangle, :disk, :cylinder, :mesh)) &&
+            throw(ArgumentError("the backlighter foil is a rectangle, disk, cylinder, or mesh"))
         role === :wall && p.aperture &&
             throw(ArgumentError("an aperture is transparent: a wall is a surface"))
     catch err
@@ -473,6 +477,13 @@ function set_part_role!(ts::TargetSetup, i::Integer, role::Symbol; done = () -> 
     role === :observed && _drop_observed!(ps)            # one observed surface at a time
     ps[i] = _with(ps[i]; foil = role === :foil, observed = role === :observed, wall = role === :wall)
     first_foil = role === :foil && active_foil(ts) === nothing
+    if _capsule_changed(ts.parts[], ps)
+        # A CAD capsule that loses the observed role returns to its CAD surface.
+        _try_build!(ts; parts = ps) || return false
+        first_foil && (ts.active_foil[] = ps[i].name)
+        done()
+        return true
+    end
     # The geometry is unchanged, so the parts are committed without building the target.
     ts.error[] = ""
     ts.parts[] = ps
@@ -559,23 +570,27 @@ function _weighted_quantile(x::AbstractVector, w::AbstractVector, q::Real)
     return x[o[searchsortedfirst(cw, q * cw[end])]]
 end
 
-# Role `:observed` for CAD part `i`: a sphere part with the role, fitted to it, in its place in
-# the calculations. With `spawn[]` a part of more than `BACKGROUND_TRIANGLES` facets is
-# fitted on a worker (`fitting`), and the role is given when the fit is done, to the part
-# as it is then (fitted again if it moved meanwhile; dropped if it went away).
+# Give CAD part `i` the observed role, with a sphere fitted to it in the calculations
+# (`_apply_capsule!`). With `spawn[]`, a part of more than `BACKGROUND_TRIANGLES` facets is
+# fitted on a worker first (`fitting`), which checks that the part has a sphere. The role
+# is set when that fit is done, on the part as it is then. A part edited during the fit is
+# fitted again, and a removed part gets no role.
 function _capsule_from_part!(ts::TargetSetup, i::Integer; done = () -> nothing)
     p = ts.parts[][i]
-    cs = part_components(p, ts.mesh[].h; frame = part_frames(ts)[p.name], raw = true)
+    mesh, frame = ts.mesh[], part_frames(ts)[p.name]
+    cs = part_components(p, mesh.h; frame, raw = true)
     if ts.spawn[] && sum(c -> length(c.mesh.triangles), cs; init = 0) > BACKGROUND_TRIANGLES[]
         job = ts.fit_jobs[p.name] = get(ts.fit_jobs, p.name, 0) + 1
         _assign!(ts.fitting, union(ts.fitting[], (p.name,)))
         ts.error[] = ""
         deliver = ts.deliver[]
-        _run_job(() -> (out = _try_job(() -> _fit_capsule(cs, p.name));
-                        deliver(() -> _capsule_fitted!(ts, p, job, out, done))), true)
+        # The worker stores the fitted component in the part cache, where the build reads it.
+        q = _with(p; foil = false, observed = true, wall = false)
+        fit = () -> part_components(q, mesh.h; frame, capsule_h = mesh.capsule_h)
+        _run_job(() -> (out = _try_job(fit); deliver(() -> _capsule_fitted!(ts, p, job, out, done))), true)
         return true
     end
-    ok = _apply_capsule!(ts, i, _fit_capsule(cs, p.name)...)
+    ok = _apply_capsule!(ts, i)
     ok && done()
     return ok
 end
@@ -606,7 +621,7 @@ function _capsule_fitted!(ts::TargetSetup, p::PartSpec, job::Integer, out, done 
             ts.error[] = _errmsg(out.err)
             false
         elseif i !== nothing
-            _apply_capsule!(ts, i, out.value...) && (done(); true)
+            _apply_capsule!(ts, i) && (done(); true)
         elseif j !== nothing                                  # edited meanwhile, so fit it again
             set_part_role!(ts, j, :observed; done)
         else
@@ -631,20 +646,14 @@ function _cancel_fits!(ts::TargetSetup)
     return ts
 end
 
-function _apply_capsule!(ts::TargetSetup, i::Integer, c, r)
+# Give CAD part `i` the observed role. The part keeps its name and its place in the model
+# tree, and the target is built with the sphere fitted to it (`_capsule_components`).
+function _apply_capsule!(ts::TargetSetup, i::Integer)
     ps = _drop_observed!(copy(ts.parts[]))
-    p = ps[i]
-    ex = copy(ts.excluded[])
-    taken = union(Set(all_component_names(ts)), (q.name for q in ps))
-    name, k = :capsule, 1
-    while name in taken
-        k += 1
-        name = Symbol(:capsule_, k)
-    end
-    push!(ps, PartSpec(:sphere; name, observed = true,
-                       values = Dict(:x => c[1], :y => c[2], :z => c[3], :r1 => r,
-                                     :h => ts.mesh[].capsule_h, :albedo => p.values[:albedo],
-                                     :conversion => p.values[:conversion])))
-    push!(ex, p.name)
-    return _try_build!(ts; parts = ps, excluded = ex)
+    ps[i] = _with(ps[i]; foil = false, observed = true, wall = false)
+    return _try_build!(ts; parts = ps)
 end
+
+# Whether a CAD capsule gains or loses its fitted sphere between the part lists `old` and
+# `new`, which contain the same parts in the same order. The target is then built again.
+_capsule_changed(old, new) = any(k -> _fitted_capsule(old[k]) != _fitted_capsule(new[k]), eachindex(new))

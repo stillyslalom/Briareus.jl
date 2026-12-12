@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useHost } from "../host";
 import { FRAME_STATS, getFlag, useFlag } from "../prefs";
 import { useNodeMenu } from "../panels/useNodeMenu";
-import { useProperty, useSession, type Session } from "../session/session";
+import { useProperty, useRows, useSession, type Session } from "../session/session";
 import { benchmark, type BenchmarkResult } from "./benchmark";
 import type { Vec3 } from "./camera";
 import { Colorbar } from "./Colorbar";
@@ -92,8 +92,10 @@ export function Viewport() {
   }, [session, host]);
 
   const call = session.client.call.bind(session.client);
+  // An orange frame marks the 3D view while a calculation runs in the background.
+  const calculating = useRows("busyModel").length > 0;
   return (
-    <div className="viewport">
+    <div className={calculating ? "viewport calculating" : "viewport"}>
       <canvas ref={canvas} />
       <div className="scene-labels" ref={labels} />
       <Hud colorShown={colorShown} onPicture={() => void picture.current().catch((error: unknown) => console.error(error))} />

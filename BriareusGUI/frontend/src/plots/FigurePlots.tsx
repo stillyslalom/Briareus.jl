@@ -224,6 +224,10 @@ export function FluxMapPlot(props: PlotBodyProps) {
   return <ImageBody {...props} id="flux_map" name="flux_map" options={NO_OPTIONS} />;
 }
 
+export function FoilMapPlot(props: PlotBodyProps) {
+  return <ImageBody {...props} id="foil_map" name="foil_map" options={NO_OPTIONS} />;
+}
+
 export function XrayImagePlot(props: PlotBodyProps) {
   const session = useSession();
   const viewItems = useMemo<MenuItem[]>(() => [{ text: "Render from current view", run: () => void session.client.call("br_xray_image").catch(() => undefined) }], [session]);

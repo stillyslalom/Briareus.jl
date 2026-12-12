@@ -265,7 +265,7 @@ end
         xray_image!(sess; direction = (0.3, 0, 1), up = (0, 1, 0), width = 8.0, nx = 96)
         sol = sess.drive.result[].solution
         cam = OrthoCamera(sess.drive.image_request[].direction; up = (0, 1, 0), width = 8.0, nx = 96)
-        ref = render(sol.model.target, radiance(sol), cam; transmission = sol.transmission)
+        ref = render(sol.model.target, radiance(sol), cam; transmission = sol.transmission, blocked = 0.0)
         @test isequal(sess.drive.image[].values, shown(ref)) && all(==(1), sol.transmission[lip])
     end
 end

@@ -15,8 +15,8 @@ request_tab(key::AbstractString) = (sh = current_presenter(); sh === nothing ||
 """
     request_help(topic)
 
-Open the window's Help panel at `topic` (a key of `frontend/src/help/topics.ts`, such as
-`"talis.tolerance"`, or `""` for the first page), as an ⓘ does when clicked.
+Open Help at `topic`, as a click on an ⓘ does. `topic` is a key of
+`frontend/src/help/topics.ts`, such as `"talis.tolerance"`, or `""` for the first page.
 """
 request_help(topic::AbstractString) = (sh = current_presenter(); sh === nothing ||
                                        (_set!(sh, "helpRequest", ""); _set!(sh, "helpRequest", "topic:" * String(topic))); nothing)
@@ -830,8 +830,8 @@ function br_part_role(index)
         ts = sh.sess.target
         role = PART_ROLES[Int(index)+1]
         name = ts.parts[][idx[1]].name
-        # once given (a CAD capsule's sphere may be fitted on a worker first): select the
-        # part holding the role, the fitted sphere for a CAD capsule
+        # A CAD capsule's sphere may be fitted on a worker first. Once the role is set,
+        # select the part with the role.
         done = function ()
             o = observed_name(ts)
             i = role === :observed && o !== nothing ? part_index(ts, o) : nothing
@@ -1257,6 +1257,16 @@ function br_part_film(on)
         set_cavity!(dr, dr.cavity[]; films = f)
     end
 end
+# Include the selected parts in a group of calculations, or exclude them from it. `which`
+# is "drive" for the laser deposition and the x-ray drive, or "checks" for the clearance
+# and TaLIS checks.
+function br_part_include(which, on)
+    _with_shell() do sh
+        ts = sh.sess.target
+        names = [ts.parts[][i].name for i in _selected_parts(sh) if !Controllers._no_geometry(ts.parts[][i])]
+        isempty(names) || set_part_included!(sh.sess, names, _sym(which), Bool(on))
+    end
+end
 br_beam_model(model) = _with_shell(sh -> set_beam_model!(sh.sess.drive, _sym(model)))
 # The 1ω (`h` = 1) or 2ω (2) power as a fraction of the 3ω power, as text; empty when off.
 function br_unconverted_ratio(h, text)
@@ -1498,8 +1508,19 @@ function br_tl_review(url)
     end
 end
 
-br_cancel_all() = _with_shell(sh -> (cancel_optimize!(sh.sess); cancel_clearance!(sh.sess);
-                                     cancel_talis!(sh.sess); cancel_sweep!(sh.sess)))
+# The calculations that a command can cancel, by the `id` of their status-bar rows
+# (`BusyRow`).
+const _CANCEL_TASK = Dict{String,Function}("drive" => cancel_drive!, "optimize" => cancel_optimize!,
+                                           "clearance" => cancel_clearance!, "sweep" => cancel_sweep!,
+                                           "talis" => cancel_talis!, "history" => cancel_history!)
+
+br_cancel_all() = _with_shell(sh -> foreach(id -> _CANCEL_TASK[id](sh.sess), sort!(collect(keys(_CANCEL_TASK)))))
+# Cancel the calculation of status-bar row `id`.
+br_cancel_task(id) = _with_shell() do sh
+    cancel! = get(_CANCEL_TASK, String(id), nothing)
+    cancel! === nothing && throw(ArgumentError("the calculation $id cannot be canceled"))
+    cancel!(sh.sess)
+end
 # Viewer
 br_set_color(mode) = _with_shell(sh -> set_color!(sh.sess, _sym(mode)), _DIRTY_OBSERVED)
 # The range of the current coloring's scale, as text: locked to (lo, hi), or the range of
@@ -1773,7 +1794,7 @@ begin
     @commands br_sw_subject br_sw_frame br_sw_axis br_sw_edit br_sw_check br_sw_object
     @commands br_sw_quality br_sw_start br_sw_cancel br_sw_select br_sw_apply
     @commands br_sw_mode br_sw_step br_sw_number br_step_sweep
-    @commands br_part_role br_piece_role br_active_foil br_drive_cavity br_export_stl br_export_script br_cavity br_cavity_point br_part_film
+    @commands br_part_role br_piece_role br_active_foil br_drive_cavity br_export_stl br_export_script br_cavity br_cavity_point br_part_film br_part_include
     @commands br_remove_selected br_docs_url
     @commands br_new_assembly br_move_into_assembly br_ungroup_assembly br_rename_node
     @commands br_add_frame br_add_port_frame br_set_triad br_tf_set br_tf_open br_tf_create br_open_transform
@@ -1791,7 +1812,7 @@ begin
     @commands br_opt_keepout br_opt_capsule br_opt_start br_opt_cancel br_opt_accept
     @commands br_rv_role br_rv_edit br_rv_wings br_rv_quality br_rv_start br_rv_cancel br_cm_show br_cm_radius br_roe_pick br_roe_clear br_cm_surface br_cm_shadows br_cm_edit
     @commands br_rv_export br_export_plot br_tl_role br_tl_edit br_tl_pivot br_tl_omega1 br_tl_start
-    @commands br_tl_cancel br_tl_export br_tl_review br_cancel_all br_tl_tight br_tl_hide_curved br_tl_focus br_tl_view br_tl_pinch
+    @commands br_tl_cancel br_tl_export br_tl_review br_cancel_all br_cancel_task br_tl_tight br_tl_hide_curved br_tl_focus br_tl_view br_tl_pinch
     @commands br_color_limits br_color_log
     @commands br_set_color br_beam_style br_beam_color br_roe_start br_beam_length br_set_cutaway br_show_off br_omega1_contour
     @commands br_cut_width br_cut_azimuth br_cut_toward_view br_cut_component

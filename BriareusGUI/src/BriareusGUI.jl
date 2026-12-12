@@ -141,7 +141,7 @@ export BeamTable, BEAM_PRESETS, BEAM_GROUPINGS, BEAM_FIELDS, PRESET_LABELS, pres
 export import_visrad_sst!, import_visrad_summary!, export_visrad_sst, export_visrad_summary
 export DriveState, DriveResult, DRIVE_FIELDS, DRIVE_FIELD_LABELS, MODE_DEGREES, set_field!, xray_image!,
        set_side_view!, set_cavity!, cavity_rows, cavity_summary, cavity_sealed,
-       set_view!, flux_lookup, flux_map, power_rows, element_values, drive_summary,
+       set_view!, flux_lookup, flux_map, foil_map, power_rows, element_values, drive_summary,
        BEAM_MODELS, BEAM_MODEL_LABELS, set_beam_model!, set_unconverted_ratio!, unconverted_ratios,
        unconverted_summary, drive_cavity, set_drive_cavity!
 export TimeState, DriveHistory, TIME_CHARTS, TIME_CHART_LABELS, set_chart!, load_pulses!,
@@ -173,7 +173,7 @@ export CorridorState, CORRIDOR_COLORS, CORRIDOR_OPACITY, corridor_kwargs, update
        set_corridor_surface!, edit_corridor!, corridor_extent, corridor_drawing
 export PLOT_FORMATS, plot_data, plot_payload, json_ready, export_plot, write_chart_csv, write_image_csv,
        write_slice_svg
-export BEAM_STYLES, BeamPath, beam_path, beam_paths, beam_volume, beam_hit_distance,
+export BEAM_STYLES, BeamPath, beam_path, beam_paths, aperture_axes, beam_volume, beam_hit_distance,
        has_unconverted, unconverted_footprint, unconverted_beamlets, unconverted_square,
        closest_approach_surface, reflection_cone, daylight_view, grazing_view,
        unconverted_light
@@ -193,7 +193,8 @@ export SceneLayers, SCENE_LAYERS, scene_layers, scene_layer, layer_revision, on_
        show_comparison!, clear_comparison!, PICK_PIXELS, pick_surface, pick_ghost, pick_beam, pick_scene, pick_text,
        select_pick!, selection_bounds, selection_center, scene_bounds, beam_status
 export DesignSession, TASKS, TASK_LABELS, task_status, run_task!, follow_renames!, set_color!, drive_stale,
-       build_scenario!, accept_optimum!, radiation_size, include_components!,
+       build_scenario!, cancel_drive!, accept_optimum!, radiation_size, include_components!,
+       set_part_included!, part_in_drive, part_in_checks,
        RADIATION_MAX_ELEMENTS
 
 end # module Controllers

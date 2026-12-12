@@ -40,9 +40,45 @@ input {
   overflow-wrap: anywhere;
 }
 
+/* The main window's start screen centers the logo, name, and one quiet line. The screen is
+   white, which is also the desktop window's color before the page loads
+   (`backgroundColor` in tauri.conf.json). */
+.splash {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 100%;
+  background: #fff;
+  user-select: none;
+}
+
+.splash img {
+  width: 96px;
+  height: 96px;
+  margin-bottom: 10px;
+}
+
+.splash h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text);
+}
+
+.splash p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .workspace {
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  /* The column is as wide as the window. A long status line is cut, not the layout widened. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
     "banner"
     "menu"
@@ -297,24 +333,43 @@ input {
 }
 
 .status-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* Running calculations are orange in the status bar and as the frame of the 3D view. */
 .status-busy {
   display: inline-flex;
   flex: none;
   gap: 6px;
   align-items: center;
-  color: #2f7fd8;
+  color: #a85400;
+  font-variant-numeric: tabular-nums;
+}
+
+.busy-task {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.busy-task + .busy-task {
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+}
+
+.busy-task button {
+  padding: 0 6px;
+  font-size: inherit;
 }
 
 .spinner {
   width: 11px;
   height: 11px;
-  border: 2px solid #b9d3f2;
-  border-top-color: #2f7fd8;
+  border: 2px solid #f3d3ae;
+  border-top-color: #e07b00;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -1093,7 +1148,11 @@ button.info:hover {
   overflow-wrap: anywhere;
 }
 
-/* the Help panel */
+/* the Help window's content, which a panel in the main window shows when that window cannot open */
+
+.help-window {
+  height: 100%;
+}
 
 .help {
   display: grid;
@@ -1439,6 +1498,14 @@ button.info:hover {
   position: relative;
   width: 100%;
   height: 100%;
+}
+
+.viewport.calculating::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid #e07b00;
+  pointer-events: none;
 }
 
 .viewport canvas {

@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { EditBox } from "../panels/EditBox";
 import { useProperty } from "../session/session";
 import { STL_FILES, useOpenFile } from "../shell/files";
-import { Button, Buttons, Choice, ChoiceRow, ErrorText, Note, Row, Section, TextRow, indexOptions, useCall, type Call, type Option } from "./controls";
+import { Button, Buttons, Choice, ChoiceRow, ErrorText, MIXED, Note, Row, Section, TextRow, indexOptions, useCall, type Call, type Option } from "./controls";
 
 const RESOLUTIONS: Option[] = [
   { value: "coarse", text: "Coarse: about 0.5% in P2 and P4, under 1 s" },
@@ -289,7 +289,7 @@ export function BeamPage() {
           tip="The frame of the aim point; the beams move with this frame"
           options={indexOptions(aimChoices)}
           value={String(aimFrame)}
-          placeholder="(mixed)"
+          placeholder={MIXED}
           onPick={(_, index) => call("br_aim_frame", index)}
         />
         <TextRow label="x" value={aimX} unit="mm" tip={aimTip} onCommit={edit("aim_x")} />

@@ -111,7 +111,10 @@ export class CadCamera {
   width = 800;
   height = 600;
 
-  /** The distance to the first surface along a ray, or `Infinity`. */
+  /**
+   * The distance along a ray to the first drawn surface, or `Infinity`. The zoom, orbit,
+   * and pan gestures anchor at that surface point.
+   */
   pick: (origin: Vec3, direction: Vec3) => number = () => Infinity;
   /** The rotation center to use (the selection's center), or `null`. */
   pivot: () => Vec3 | null = () => null;
@@ -153,6 +156,12 @@ export class CadCamera {
    * closely as a linear depth buffer needs. Otherwise the planes are generous, for a depth
    * buffer that retains its precision over a large range. The near plane is then a small
    * fraction of the look-at distance, and the far plane lies well beyond the bounding sphere.
+   *
+   * The graphics card clips with a single-precision projection matrix, in which the far
+   * plane's position has a relative error of about `1.2e-7 far / (2 near)`. The generous
+   * far plane is therefore at least twice the depth of the farthest point of the bounding
+   * sphere, and the near plane is at least `2.5e-7` of that depth. With both bounds, the
+   * clip test passes every point of the sphere that lies beyond the near plane.
    */
   clipPlanes(tight: boolean): { near: number; far: number } {
     const { center, radius } = this.bounds;
@@ -161,7 +170,10 @@ export class CadCamera {
     let far = depth + 1.02 * radius;
     if (this.ortho) return { near: depth - 1.02 * radius, far };
     const distance = norm(sub(this.lookat, this.eye));
-    if (!tight) return { near: Math.max(1e-3, 1e-4 * distance), far: Math.max(far, 10 * radius, 20_000) };
+    if (!tight) {
+      const farthest = Math.max(depth + radius, 0);
+      return { near: Math.max(1e-3, 1e-4 * distance, 2.5e-7 * farthest), far: Math.max(2 * farthest, 10 * radius, 20_000) };
+    }
     far = Math.max(far, 1e-6);
     const near = Math.max(depth - 1.02 * radius, 1e-3 * distance, 1e-5 * far);
     return { near: Math.min(near, 0.5 * far), far };
@@ -197,19 +209,34 @@ export class CadCamera {
     return [((x + 1) * this.width) / 2, ((1 - y) * this.height) / 2];
   }
 
-  // The surface point under a pixel, or the point on the ray at the look-at depth.
-  private pointUnder(px: Pixel): { point: Vec3; hit: boolean } {
+  /**
+   * The distance along a pixel's ray to the gesture anchor when the ray crosses no surface.
+   * The anchor is the ray's point nearest to the target center (the center of `home`), so
+   * a drag over empty space orbits about a point at the target's depth. The look-at point
+   * is not used, because pans and zooms can move it far from the target.
+   *
+   * In a perspective view, the anchor lies in front of the eye. Its distance is at least
+   * half the eye's distance to the target center, and at least half the target radius.
+   * These bounds apply when the target center is behind the eye or far to one side of the ray.
+   */
+  missDistance(origin: Vec3, direction: Vec3): number {
+    const toCenter = sub(this.home.center, origin);
+    const nearest = dot(toCenter, direction);
+    if (this.ortho) return nearest;
+    return Math.max(nearest, 0.5 * norm(toCenter), 0.5 * this.home.radius);
+  }
+
+  // The anchor of a gesture at a pixel: the surface point under the pixel, or the point at
+  // `missDistance` on the pixel's ray.
+  private pointUnder(px: Pixel): Vec3 {
     const { origin, direction } = this.pixelRay(px);
     const distance = this.pick(origin, direction);
-    if (Number.isFinite(distance)) return { point: add(origin, scale(direction, distance)), hit: true };
-    const { forward } = this.frame();
-    const s = dot(sub(this.lookat, origin), forward) / dot(direction, forward);
-    return { point: add(origin, scale(direction, s)), hit: false };
+    return add(origin, scale(direction, Number.isFinite(distance) ? distance : this.missDistance(origin, direction)));
   }
 
   /** Scale the eye's distance by `factor` about the point under a pixel, which stays under the pointer. */
   zoom(px: Pixel, factor: number): void {
-    const { point } = this.pointUnder(px);
+    const point = this.pointUnder(px);
     this.eye = add(point, scale(sub(this.eye, point), factor));
     this.lookat = add(point, scale(sub(this.lookat, point), factor));
     this.onChange();
@@ -286,21 +313,22 @@ export class CadCamera {
   //
   // The wheel zooms toward the point under the pointer. A left or middle drag orbits about
   // the selection's center if there is a selection, or otherwise about the point under the
-  // pointer at the press, or the look-at point if there is none. A right drag, Shift + left
-  // or middle drag, or Ctrl + middle drag pans, and the grabbed point tracks the pointer. A
-  // press released within the click slop is a click.
+  // pointer at the press. A right drag, Shift + left or middle drag, or Ctrl + middle drag
+  // pans, and the grabbed point tracks the pointer. Over empty space, the point under the
+  // pointer is the point at `missDistance` on the pointer's ray. A press released within
+  // the click slop is a click.
 
   press(px: Pixel, button: Button, mods: { shift?: boolean; ctrl?: boolean } = {}): void {
     this.pressPos = this.lastPos = [px[0], px[1]];
     this.button = button;
     this.clickCtrl = mods.ctrl ?? false;
     const pan = button === "right" || mods.shift === true || (mods.ctrl === true && button === "middle");
-    const { point, hit } = this.pointUnder(px);
+    const point = this.pointUnder(px);
     if (pan) {
       this.grab = point;
       this.mode = "pan_pending";
     } else {
-      this.center = this.pivot() ?? (hit ? point : this.lookat);
+      this.center = this.pivot() ?? point;
       this.mode = "orbit_pending";
     }
   }

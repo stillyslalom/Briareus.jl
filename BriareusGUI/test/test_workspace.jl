@@ -1,5 +1,7 @@
 # Session files and undo/redo (no GL).
 
+using LinearAlgebra: norm
+
 @testset "session files (no GL)" begin
     s = DesignSession(resolution = :coarse)
     # a design touching every part of the state
@@ -113,7 +115,7 @@ end
     @test s2.view.camera[] == pose && s2.drive.view[] === :image && s2.drive.image_request[] == req
     @test s2.time.chart[] === :energy && !can_undo(s2)
     st = session_state(s2)
-    @test st["version"] == Controllers.SESSION_VERSION == 14 && st == session_state(s)
+    @test st["version"] == Controllers.SESSION_VERSION == 15 && st == session_state(s)
     # an undo takes back the edit and leaves the window as it is
     edit_part!(s2.target, 1, :length, "10.6")
     record!(s2)
@@ -398,11 +400,16 @@ end
     im = s.drive.image[]
     @test im !== nothing && size(im.values) == (64, 64)
     @test extrema(im.x) == (-3.0, 3.0)
-    seen = count(isfinite, im.values)
-    # through the top hole only the capsule (0.9 mm) is seen: around it the rays leave
-    # through the bottom hole, straight below
+    seen = count(>(0), im.values)
+    # Through the top hole only the capsule (0.9 mm) is seen. Around it the rays leave
+    # through the bottom hole, straight below.
     @test 0.9 < seen / (π * 0.9^2 / 36 * 64^2) < 1.1
-    @test all(>(0), filter(isfinite, im.values))
+    # The outside of the top cap has no elements, so the cap is dark (0) in the image from
+    # the entrance hole to the wall. A pixel whose line of sight meets no surface is NaN.
+    p = only(q for q in s.target.parts[] if q.kind === :hohlraum).values
+    dark = count(==(0), im.values)
+    @test 0.9 < dark / (π * (p[:radius]^2 - p[:leh_radius]^2) / 36 * 64^2) < 1.1
+    @test all(>=(0), filter(isfinite, im.values)) && any(isnan, im.values)
     # The image follows the drive, brighter with more power.
     peak = maximum(filter(isfinite, im.values))
     edit_beams!(s.beams, 1, :power, string(2 * s.beams.beams[][1].power); by = :beam)
@@ -850,24 +857,29 @@ end
           active_foil(ts) === :Rectangle_0 && :Rectangle_0 in component_names(ts.target[])
     @test !set_part_role!(ts, part_index(ts, :Cyl_Hohlraum_0), :observed)      # not a sphere
     @test occursin("is a sphere", ts.error[])
-    # For a CAD capsule, a sphere fitted to it takes its place in the calculations.
+    # A CAD capsule keeps its name and its place in the parts, and the sphere fitted to
+    # its file facets is its component in the calculations.
     np = length(ts.parts[])
-    @test set_part_role!(ts, part_index(ts, :CAD_0), :observed)
-    cap = ts.parts[][end]
-    @test length(ts.parts[]) == np + 1 && cap.name === :capsule && cap.kind === :sphere
-    @test :CAD_0 in ts.excluded[] && :capsule in component_names(ts.target[])
-    tri = only(c for c in ts.ghost[].components if c.name === :CAD_0).mesh.vertices
-    @test all(v -> abs(sqrt(sum(abs2, v - part_center(cap))) - cap.values[:r1]) < 1e-6, tri)   # its sphere
-    # the excluded marker sphere can be the capsule (the fitted one gives the role up),
-    # and stays left out, keeping its name
+    k = part_index(ts, :CAD_0)
+    component(name) = only(c for c in ts.target[].components if c.name === name)
+    cad = component(:CAD_0)
+    facets = only(part_components(ts.parts[][k], ts.mesh[].h; frame = part_frames(ts)[:CAD_0], raw = true)).mesh.vertices
+    @test set_part_role!(ts, k, :observed)
+    @test length(ts.parts[]) == np && part_index(ts, :CAD_0) == k && observed_name(ts) === :CAD_0 &&
+          !(:CAD_0 in ts.excluded[]) && !observed_flat(ts)
+    cap = component(:CAD_0)
+    center = sum(cap.mesh.vertices) / length(cap.mesh.vertices)
+    @test cap.surface isa Briareus.SphereSurface && cap !== cad
+    @test all(v -> abs(norm(v - center) - cap.surface.radius) < 1e-6, facets)
+    @test all(v -> abs(norm(v - center) - cap.surface.radius) < 1e-9, cap.mesh.vertices)
+    # The excluded marker sphere can take the role. The CAD capsule then loses the role
+    # and returns to its CAD surface, and the marker stays excluded.
     m = part_index(ts, :Marker)
     @test set_part_role!(ts, m, :observed)
     @test :Marker in ts.excluded[] && part_role(ts.parts[][m]) === :observed &&
-          !(:Marker in component_names(ts.target[])) && ts.parts[][end].name === :capsule &&
-          part_role(ts.parts[][end]) === :none && observed_name(ts) === nothing
+          !(:Marker in component_names(ts.target[])) && part_role(ts.parts[][k]) === :none &&
+          observed_name(ts) === nothing && component(:CAD_0) === cad
     @test set_part_role!(ts, m, :none) && ts.parts[][m].name === :Marker && :Marker in ts.excluded[]
-    remove_part!(ts, length(ts.parts[]))
-    @test set_excluded!(ts, :CAD_0, false)
     # fit_sphere ignores a minority of points off the sphere (a fill tube)
     pts = [Briareus.Vec3(1.1sin(θ)cos(φ) + 0.2, 1.1sin(θ)sin(φ), 1.1cos(θ)) for θ in 0.1:0.2:3.1 for φ in 0:0.3:6.2]
     append!(pts, [Briareus.Vec3(x, 0.0, 0.0) for x in 1.6:0.1:4.0])
@@ -1106,6 +1118,113 @@ end
     @test Controllers._closure_note((; fraction = NaN, apertures = false), false) == ""
 end
 
+@testset "a cavity drive with parts outside the cavity (no GL)" begin
+    # The design is a mock CAD hohlraum with apertures on its entrance holes, a foil at
+    # x = 5 mm, and a shield at x = −5 mm. The beams enter through the hole centers, and
+    # one quad is aimed at the foil.
+    dir = mktempdir()
+    can = joinpath(dir, "hohlraum.stl")
+    write_stl(can, merge_meshes(cylinder_mesh(1.5, -2.0, 2.0; nz = 4, nphi = 96),
+                                annulus_mesh(0.6, 1.5, 2.0; nr = 2, nphi = 96),
+                                annulus_mesh(0.6, 1.5, -2.0; nr = 2, nphi = 96)); binary = false)
+    @test Controllers._file_exists(can) && !Controllers._file_exists(joinpath(dir, "absent.stl"))
+    s = DesignSession(starter = :none, resolution = :coarse)
+    ts, bt, dr = s.target, s.beams, s.drive
+    @test add_part!(ts, :mesh; name = :hohlraum, file = can, h = 0.5) &&
+          add_part!(ts, :disk; name = :leh_top, aperture = true, inward = true, z = 2.0, r1 = 0.6, h = 0.3) &&
+          add_part!(ts, :disk; name = :leh_bottom, aperture = true, z = -2.0, r1 = 0.6, h = 0.3) &&
+          add_part!(ts, :rectangle; name = :foil, two_sided = true, x = 5.0, r1 = 1.0, r2 = 1.0, h = 0.25, theta = 90.0) &&
+          add_part!(ts, :disk; name = :shield, two_sided = true, x = -5.0, r1 = 1.0, h = 0.5, theta = 90.0)
+    # Without an observed surface or a foil, the visible-area image has nothing to mark.
+    im = sight_image(s, "nif_sxi_upper")
+    @test im.field === :visible && all(isnan, im.values) && im.visible_area == 0
+    @test set_part_role!(ts, part_index(ts, :foil), :foil)
+    @test any(==(1.0), sight_image(s, "nif_sxi_upper").values)
+    ports = [b.port for b in bt.beams[]]
+    up = findall(p -> p[3] > 0, ports)
+    edit_beam_set!(bt, up, :aim_z, "2.0")
+    edit_beam_set!(bt, setdiff(eachindex(ports), up), :aim_z, "-2.0")
+    aim_at(k, x) = (edit_beam_set!(bt, [k], :aim_x, x); edit_beam_set!(bt, [k], :aim_z, "0.0"))
+    aim_at(argmax(k -> ports[k][1], eachindex(ports)), "5.0")
+    power() = Dict(r.name => r.power for r in power_rows(dr.result[].evaluation))
+    set_cavity!(dr, false)
+    build_scenario!(s)
+    whole = power()
+    @test whole["Foil"] > 1 && whole["hohlraum"] > 100
+
+    # On the cavity, the foil keeps its elements because of its role, and the shield is an
+    # obstacle without elements. The laser power per part is the whole target's.
+    set_cavity!(dr, true; point = (0, 0, 0))
+    build_scenario!(s)
+    t, st = ts.target[], dr.scenario[].target
+    rows = Dict(r.name => r for r in cavity_rows(dr))
+    @test rows[:hohlraum].kept == rows[:hohlraum].elements && !rows[:hohlraum].held
+    @test rows[:foil].kept == 0 && rows[:foil].held && rows[:shield].kept == 0 && !rows[:shield].held
+    @test length(elements(st, :foil)) == length(elements(t, :foil))
+    @test all(c -> c.kind === :obstacle, [c for c in st.components if c.part === :shield])
+    @test nelements(st) == nelements(t) - length(elements(t, :shield))
+    @test occursin("foil outside the cavity keeps its elements for the laser", dr.status[]) &&
+          occursin("view factors balanced", dr.status[])
+    sum_lines = split(cavity_summary(dr), '\n')
+    @test "Outside the cavity, with elements for the laser: foil" in sum_lines &&
+          "Outside the cavity, as obstacles: shield" in sum_lines
+    cut = power()
+    @test keys(cut) == keys(whole) && all(k -> isapprox(cut[k], whole[k]; rtol = 1e-9, atol = 1e-9), keys(whole))
+    # The drive balances the cavity's view factors and leaves the foil's rows raw.
+    F = dr.scenario[].model.F
+    inside = [e for e in 1:nelements(st) if st.components[st.elem_comp[e]].part !== :foil]
+    @test all(x -> isapprox(x, 1; atol = 1e-9), sum(F[inside, :]; dims = 2))
+    @test all(<(0.5), sum(F[elements(st, :foil), :]; dims = 2))
+
+    # A beam aimed at the shield makes the drive stale. The next build gives the shield
+    # elements, and the shield then absorbs that quad.
+    @test !drive_stale(s)
+    aim_at(argmin(k -> ports[k][1], eachindex(ports)), "-5.0")
+    @test drive_stale(s) && dr.result[] === nothing
+    build_scenario!(s)
+    @test !drive_stale(s) && all(r -> r.held, [r for r in cavity_rows(dr) if r.name in (:foil, :shield)])
+    @test occursin("foil, shield outside the cavity keep their elements for the laser", dr.status[])
+    @test power()["shield"] > 1 && nelements(dr.scenario[].target) == nelements(t)
+end
+
+@testset "a cavity point inside a hollow capsule (no GL)" begin
+    # The capsule is a shell with an outer face and an inner face that faces the cavity
+    # point at its center. The cavity is the space between the shell and the hohlraum.
+    can = merge_meshes(cylinder_mesh(1.5, -2.0, 2.0; nz = 4, nphi = 48),
+                       annulus_mesh(0.6, 1.5, 2.0; nr = 2, nphi = 48, up = false),
+                       annulus_mesh(0.6, 1.5, -2.0; nr = 2, nphi = 48))
+    shell = merge_meshes(sphere_mesh(0.5; ntheta = 12, nphi = 24),
+                         sphere_mesh(0.45; ntheta = 12, nphi = 24, outward = false))
+    t = Target([Component(:hohlraum, can, gold()), Component(:shell, shell, gold())])
+    O = Briareus.Vec3(0, 0, 0)
+    beams = nif_quads()[1:4]
+    @test Controllers._encloses(t, :shell, Set([:shell]), O)
+    @test !Controllers._encloses(t, :hohlraum, Set([:hohlraum, :shell]), O)      # open at its entrance holes
+    # The selection moves from the sealed pocket inside the shell to the space outside it.
+    o = Controllers._build_scenario(t, beams; cavity = (O, Set{Symbol}()))
+    outer = count(e -> norm(t.elem_centroid[e]) > 0.47, elements(t, :shell))
+    @test isempty(o.restored) && o.film === nothing && o.moved.shell === :shell && norm(o.moved.point) > 0.5
+    @test length(elements(o.s.target, :shell)) == outer && length(elements(o.s.target, :hohlraum)) == length(elements(t, :hohlraum))
+    # A shell marked as a thin film is not a film across the cavity, and the drive keeps it.
+    f = Controllers._build_scenario(t, beams; cavity = (O, Set([:shell])))
+    @test f.restored == [:shell] && f.film === nothing && nelements(f.s.target) == nelements(o.s.target)
+    # A tent around the capsule closes the space outside the shell into a pocket. A hole at
+    # each pole lets a few rays from a point in the pocket escape, so the pocket is not
+    # sealed. The hohlraum still encloses the point without the tent, and the cavity
+    # without the tent is several times larger, so the tent is treated as a film.
+    tent = merge_meshes(cylinder_mesh(0.7, -0.7, 0.7; nz = 4, nphi = 24),
+                        annulus_mesh(0.25, 0.7, 0.7; nr = 2, nphi = 24, up = false),
+                        annulus_mesh(0.25, 0.7, -0.7; nr = 2, nphi = 24))
+    tt = Target([Component(:hohlraum, can, gold()), Component(:shell, shell, gold()), Component(:tent, tent, gold())])
+    Q = Briareus.Vec3(0.6, 0, 0)
+    pocket = Controllers._cavity(tt, Q, Set{Symbol}())[1]
+    @test pocket.escape > 1e-3 && !Controllers._sealed(pocket) && Controllers._cavity_parts(pocket) == [:tent, :shell]
+    p = Controllers._build_scenario(tt, beams; cavity = (Q, Set{Symbol}()))
+    @test p.film === :tent && p.moved === nothing && isempty(p.restored) && !(:tent in component_names(p.s.target))
+    @test length(elements(p.s.target, :shell)) == outer && length(elements(p.s.target, :hohlraum)) == length(elements(tt, :hohlraum))
+    @test sum(p.enc.source.elem_area[p.enc.kept]) > 3 * sum(pocket.source.elem_area[pocket.kept])
+end
+
 @testset "CAD remeshing in the background (no GL)" begin
     # a key asked for while it is being computed is computed once
     calls = Threads.Atomic{Int}(0)
@@ -1300,25 +1419,27 @@ end
         @test s.build_queued[]
         drain_until(() -> target_ready(ts) && !s.build_queued[] && s.drive.result[] !== nothing &&
                           !s.drive.building[], queue)
-        cap = ts.parts[][end]
-        @test given[] && length(ts.parts[]) == np + 1 && cap.name === :capsule && :CAD_0 in ts.excluded[]
-        @test :capsule in component_names(s.drive.scenario[].target)
-        tri = only(c for c in ts.ghost[].components if c.name === :CAD_0).mesh.vertices
-        @test all(v -> abs(sqrt(sum(abs2, v - part_center(cap))) - cap.values[:r1]) < 1e-6, tri)
+        capsule(t) = only(c for c in t.components if c.name === :CAD_0)
+        middle(c) = sum(c.mesh.vertices) / length(c.mesh.vertices)
+        cap = capsule(s.drive.scenario[].target)
+        @test given[] && length(ts.parts[]) == np && observed_name(ts) === :CAD_0 && !(:CAD_0 in ts.excluded[])
+        @test cap.surface isa Briareus.SphereSurface && capsule(ts.target[]) === cap
+        tri = only(part_components(ts.parts[][i], ts.mesh[].h; frame = part_frames(ts)[:CAD_0], raw = true)).mesh.vertices
+        @test all(v -> abs(norm(v - middle(cap)) - cap.surface.radius) < 1e-6, tri)
         # a fit made stale by an undo is dropped
         record!(s)
-        @test undo!(s) && !(:capsule in (p.name for p in ts.parts[]))
+        @test undo!(s) && observed_name(ts) === nothing
         @test set_part_role!(ts, part_index(ts, :CAD_0), :observed) && !isempty(ts.fitting[])
         @test undo!(s) && isempty(ts.fitting[])
         sleep(0.5)                                            # the fit's delivery arrives, dropped
         drain_until(() -> target_ready(ts), queue)
-        @test !(:capsule in (p.name for p in ts.parts[]))
+        @test observed_name(ts) === nothing && !(capsule(ts.target[]).surface isa Briareus.SphereSurface)
         # a part moved while its sphere is fitted is fitted again where it is
         @test set_part_role!(ts, part_index(ts, :CAD_0), :observed)
         @test edit_part!(ts, part_index(ts, :CAD_0), :x, "0.5")
-        drain_until(() -> target_ready(ts), queue)
-        cap2 = ts.parts[][end]
-        @test cap2.name === :capsule && cap2.values[:x] ≈ cap.values[:x] + 0.5 && cap2.values[:r1] ≈ cap.values[:r1]
+        drain_until(() -> target_ready(ts) && observed_name(ts) === :CAD_0, queue)
+        cap2 = capsule(ts.target[])
+        @test middle(cap2) ≈ middle(cap) + Briareus.Vec3(0.5, 0, 0) && cap2.surface.radius ≈ cap.surface.radius
         # When a window closes during a target build, the session still contains the
         # design's target.
         @test edit_part!(ts, j, :x, "0.9") && ts.building[]

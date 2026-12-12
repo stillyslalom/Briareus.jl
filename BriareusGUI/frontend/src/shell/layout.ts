@@ -192,6 +192,7 @@ export interface FloatingPanel {
   height: number;
 }
 
+/** Help in the main window, for a host that cannot open the Help window. */
 export const HELP_PANEL: FloatingPanel = { id: "help", title: "Help", width: 620, height: 640 };
 export const TRANSFORM_PANEL: FloatingPanel = { id: "transform", title: "Coordinate transform", width: 400, height: 330 };
 export const RETUNE_PANEL: FloatingPanel = { id: "retune", title: "Retune to a reference drive", width: 520, height: 520 };

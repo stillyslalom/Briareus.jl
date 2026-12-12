@@ -141,10 +141,12 @@ function retune_pulses(s::Scenario, beams::AbstractVector{<:Beam}, enabled::Abst
     ucr = Base.structdiff(uck, NamedTuple{(:by,)})
     if kind === :foil
         t = s.target
-        es = _spot_elements(t, foil, spot_radius)
-        es === nothing && throw(ArgumentError("the foil $foil has no front elements within $spot_radius mm of its center"))
         ref = (; time = times, deposition = _absorbed_light(op, refbeams, times, uc, by))
-        r = retune_drive(FoilIrradiance(foil; radius = spot_radius), opk, kept, ref; lkw..., ucr...)
+        # the foil side that the reference shot lights
+        side = _foil_side(t, foil, sum(d.element for d in ref.deposition))
+        es = _spot_elements(t, foil, spot_radius, side)
+        es === nothing && throw(ArgumentError("the foil $foil has no elements within $spot_radius mm of its center"))
+        r = retune_drive(FoilIrradiance(foil; radius = spot_radius, side), opk, kept, ref; lkw..., ucr...)
         newbeams(τ) = with_pulses(kept, r.pulses, τ; by)
         series(o, at, kw) = _spot_series(t, es, times, [d.element for d in _absorbed_light(o, at, times, kw, by)])
         reference, before, after = series(op, refbeams, uc), series(opk, oldbeams, uck), series(opk, newbeams, uck)

@@ -700,9 +700,10 @@ latest drive on the target; without it, the radiosity of the drive (a synthetic 
 image: the radiance of a diffuse surface is its radiosity over π) when the drive has a
 radiation solution. Without either, the image marks the visible area of the observed
 surface and the foils (value 1) against the other parts (value 0), and `field` is
-`:visible`. `visible_area` is the area (mm²) of the image covered by the observed
-surface and the foils, as projected along the line of sight, for every kind of image.
-A definition that gives no line of sight throws an `ArgumentError`.
+`:visible`. When no part has the observed or foil role, that image has nothing to mark
+and every value is `NaN`. `visible_area` is the area (mm²) of the image covered by the
+observed surface and the foils, as projected along the line of sight, for every kind of
+image. A definition that gives no line of sight throws an `ArgumentError`.
 """
 function sight_image(sess::DesignSession, id::AbstractString; field = nothing, pixels::Integer = 160)
     l = _diagnostic_sight(sess, id)
@@ -722,6 +723,7 @@ function sight_image(sess::DesignSession, id::AbstractString; field = nothing, p
     if vals === nothing || !any(isfinite, vals)
         field === nothing || f === :visible ||
             throw(ArgumentError("the drive gives no $f field on this target: run the drive first"))
+        isempty(marked) && (seen = fill(NaN, size(seen)))
         return (; line = l, camera = cam, values = seen, field = :visible,
                 label = "visible area of the observed surface and foils", unit = "", visible_area)
     end

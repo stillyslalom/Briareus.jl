@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { has, hint, pageOf, pages } from "./entries";
-import { helpStore, openHelp, requestedTopic, searchHelp } from "./help";
+import { helpStore, helpWindowQuery, helpWindowRequest, isHelpReady, onHelpReady, onHelpTopic, openHelp, readHelpTopic, requestedTopic, searchHelp, sendHelpTopic } from "./help";
 import { parseMarkdown, parseSpans } from "./markdown";
 
 // The topic keys that the frontend sources name: an ⓘ's `topic`, or a call that opens Help.
@@ -70,6 +70,56 @@ describe("a Help request", () => {
   it("reads the topic of the presenter's request", () => {
     expect(requestedTopic("topic:talis.tolerance")).toBe("talis.tolerance");
     expect(requestedTopic("")).toBe("");
+  });
+});
+
+describe("the Help window", () => {
+  it("reads the topic and the session from its address", () => {
+    const query = helpWindowQuery("beams.pointing", 51234);
+    expect(helpWindowRequest(`?${query}`)).toEqual({ topic: "beams.pointing", session: 51234 });
+    // The address contains no server token, because the topics are static.
+    expect([...new URLSearchParams(query).keys()].sort()).toEqual(["help", "session"]);
+    expect(helpWindowRequest(`?${helpWindowQuery("", 0)}`)).toEqual({ topic: "", session: 0 });
+    expect(helpWindowRequest(`?${helpWindowQuery("no.such.topic", 7)}`)).toEqual({ topic: "", session: 7 });
+    expect(helpWindowRequest("?help=no.such.topic&session=x")).toEqual({ topic: "", session: 0 });
+  });
+
+  it("is no other window", () => {
+    expect(helpWindowRequest("")).toBeNull();
+    expect(helpWindowRequest("?port=8123&token=abc")).toBeNull();
+    expect(helpWindowRequest("?port=8123&token=abc&plot=slice")).toBeNull();
+  });
+
+  it("reads a topic message and the ready message", () => {
+    expect(readHelpTopic({ type: "topic", topic: "part.triad" })).toBe("part.triad");
+    expect(readHelpTopic({ type: "topic", topic: "" })).toBe("");
+    expect(readHelpTopic({ type: "topic", topic: "no.such.topic" })).toBe("");
+    expect([null, "topic", { type: "topic" }, { type: "ready" }, { type: "dock", topic: "part.triad" }].map(readHelpTopic)).toEqual([null, null, null, null, null]);
+    expect(isHelpReady({ type: "ready" })).toBe(true);
+    expect([null, "ready", { type: "topic", topic: "part.triad" }].some(isHelpReady)).toBe(false);
+  });
+
+  it("receives the topics that the main window sends, and reports that it listens", async () => {
+    const received = new Promise<string>((resolve) => {
+      const stop = onHelpReady(4321, () => {
+        // The main window answers the ready message with the requested topic.
+        stop();
+        sendHelpTopic(4321, "beams.pointing");
+      });
+      const close = onHelpTopic(4321, (topic) => {
+        close();
+        resolve(topic);
+      });
+    });
+    expect(await received).toBe("beams.pointing");
+    // A message for another session's Help window is not delivered.
+    const topics: string[] = [];
+    const close = onHelpTopic(4321, (topic) => topics.push(topic));
+    sendHelpTopic(9, "part.triad");
+    sendHelpTopic(4321, "start.keys");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    close();
+    expect(topics).toEqual(["start.keys"]);
   });
 });
 

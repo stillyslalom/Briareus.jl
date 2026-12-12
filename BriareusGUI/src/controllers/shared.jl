@@ -14,6 +14,17 @@ function _errmsg(err)
     return startswith(line, prefix) ? line[ncodeunits(prefix)+1:end] : line
 end
 
+# Return whether `path` is an existing file. `isfile` throws an `IOError` on Windows for a
+# path on a network share that cannot be reached, and this function returns `false` there.
+function _file_exists(path::AbstractString)
+    try
+        return isfile(path)
+    catch err
+        err isa Base.IOError || rethrow()
+        return false
+    end
+end
+
 # Run a background computation, capturing its outcome as `(; value, err)`.
 _try_job(job) = try
     (; value = job(), err = nothing)

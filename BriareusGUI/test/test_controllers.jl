@@ -548,6 +548,89 @@ end
     @test beam_hit_distance(p, p.start - direction(b), direction(b)) < 1e-9
 end
 
+@testset "beam volume apertures (no GL)" begin
+    dot = Controllers.dot
+    # A plate across the beam, `d` mm past the aim point, cuts every generator line at the
+    # same distance. The rings are returned as offsets from best focus.
+    function rings(b, d; L, nring, nseg)
+        axis = direction(b)
+        plate = Target([foil(:plate, Briareus.Vec3(b.aim) + d * axis, -axis; width = 60.0, n = 2)])
+        verts, faces = beam_volume(plate, b; length = L, nring, nseg)
+        origin = Briareus.Vec3(b.aim) + b.defocus * axis
+        nsv = length(verts) ÷ nring
+        return [[x - origin for x in verts[j:nsv:end]] for j in 1:nsv], faces
+    end
+    half_axes(b) = envelope_radius(b.spot, b.power; peak_fraction = 0.05) .* (b.spot.a, b.spot.b)
+    # The extent of a ring along `n` is compared with the closed form for the spot contour
+    # grown by a square of half-width `h` with sides along `sides`.
+    support(ring, n) = maximum(x -> dot(x, n), ring)
+    function square_support(b, sides, h, n)
+        ab, e = half_axes(b), spot_axes(b)
+        return h * (abs(dot(n, sides[1])) + abs(dot(n, sides[2]))) + hypot(ab[1] * dot(n, e[1]), ab[2] * dot(n, e[2]))
+    end
+    # The directions are the four side normals and the four diagonals of a square.
+    directions(sides) = [cospi(i / 4) * sides[1] + sinpi(i / 4) * sides[2] for i in 0:7]
+    # The value is 1 on the spot contour with both semi-axes longer by `h`.
+    function on_contour(b, x, h)
+        ab, e = half_axes(b), spot_axes(b)
+        return (dot(x, e[1]) / (ab[1] + h))^2 + (dot(x, e[2]) / (ab[2] + h))^2
+    end
+    L, d, nring, nseg = 100.0, 40.0, 20, 4
+
+    # A NIF quad has a square aligned with the port's θ̂ and φ̂ to within 0.01°, and each
+    # footprint is turned by less than 8° from that square. The relative tolerance 1e-3
+    # below covers the angle between the mean footprint orientation and the port basis.
+    quad = remake(nif_quads()[1]; defocus = 1.5)
+    k = direction(quad)
+    port = Briareus.port_basis(quad.port)
+    axes = aperture_axes(quad)
+    @test abs(dot(axes[1], port[2])) > cosd(0.01) && axes[2] ≈ Controllers.cross(k, axes[1])
+    @test all(bl -> abs(dot(bl[3], axes[1])) > cosd(8), unconverted_beamlets(quad))
+    r, f = rings(quad, d; L, nring, nseg)
+    @test length(r) == 2nseg + 1 && all(==(nring), length.(r)) && length(f) == 4 * nring * nseg
+    far, waist, cut = r[1], r[nseg+1], r[end]
+    A, B = half_axes(quad)
+    # At the first ring, the square's half-width is more than five times the spot size.
+    # The vertices lie on the square within the spot size, and the ring's extent along the
+    # side normals and diagonals equals the closed form.
+    h = (L + 1.5) / (2 * quad.fnumber)
+    @test h > 5 * max(A, B) && all(x -> isapprox(dot(x, k), -(L + 1.5); rtol = 1e-12), far)
+    @test all(x -> h * (1 - 1e-3) <= max(abs(dot(x, port[1])), abs(dot(x, port[2]))) <= h * (1 + 1e-3) + max(A, B), far)
+    @test all(n -> isapprox(support(far, n), square_support(quad, port, h, n); rtol = 1e-3), directions(port))
+    # Each flat face spans the side of the square between two corners.
+    m = nring ÷ 4
+    @test all(j -> isapprox(Controllers.norm(far[m*j] - far[mod1(m * j + 1, nring)]), 2h; rtol = 1e-10), 1:4)
+    # The ring at best focus is the spot contour.
+    @test all(x -> abs(dot(x, k)) < 1e-12 && isapprox(on_contour(quad, x, 0.0), 1; rtol = 1e-12), waist)
+    # The plate cuts every generator line, and the last ring is the square at that distance.
+    @test all(x -> isapprox(dot(x, k), d - 1.5; atol = 1e-9), cut)
+    @test all(n -> isapprox(support(cut, n), square_support(quad, port, (d - 1.5) / (2 * quad.fnumber), n); rtol = 1e-3),
+              directions(port))
+    @test_throws ArgumentError rings(quad, d; L, nring = 18, nseg)
+
+    # A single NIF beam has the square of its unconverted-light footprint.
+    beam = nif_beams([quad])[1]
+    bl = only(unconverted_beamlets(beam))
+    axes = aperture_axes(beam)
+    S = unconverted_square(bl, 1, 0.0)
+    @test axes[1] ≈ bl[3] && abs(dot(Controllers.normalize(S[2] - S[1]), axes[1])) ≈ 1
+    @test abs(dot(axes[1], Briareus.port_basis(beam.port)[2])) ≈ 1
+    far = rings(beam, d; L, nring, nseg)[1][1]
+    h = (L + 1.5) / (2 * beam.fnumber)
+    @test all(n -> isapprox(support(far, n), square_support(beam, axes, h, n); rtol = 1e-10), directions(axes))
+
+    # An OMEGA beam has a round aperture, and both semi-axes of its contour grow by the
+    # cone radius.
+    omega = remake(omega_beams()[1]; defocus = -0.8)
+    @test aperture_axes(omega) === nothing
+    r, _ = rings(omega, d; L, nring = 18, nseg)
+    k = direction(omega)
+    @test all(x -> isapprox(on_contour(omega, x, (L - 0.8) / (2 * omega.fnumber)), 1; rtol = 1e-12), r[1])
+    @test all(x -> isapprox(on_contour(omega, x, 0.0), 1; rtol = 1e-12), r[nseg+1])
+    @test all(x -> isapprox(dot(x, k), d + 0.8; atol = 1e-9) &&
+                   isapprox(on_contour(omega, x, (d + 0.8) / (2 * omega.fnumber)), 1; rtol = 1e-8), r[end])
+end
+
 @testset "beam groups, sets and quads (no GL)" begin
     bt = BeamTable(preset_beams(:nif_quads); preset = :nif_quads)
     @test clusters(bt) == [:inner23, :inner30, :outer44, :outer50]

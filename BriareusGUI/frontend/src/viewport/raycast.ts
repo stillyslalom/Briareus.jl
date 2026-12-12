@@ -2,7 +2,39 @@
 // (the zoom anchor and the orbit center). Selection picks go to the server, which also
 // picks beams and the parts left out of the drawing.
 
+import { field, type Layer } from "../session/layers";
 import type { Vec3 } from "./camera";
+
+/** One triangle array of a ray cast, with the `accept` test that `raycast` applies to its crossings. */
+export interface RayMesh {
+  positions: Float32Array;
+  faces?: Int32Array;
+  accept?: (position: number, distance: number) => boolean;
+}
+
+/** The distance along a ray to the first triangle of any mesh, or `Infinity`. */
+export function raycastMeshes(origin: Vec3, direction: Vec3, meshes: readonly RayMesh[]): number {
+  let best = Infinity;
+  for (const mesh of meshes) best = Math.min(best, raycast(origin, direction, mesh.positions, mesh.faces, mesh.accept));
+  return best;
+}
+
+/**
+ * The drawn surfaces that anchor a camera gesture. They are the body layer's opaque and
+ * translucent pieces and the ghost layer's parts, which are drawn but excluded from the
+ * calculations. `accept(key)` returns the crossing test for the body field `key`, which
+ * a cutaway needs.
+ */
+export function anchorMeshes(body: Layer | undefined, ghost: Layer | undefined, accept?: (key: string) => RayMesh["accept"]): RayMesh[] {
+  const meshes: RayMesh[] = [];
+  for (const key of ["opaque", "translucent"]) {
+    const t = field(body, key, "triangles");
+    if (t !== undefined) meshes.push({ positions: t.positions, faces: t.faces, accept: accept?.(key) });
+  }
+  const excluded = field(ghost, "triangles", "triangles");
+  if (excluded !== undefined) meshes.push({ positions: excluded.positions, faces: excluded.faces });
+  return meshes;
+}
 
 /**
  * The distance along a ray to the first triangle that it crosses, or `Infinity`.

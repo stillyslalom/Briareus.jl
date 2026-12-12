@@ -61,8 +61,36 @@ const _PART_MEMO = Dict{Any,Vector{Component}}()
 # Whether a part is meshed as the capsule (`capsule_h`, geodesic).
 _capsule_meshed(p::PartSpec) = p.kind === :sphere && p.values[:capsule_mesh] != 0
 
+# Whether the calculations use a sphere fitted to part `p` in place of its surface. This
+# applies to a CAD part with the observed role, such as a capsule with its fill tube.
+function _fitted_capsule(p::PartSpec)
+    p.observed && p.kind in (:mesh, :visrad) || return false
+    p.kind === :mesh && return true
+    try
+        return _part_shape(p) === :mesh
+    catch err
+        err isa ArgumentError || rethrow()
+        return false                                  # the build reports an unreadable file
+    end
+end
+
+# Return the component of a CAD capsule (`_fitted_capsule`): the sphere fitted to the file
+# facets of part `p` in the chamber, meshed as a geodesic capsule with elements of `hc`.
+function _capsule_components(p::PartSpec, h::Real, frame::Frame, hc::Real)
+    hc > 0 || throw(ArgumentError("$(p.name): the capsule element size must be positive"))
+    c, r = _fit_capsule(part_components(p, h; frame, raw = true), p.name)
+    v = p.values
+    m = icosphere_mesh(r; n = icosphere_frequency(r, hc))
+    comp = Component(p.name, m, Material(p.name; albedo = v[:albedo], conversion = v[:conversion]);
+                     surface = SphereSurface(r))
+    return [transform(comp, CHAMBER.R, c)]
+end
+
+# The part cache key of a CAD capsule's fitted component.
+_capsule_key(p::PartSpec, h::Real, frame, hc::Real) = (:capsule, _part_key(p, h, frame, true), Float64(hc))
+
 function _part_key(p::PartSpec, h::Real, frame, raw::Bool, hc::Real = 0.0)
-    stamp = isfile(p.file) ? (mtime(p.file), filesize(p.file)) : nothing
+    stamp = _file_exists(p.file) ? (mtime(p.file), filesize(p.file)) : nothing
     return (p.kind, p.name, sort!(collect(p.values)), p.two_sided, p.inward, p.aperture, p.file,
             p.object, stamp, Float64(h), frame.R, frame.origin, raw, Float64(hc), p.windows, p.sections)
 end
@@ -303,7 +331,7 @@ const _FileKey = Tuple{String,Float64,Int64}          # path, modification time,
 const _VRW_CACHE = _LRU{_FileKey,VisRadWorkspace}(_CAD_FILES_KEPT)
 
 function _visrad_workspace(file::AbstractString)
-    isfile(file) || throw(ArgumentError("VisRad workspace not found: $file"))
+    _file_exists(file) || throw(ArgumentError("VisRad workspace not found: $file"))
     key = (abspath(file), mtime(file), filesize(file))
     return _cached(() -> read_visrad_workspace(file), _VRW_CACHE, key)
 end
@@ -327,7 +355,7 @@ const _STL_CACHE = _LRU{_StlKey,Mesh}(_CAD_PARTS_KEPT)
 const _STL_LOCK = ReentrantLock()
 
 function _stl_key(p::PartSpec, h, toward, raw::Bool)
-    isfile(p.file) || throw(ArgumentError("STL file not found: $(p.file)"))
+    _file_exists(p.file) || throw(ArgumentError("STL file not found: $(p.file)"))
     return (abspath(p.file), mtime(p.file), filesize(p.file), p.object, p.values[:scale],
             raw ? 0.0 : Float64(h), raw ? nothing : round.(Tuple(toward); digits = 9),
             !raw && p.inward)
@@ -450,7 +478,7 @@ end
 const _STL_SOLIDS = _LRU{_FileKey,Vector{Pair{String,Mesh}}}(_CAD_FILES_KEPT)
 
 function _stl_solids(file::AbstractString)
-    isfile(file) || throw(ArgumentError("STL file not found: $file"))
+    _file_exists(file) || throw(ArgumentError("STL file not found: $file"))
     key = (abspath(file), mtime(file), filesize(file))
     return _cached(() -> read_stl_solids(file), _STL_SOLIDS, key)
 end
@@ -459,8 +487,10 @@ end
 # already meshed. CAD parts (VisRad CAD, STL) take seconds to minutes to remesh and are
 # cached, and the other kinds mesh immediately. A part that the geometry rejects counts
 # as ready, and the build reports the error.
-function _part_ready(p::PartSpec, h::Real, frame::Frame)
+function _part_ready(p::PartSpec, h::Real, frame::Frame, capsule_h::Real = h)
     p.kind in (:visrad, :mesh) || return true
+    # A CAD capsule is ready when its sphere is fitted.
+    _fitted_capsule(p) && return _iscached(_PART_MEMO, _capsule_key(p, h, frame, capsule_h))
     _iscached(_PART_MEMO, _part_key(p, h, frame, false)) && return true
     try
         R, center = frame.R, frame.origin
@@ -490,7 +520,7 @@ function _unmeshed_parts(mesh::MeshSpec, parts, excluded)
     end
     for p in parts
         (p.kind in (:visrad, :mesh) && !(p.name in excluded)) || continue
-        _part_ready(p, mesh.h, frames[p.name]) || push!(out, p.name)
+        _part_ready(p, mesh.h, frames[p.name], mesh.capsule_h) || push!(out, p.name)
     end
     return out
 end

@@ -184,6 +184,156 @@ function leftover_state(st, fresh, kept)
     return bad
 end
 
+@testset "presenter: running calculations and their cancel commands (no window)" begin
+    P = BriareusGUI
+    q = Channel{Any}(Inf)
+    s = DesignSession(resolution = :coarse, deliver = f -> put!(q, f))
+    s.spawn[] = true
+    sh = P.Presenter(s; queue = q)
+    P.tick!(sh)
+    @test isempty(sh.rows[:busyModel])
+    # A drive build is one row with the build's start time, which a consumer counts from.
+    t0 = time()
+    P.with_presenter(() -> P.br_run_task("drive"), sh)
+    P._refresh!(sh)
+    row = only(sh.rows[:busyModel])
+    @test (row.id, row.label, row.progress, row.cancel) == ("drive", "Drive", "", true)
+    @test row.started == s.drive.started[] && t0 <= row.started <= time()
+    # The cancel command discards the build: the worker's scenario does not arrive.
+    P.with_presenter(() -> P.br_cancel_task("drive"), sh)
+    @test !s.drive.building[] && s.drive.status[] == "Canceled"
+    P._refresh!(sh)
+    @test isempty(sh.rows[:busyModel]) && isempty(sh.busy_since)
+    timedwait(() -> isready(q), 120)
+    drain_until(() -> true, q)
+    @test s.drive.scenario[] === nothing && s.drive.status[] == "Canceled"
+    # A later build is not affected, and "Cancel running analyses" also cancels a build.
+    build_scenario!(s)
+    drain_until(() -> s.drive.result[] !== nothing, q)
+    @test s.drive.scenario[] !== nothing
+    build_scenario!(s)
+    P.with_presenter(P.br_cancel_all, sh)
+    @test !s.drive.building[] && s.drive.status[] == "Canceled"
+    # A calculation without a recorded start time starts when its row first appears, and
+    # the row has no cancel command.
+    s.drive.retune_running[] = true
+    P._refresh!(sh)
+    row = only(sh.rows[:busyModel])
+    @test (row.id, row.label, row.cancel) == ("retune", "Retune", false) && row.started == sh.busy_since["retune"]
+    P._refresh!(sh)
+    @test only(sh.rows[:busyModel]).started == row.started
+    s.drive.retune_running[] = false
+    P._refresh!(sh)
+    @test isempty(sh.rows[:busyModel])
+    # The command reports an unknown calculation, and one that cannot be canceled, as errors.
+    @test_logs (:error,) match_mode = :any P.with_presenter(() -> P.br_cancel_task("retune"), sh)
+end
+
+@testset "presenter: properties of several selected parts (no window)" begin
+    P = BriareusGUI
+    s = DesignSession(resolution = :coarse)
+    sh = P.Presenter(s)
+    cmd(f) = (P.with_presenter(f, sh); P._refresh!(sh))
+    shown(k) = sh.shown[k]
+    keys_shown() = [f.key for f in sh.rows[:partFieldModel]]
+    field(key) = only(f for f in sh.rows[:partFieldModel] if f.key == key)
+    # The element count and area of a part are taken from the built target.
+    function built(names...)
+        t = s.target.target[]
+        es = reduce(vcat, (elements(t, n) for n in names))
+        return length(es), sum(t.elem_area[es])
+    end
+    cmd(() -> P.br_add_part("rectangle"))
+    cmd(() -> P.br_add_part("rectangle"))
+    cmd(() -> P.br_add_part("sphere"))
+
+    # One part: the first line gives the kind, element count, area, and exact surface, and
+    # no setting is mixed.
+    n, A = built(:sphere_1)
+    @test shown("partSummary") == "Sphere, $n elements, $(BriareusGUI.@sprintf("%.4g", A)) mm², exact sphere surface"
+    @test isempty(shown("partMixed")) && all(f -> f.placeholder == "", sh.rows[:partFieldModel])
+    cmd(() -> P.br_select("part:rectangle_1"))
+    cmd(() -> P.br_edit_part("x", "1.5"))
+    n, A = built(:rectangle_1)
+    @test shown("partSummary") == "Rectangle, $n elements, 1 mm²" && A ≈ 1
+
+    # Two parts of one kind: a field with different values is empty and marked, and the
+    # other fields show the shared value.
+    cmd(() -> P.br_select_add("part:rectangle_2"))
+    @test shown("partMixed") == ["x"] && (field("x").value, field("x").placeholder) == ("", "—")
+    @test (field("y").value, field("y").placeholder) == ("0", "") && shown("partKind") == "Rectangle"
+    # The pane's title is the selection size, and the first line sums the two parts.
+    @test shown("selTitle") == "2 parts" && shown("partSummary") == "$(2n) elements, 2 mm²" && !shown("partHohlraum")
+    # An edit of the marked field applies to both parts, which then share the value.
+    cmd(() -> P.br_edit_part("x", "0.5"))
+    @test isempty(shown("partMixed")) && field("x").value == "0.5" &&
+          all(p -> p.values[:x] == 0.5, s.target.parts[][end-2:end-1])
+
+    # A flag, the coordinates, and the inclusion that differ are listed by property.
+    cmd(() -> P.br_select("part:rectangle_2"))
+    cmd(() -> P.br_part_flag("two_sided", true))
+    cmd(() -> P.br_part_coords(1))
+    cmd(() -> P.br_node_include("part:rectangle_2", false))
+    cmd(() -> P.br_select("part:rectangle_1"))
+    cmd(() -> P.br_select_add("part:rectangle_2"))
+    @test issetequal(shown("partMixed"), ["partTwoSided", "partCoords", "partInDrive", "partInChecks"])
+    # The position fields of the two coordinate systems differ, so only z is shown, and the
+    # excluded part still counts in the first line.
+    @test !("x" in keys_shown()) && !("pos_r" in keys_shown()) && "z" in keys_shown()
+    @test shown("partSummary") == "$(3n) elements, 3 mm²"
+    # A command from a marked control applies to both parts.
+    cmd(() -> P.br_part_flag("two_sided", true))
+    cmd(() -> P.br_part_coords(0))
+    # The drive box restores the excluded part to the drive only, and the checks box then
+    # gives it its roles in the checks.
+    cmd(() -> P.br_part_include("drive", true))
+    @test shown("partMixed") == ["partInChecks"] && shown("partInDrive") && isempty(s.target.excluded[])
+    cmd(() -> P.br_part_include("checks", true))
+    @test isempty(shown("partMixed")) && shown("partTwoSided") && shown("partInDrive") && shown("partInChecks") &&
+          "x" in keys_shown()
+    # Without the drive, both parts stay in the target for the checks.
+    cmd(() -> P.br_part_include("drive", false))
+    @test !shown("partInDrive") && shown("partInChecks") && s.drive.omitted[] == Set([:rectangle_1, :rectangle_2]) &&
+          isempty(s.target.excluded[])
+    cmd(() -> P.br_part_include("drive", true))
+    @test shown("partInDrive") && isempty(s.drive.omitted[])
+
+    # Parts of different kinds show only the fields that both have, and a hohlraum in the
+    # selection is reported.
+    cmd(() -> P.br_select_add("part:sphere_1"))
+    @test shown("partKind") == "" && !("r1" in keys_shown()) && issubset(["x", "albedo", "h"], keys_shown())
+    @test shown("selTitle") == "3 parts" && !shown("partHohlraum")
+    cmd(() -> P.br_select_add("part:hohlraum"))
+    @test shown("partHohlraum") && shown("selTitle") == "4 parts"
+    # A single selection shows the part's name as the title again.
+    cmd(() -> P.br_select("part:hohlraum"))
+    @test shown("partKind") == "Hohlraum" && shown("partHohlraum") && isempty(shown("partMixed")) &&
+          shown("selTitle") == "hohlraum"
+    # A hohlraum needs the drive, so the page shows the refused request as its error.
+    cmd(() -> P.br_part_include("drive", false))
+    @test shown("targetError") == "A hohlraum or a part with a role needs the laser and x-ray drive, so it cannot be in the checks only." &&
+          shown("partInDrive") && shown("partInChecks")
+
+    # An imported mesh with the element size 0 has an empty box, and the placeholder is
+    # the square root of the mean element area of the built mesh.
+    mktempdir() do dir
+        stl = joinpath(dir, "plate.stl")
+        write_stl(stl, rectangle_mesh(2.0, 1.0; nu = 1, nv = 1))
+        cmd(() -> P.br_add_stl(stl))
+        n, A = built(:mesh_1)
+        h = field("h")
+        @test A ≈ 2 && (h.value, h.placeholder) == ("", BriareusGUI.@sprintf("≈ %.3g", sqrt(A / n)))
+        @test occursin("average element size", h.tip) && shown("partFile") == stl
+        @test shown("partSummary") == "Mesh (STL file), $n elements, 2 mm²"
+        # A part with a set element size shows the size, and a primitive shows 0.
+        cmd(() -> P.br_edit_part("h", "0.4"))
+        @test (field("h").value, field("h").placeholder) == ("0.4", "")
+        cmd(() -> P.br_edit_part("h", "0"))
+        cmd(() -> P.br_select_add("part:rectangle_1"))
+        @test (field("h").value, field("h").placeholder) == ("0", "") && shown("partFile") == ""
+    end
+end
+
 @testset "presenter: a new target on another facility clears every previous result (no window)" begin
     P = BriareusGUI
     C = BriareusGUI.Controllers

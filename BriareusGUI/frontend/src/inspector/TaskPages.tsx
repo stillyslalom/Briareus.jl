@@ -139,7 +139,7 @@ export function DrivePage() {
         <ChoiceRow label="Deposition" tip="How each beam deposits its light" options={BEAM_MODELS} value={beamModel} onPick={(value) => call("br_beam_model", value)} />
       </Section>
       <Section id="drive.cavity" title="Cavity" help="drive.cavity">
-        <CheckRow label="Compute the drive on the cavity around a point" tip="Use only the surfaces around the point for the x-ray drive" checked={cavity} onToggle={(on) => call("br_cavity", on)} />
+        <CheckRow label="Cavity around a point" tip="Compute the x-ray drive on the surfaces around the point only"checked={cavity} onToggle={(on) => call("br_cavity", on)} />
         {cavity && <TextRow label="Point" value={cavityPoint} unit="x, y, z mm" tip="A point in the cavity's free space" onCommit={(text) => call("br_cavity_point", text)} />}
         {cavity && <Note text={cavitySummary} />}
       </Section>
@@ -388,7 +388,7 @@ export function ClearancePage() {
         <TextRow label="Target positioning" value={targetOffset} unit="mm" tip="The displacement of the whole target from its nominal position" disabled={locked} onCommit={(text) => call("br_rv_edit", "target_offset", text)} />
         <TextRow label="Hardware tolerance" value={hardware} unit="mm" tip="The fabrication and assembly tolerance of the hardware" disabled={locked} onCommit={(text) => call("br_rv_edit", "hardware_tolerance", text)} />
         <TextRow label="Focus error" value={focus} unit="± mm" tip="The shift of best focus along each beam, both ways" disabled={locked} onCommit={(text) => call("br_rv_edit", "focus", text)} />
-        <CheckRow label="Far-field wings (1% halo, 10⁻³ scatter)" tip="Count the NIF far-field wings in the envelope" checked={wings} disabled={locked} onToggle={(on) => call("br_rv_wings", on)} />
+        <CheckRow label="Far-field wings" tip="Count the NIF far-field wings (1% halo, 10⁻³ scatter) in the envelope"checked={wings} disabled={locked} onToggle={(on) => call("br_rv_wings", on)} />
         <ChoiceRow label="Sampling" tip="Quick: coarser, faster sampling; Standard: finer sampling" options={SAMPLING} value={quality} disabled={locked} onPick={(value) => call("br_rv_quality", value)} />
       </Section>
       <ErrorText text={error} />
@@ -614,7 +614,7 @@ export function TalisPage() {
         <TextRow label="Tolerance" value={tolerance} unit="degrees (0 disables)" tip="The rotation of the component off nominal, in the worst direction" disabled={running} onCommit={(text) => call("br_tl_edit", "tolerance", text)} />
         <ChoiceRow label="Pivot for r" tip="The pivot of the tolerance rotation, from which r is measured" options={PIVOTS} value={pivot} disabled={running} onPick={(value) => call("br_tl_pivot", value)} />
         {pivot === "point" && <TextRow label="Pivot point" value={pivotPoint} unit="x, y, z (mm)" tip="In the chamber frame (TCC)" disabled={running} onCommit={(text) => call("br_tl_edit", "pivot_point", text)} />}
-        <CheckRow label="1ω rules (NIF beams only)" tip="Also check the 1ω rules" checked={omega1} disabled={running} onToggle={(on) => call("br_tl_omega1", on)} />
+        <CheckRow label="1ω rules" tip="Also check the 1ω rules, which apply to NIF beams only"checked={omega1} disabled={running} onToggle={(on) => call("br_tl_omega1", on)} />
         {omega1 && (
           <TextRow
             label="Tight below"

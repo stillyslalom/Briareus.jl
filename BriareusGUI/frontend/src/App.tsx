@@ -1,20 +1,51 @@
 import { useEffect, useState } from "react";
 import { useStore } from "zustand";
+import logo from "../src-tauri/icons/briareus.svg";
+import { helpWindowRequest, onHelpTopic, openHelp, type HelpWindowRequest } from "./help/help";
+import { HelpPanel } from "./help/HelpPanel";
 import { browserHost, desktopHost, HostContext, inDesktopWindow, suppressPageMenu, tauriApi, useHost, type Host } from "./host";
 import { plotSpec, plotWindowRequest, type PlotId, type PlotView } from "./plots/catalog";
 import { requestDock } from "./plots/channel";
 import { PlotPane, hasPlotPane } from "./plots/PlotPane";
-import { Session, SessionContext, useProperty, useSession } from "./session/session";
+import { Session, SessionContext, useProperty, useRows, useSession } from "./session/session";
+import { elapsedText, useNow } from "./shell/busy";
 import type { DockviewApi } from "dockview-react";
 import { MenuBar } from "./shell/MenuBar";
 import { OverlayProvider } from "./shell/overlays";
 import { Shell } from "./shell/Shell";
 import { TimeBar } from "./timebar/TimeBar";
 
+/**
+ * The calculations that run in the background. Each one shows its progress and elapsed
+ * time, which is counted here from the start time so that it advances between updates
+ * from the session.
+ */
+function BusyTasks() {
+  const session = useSession();
+  const tasks = useRows("busyModel");
+  const now = useNow(tasks.length > 0);
+  if (tasks.length === 0) return null;
+  return (
+    <span className="status-busy" role="status">
+      <span className="spinner" aria-hidden="true" />
+      {tasks.map((task) => (
+        <span className="busy-task" key={task.id}>
+          {task.label}
+          {task.progress === "" ? "" : ` ${task.progress}`}, {elapsedText(now - task.started)}
+          {task.cancel && (
+            <button title="Cancel this calculation" onClick={() => void session.client.call("br_cancel_task", task.id)}>
+              Cancel
+            </button>
+          )}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function StatusBar() {
   const session = useSession();
   const status = useProperty("status") ?? "";
-  const busy = useProperty("busy") ?? "";
   const canUndo = useProperty("canUndo") ?? false;
   const canRedo = useProperty("canRedo") ?? false;
   return (
@@ -25,17 +56,22 @@ function StatusBar() {
       <button disabled={!canRedo} onClick={() => void session.client.call("br_redo")}>
         Redo
       </button>
-      {/* The analyses that run in the background. */}
-      {busy !== "" && (
-        <span className="status-busy" title="Stop these analyses with Compute ▸ Cancel running analyses">
-          <span className="spinner" aria-hidden="true" />
-          {busy}
-        </span>
-      )}
+      <BusyTasks />
       <span className="status-text" title={status}>
         {status}
       </span>
     </footer>
+  );
+}
+
+/** The main window's start screen, which is shown until the session connects. */
+function Splash() {
+  return (
+    <div className="splash" role="status">
+      <img src={logo} alt="" />
+      <h1>Briareus</h1>
+      <p>Starting the session…</p>
+    </div>
   );
 }
 
@@ -49,7 +85,7 @@ function Workspace() {
   useEffect(() => {
     if (title !== undefined) host.setTitle(title);
   }, [title, host]);
-  if (connection === "connecting") return <p className="notice">Connecting to the session server…</p>;
+  if (connection === "connecting") return <Splash />;
   return (
     <div className="workspace">
       {connection === "closed" && <div className="banner">The session ended{reason === "" ? "." : `: ${reason}.`}</div>}
@@ -84,6 +120,31 @@ function PlotWindow({ id, view: first }: { id: PlotId; view: PlotView }) {
   );
 }
 
+// The Help window shows the static Help topics and needs no session server. It opens at
+// the topic in its address, and the main window sends each later topic.
+function HelpWindow({ request }: { request: HelpWindowRequest }) {
+  useEffect(() => {
+    document.title = "Help, Briareus";
+    if (inDesktopWindow()) suppressPageMenu();
+    // F1 has no effect here, so the browser's Help page does not open in its place.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "F1") event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    openHelp(request.topic);
+    const stop = onHelpTopic(request.session, openHelp);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      stop();
+    };
+  }, [request]);
+  return (
+    <div className="help-window">
+      <HelpPanel />
+    </div>
+  );
+}
+
 /** The page once its host is known: the session and the workspace, or why there is none. */
 function Hosted({ host }: { host: Host }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -102,9 +163,9 @@ function Hosted({ host }: { host: Host }) {
       </p>
     );
   }
-  if (session === null) return null;
   // A plot window is identified by the `plot` parameter in its address.
   const plot = plotWindowRequest(window.location.search);
+  if (session === null) return plot === null ? <Splash /> : null;
   return (
     <HostContext.Provider value={host}>
       <SessionContext.Provider value={session}>
@@ -121,7 +182,7 @@ type Start = { host: Host } | { error: string } | null;
  * once the shell's session server listens, which takes a while for a server that Julia
  * starts from a checkout.
  */
-export function App() {
+function SessionWindow() {
   const [start, setStart] = useState<Start>(() => (inDesktopWindow() ? null : { host: browserHost(window.location.search) }));
   useEffect(() => {
     if (!inDesktopWindow()) return;
@@ -137,7 +198,10 @@ export function App() {
       current = false;
     };
   }, []);
-  if (start === null) return <p className="notice">Starting the session server…</p>;
+  if (start === null) {
+    // The main window shows the start screen, and a plot window shows a plain line.
+    return plotWindowRequest(window.location.search) === null ? <Splash /> : <p className="notice">Starting the session…</p>;
+  }
   if ("error" in start) {
     return (
       <div className="notice">
@@ -147,4 +211,10 @@ export function App() {
     );
   }
   return <Hosted host={start.host} />;
+}
+
+/** Every window loads this page, and the address selects the window's role: Help, one plot, or the main window. */
+export function App() {
+  const [help] = useState(() => helpWindowRequest(window.location.search));
+  return help === null ? <SessionWindow /> : <HelpWindow request={help} />;
 }

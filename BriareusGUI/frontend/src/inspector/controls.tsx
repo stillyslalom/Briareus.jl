@@ -20,7 +20,7 @@ export function useCall(): Call {
 
 /**
  * An ⓘ beside a heading or a control. A hover shows the topic's one-line hint, or `tip`
- * when given, and a click opens the Help panel at the topic.
+ * when given, and a click opens the Help window at the topic.
  */
 export function Info({ topic, tip }: { topic: string; tip?: string }) {
   const known = has(topic);
@@ -33,13 +33,16 @@ export function Info({ topic, tip }: { topic: string; tip?: string }) {
   );
 }
 
+/** The text shown in place of a value that differs among the selected parts. The presenter's field rows use the same text. */
+export const MIXED = "—";
+
 /**
  * A collapsible section of a page. `id` identifies the section's stored state, so a section
  * stays collapsed for every selection that shows it. `actions` contains the compact
- * heading buttons.
+ * heading buttons. With `collapsed`, the section is closed until it is first opened.
  */
-export function Section({ id, title, help, actions, children }: { id: string; title: string; help?: string; actions?: ReactNode; children: ReactNode }) {
-  const [open, setOpen] = useFlag(`section.${id}`, true);
+export function Section({ id, title, help, actions, collapsed, children }: { id: string; title: string; help?: string; actions?: ReactNode; collapsed?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useFlag(`section.${id}`, collapsed !== true);
   const body = useId();
   return (
     <section className="inspector-section">
@@ -121,8 +124,11 @@ export function EditedFieldScope({ page, children }: { page: string; children: R
   );
 }
 
-/** A row with a text box for a value that the presenter formats and parses. A rejected edit's error is shown under the row. */
-export function TextRow({ label, value, unit, tip, help, disabled, onCommit }: { label: ReactNode; value: string; unit?: string; tip?: string; help?: string; disabled?: boolean; onCommit: (text: string) => void }) {
+/**
+ * A row with a text box for a value that the presenter formats and parses. A rejected edit's
+ * error is shown under the row. An empty box shows `placeholder` in gray.
+ */
+export function TextRow({ label, value, unit, tip, help, disabled, placeholder, onCommit }: { label: ReactNode; value: string; unit?: string; tip?: string; help?: string; disabled?: boolean; placeholder?: string; onCommit: (text: string) => void }) {
   const id = useId();
   const edited = useContext(EditedFieldContext);
   const commit = (text: string) => {
@@ -133,7 +139,7 @@ export function TextRow({ label, value, unit, tip, help, disabled, onCommit }: {
   return (
     <>
       <Row label={label} tip={tip} unit={unit} help={help}>
-        <EditBox value={value} onCommit={commit} disabled={disabled} />
+        <EditBox value={value} onCommit={commit} disabled={disabled} placeholder={placeholder === "" ? undefined : placeholder} />
       </Row>
       {error !== "" && (
         <p className="note error-text field-error" role="alert">
@@ -194,12 +200,25 @@ export function ChoiceRow({ label, help, tip, ...choice }: { label: ReactNode; h
   );
 }
 
-/** A check box whose label wraps to the pane's width. */
-export function CheckRow({ label, checked, tip, help, disabled, onToggle }: { label: ReactNode; checked: boolean; tip?: string; help?: string; disabled?: boolean; onToggle: (on: boolean) => void }) {
+/**
+ * A check box whose label wraps to the pane's width. With `mixed`, the box is drawn in the
+ * indeterminate state, for a setting that differs among the selected parts. A click then
+ * checks the box.
+ */
+export function CheckRow({ label, checked, mixed, tip, help, disabled, onToggle }: { label: ReactNode; checked: boolean; mixed?: boolean; tip?: string; help?: string; disabled?: boolean; onToggle: (on: boolean) => void }) {
+  const indeterminate = mixed === true;
   return (
     <div className="check-row" title={tip}>
       <label>
-        <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onToggle(event.target.checked)} />
+        <input
+          type="checkbox"
+          checked={checked && !indeterminate}
+          ref={(input) => {
+            if (input !== null) input.indeterminate = indeterminate;
+          }}
+          disabled={disabled}
+          onChange={(event) => onToggle(indeterminate || event.target.checked)}
+        />
         <span>{label}</span>
       </label>
       {help !== undefined && <Info topic={help} />}

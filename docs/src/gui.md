@@ -322,16 +322,20 @@ strip or opens it again.
 Every pane is a tab that docks and splits: drag a tab onto another group, or onto the
 edge of a group to split it. The window keeps the pane layout between visits, in the
 browser's storage for a browser and in the application's configuration directory for the
-desktop application. A session file never contains the layout. Help, Coordinate
-transform, Retune to a reference drive, Prepare CAD target, and Cut settings open as
-floating panels that move, resize, and dock like any other pane.
+desktop application. A session file never contains the layout. Coordinate transform,
+Retune to a reference drive, Prepare CAD target, and Cut settings open as floating
+panels that move, resize, and dock like any other pane. Help opens in a separate window.
 
 The menu bar holds the commands that act on the whole session: File (sessions, new
 targets, imports, and exports), Edit, Insert, Target, Beams, View, Compute, Tools, and
 Help. A menu shows the current state of the session when it opens, so its check marks
-and disabled lines always match the design. The status line reports the outcome of the
-last command. A spinner beside it marks running analyses, and Compute ▸ Cancel running
-analyses stops them.
+and disabled lines always match the design.
+
+The status line reports the outcome of the last command. While a calculation runs in the
+background, the 3D view has an orange frame, and the status line lists each running
+calculation with its progress and elapsed time. *Cancel* beside a calculation stops it,
+and Compute ▸ Cancel running analyses stops all of them. A canceled drive build finishes
+on its worker, and the window discards its result.
 
 Ctrl+K, or View ▸ Command palette, opens the command palette. The palette is a search box
 over every enabled menu line, every model tree row (including the rows under collapsed
@@ -414,7 +418,8 @@ semi-transparent, wireframe, or invisible. A click in the 3D view selects throug
 semi-transparent and wireframe components to an opaque component behind them.
 *Include in calculations* is a separate setting: a component left out is drawn as a gray
 ghost and removed from the target, which becomes an open enclosure, and beams left out
-are switched off.
+are switched off. For a part, Properties ▸ *Role and inclusion* sets the laser and x-ray
+drive and the clearance and TaLIS checks separately.
 
 ### Properties
 
@@ -424,13 +429,23 @@ sections, and tooltips give one-line hints. With nothing selected, the pane show
 summary of the target and the beams. The analysis pages contain the settings and run
 controls for the drive, optimization, clearance check, placement sweep, and TaLIS rules.
 
-An ⓘ beside a page title, section heading, or control shows such a hint on hover and
-opens its explanation in the Help panel when clicked (Help ▸ Help, F1). The Help panel
-floats over the window, and it stays open beside the design. It lists the explanations
-by page, with a search field and the mouse and key bindings. Help ▸ Documentation opens
-this page.
+The part page orders its sections by use: Placement, Dimensions, Material and sidedness,
+Role and inclusion, Mesh, Display, and Source file. The Source file section contains the
+CAD file path with *Relink…* and *Reload from file*, and it is collapsed until first
+opened. With several parts selected, the page shows the settings that every selected part
+has. A setting whose value differs among the parts shows — or a partly filled check box,
+and an edit to it applies to every selected part. For an imported mesh with the element
+size 0, the Element size box shows the mesh's average element size in gray.
 
-![The Help panel floating over the window at the page for the placement sweep, with the pages listed under a search field and the explanations behind the ⓘ marks beside them.](assets/gui/help.png)
+An ⓘ beside a page title, section heading, or control shows such a hint on hover and
+opens its explanation in the Help window when clicked (Help ▸ Help, F1). Help is a
+separate window, like a plot moved out of the main window, so it can stay open beside
+the design or on another screen, and a later ⓘ click shows its topic in the same window.
+The Help window lists the explanations by page, with a search field and the mouse and
+key bindings. When the browser blocks the new window, Help opens as a floating panel in
+the main window instead. Help ▸ Documentation opens this page.
+
+![The Help topics at the page for the placement sweep, with the pages listed under a search field and the explanations behind the ⓘ marks beside them.](assets/gui/help.png)
 
 #### Target page
 
@@ -537,8 +552,8 @@ Insert ▸ Mesh from STL file creates a *mesh* part. The import scales the STL f
 repairs its windings ([`orient_mesh`](@ref)), and remeshes its surface into elements of
 the part element size ([`remesh_mesh`](@ref)). A multi-body ASCII STL of named solids
 gives one part per solid. A *VisRad object* part is a component of an imported VisRad
-workspace. A VisRad rectangle, sphere, or cylindrical hohlraum retains the VisRad element
-grid unless the part is given an element size.
+workspace. A VisRad rectangle, sphere, cylinder, disk, or cylindrical hohlraum retains the
+VisRad element grid unless the part is given an element size.
 
 Target ▸ Prepare CAD target opens a floating panel that guides the preparation of a
 target fabrication export in three steps:
@@ -565,14 +580,30 @@ The *Role* of a part marks it for the analyses and leaves the part name unchange
   provides the capsule modes, θ–φ map, and keep-out that the drive and the optimization
   use. A flat face, such as a rectangle or disk for a package face or an opacity sample,
   gets a map of its incident flux, together with the mean, range, and RMS nonuniformity,
-  but no capsule modes. In the calculations, a sphere fitted to a CAD capsule
-  (`fit_sphere`) replaces the capsule, so a fill tube does not count.
-- *Backlighter foil* marks a flat part or a mesh as a foil.
+  but no capsule modes. A CAD capsule keeps its name and its place in the model tree.
+  The calculations and the 3D view use the sphere fitted to it (`fit_sphere`), so a fill
+  tube does not count, and the part returns to its CAD surface when it loses the role.
+- *Backlighter foil* marks a flat part, cylinder, or mesh as a foil. The foil analyses use
+  the foil side that absorbs more laser power, since a two-sided CAD foil can be lit from
+  either side. For a CAD foil modeled as a thin slab, they use only the face toward the
+  laser (`foil_layer`). The spot of a curved foil is centered on its surface
+  (`foil_center`), and the map of a cylinder foil is unrolled into arc length and axial
+  position. An observed capsule and a foil are reported together: the Drive tab lists the
+  capsule modes and the foil spot, and *Foil map* opens the foil's map.
 - *Wall* marks a re-emitting cavity surface. The surface enters the drive history's wall
   temperature, and the clearance and TaLIS checks treat it as a surface that intercepts
   the beams, as they treat a hohlraum part's wall.
-- *Thin film* leaves the part out of the drive cavity (see CAD workspaces and large
-  targets below).
+- *Translucent film* leaves the part out of the drive cavity (see CAD workspaces and
+  large targets below).
+
+Two check boxes in the same section set the calculations that use the part
+(`set_part_included!`). *Include in laser and x-ray drive* covers the laser deposition and
+the x-ray drive, and *Include in clearance and TaLIS checks* covers the beam clearance
+check and the TaLIS rules. A part in the checks only stays in the target, and the drive is
+built without it, so beams and x-rays pass through it. A part in the drive only has no
+role in either check. With both boxes cleared, the part is excluded from the target and
+drawn as a gray ghost. A hohlraum and a part with a role need the drive, so set the role
+to *None* before clearing the drive box for such a part.
 
 Any number of parts can be foils or walls. Choose the *active foil* with *Active foil* on
 the Drive page, or with the check box in the part properties, which appears when there
@@ -785,9 +816,13 @@ Beams are drawn as rays or as volumes, or hidden, through *Beams ▾* in the hea
 View ▸ Beams, or the *Display* section of the Beams page. A ray runs along each beam axis
 from the lens side to the surface it reaches, with the aim point marked. The drawn length
 before the aim point is twice the target size by default, and the menu extends it as far
-as the 5 m chamber radius. Beams are colored by group, by their worst clearance or TaLIS
-status in the colors of the tree, or by their rules-of-engagement tier (see Outage scan
-below).
+as the 5 m chamber radius.
+
+A volume is the 5% contour of the spot at best focus, grown along the beam by the
+aperture. The aperture is a circle for most beams and a square for a NIF beam or quad,
+so a NIF volume has a square cross-section far from the target. Beams are colored by
+group, by their worst clearance or TaLIS status in the colors of the tree, or by their
+rules-of-engagement tier (see Outage scan below).
 
 The target is colored by component, by absorbed laser intensity, by x-ray radiosity, or
 by incident x-ray flux (W/cm²), through *Color ▾* in the heads-up bar, View ▸ Color
@@ -808,7 +843,9 @@ tab in the 3D view's group, so a plot never replaces the 3D view. The plots are 
 following:
 
 - *Flux Map*: the capsule θ–φ flux map, the face map for a flat observed face, or the
-  foil face for a foil.
+  foil map for a design without an observed surface.
+- *Foil Map*: the absorbed laser irradiance on the active foil, seen along the foil's
+  mean normal. A design with an observed capsule and a foil has both maps.
 - *X-Ray Image*: the radiance of the surfaces along the direction of the 3D view.
 - *Time Charts*: the pulses, drive history, energy, irradiance, and retune charts of the
   Time tab.
@@ -1179,17 +1216,26 @@ A CAD workspace can contain hundreds of thousands of facets, most of them mounti
 hardware far from the target. On import, a CAD part that extends farther than twice the
 farthest aim point of the beams that the workspace fires is drawn only, from the facets
 of its file without remeshing, and is left out of the calculations. The status line names
-these parts, and *Include in calculations* restores one. When most of the beams are off,
+these parts, and *Include in calculations* in the model tree's context menu restores one.
+When most of the beams are off,
 the beams that the workspace switched off are not drawn (View ▸ Beams ▸ Show beams that
 are off).
 
 When a VisRad workspace with CAD parts is imported, its drive runs on the cavity around
 the target chamber center. The *Cavity* section of the Drive page switches the cavity on
-or off and sets its point ([`Briareus.enclosure`](@ref)). The cavity consists of the
-elements that bound the free space around the point, without the outer faces of the
-assembly. A thin film modeled as a solid that would seal the point into a pocket, such as
-a capsule tent, is detected and left out, and the Drive page lists what the cavity kept
-of each part.
+or off and sets its point ([`Briareus.enclosure`](@ref)). The x-ray drive is computed on
+the elements that bound the free space around the point. The outer faces of the assembly
+stay in the drive as obstacles without elements, so beams and lines of sight still meet
+them, and the laser power table lists the light on them as a loss of their part. A part
+outside the cavity keeps its elements when it has the observed or foil role or when a
+beam is aimed at it, so a backlighter foil shows its laser deposition and emission. Where
+parts touch, the cavity ends at the contact edge: the face of a washer is cut where the
+wall under it begins.
+
+A thin film modeled as a solid that would seal the point into a pocket, such as a capsule
+tent, is detected and left out, and the Drive page lists the portion of each part in the
+cavity. When the point lies inside a closed shell, such as a hollow CAD capsule at the
+target chamber center, the cavity is the free space outside the shell.
 
 The cavity view factors are balanced once aperture parts that face into the cavity close
 its entrance holes and under 1% of its rays leak (`CAVITY_MAX_LEAK`). A target whose

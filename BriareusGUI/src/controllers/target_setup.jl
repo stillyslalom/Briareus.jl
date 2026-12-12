@@ -41,9 +41,9 @@ triangles. With `spawn[]`, a target of more than [`BACKGROUND_TRIANGLES`](@ref)
 triangles that has not been built before is also built on a worker. The edit's inputs
 (`parts`, `mesh`, …) are committed immediately, `target` and `ghost` keep the previous
 design until the new ones are ready, and `building` is set during the build. A CAD part
-given the capsule role has its sphere fitted on a worker as well; `fitting` lists the
-part, and the role is committed with the fit. The drive and the checks wait for both
-([`target_ready`](@ref)).
+given the capsule role has its sphere fitted on a worker as well. `fitting` lists the
+part during the fit, and the role is committed when the fit is done. The drive and the
+checks wait for the build and the fit ([`target_ready`](@ref)).
 
 Edit the setup with [`insert_starter!`](@ref), [`new_target!`](@ref),
 [`set_resolution!`](@ref), [`edit_mesh!`](@ref), the window functions

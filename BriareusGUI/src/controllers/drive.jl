@@ -45,7 +45,8 @@ the RMS nonuniformity, or `nothing`) and `cavities` (per cavity of the design,
 [`cavity_walls`](@ref), whose walls the drive's target has: `(; name, flux, Tr)`, the
 area-weighted mean incident x-ray flux on the wall pieces of that hohlraum part in TW/mm²
 and its radiation temperature in eV, core `wall_temperature`; empty without a radiation
-model or a hohlraum part). With unconverted light, `evaluation`'s deposition is
+model or a hohlraum part). `foil_map` is the active foil's map ([`foil_map`](@ref)), or
+`nothing` without a foil. With unconverted light, `evaluation`'s deposition is
 the absorbed power of the 3ω light plus the 1ω and 2ω `unconverted_deposition`, and the
 x-ray source (`solution`, the capsule flux) counts each unconverted color's power at the
 material's conversion, at the absorbed flux of that color, times the color's `conversion`
@@ -64,6 +65,7 @@ struct DriveResult
     unconverted::Any
     face::Any
     cavities::Vector{NamedTuple}
+    foil_map::Any
 end
 
 """
@@ -86,7 +88,9 @@ assembly's hohlraum cavity without its outer faces and mounting hardware), `film
 (components the cavity leaves out: thin films a CAD file models as solids, such as a
 capsule tent or an entrance-hole window, which would seal the point into a pocket) and
 `enclosure` (the latest cavity selection, with `cavity_index`, the target element of
-each drive element), and the beam model (see [`set_beam_model!`](@ref)): `beam_model`
+each drive element), `omitted` (the parts that stay in the target for the checks while the
+laser deposition and the x-ray drive leave them out, see [`set_part_included!`](@ref)),
+and the beam model (see [`set_beam_model!`](@ref)): `beam_model`
 (one of [`BEAM_MODELS`](@ref)) and `profile` (the `VisRadProfile` of `:visrad`), and
 `unconverted_ratio` (the 1ω and 2ω power as fractions of each beam's 3ω power; 0: that
 color off; see [`set_unconverted_ratio!`](@ref)), and `wall_cavity` (the hohlraum part whose
@@ -112,6 +116,7 @@ struct DriveState
     cavity::Observable{Bool}                 # drive on the cavity around cavity_point
     cavity_point::Observable{Vec3}
     films::Observable{Set{Symbol}}           # left out of the cavity (tents, windows)
+    omitted::Observable{Set{Symbol}}         # parts in the target that the drive leaves out
     beam_model::Observable{Symbol}           # :fcone or :visrad
     profile::Observable{VisRadProfile}       # the deposition profile of :visrad
     enclosure::Base.RefValue{Any}            # the latest cavity selection, or nothing
@@ -131,6 +136,7 @@ DriveState() = DriveState(Observable{Union{Nothing,Scenario}}(nothing), Observab
                           Observable(""),
                           Observable(false), Observable(""), Observable{Any}(nothing), Observable{Any}(nothing), Observable(false),
                           Observable(false), Observable(zero(Vec3)), Observable(Set{Symbol}()),
+                          Observable(Set{Symbol}()),
                           Observable(:fcone), Observable(VisRadProfile()),
                           Ref{Any}(nothing), Ref{Any}(nothing),
                           Ref{Any}(nothing), Ref{Any}(nothing), Ref(0), Ref(0), Observable((0.0, 0.0)),
@@ -228,8 +234,10 @@ function _render_image(dr::DriveState)
                       nx = req.nx)
     # A line of sight through a closing entrance-hole lip is weighted by the open fraction
     # of the lip in the solution (1 in the static drive, which has no time). A target
-    # without such a lip gives the same image with and without the open fractions.
-    img = render(t, radiance(sol), cam; sol.transmission)
+    # without such a lip gives the same image with and without the open fractions. A
+    # surface without an element, such as an outer wall of a drive on the cavity, emits
+    # nothing and hides the surfaces behind it, so its pixels are dark.
+    img = render(t, radiance(sol), cam; sol.transmission, blocked = 0.0)
     h = cam.width / 2
     x = range(-h, h; length = cam.nx)
     y = range(-h, h; length = cam.ny)
@@ -259,9 +267,18 @@ elements reduce to a few thousand, which keeps the x-ray view factors affordable
 
 `films` (component names) are excluded first. These are thin films that a CAD file
 models as closed solids, such as a capsule tent or an entrance-hole window, which would
-otherwise seal the point into a pocket; they transmit x-rays at their thickness. The
-drive's laser deposition then sees only the cavity, so light that would clip outer faces
-passes, while the clearance and TaLIS checks still use the whole target.
+otherwise seal the point into a pocket; they transmit x-rays at their thickness. A film
+that encloses the point alone is a shell, such as a hollow capsule, and stays in the
+drive: the cavity is then the free space outside it.
+
+The surface outside the cavity stays in the drive as obstacles without elements
+(`Briareus.enclosure(...; obstacles = true)`). The laser and lines of sight therefore
+meet the whole assembly, and laser light on an outer face is a loss of its part in the
+laser power table. A part outside the cavity keeps all of its elements when it has the
+observed or foil role or when a beam is aimed at it, so a backlighter foil shows its
+laser deposition. Aiming a beam at another part outside the cavity makes the drive stale
+([`drive_stale`](@ref)). The cavity is cut where its parts touch: a washer face ends at
+the edge of the wall that it rests on.
 
 A CAD cavity is open wherever its file is open (entrance holes), so its view factors stay
 raw unless aperture parts close its openings. The drive then balances them
@@ -278,13 +295,33 @@ function set_cavity!(dr::DriveState, on::Bool; point = dr.cavity_point[], films 
     return dr
 end
 
-# The cavity of a target around `point`, `films` (parts) left out: the enclosure, and the
-# target element of each of its elements.
-function _cavity(t::Target, point, films)
+# Return target `t` without the parts named in `omit`, and the element of `t` for each
+# element of the result. The elements of a component have the same order in both targets.
+# Without such a part in `t`, the result is `t` and `nothing`.
+function _without_parts(t::Target, omit)
+    comps = [c for c in t.components if !(c.part in omit)]
+    length(comps) == length(t.components) && return t, nothing
+    isempty(comps) && throw(ArgumentError("every part is excluded from the laser and x-ray drive"))
+    td = Target(comps)
+    index = zeros(Int, nelements(td))
+    for c in comps
+        index[td.comp_elems[component_index(td, c.name)]] = t.comp_elems[component_index(t, c.name)]
+    end
+    return td, index
+end
+
+# Return the cavity of a target around `point` without the `films` (parts), as the
+# enclosure and the target element of each of its elements. The surface outside the cavity
+# stays in the enclosure's target as obstacles, so the laser and lines of sight meet the
+# whole assembly. Each part of `keep` that has no element in the cavity, such as a
+# backlighter foil, keeps all of its elements.
+function _cavity(t::Target, point, films; keep = ())
     comps = [c for c in t.components if !(c.part in films || c.name in films)]
     isempty(comps) && throw(ArgumentError("every component is a film left out of the cavity"))
-    enc = enclosure(comps, point)
-    src = enc.source
+    src = Target(comps)
+    enc = enclosure(src, point; obstacles = true)
+    held = [p for p in keep if _has_part(src, p) && !any(enc.kept[elements(src, p)])]
+    isempty(held) || (enc = enclosure(src, point; obstacles = true, keep = held))
     own(tg, c) = tg.comp_elems[component_index(tg, c.name)]     # the elements of a component
     pos = Dict{Symbol,Vector{Int}}(c.name => own(t, c) for c in comps)
     rank = zeros(Int, nelements(src))
@@ -366,20 +403,24 @@ end
     cavity_rows(dr::DriveState) -> Vector{NamedTuple}
 
 Return the portion of each component that the latest cavity selection kept, as rows
-`(; name, kept, elements, area_kept, area)` with element counts and areas in mm². The
-rows are sorted by kept area, largest first, and the result is empty before any cavity
-selection.
+`(; name, kept, elements, area_kept, area, held)` with element counts and areas in mm².
+`held` is `true` for a part outside the cavity whose elements the drive keeps for the
+laser ([`set_cavity!`](@ref)). The rows are sorted by kept area, largest first, and the
+result is empty before any cavity selection.
 """
 function cavity_rows(dr::DriveState)
     enc = dr.enclosure[]
     enc === nothing && return NamedTuple[]
     src = enc.source
+    indrive = falses(nelements(src))
+    indrive[enc.index] .= true
     rows = map(Briareus.parts(src)) do p                  # one row per part, even if the drive's fit split it
         es = elements(src, p)
         k = [e for e in es if enc.kept[e]]
         (; name = p, kept = length(k), elements = length(es),
          area_kept = sum(src.elem_area[e] for e in k; init = 0.0),
-         area = sum(src.elem_area[e] for e in es; init = 0.0))
+         area = sum(src.elem_area[e] for e in es; init = 0.0),
+         held = isempty(k) && any(indrive[es]))
     end
     return sort(rows; by = r -> -r.area_kept)
 end
@@ -400,38 +441,174 @@ function cavity_summary(dr::DriveState)
                     enc.point..., n, nelements(enc.source), A, enc.open_area)
     sealed = cavity_sealed(dr) ?
              "\nSealed: nothing escapes, and few components bound it. A thin film modeled as a solid, " *
-             "such as a capsule tent or an entrance-hole window, encloses the point. Mark that film as a " *
-             "thin film (Properties)." : ""
+             "such as a capsule tent or an entrance-hole window, encloses the point. Select Translucent film " *
+             "for that part in Properties." : ""
     lines = [@sprintf("%s: %d of %d elements, %.3g of %.3g mm²", r.name, r.kept, r.elements,
                       r.area_kept, r.area) for r in rows if r.kept > 0]
-    dropped = [String(r.name) for r in rows if r.kept == 0]
-    isempty(dropped) || push!(lines, "Outside the cavity: " * join(dropped, ", "))
+    held = [String(r.name) for r in rows if r.held]
+    isempty(held) || push!(lines, "Outside the cavity, with elements for the laser: " * join(held, ", "))
+    dropped = [String(r.name) for r in rows if r.kept == 0 && !r.held]
+    isempty(dropped) || push!(lines, "Outside the cavity, as obstacles: " * join(dropped, ", "))
     return head * sealed * "\n" * join(lines, "\n")
 end
 
 "Whether the latest cavity is a sealed pocket (no open area: a film closes the point in)."
 cavity_sealed(dr::DriveState) = dr.enclosure[] !== nothing && _sealed(dr.enclosure[])
 
+# Return the parts that bound the selected cavity, largest selected area first.
+function _cavity_parts(enc)
+    src = enc.source
+    area = Dict{Symbol,Float64}()
+    for e in findall(enc.kept)
+        p = src.components[src.elem_comp[e]].part
+        area[p] = get(area, p, 0.0) + src.elem_area[e]
+    end
+    return sort!(collect(keys(area)); by = p -> -area[p])
+end
+
 # Whether the cavity is a pocket: nothing escapes from the point, and at most two parts
 # bound it, as for a capsule in its tent.
-_sealed(enc) = enc.escape < 1e-3 && length(Briareus.parts(enc.target)) <= 2
+_sealed(enc) = enc.escape < 1e-3 && length(_cavity_parts(enc)) <= 2
 
-# The cavity around a point and, when films seal it into a pocket, the part of the pocket
-# whose omission opens the largest cavity. That part is the film (a tent or a window), tried
-# among the three largest parts of the pocket. Returns (enclosure, index, film or nothing).
-function _open_cavity(t::Target, point, films)
-    enc, index = _cavity(t, point, films)
-    _sealed(enc) || return enc, index, nothing
+# Return the opaque surfaces that a ray from `o` along the unit vector `d` meets, in order,
+# as `(distance, component index)` pairs. Components of `skip` are passed through.
+function _ray_surfaces(t::Target, o::Vec3, d::Vec3, skip)
+    out = Tuple{Float64,Int}[]
+    ε = 1e-7 * max(t.scale, 1.0)
+    s = 0.0
+    for _ in 1:1024
+        τ, tri = Briareus.closest_hit(t.bvh, o, d)
+        tri == 0 && break
+        s += τ
+        ci = Int(t.tri_comp[tri])
+        ci in skip || push!(out, (s, ci))
+        o += (τ + ε) * d
+        s += ε
+    end
+    return out
+end
+
+# Return the fraction of `rays` directions from `point` along which the ray meets no
+# surface of `t`, with the components of `skip` passed through.
+function _open_sky(t::Target, point::Vec3, skip; rays::Integer = 256)
+    ε = 1e-7 * max(t.scale, 1.0)
+    open = 0
+    for d in _sphere_directions(rays)
+        o, met = point, false
+        for _ in 1:1024
+            τ, tri = Briareus.closest_hit(t.bvh, o, d)
+            tri == 0 && break
+            if !(Int(t.tri_comp[tri]) in skip)
+                met = true
+                break
+            end
+            o += (τ + ε) * d
+        end
+        open += !met
+    end
+    return open / rays
+end
+
+# Return `n` unit vectors spread evenly over the sphere (a Fibonacci lattice).
+function _sphere_directions(n::Integer)
+    golden = π * (3 - sqrt(5))
+    return map(0:n-1) do i
+        z = 1 - (2i + 1) / n
+        ρ = sqrt(max(1 - z^2, 0.0))
+        Vec3(ρ * cos(i * golden), ρ * sin(i * golden), z)
+    end
+end
+
+# Return a point in the free space outside the part `shell`, which encloses `point`, or
+# `nothing` when no direction leads to one. Along each of 64 directions, the candidate is
+# the middle of the gap between the last surface of the shell and the next surface, and
+# the widest gap gives the result. Film components are passed through.
+function _point_outside(t::Target, shell::Symbol, films, point::Vec3)
+    of(names) = Set(ci for (ci, c) in enumerate(t.components) if c.part in names || c.name in names)
+    mine, skip = of((shell,)), of(films)
     best = nothing
-    tg = enc.target
-    for p in sort(Briareus.parts(tg); by = p -> -sum(tg.elem_area[e] for e in elements(tg, p)))[1:min(3, end)]
-        e2, i2 = _cavity(t, point, union(films, (p,)))
+    for d in _sphere_directions(64)
+        hits = _ray_surfaces(t, point, d, skip)
+        i = findlast(h -> h[2] in mine, hits)
+        (i === nothing || i == length(hits)) && continue
+        gap = hits[i+1][1] - hits[i][1]
+        (best === nothing || gap > best[1]) && (best = (gap, point + (hits[i][1] + gap / 2) * d))
+    end
+    return best === nothing ? nothing : best[2]
+end
+
+# Whether the film `film` alone encloses `point`: nearly every ray from the point first
+# meets that part, on either side, with the other `films` passed through. Such a part is a
+# shell around the point, such as a hollow capsule, and not a thin film across a cavity.
+function _encloses(t::Target, film::Symbol, films, point::Vec3; rays::Integer = 256)
+    of(names) = Set(ci for (ci, c) in enumerate(t.components) if c.part in names || c.name in names)
+    mine, skip = of((film,)), setdiff(of(films), of((film,)))
+    isempty(mine) && return false
+    n = 0
+    for d in _sphere_directions(rays)
+        ε = 1e-7 * max(t.scale, 1.0)
+        o = point
+        for _ in 1:1024
+            τ, tri = Briareus.closest_hit(t.bvh, o, d)
+            tri == 0 && break
+            ci = Int(t.tri_comp[tri])
+            if !(ci in skip)
+                n += ci in mine
+                break
+            end
+            o += (τ + ε) * d
+        end
+    end
+    return n >= 0.99 * rays
+end
+
+# Return the cavity around a point as `(; enc, index, film, point, restored)`.
+# - `restored`: the parts of `films` that enclose the point alone. They are shells such as
+#   a hollow capsule, and the cavity keeps them.
+# - `point`: the point that the selection used. When a single part seals the point into a
+#   pocket, the point lies inside a shell, and the selection moves to the free space outside
+#   it (`_point_outside`).
+# - `film`: when two parts seal the point into a pocket, as for a capsule in its tent, the
+#   part whose omission opens the largest cavity, or `nothing`. That part is a film. A
+#   pocket with a small gap is treated in the same way when the point stays enclosed
+#   without the part (`_open_sky`) and the cavity without it has more than three times the area.
+# `keep` is passed to `_cavity`.
+function _open_cavity(t::Target, point, films; keep = ())
+    point = Vec3(point...)
+    restored = Symbol[f for f in films if _encloses(t, f, films, point)]
+    films = setdiff(films, restored)
+    enc, index = _cavity(t, point, films; keep)
+    for _ in 1:3
+        (_sealed(enc) && length(_cavity_parts(enc)) == 1) || break
+        q = _point_outside(t, only(_cavity_parts(enc)), films, point)
+        q === nothing && break
+        point = q
+        enc, index = _cavity(t, point, films; keep)
+    end
+    sealed = _sealed(enc)
+    A0 = sum(enc.source.elem_area[enc.kept])
+    of(names) = Set(ci for (ci, c) in enumerate(t.components) if c.part in names || c.name in names)
+    sky = sealed ? 0.0 : _open_sky(t, point, of(films))
+    best = nothing
+    for p in _cavity_parts(enc)[1:min(3, end)]
+        # A pocket with a small gap is not sealed. Its film is a part without which the
+        # point stays enclosed and the cavity is several times larger. A wall of the
+        # cavity fails the first test, and a capsule in the cavity fails the second.
+        sealed || _open_sky(t, point, of(union(films, (p,)))) < sky + 0.1 || continue
+        e2, i2 = try
+            _cavity(t, point, union(films, (p,)); keep)
+        catch err
+            # Without the part, the point faces no element side, so the part is a wall.
+            err isa ArgumentError && !sealed || rethrow()
+            continue
+        end
         _sealed(e2) && continue
-        A = sum(e2.target.elem_area)
+        A = sum(e2.source.elem_area[e2.kept])
+        sealed || (e2.escape < enc.escape + 0.1 && A > 3 * A0) || continue
         (best === nothing || A > best[4]) && (best = (e2, i2, p, A))
     end
-    best === nothing && return enc, index, nothing
-    return best[1], best[2], best[3]
+    best === nothing && return (; enc, index, film = nothing, point, restored)
+    return (; enc = best[1], index = best[2], film = best[3], point, restored)
 end
 
 # Whether `t` has a part or component named `name` (`false` for `nothing`).
@@ -516,29 +693,36 @@ function _build_scenario(t::Target, beams::Vector{Beam{Float64}}; cavities = _Ca
                          profile::Union{Nothing,VisRadProfile} = nothing,
                          references::AbstractDict = Dict{Symbol,Mesh}(),
                          foil::Union{Nothing,Symbol} = nothing,
-                         observed::Union{Nothing,Symbol} = nothing)
+                         observed::Union{Nothing,Symbol} = nothing, keep = Symbol[])
     enc = index = film = nothing
     closed = false
     escape = NaN
     leak = (; fraction = NaN, apertures = false)
+    restored, moved, held = Symbol[], nothing, Symbol[]
     # The fit is used only for the x-ray view factors.
     t, fmap = radiation === false || !radiation_size(t).feasible && cavity === nothing ?
               (t, nothing) : _fitted_target(t, references)
     if cavity !== nothing
         # The parts are already meshed to their element sizes, so the selection runs on
         # elements. `visrad_target(...; inside)` selects on CAD facets before remeshing.
-        enc, index, film = _open_cavity(t, cavity...)
-        escape = enc.escape
-        if escape > CAVITY_MAX_ESCAPE
-            enc = index = film = nothing
-        else
+        keep = union(keep, _aimed_parts(t, beams, cavity[2]))
+        c = _open_cavity(t, cavity...; keep)
+        escape = c.enc.escape
+        if escape <= CAVITY_MAX_ESCAPE
+            enc, index, film, restored = c.enc, c.index, c.film, c.restored
+            c.point == Vec3(cavity[1]...) || (moved = (; point = c.point, shell = _shell_at(t, cavity[1], cavity[2], restored)))
             t = enc.target
-            closed, leak = _cavity_closure(t)
+            # The cavity is the selection. The parts kept for the laser lie outside it.
+            inside = findall(enc.kept[enc.index])
+            held = unique!([enc.source.components[enc.source.elem_comp[e]].part for e in enc.index if !enc.kept[e]])
+            filter!(p -> !any(enc.kept[elements(enc.source, p)]), held)
+            closed, leak = _cavity_closure(t, inside)
         end
     end
     fmap === nothing || (index = index === nothing ? fmap : fmap[index])
     radiation === nothing && (radiation = radiation_size(t).feasible)
-    observe = radiation && observed !== nothing && observed in component_names(t) ? observed : nothing
+    observe = radiation && observed !== nothing && _has_part(t, observed) && !isempty(elements(t, observed)) ?
+              observed : nothing
     cs = radiation ? _closed_cavities(t, cavities) : NamedTuple[]
     if enc === nothing
         closed = _closure_kw(t, cs)
@@ -558,7 +742,39 @@ function _build_scenario(t::Target, beams::Vector{Beam{Float64}}; cavities = _Ca
     end
     s = Scenario(t, beams; observe, radiation, viewfactor_kw = (; closed), deposition_kw = (; profile))
     return (; s, lookup = flux_lookup(s; foil), enc, index, film, escape, closed = closed !== false, leak,
-            cavities = cs)
+            cavities = cs, restored, moved, held)
+end
+
+# Return the parts of `t` that a beam is aimed at, without the `films`. The aim is tested
+# with the beam axis and eight rays parallel to it on the best-focus contour at 5% of the
+# peak, so a spot that overlaps the edge of a part counts.
+function _aimed_parts(t::Target, beams, films)
+    skip = Set(ci for (ci, c) in enumerate(t.components) if c.part in films || c.name in films)
+    out = Symbol[]
+    for b in beams
+        k = direction(b)
+        e1, e2 = Briareus.spot_axes(b)
+        ρ = envelope_radius(b.spot, b.power > 0 ? b.power : one(b.power); peak_fraction = 0.05)
+        o = Vec3(b.aim) - 4 * (t.scale + norm(Vec3(b.aim))) * k
+        for j in 0:8
+            ψ = 2π * j / 8
+            w = j == 0 ? zero(Vec3) : ρ * (b.spot.a * cos(ψ) * e1 + b.spot.b * sin(ψ) * e2)
+            hits = _ray_surfaces(t, o + w, k, skip)
+            isempty(hits) && continue
+            p = t.components[first(hits)[2]].part
+            p in out || push!(out, p)
+        end
+    end
+    return out
+end
+
+# Return the part that encloses the cavity point `point`, for the drive status: a restored
+# film, or otherwise the part that a ray from the point meets first.
+function _shell_at(t::Target, point, films, restored)
+    isempty(restored) || return first(restored)
+    skip = Set(ci for (ci, c) in enumerate(t.components) if c.part in films || c.name in films)
+    hits = _ray_surfaces(t, Vec3(point...), Vec3(0, 0, 1), skip)
+    return isempty(hits) ? nothing : t.components[first(hits)[2]].part
 end
 
 """
@@ -586,13 +802,17 @@ hohlraum before its entrance holes used the cap element count) and a 40 µm wais
 """
 const CAVITY_MAX_LEAK = 1e-2
 
-# Return whether the drive balances the view factors of the cavity `t`, which requires
-# apertures (the user's declaration that they close the cavity) that do close it within
-# `CAVITY_MAX_LEAK`. The result is `(closed, (; fraction, apertures))`.
-function _cavity_closure(t::Target)
-    apertures = any(c -> c.kind === :aperture, t.components)
-    fraction = open_fraction(t).fraction
-    return apertures && fraction <= CAVITY_MAX_LEAK, (; fraction, apertures)
+# Return whether the drive balances the view factors of the cavity elements `inside` of
+# `t`, which requires apertures (the user's declaration that they close the cavity) that
+# do close it within `CAVITY_MAX_LEAK`. The result is `(closed, (; fraction, apertures))`,
+# with `closed` as the `closed` keyword of the view factors: `false`, `true` when the
+# cavity contains every element, or the cavity element set otherwise.
+function _cavity_closure(t::Target, inside::AbstractVector{<:Integer})
+    apertures = any(e -> Briareus.is_aperture(t, e), inside)
+    whole = length(inside) == nelements(t)
+    fraction = isempty(inside) ? 1.0 : open_fraction(t; cavity = whole ? nothing : inside).fraction
+    balanced = apertures && fraction <= CAVITY_MAX_LEAK
+    return (balanced ? (whole ? true : [collect(Int, inside)]) : false), (; fraction, apertures)
 end
 
 # The drive status's note on the cavity's closure: balanced, or how much leaks and why.
@@ -604,7 +824,7 @@ function _closure_note(leak, closed::Bool)
         return "; open: $pct of the cavity's rays leak: add apertures to its LEHs to balance its view factors"
     return "; open: $pct of the cavity's rays leak past its apertures (above " *
            @sprintf("%.2g%%", 100CAVITY_MAX_LEAK) * "): an opening has no aperture, or one faces out of " *
-           "the cavity (Properties ▸ Inward); view factors not balanced"
+           "the cavity (Properties ▸ Flip radiating side); view factors not balanced"
 end
 
 # ---------------------------------------------------------------- flux map
@@ -618,8 +838,8 @@ observing a flat face (a package's face, an opacity sample: `kind = :face`), the
 observed element nearest each pixel of the face, in its plane (axes `u`, `v` across it,
 `u` along the chamber `z` projected on the face, or `x` when the face is normal to `z`);
 otherwise, with a backlighter foil `foil` (a part or component name of the scenario's
-target, see [`active_foil`](@ref)), the front element nearest each pixel of the foil
-face (y–z plane; the lookup records the foil as `foil`). `nothing` otherwise.
+target, see [`active_foil`](@ref)), the lookup of the foil map ([`foil_map`](@ref)), which
+records the foil as `foil`. `nothing` otherwise.
 """
 function flux_lookup(s::Scenario; foil::Union{Nothing,Symbol} = nothing, ntheta::Integer = 90,
                      nphi::Integer = 180, npix::Integer = 100)
@@ -653,30 +873,126 @@ function flux_lookup(s::Scenario; foil::Union{Nothing,Symbol} = nothing, ntheta:
                 xlabel = "φ (°)", ylabel = "θ (°)",
                 title = "Capsule incident x-ray flux (W/cm²)")
     end
+    return _foil_lookup(t, foil, npix)
+end
+
+const _FOIL_LOOKUPS = WeakKeyDict{Target,Dict{Tuple{Symbol,Int},Any}}()
+
+# Return the raster lookup of foil `foil` (a part or component name of `t`) for the foil
+# map, or `nothing` without that foil. The lookup is `(; kind = :foil, foil, front, back,
+# title)`, with one raster per foil side (`_foil_raster`). The result is stored per target.
+function _foil_lookup(t::Target, foil::Union{Nothing,Symbol}, npix::Integer = 100)
     _has_part(t, foil) || return nothing
-    es = [e for e in elements(t, foil) if t.elem_side[e] == 1]
+    key = (foil, Int(npix))
+    lk = lock(() -> get(get(_FOIL_LOOKUPS, t, Dict{Tuple{Symbol,Int},Any}()), key, missing), _STL_LOCK)
+    lk === missing || return lk
+    front, back = _foil_raster(t, foil, 1, npix), _foil_raster(t, foil, -1, npix)
+    lk = front === nothing && back === nothing ? nothing :
+         (; kind = :foil, foil, front, back, title = "Foil laser irradiance (W/cm²)")
+    lock(() -> get!(() -> Dict{Tuple{Symbol,Int},Any}(), _FOIL_LOOKUPS, t)[key] = lk, _STL_LOCK)
+    return lk
+end
+
+# Return the raster of one side of foil `foil`: the exposed-layer element
+# (`Briareus.foil_layer`) nearest each pixel. A cylinder foil is unrolled into arc length
+# and axial position. Any other foil is seen along the layer's mean normal. A foil that
+# faces along a chamber axis is mapped in the two other chamber coordinates, and a foil
+# in another direction is mapped in `u` and `v` about its centroid, with `v` along the
+# chamber `z` projected on the foil plane. The result is `nothing` when the side has no
+# elements, or when a foil that is not a cylinder curves through more than about a half
+# turn, which no single view shows.
+function _foil_raster(t::Target, foil::Symbol, side::Integer, npix::Integer)
+    es = _foil_face(t, foil, side)
     isempty(es) && return nothing
-    us = [t.elem_centroid[e][2] for e in es]
-    vs = [t.elem_centroid[e][3] for e in es]
-    ylo, yhi = extrema(us)
-    zlo, zhi = extrema(vs)
-    pad = (yhi - ylo) / (2 * sqrt(length(es)))        # half an element
-    ys = range(ylo - pad, yhi + pad; length = npix)
-    zs = range(zlo - pad, zhi + pad; length = npix)
-    idx = Matrix{Int}(undef, npix, npix)
-    for (j, z) in enumerate(zs), (i, y) in enumerate(ys)
-        idx[i, j] = argmin(k -> (us[k] - y)^2 + (vs[k] - z)^2, eachindex(es))
+    A = t.elem_area[es]
+    pad = sqrt(sum(A) / length(A)) / 2                    # half an element
+    cyl = _foil_cylinder(t, es)
+    if cyl !== nothing
+        # A cylinder is unrolled, starting after the widest gap between its elements.
+        e1 = normalize(cross(cyl.axis, abs(cyl.axis[1]) < 0.9 ? Vec3(1, 0, 0) : Vec3(0, 1, 0)))
+        e2 = cross(cyl.axis, e1)
+        rel = [t.elem_centroid[e] - cyl.origin for e in es]
+        φ = [mod2pi(atan(dot(r, e2), dot(r, e1))) for r in rel]
+        order = sortperm(φ)
+        gaps = [mod2pi(φ[order[mod1(k + 1, length(order))]] - φ[order[k]]) for k in eachindex(order)]
+        length(order) == 1 && (gaps[1] = 2π)
+        φ0 = φ[order[mod1(argmax(gaps) + 1, length(order))]]
+        us = [cyl.radius * mod2pi(a - φ0) for a in φ]
+        vs = [dot(r, cyl.axis) for r in rel]
+        index, x, y = _face_raster(us, vs, npix; pad)
+        return (; x, y, index, elems = es, xlabel = "arc length (mm)", ylabel = "axial position (mm)")
     end
-    return (; kind = :foil, foil, x = collect(ys), y = collect(zs), index = idx, elems = es,
-            xlabel = "y (mm)", ylabel = "z (mm)", title = "Foil laser irradiance (W/cm²)")
+    m = sum(A .* t.elem_normal[es]) / sum(A)
+    norm(m) > 0.3 || return nothing
+    n = normalize(m)
+    k = findfirst(i -> abs(n[i]) > 1 - 1e-9, 1:3)
+    if k === nothing
+        a = abs(n[3]) < 0.9 ? Vec3(0, 0, 1) : Vec3(1, 0, 0)
+        v = normalize(a - dot(a, n) * n)
+        u = cross(v, n)
+        c0 = sum(A .* t.elem_centroid[es]) / sum(A)
+        us = [dot(t.elem_centroid[e] - c0, u) for e in es]
+        vs = [dot(t.elem_centroid[e] - c0, v) for e in es]
+        xlabel, ylabel = "u (mm)", "v (mm)"
+    else
+        i, j = setdiff(1:3, k)
+        us = [t.elem_centroid[e][i] for e in es]
+        vs = [t.elem_centroid[e][j] for e in es]
+        xlabel, ylabel = string("xyz"[i], " (mm)"), string("xyz"[j], " (mm)")
+    end
+    index, x, y = _face_raster(us, vs, npix; pad)
+    return (; x, y, index, elems = es, xlabel, ylabel)
+end
+
+# Return the cylinder that elements `es` of `t` lie on when they all belong to one
+# component with a cylinder surface, as a curved foil does, or `nothing` otherwise.
+function _foil_cylinder(t::Target, es)
+    k = t.elem_comp[first(es)]
+    s = t.components[k].surface
+    return s isa CylinderSurface && all(e -> t.elem_comp[e] == k, es) ? s : nothing
+end
+
+const _FOIL_FACES = WeakKeyDict{Target,Dict{Symbol,Any}}()
+
+# Return the elements on side `side` (1 front, -1 back) of foil `foil`: its exposed layer
+# on that side (`Briareus.foil_layer`). Both layers are stored per target.
+function _foil_face(t::Target, foil::Symbol, side::Integer)
+    faces = lock(() -> get(get(_FOIL_FACES, t, Dict{Symbol,Any}()), foil, nothing), _STL_LOCK)
+    if faces === nothing
+        faces = (foil_layer(t, foil; side = 1), foil_layer(t, foil; side = -1))
+        lock(() -> get!(() -> Dict{Symbol,Any}(), _FOIL_FACES, t)[foil] = faces, _STL_LOCK)
+    end
+    return side == 1 ? faces[1] : faces[2]
+end
+
+# Return the side of foil `foil` that the foil analyses use: 1 for the front, or -1 for
+# the back when the foil's back face absorbs more laser power in `power` (per element of
+# `t`). The laser reaches either face of a two-sided foil or a thin CAD slab.
+function _foil_side(t::Target, foil::Union{Nothing,Symbol}, power::AbstractVector)
+    _has_part(t, foil) || return 1
+    front = sum(power[_foil_face(t, foil, 1)]; init = 0.0)
+    back = sum(power[_foil_face(t, foil, -1)]; init = 0.0)
+    return back > front ? -1 : 1
+end
+
+# Return the foil map of evaluation `ev` for foil `foil`: the absorbed laser irradiance
+# over the lit side of the foil (`_foil_side`), or `nothing` without a foil map.
+function _foil_map(ev::Evaluation, foil::Union{Nothing,Symbol})
+    t = ev.scenario.target
+    lk = _foil_lookup(t, foil)
+    lk === nothing && return nothing
+    f = _foil_side(t, foil, ev.deposition.element) == 1 ? lk.front : lk.back
+    f === nothing && return nothing
+    vals = to_Wcm2.(ev.deposition.element[f.elems] ./ t.elem_area[f.elems])
+    return (; lk.kind, f.x, f.y, values = vals[f.index], f.xlabel, f.ylabel, lk.title)
 end
 
 # The element (index into `us`, `vs`, its in-plane coordinates) nearest each pixel of an
 # `npix × npix` raster over their extent padded by half an element, and the raster's axes.
-function _face_raster(us, vs, npix::Integer)
+function _face_raster(us, vs, npix::Integer; pad = nothing)
     ulo, uhi = extrema(us)
     vlo, vhi = extrema(vs)
-    pad = max(uhi - ulo, vhi - vlo) / (2 * sqrt(length(us)))
+    pad === nothing && (pad = max(uhi - ulo, vhi - vlo) / (2 * sqrt(length(us))))
     xs = range(ulo - pad, uhi + pad; length = npix)
     ys = range(vlo - pad, vhi + pad; length = npix)
     idx = Matrix{Int}(undef, npix, npix)
@@ -721,13 +1037,24 @@ neither.
 """
 flux_map(dr::DriveState) = dr.result[] === nothing ? nothing : dr.result[].map
 
+"""
+    foil_map(dr::DriveState) -> Union{Nothing,NamedTuple}
+
+Return the active foil's map from the latest evaluation, in the form of
+[`flux_map`](@ref): the absorbed laser irradiance (W/cm²) over the foil, seen along the
+foil's mean normal. The map shows the foil side that absorbs more laser power, and only
+the exposed layer of a thin CAD slab (`Briareus.foil_layer`). A design with an observed
+capsule and a foil has both maps. The result is `nothing` before an evaluation or
+without a foil.
+"""
+foil_map(dr::DriveState) = dr.result[] === nothing ? nothing : dr.result[].foil_map
+
 # The capsule flux comes from the drive's radiosity solution (`ev.flux` would solve for
 # the full flux response, which only repeated evaluations repay).
 function _flux_map(lk, ev::Evaluation, sol)
     lk === nothing && return nothing
-    t = ev.scenario.target
-    vals = lk.kind in (:capsule, :face) ? to_Wcm2.(sol.H[ev.scenario.observed]) :
-           to_Wcm2.(ev.deposition.element[lk.elems] ./ t.elem_area[lk.elems])
+    lk.kind === :foil && return _foil_map(ev, lk.foil)
+    vals = to_Wcm2.(sol.H[ev.scenario.observed])
     return (; lk.kind, lk.x, lk.y, values = vals[lk.index], lk.xlabel, lk.ylabel, lk.title)
 end
 
@@ -780,8 +1107,10 @@ function _evaluate_drive(s::Scenario, beams, lookup, spot_radius::Real; ratio = 
     elseif face !== nothing
         mean = face.mean / to_Wcm2(1.0)                  # back to TW/mm²
     end
+    fmap = _foil_map(ev, foil)
+    map = _lookup_foil(lookup) === foil && foil !== nothing ? fmap : _flux_map(lookup, ev, sol)
     return DriveResult(ev, sol, modes, mean, power_rows(ev), _spot_stats(ev, spot_radius, foil),
-                       _flux_map(lookup, ev, sol), time() - t0, uc, face, _cavity_rows(s, sol, cavities))
+                       map, time() - t0, uc, face, _cavity_rows(s, sol, cavities), fmap)
 end
 
 # The cavities of `cavities` (`cavity_walls`: part => wall pieces) whose walls the scenario's
@@ -889,24 +1218,44 @@ _pct_text(x::Real) = _nobreak(string(round(100x; sigdigits = 3), "%"))
 # wrapped line keeps each number with its unit and symbol.
 _nobreak(s::AbstractString) = replace(s, r"(?<=ε[₀-₉]) | (?=%|W/cm²|eV|mm|TW)" => string(Char(0xa0)))
 
-# The front elements of foil `foil` (a part or component name of `t`) within `radius` of
-# their area centroid (the spot, as `Briareus.FoilIrradiance` selects it); `nothing`
-# without that foil or such elements.
-function _spot_elements(t::Target, foil::Union{Nothing,Symbol}, radius::Real)
+# Return the spot of foil `foil` (a part or component name of `t`) on `side`: the elements
+# of the exposed layer within `radius` of `center`, as `Briareus.FoilIrradiance` selects
+# them. By default `center` is the layer's center (`Briareus.foil_center`). The result is
+# `nothing` without that foil or such elements.
+function _spot_elements(t::Target, foil::Union{Nothing,Symbol}, radius::Real, side::Integer = 1;
+                        center = nothing)
     _has_part(t, foil) || return nothing
-    front = [e for e in elements(t, foil) if t.elem_side[e] == 1]
+    front = _foil_face(t, foil, side)
     isempty(front) && return nothing
-    A = t.elem_area[front]
-    c0 = sum(A .* t.elem_centroid[front]) / sum(A)
+    c0 = center === nothing ? foil_center(t, front) : center
     es = [e for e in front if norm(t.elem_centroid[e] - c0) <= radius]
     return isempty(es) ? nothing : es
 end
 
-# Irradiance of foil `foil` (a part or component name) within `radius` of its center:
-# mean, peak (W/cm²) and RMS nonuniformity; `nothing` without that foil.
+# Return the center of the laser spot on side `side` of foil `foil`: the layer element
+# nearest the centroid of the absorbed power `power` (per element of `t`), or `nothing`
+# for an unlit side. A ring has no elements near its center, and its spot statistics are
+# taken about this point.
+function _spot_center(t::Target, foil::Symbol, side::Integer, power::AbstractVector)
+    front = _foil_face(t, foil, side)
+    P = power[front]
+    sum(P) > 0 || return nothing
+    c = sum(P .* t.elem_centroid[front]) / sum(P)
+    return t.elem_centroid[front[argmin([norm(t.elem_centroid[e] - c) for e in front])]]
+end
+
+# Irradiance of foil `foil` (a part or component name) within `radius` of its center, on
+# the side that absorbs more laser power (`_foil_side`): mean, peak (W/cm²) and RMS
+# nonuniformity; `nothing` without that foil. A ring has no elements near its center, and
+# its statistics are taken about the laser spot's center (`_spot_center`).
 function _spot_stats(ev::Evaluation, radius::Real, foil::Union{Nothing,Symbol})
     t = ev.scenario.target
-    es = _spot_elements(t, foil, radius)
+    side = _foil_side(t, foil, ev.deposition.element)
+    es = _spot_elements(t, foil, radius, side)
+    if es === nothing && _has_part(t, foil)                   # a ring
+        center = _spot_center(t, foil, side, ev.deposition.element)
+        center === nothing || (es = _spot_elements(t, foil, radius, side; center))
+    end
     es === nothing && return nothing
     I = ev.deposition.element[es] ./ t.elem_area[es]
     Ae = t.elem_area[es]
@@ -943,7 +1292,8 @@ end
 
 Return the drive as one line of text. The contents depend on the observed surface:
 
-- capsule: mean flux, radiation temperature, and ε₂/ε₄
+- capsule: mean flux, radiation temperature, and ε₂/ε₄, followed by the foil spot when
+  the design also has a lit foil
 - flat observed face: mean flux, radiation temperature, and nonuniformity
 - foil: spot irradiance and nonuniformity
 - none of these: delivered power and the wall radiation temperature of the first
@@ -974,9 +1324,14 @@ function drive_summary(res::DriveResult; short::Bool = false)
     end
     if !isempty(res.modes)
         m = Dict(r.l => r.epsilon for r in res.modes)
-        return _nobreak(@sprintf("capsule %s W/cm² (Tr %.0f eV), ε₂ %.2f%%, ε₄ %.2f%%",
-                                 _wcm2(res.mean_flux), radiation_temperature(res.mean_flux),
-                                 100 * get(m, 2, NaN), 100 * get(m, 4, NaN)))
+        text = @sprintf("capsule %s W/cm² (Tr %.0f eV), ε₂ %.2f%%, ε₄ %.2f%%",
+                        _wcm2(res.mean_flux), radiation_temperature(res.mean_flux),
+                        100 * get(m, 2, NaN), 100 * get(m, 4, NaN))
+        # a lit backlighter foil beside the capsule
+        s = res.spot
+        s !== nothing && s.mean > 0 &&
+            (text *= @sprintf("; foil spot %.3g W/cm², RMS %.1f%%", s.mean, 100 * s.rms))
+        return _nobreak(text)
     elseif res.spot !== nothing
         s = res.spot
         return _nobreak(@sprintf("spot %.3g W/cm², RMS %.1f%%, %.0f%% of the power in r ≤ %.2g mm",

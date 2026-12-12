@@ -10,7 +10,7 @@ import {
 } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
 import { useEffect, useRef, useState } from "react";
-import { helpStore, openHelp, requestedTopic } from "../help/help";
+import { helpStore, onHelpReady, openHelp, requestedTopic, sendHelpTopic } from "../help/help";
 import { HelpPanel } from "../help/HelpPanel";
 import { useHost } from "../host";
 import { Inspector } from "../inspector/Inspector";
@@ -168,7 +168,9 @@ function PaneActions({ api, containerApi, panels, location }: IDockviewHeaderAct
  */
 export function Shell({ onDock }: { onDock?: (api: DockviewApi) => void }) {
   const session = useSession();
-  const store = useHost().layout;
+  const host = useHost();
+  const store = host.layout;
+  const port = host.endpoint?.port;
   const dock = useRef<DockviewApi | null>(null);
   // The panes that the focus mode collapsed, or `null` outside the focus mode.
   const focus = useRef<readonly Pane[] | null>(null);
@@ -210,15 +212,35 @@ export function Shell({ onDock }: { onDock?: (api: DockviewApi) => void }) {
     onDock?.(api);
   };
 
-  // An ⓘ and the presenter's Help command both raise the store's request number, which
-  // shows the Help panel.
+  // An ⓘ and the presenter's Help command both raise the store's request number. Each
+  // request opens the Help window, or focuses the open window and sends it the topic. The
+  // Help panel floats over the panes only when no window can open, and it closes once a
+  // window does.
   useRequest("helpRequest", (value) => openHelp(requestedTopic(value)));
   useEffect(
     () =>
       helpStore.subscribe((state, before) => {
-        if (state.request !== before.request && dock.current !== null) showFloatingPanel(dock.current, HELP_PANEL);
+        if (state.request === before.request) return;
+        const showPanel = () => {
+          if (dock.current !== null) showFloatingPanel(dock.current, HELP_PANEL);
+        };
+        void host.openHelpWindow(state.topic).then((opened) => {
+          if (!opened) return showPanel();
+          sendHelpTopic(port ?? 0, state.topic);
+          dock.current?.getPanel(HELP_PANEL.id)?.api.close();
+        }, showPanel);
       }),
-    [],
+    [host, port],
+  );
+  // A Help window that finished loading receives the newest requested topic, because a
+  // request made during the load reached no listener.
+  useEffect(
+    () =>
+      onHelpReady(port ?? 0, () => {
+        const { topic, request } = helpStore.getState();
+        if (request > 0) sendHelpTopic(port ?? 0, topic);
+      }),
+    [port],
   );
   // Open the flux map or the x-ray image as a tab when a command switches `driveView` to
   // it, so the plot never replaces the 3D view. The `driveView` value received at
@@ -245,7 +267,6 @@ export function Shell({ onDock }: { onDock?: (api: DockviewApi) => void }) {
     [session],
   );
   // Dock a plot when its plot window sends a dock request.
-  const port = useHost().endpoint?.port;
   useEffect(() => {
     if (port === undefined) return;
     return onDockRequest(port, (request) => {

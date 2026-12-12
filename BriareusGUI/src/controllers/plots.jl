@@ -7,10 +7,11 @@
 The plots that [`plot_data`](@ref), [`plot_payload`](@ref), and [`export_plot`](@ref)
 accept, each with the file format that `export_plot` writes.
 """
-const PLOT_FORMATS = (; flux_map = "csv", xray_image = "csv", time_chart = "csv", sweep_chart = "csv",
+const PLOT_FORMATS = (; flux_map = "csv", foil_map = "csv", xray_image = "csv", time_chart = "csv", sweep_chart = "csv",
                       diagnostic_image = "csv", slice = "svg", corridor = "svg", roe_ports = "svg")
 
-const _PLOT_LABELS = (; flux_map = "the flux map", xray_image = "the x-ray image", time_chart = "the time chart",
+const _PLOT_LABELS = (; flux_map = "the flux map", foil_map = "the foil map", xray_image = "the x-ray image",
+                      time_chart = "the time chart",
                       sweep_chart = "the sweep chart", diagnostic_image = "the diagnostic image", slice = "the 1ω slice",
                       corridor = "the keep-out map", roe_ports = "the port map")
 
@@ -25,6 +26,7 @@ Return what plot `name` of the session shows, or `nothing` when the plot has no 
 | Plot | Content |
 |---|---|
 | `:flux_map` | [`flux_map`](@ref) of the latest drive evaluation |
+| `:foil_map` | [`foil_map`](@ref) of the latest drive evaluation |
 | `:xray_image` | The image of the image view: the x-ray image along a view ([`xray_image!`](@ref)), or the diagnostic image shown there ([`show_diagnostic_image!`](@ref)) |
 | `:time_chart` | [`time_chart`](@ref) for `chart`, one of `TIME_CHARTS` |
 | `:sweep_chart` | [`sweep_chart`](@ref) |
@@ -39,6 +41,7 @@ function plot_data(sess::DesignSession, name::Symbol; chart::Symbol = sess.time.
                    frame::Integer = 0)
     _check_plot(name)
     name === :flux_map && return flux_map(sess.drive)
+    name === :foil_map && return foil_map(sess.drive)
     name === :xray_image && return sess.drive.image[]
     name === :time_chart && return time_chart(sess, chart)
     name === :sweep_chart && return sweep_chart(sess)
@@ -164,7 +167,7 @@ and report the file on the status line. The keyword arguments are those of
 
 | Plot | File |
 |---|---|
-| `:flux_map`, `:xray_image`, `:diagnostic_image` | [`write_image_csv`](@ref) |
+| `:flux_map`, `:foil_map`, `:xray_image`, `:diagnostic_image` | [`write_image_csv`](@ref) |
 | `:time_chart`, `:sweep_chart` | [`write_chart_csv`](@ref) |
 | `:slice` | [`write_slice_svg`](@ref) |
 | `:corridor` | `Briareus.write_corridor_map_svg`, with the tight threshold of the TaLIS settings |
@@ -191,6 +194,7 @@ function export_plot(sess::DesignSession, name::Symbol, path::AbstractString; kw
     else
         image = plot_data(sess, name; kwargs...)
         image === nothing && none(name === :flux_map ? "compute the drive first" :
+                                  name === :foil_map ? "compute the drive of a design with a backlighter foil first" :
                                   name === :xray_image ? "show an x-ray image first" : "record the imager in a drive history first")
         write_image_csv(path, image)
     end

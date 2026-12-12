@@ -1,6 +1,6 @@
-// The window's Help contains one entry per topic, grouped by page. The Help panel shows the
-// pages, and an ⓘ shows its topic's `tip` on hover and opens the Help panel at the topic
-// on a click.
+// The window's Help contains one entry per topic, grouped by page. The Help window shows
+// the pages, and an ⓘ shows its topic's `tip` on hover and opens the Help window at the
+// topic on a click.
 //
 // In each entry, `tip` is one short line for the hover. `text` is Markdown written for a
 // user who is stuck. Use short sentences with one idea each, lists for steps and choices,
@@ -52,7 +52,9 @@ export const pages: HelpPage[] = [
             - Rows of one kind select together: parts with parts, beams with beams, frames with frames.
             - **Esc**, or a click on empty space in the 3D view, clears the selection.
 
-            The 3D view highlights everything selected. Edits in Properties, right-click commands, and Remove apply to all of it.`) },
+            The 3D view highlights everything selected. Edits in Properties, right-click commands, and Remove apply to all of it.
+
+            With several parts selected, Properties shows the settings that every part has. A setting whose value differs among the parts shows **—**.`) },
         { key: "start.keys", title: "Mouse and keys",
           tip: "Navigation and keyboard shortcuts",
           text: md(`
@@ -78,7 +80,7 @@ export const pages: HelpPage[] = [
             - Ctrl + R: compute the drive.
             - [ and ]: step the drive history back and forward.
             - Ctrl + B, Ctrl + I, Ctrl + J: collapse or expand the left, right, and bottom panes. Shift + Space: all of them.
-            - F1: Help.`) },
+            - F1: open Help in a separate window.`) },
         { key: "start.turntable", title: "Turntable orbit",
           tip: "Keeps z up while orbiting",
           text: md(`
@@ -284,11 +286,26 @@ export const pages: HelpPage[] = [
             A role sets how the analyses treat a part.
 
             - **Observed**: the surface whose x-ray drive is analyzed. A sphere is treated as a capsule (modes, θ–φ map), and a flat one-sided part is treated as a face (flux map). Only one surface is observed at a time.
-            - **Foil**: a backlighter foil, analyzed for its laser spot. With several foils, the drive and the optimization report on the **active foil**.
+            - **Foil**: a backlighter foil, analyzed for its laser spot on the side that absorbs more laser power. With several foils, the drive and the optimization report on the **active foil**.
             - **Wall**: a re-emitting surface that counts toward the wall temperature.
             - **None**: plain hardware.
 
+            A CAD capsule keeps its name, and the calculations use a sphere fitted to it. A foil is a flat part, cylinder, or mesh. A design can have an observed capsule and a foil together.
+
             A part excluded from the calculations loses its role until it is included again.`) },
+        { key: "part.include", title: "Inclusion in the calculations",
+          tip: "Which calculations use the part",
+          text: md(`
+            Two check boxes set the calculations that use a part.
+
+            - **Include in laser and x-ray drive**: the laser deposition and the x-ray drive use the part. Without it, beams and x-rays pass through the part.
+            - **Include in clearance and TaLIS checks**: the beam clearance check and the TaLIS rules use the part. Without it, the part has no role in either check.
+
+            Clear the drive box for hardware that matters only for clearance, such as a shield or a stalk far from the cavity. Clear the checks box for a part that the checks should ignore.
+
+            A part with both boxes cleared is drawn as a gray ghost. **Include in calculations** in the model tree's context menu sets both boxes together.
+
+            A hohlraum and a part with a role need the drive. Set the role to **None** before clearing the drive box for such a part. A part in the checks only returns to the drive when it gets a role.`) },
         { key: "part.hohlraum", title: "Hohlraum parts",
           tip: "A hohlraum along its z axis, in pieces",
           text: md(`
@@ -333,13 +350,15 @@ export const pages: HelpPage[] = [
           text: md(`
             **Insert ▸ Mesh from STL file** adds a part from a CAD export. Its surface is remeshed to the part's element size. Set **Scale** to the file's unit in mm (25.4 for inches).
 
-            A session saved with its CAD files loads the saved copies. **Reload from file** loads the file on disk again, and **Relink…** points the part at another file.`) },
+            A session saved with its CAD files loads the saved copies. In the **Source file** section of Properties, **Reload from file** loads the file on disk again, and **Relink…** points the part at another file.
+
+            With the element size 0, the part uses the target's element size, and the box shows the mesh's average element size in gray.`) },
         { key: "part.visrad", title: "VisRad objects",
           tip: "Objects imported from a VisRad workspace",
           text: md(`
             Objects from an imported VisRad workspace keep VisRad's grid unless given an element size.
 
-            Mounting hardware far from the target is only drawn after an import. Select **Include in calculations** to include it in the laser calculations and the clearance check.`) }
+            Mounting hardware far from the target is only drawn after an import. In Properties, select **Include in laser and x-ray drive** or **Include in clearance and TaLIS checks** to use such a part in those calculations.`) }
     ] },
     { key: "beams", title: "Beams", items: [
         { key: "beams.intro", title: "The beam set",
@@ -393,7 +412,7 @@ export const pages: HelpPage[] = [
           tip: "How beams are drawn",
           text: md(`
             - **Rays**: each beam's axis, up to its intercept with the target (diamond). The dot is the aim point.
-            - **Volumes**: each beam's envelope, cut where it meets the target. Clipping on a lip or capsule shows directly.
+            - **Volumes**: each beam's envelope, cut where it meets the target. Clipping on a lip or capsule shows directly. A NIF beam or quad has a square cross-section away from best focus.
             - **Hidden**: no beams drawn.
 
             Drawing never changes a calculation.`) },
@@ -451,9 +470,11 @@ export const pages: HelpPage[] = [
         { key: "drive.cavity", title: "Cavity",
           tip: "Limit the drive to the surfaces around a point",
           text: md(`
-            With **Compute the drive on the cavity around a point**, only the surfaces that bound the free space around that point enter the x-ray drive. The outer faces and mounting hardware of a CAD assembly are excluded.
+            With **Cavity around a point**, the x-ray drive is computed on the surfaces that bound the free space around that point. The outer faces and mounting hardware of a CAD assembly get no x-ray elements. They still block beams and lines of sight.
 
-            Thin films drawn as solids, such as a capsule tent or an LEH window, would enclose the point. Select **Thin film** on those parts.
+            A part outside the cavity keeps its elements when it has the observed or foil role, or when a beam is aimed at it. A backlighter foil then shows its laser deposition.
+
+            Thin films drawn as solids, such as a capsule tent or an LEH window, would enclose the point. Select **Translucent film** on those parts.
 
             The clearance and TaLIS checks always use the whole target.`) },
         { key: "drive.unconverted", title: "Unconverted light",
@@ -700,7 +721,7 @@ export const pages: HelpPage[] = [
           text: md(`
             A component is drawn opaque, semi-transparent, or as a wireframe, or it is hidden. Set the mode in the component's properties or its right-click menu.
 
-            The display mode changes only the drawing. **Include in calculations** sets whether the calculations use a component.`) },
+            The display mode changes only the drawing. **Include in calculations** sets whether the calculations use a component. For a part, Properties sets the drive and the checks separately.`) },
         { key: "view.image", title: "Maps and images",
           tip: "Wheel zooms, drag zooms to a box, double-click restores",
           text: md(`

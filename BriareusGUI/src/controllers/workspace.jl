@@ -5,7 +5,7 @@
 # clearance report, are not saved; they are computed again from the restored design.
 
 const SESSION_FORMAT = "BriareusGUI session"
-const SESSION_VERSION = 14              # the one schema `restore!` accepts (`session_state` writes it)
+const SESSION_VERSION = 15             # the one schema `restore!` accepts (`session_state` writes it)
 
 _strs(xs) = [String(x) for x in xs]
 _syms(xs) = Symbol[Symbol(x) for x in xs]
@@ -99,6 +99,7 @@ function session_state(sess::DesignSession)
                                                          "cavity" => dr.cavity[],
                                                          "cavity_point" => collect(dr.cavity_point[]),
                                                          "films" => sort(_strs(dr.films[])),
+                                                         "omitted" => sort(_strs(dr.omitted[])),
                                                          "beam_model" => String(dr.beam_model[]),
                                                          "profile" => _profile_state(dr.profile[]),
                                                          "unconverted_ratio" => collect(dr.unconverted_ratio[])),
@@ -197,6 +198,7 @@ function _restore!(sess::DesignSession, state::AbstractDict, keep_target::Bool)
     d = state["drive"]
     _assign!(sess.drive.spot_radius, Float64(d["spot_radius"]))
     set_cavity!(sess.drive, d["cavity"]; point = Float64.(d["cavity_point"]), films = _syms(d["films"]))
+    _assign!(sess.drive.omitted, Set{Symbol}(_syms(d["omitted"])))
     set_beam_model!(sess.drive, Symbol(d["beam_model"]); profile = _state_profile(d["profile"]))
     set_unconverted_ratio!(sess.drive, Float64.(d["unconverted_ratio"])...)
     # An optimization result stays, since it is current while the design is the one it
@@ -559,7 +561,7 @@ end
 # file and whether its source on disk differs from the saved content.
 function _resolve_cad!(sess::DesignSession, zr, source::AbstractString, hash)
     hash === nothing && return String(source), false
-    changed = isfile(source) && _sha256(source) != hash
+    changed = _file_exists(source) && _sha256(source) != hash
     entry = zr === nothing ? nothing : _cad_entry(hash, source)
     if entry === nothing || zip_findlast_entry(zr, entry) === nothing
         return String(source), changed      # by reference: the design reads the source
@@ -649,7 +651,7 @@ Otherwise `sess.target.error` contains the error, and the design is unchanged.
 function relink_cad!(sess::DesignSession, file::AbstractString, newfile::AbstractString)
     ts = sess.target
     newfile = String(newfile)
-    isfile(newfile) || (ts.error[] = "the file $newfile does not exist"; return false)
+    _file_exists(newfile) || (ts.error[] = "the file $newfile does not exist"; return false)
     ps = [p.file == file ? _with(p; file = newfile) : p for p in ts.parts[]]
     ps == ts.parts[] || _try_build!(ts; parts = ps) || return false
     sess.visrad_source[] == file && (sess.visrad_source[] = newfile)

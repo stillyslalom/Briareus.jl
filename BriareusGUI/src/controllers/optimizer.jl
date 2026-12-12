@@ -229,9 +229,11 @@ function _make_objective(cfg::NamedTuple, s::Scenario, ev0, spot_radius::Real)
     if kind === :irradiance
         foil = cfg.foil
         _has_part(s.target, foil) || throw(ArgumentError("the foil objective needs a backlighter foil"))
-        es = elements(s.target, foil)
-        c = sum(s.target.elem_centroid[e] for e in es) / length(es)
-        return irradiance_objective(foil; center = c, radius = spot_radius, spill = cfg.spill)
+        # the foil side that the start pointing lights
+        e0 = something(ev0, evaluate(s, initial_parameters(s.param)))
+        side = _foil_side(s.target, foil, e0.deposition.element)
+        c = foil_center(s.target, foil_layer(s.target, foil; side))
+        return irradiance_objective(foil; center = c, radius = spot_radius, spill = cfg.spill, side)
     end
     keepouts = Any[]
     cfg.keepout && push!(keepouts, ApertureKeepOut(s.target; minimum = cfg.keepout_min))

@@ -145,6 +145,7 @@ export function DriveResults({ dock }: { dock: DockviewApi }) {
   const cavityIndex = useProperty("cavityIndex") ?? 0;
   const cavityTr = useProperty("cavityTr") ?? "";
   const spot = useProperty("spotText") ?? "";
+  const hasFoil = useProperty("hasFoil") ?? false;
   const delivered = useProperty("delivered") ?? "";
   const visrad = parseVisradRows(useProperty("visradRows") ?? "");
   const modes = useRows("modeModel");
@@ -161,6 +162,7 @@ export function DriveResults({ dock }: { dock: DockviewApi }) {
       <div className="results-bar">
         <span className="results-bar-fill" />
         <Button text="Flux map" tip="Open the map of the incident x-ray flux as a plot tab" onClick={() => openPlot(dock, "flux_map")} />
+        {hasFoil && <Button text="Foil map" tip="Open the map of the laser irradiance on the active foil as a plot tab" onClick={() => openPlot(dock, "foil_map")} />}
       </div>
       <div className="results-blocks">
         {mean !== "" && (

@@ -690,7 +690,7 @@ The core components of a part, placed by its chamber `frame` as in
 primitive hohlraum (wall, caps and entrance holes). A VisRad object keeps its place
 in the chamber (VisRad's frames), moved further by the part's placement; its windings
 are repaired and its CAD surface remeshed into elements of the part's size. A VisRad
-primitive (rectangle, sphere, cylindrical hohlraum) keeps VisRad's grid, which
+primitive (rectangle, sphere, cylinder, disk, cylindrical hohlraum) keeps VisRad's grid, which
 reproduces VisRad's element table, unless the part sets a separate element size. With `raw`
 a VisRad CAD part keeps its file's facets as they are (no winding repair, no remeshing:
 for drawing a part left out of the calculations, at no meshing cost).
@@ -702,6 +702,10 @@ capsule: the geodesic mesh of `Briareus.hohlraum`'s capsule (`icosphere_mesh`,
 `hohlraum(...)` without a capsule, meshed with elements of `h`, its components named and
 grouped as in [`hohlraum_pieces`](@ref). In the chamber frame it is not moved, so it is
 identical to the core `hohlraum(...)` result.
+
+A CAD part with the observed role is a capsule. Its component is the sphere fitted to
+its file facets ([`fit_sphere`](@ref)), named after the part and meshed as a geodesic
+capsule with elements of `capsule_h`. With `raw`, the part keeps its file facets.
 """
 function part_components(p::PartSpec, h::Real; frame::Frame = _own_frame(p), raw::Bool = false,
                          capsule_h::Real = h)
@@ -709,6 +713,10 @@ function part_components(p::PartSpec, h::Real; frame::Frame = _own_frame(p), raw
     # `_target_of` finds the targets built from them again after an edit elsewhere or an
     # undo.
     lock(() -> length(_PART_MEMO) > 512 && empty!(_PART_MEMO), _STL_LOCK)
+    if !raw && _fitted_capsule(p)
+        return _cached(() -> _capsule_components(p, h, frame, capsule_h), _PART_MEMO,
+                       _capsule_key(p, h, frame, capsule_h))
+    end
     hc = _capsule_meshed(p) ? Float64(capsule_h) : 0.0
     return _cached(() -> _part_components(p, h, frame, raw, hc), _PART_MEMO, _part_key(p, h, frame, raw, hc))
 end

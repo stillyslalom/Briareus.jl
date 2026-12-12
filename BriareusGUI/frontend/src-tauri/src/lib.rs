@@ -491,9 +491,52 @@ fn show_plot_window(app: &AppHandle, plot: &str, window: &PlotWindow) -> Result<
         .title(format!("{}, Briareus", window.title))
         .inner_size(760.0, 560.0)
         .min_inner_size(360.0, 280.0)
+        .background_color(PAGE_COLOR)
         .build()
         .map_err(|error| error.to_string())?;
     // A window that the check fails to move still opens, at the position that the plugin restored.
+    let _ = keep_on_screen(&opened);
+    Ok(())
+}
+
+/// The window color before the page loads, which is the page's background. The main
+/// window has the same color in `tauri.conf.json`.
+const PAGE_COLOR: tauri::window::Color = tauri::window::Color(255, 255, 255, 255);
+
+/// The label of the Help window.
+const HELP_WINDOW: &str = "help";
+
+/// Returns the query string of the Help window's address. The page sends `query`, which
+/// encodes the topic and the session number. The function accepts a query that contains
+/// only letters, digits, `.`, `_`, `=`, and `&`. Any other query falls back to the first
+/// Help page.
+pub fn help_window_query(query: &str) -> String {
+    let plain = !query.is_empty() && query.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '=' | '&'));
+    if plain && query.split('&').any(|pair| pair.starts_with("help=")) {
+        query.to_string()
+    } else {
+        "help=".to_string()
+    }
+}
+
+/// Opens the Help window at the topic in `query`, or focuses the window if it is already
+/// open. The page sends each later topic to the open window, so the shell does not load
+/// that window again. The Help window shows static topics and calls no command, so no
+/// capability lists its label.
+#[tauri::command]
+async fn open_help_window(app: AppHandle, query: String) -> Result<(), String> {
+    if let Some(open) = app.get_webview_window(HELP_WINDOW) {
+        let _ = open.unminimize();
+        return open.set_focus().map_err(|error| error.to_string());
+    }
+    let address = tauri::WebviewUrl::App(format!("index.html?{}", help_window_query(&query)).into());
+    let opened = tauri::WebviewWindowBuilder::new(&app, HELP_WINDOW, address)
+        .title("Help, Briareus")
+        .inner_size(720.0, 640.0)
+        .min_inner_size(420.0, 320.0)
+        .background_color(PAGE_COLOR)
+        .build()
+        .map_err(|error| error.to_string())?;
     let _ = keep_on_screen(&opened);
     Ok(())
 }
@@ -548,7 +591,8 @@ pub fn run() {
             pick_folder,
             pick_save_file,
             open_url,
-            open_plot_window
+            open_plot_window,
+            open_help_window
         ])
         .on_window_event(on_window_event)
         .setup(move |app| {
@@ -640,6 +684,18 @@ mod tests {
         assert_eq!(plot_window_label("main"), Some("plot-main".to_string()));
         assert_eq!(plot_window_label("a/b"), None);
         assert_eq!(plot_window_label("Slice"), None);
+    }
+
+    #[test]
+    fn reads_the_query_of_the_help_window() {
+        assert_eq!(help_window_query("help=start.keys&session=51234"), "help=start.keys&session=51234");
+        assert_eq!(help_window_query("help=&session=0"), "help=&session=0");
+        // An empty query, a query for another window, and a query with other characters
+        // open the first Help page.
+        assert_eq!(help_window_query(""), "help=");
+        assert_eq!(help_window_query("plot=slice"), "help=");
+        assert_eq!(help_window_query("help=start.keys#x"), "help=");
+        assert_eq!(help_window_query("help=a%2Fb"), "help=");
     }
 
     #[test]

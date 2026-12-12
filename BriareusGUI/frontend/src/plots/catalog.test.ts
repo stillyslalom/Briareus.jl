@@ -3,9 +3,9 @@ import { DIRTY_DOMAINS } from "../protocol";
 import { PLOTS, panelPlot, parsePlotView, plotPanelId, plotWindowQuery, plotWindowRequest } from "./catalog";
 
 describe("the plot catalog", () => {
-  it("lists eight plots with distinct ids and known domains", () => {
-    expect(PLOTS).toHaveLength(8);
-    expect(new Set(PLOTS.map((plot) => plot.id)).size).toBe(8);
+  it("lists nine plots with distinct ids and known domains", () => {
+    expect(PLOTS).toHaveLength(9);
+    expect(new Set(PLOTS.map((plot) => plot.id)).size).toBe(9);
     for (const plot of PLOTS) {
       expect(plot.domains.length).toBeGreaterThan(0);
       for (const domain of plot.domains) expect(DIRTY_DOMAINS).toContain(domain);

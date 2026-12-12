@@ -803,10 +803,13 @@ phases of a pulse (the public example is the pointing-design tutorial,
     - Profiles: windows on cones and across breaks, fillets on a profile; the tentless
       membranes; NIF presets re-aimed when a hohlraum part's profile is switched in
       place (the frustraum pointing applies on load, New target and Insert only).
-    - Roles: several observed surfaces (decision 3, "later"); roles on VisRad and CAD
-      pieces (only hohlraum-part pieces have separate roles); an observed washer, cylinder,
-      cone or flat CAD face; per-cavity albedo and energy series; a Dante field centered
-      on a part from the GUI; VisRad primitive pieces have no frames.
+    - Roles: several observed surfaces (decision 3, "later"; an observed capsule and a
+      foil are reported together, and a CAD capsule keeps its place in the tree); roles on
+      VisRad and CAD pieces (only hohlraum-part pieces have separate roles); an observed
+      washer, cylinder, cone or flat CAD face; a map of a curved CAD foil along its arc
+      (a cylinder primitive is unrolled, and a CAD face is projected along its mean
+      normal); per-cavity albedo and energy series; a Dante field centered on a part from
+      the GUI; VisRad primitive pieces have no frames.
     - Triad: several selected parts.
     - Tree: drag-and-drop into assemblies, duplicate, expanded nodes saved.
     - Removing a part keeps the survivors' places when their remaining placement steps

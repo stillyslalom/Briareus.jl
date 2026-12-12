@@ -11,7 +11,7 @@ const _MODEL_ROWS = (treeModel = TreeItem, partFieldModel = FieldRow,
                      talisCompModel = CompRow, ruleModel = RuleRow, talisModel = TalisRow,
                      noteModel = NoteRow, sweepModel = SweepRowItem, diagModel = DiagRow,
                      folderModel = FolderRow,
-                     issueModel = IssueRow, diagImageModel = ImageRow)
+                     issueModel = IssueRow, diagImageModel = ImageRow, busyModel = BusyRow)
 
 """
     Presenter(sess::DesignSession; queue = Channel{Any}(Inf))
@@ -42,12 +42,13 @@ mutable struct Presenter
     session_path::String                           # the session file, once saved or opened
     last_refresh::Float64                          # `time()` at the last refresh
     domain::Symbol                                 # the dirty domain under refresh, or `:shell`
+    busy_since::Dict{String,Float64}               # `time()` when a calculation first appeared (`_busy_rows`)
 end
 
 function Presenter(sess::DesignSession; queue::Channel{Any} = Channel{Any}(Inf))
     rows = Dict{Symbol,Vector}(k => R[] for (k, R) in pairs(_MODEL_ROWS))
     sh = Presenter(sess, rows, Dict{String,Any}(), Change[], nothing, nothing, queue,
-                   Ref(_DIRTY_ALL), "", 0.0, :shell)
+                   Ref(_DIRTY_ALL), "", 0.0, :shell, Dict{String,Float64}())
     _set!(sh, "diagCategory", "xray_power")
     _set!(sh, "pulseShapeKeys", [String(k) for k in PULSE_SHAPES])
     _set!(sh, "pulseShapeLabels", [PULSE_SHAPE_LABELS[k] for k in PULSE_SHAPES])
@@ -61,7 +62,7 @@ function Presenter(sess::DesignSession; queue::Channel{Any} = Channel{Any}(Inf))
     _set!(sh, "canRedo", false)
     _set!(sh, "visradSource", "")
     _set!(sh, "cadPrompt", "")
-    for k in ("compInfo", "selTitle", "partKind", "partName", "partFile", "bn_z", "bn_r", "bn_phi",
+    for k in ("compInfo", "selTitle", "partKind", "partSummary", "partName", "partFile", "bn_z", "bn_r", "bn_phi",
               "bn_defocus", "bn_power", "bn_aim_x", "bn_aim_y", "bn_aim_z", "bnInfo", "bnCluster")
         _set!(sh, k, "")
     end
@@ -76,9 +77,11 @@ function Presenter(sess::DesignSession; queue::Channel{Any} = Channel{Any}(Inf))
     _set!(sh, "beamNames", String[])
     _set!(sh, "cutSettingsRequest", false)
     _set!(sh, "facility", "nif")
-    for k in ("partTwoSided", "partInward", "partAperture", "partCopy", "partSourceExists", "partLehClosure", "partCapsuleMesh")
+    for k in ("partTwoSided", "partInward", "partAperture", "partCopy", "partSourceExists", "partLehClosure", "partCapsuleMesh",
+              "partHohlraum")
         _set!(sh, k, false)
     end
+    _set!(sh, "partMixed", String[])
     _set!(sh, "bnOn", 0)
     _set!(sh, "bnMatrix", "")
     _set!(sh, "compDisplay", 0)
@@ -98,7 +101,8 @@ function Presenter(sess::DesignSession; queue::Channel{Any} = Channel{Any}(Inf))
     _set!(sh, "partRole", 0)
     _set!(sh, "partFilm", false)
     _set!(sh, "cavitySummary", "")
-    _set!(sh, "compIncluded", true)
+    _set!(sh, "partInDrive", true)
+    _set!(sh, "partInChecks", true)
     _set!(sh, "roleLabels", [PART_ROLE_LABELS[r] for r in PART_ROLES])
     _set!(sh, "pieceRoleLabels", [PIECE_ROLE_LABELS[r] for r in PIECE_ROLES])
     _set!(sh, "pieceRoleable", false)
@@ -146,7 +150,7 @@ function _dirty_sources(sess::DesignSession)
               ts.parts, ts.target, ts.error, ts.pending, ts.building, ts.fitting, ts.active_foil,
               bt.beams, bt.enabled, bt.preset, bt.by, bt.path, bt.error, bt.warnings,
               dr.scenario, dr.building, dr.result, dr.evaluating, dr.field, dr.view,
-              dr.cavity, dr.cavity_point, dr.films, dr.beam_model, dr.profile,
+              dr.cavity, dr.cavity_point, dr.films, dr.omitted, dr.beam_model, dr.profile,
               dr.spot_radius, dr.status, dr.retune_running, dr.unconverted_ratio,
               dr.retune_status, dr.wall_cavity,
               st.by, st.fields, st.deltas, st.objective, st.weights, st.hold_drive, st.keepout,
@@ -407,21 +411,39 @@ function _refresh_view!(sh::Presenter)
     _set!(sh, "cutChoices", [String(c.name) for c in t.components if c.kind === :surface])
     _set!(sh, "cutLabels", [component_text(t, c.name) for c in t.components if c.kind === :surface])
     _set!(sh, "cutSet", sort([String(n) for n in v.cut_components[]]))
-    busy = String[]
-    dr, st, rv, tl = sh.sess.drive, sh.sess.optimize, sh.sess.review, sh.sess.talis
-    isempty(sh.sess.meshing[]) || push!(busy, sh.sess.meshing[])
-    waiting = Controllers.target_waiting(sh.sess.target)
-    isempty(waiting) || push!(busy, waiting)
-    dr.building[] && push!(busy, "drive " * Controllers._seconds(time() - dr.started[]))
-    st.running[] && push!(busy, "optimizing")
-    rv.running[] && push!(busy, "clearance $(rv.progress[][1])/$(rv.progress[][2])")
-    sw = sh.sess.sweep
-    sw.running[] && push!(busy, "sweep $(sw.progress[][1])/$(sw.progress[][2])")
-    tl.running[] && push!(busy, "TaLIS")
-    tm = sh.sess.time
-    tm.running[] && push!(busy, "drive history $(tm.progress[][1])/$(tm.progress[][2])")
-    _set!(sh, "busy", uppercasefirst(join(busy, "; ")))
+    _sync_rows!(sh, :busyModel, _busy_rows(sh))
     return
+end
+
+# Return the calculations that run in the background, as the rows of the status bar. A
+# calculation without a recorded start time starts when it first appears in the rows.
+function _busy_rows(sh::Presenter)
+    sess = sh.sess
+    dr, st, rv, tl, sw, tm = sess.drive, sess.optimize, sess.review, sess.talis, sess.sweep, sess.time
+    rows = BusyRow[]
+    since = sh.busy_since
+    add(id, label; progress = "", started = get!(since, id, time()), cancel = false) =
+        push!(rows, BusyRow(id, uppercasefirst(label), progress, started, cancel))
+    count((done, total)) = "$done/$total"
+    isempty(sess.meshing[]) || add("meshing", rstrip(sess.meshing[], '…'))
+    waiting = Controllers.target_waiting(sess.target)
+    isempty(waiting) || add("target", waiting)
+    if dr.building[]
+        add("drive", "drive"; started = dr.started[], cancel = true)
+    elseif sess.build_queued[]
+        add("drive", "drive, waiting for the target"; cancel = true)
+    end
+    dr.retune_running[] && add("retune", "retune")
+    st.running[] && add("optimize", "optimization"; started = st.started[], cancel = true)
+    rv.running[] && add("clearance", "clearance check"; progress = count(rv.progress[]), started = rv.started[],
+                        cancel = true)
+    sw.running[] && add("sweep", "placement sweep"; progress = count(sw.progress[]), started = sw.started[],
+                        cancel = true)
+    tl.running[] && add("talis", "TaLIS checks"; started = tl.started[], cancel = true)
+    tm.running[] && add("history", "drive history"; progress = count(tm.progress[]), cancel = true)
+    tm.checking[] && add("checks", "irradiance checks")
+    filter!(kv -> any(r -> r.id == first(kv), rows), since)
+    return rows
 end
 
 function _refresh_target!(sh::Presenter)
@@ -546,7 +568,6 @@ function _refresh_component_props!(sh::Presenter)
     g = sess.target.ghost[]
     tc = any(c -> c.name === name || c.part === name, t.components) || g === nothing ? t : g
     ci = findfirst(c -> c.name === name, tc.components)
-    _set!(sh, "compIncluded", !(name in sess.target.excluded[]))
     if ci === nothing && any(c -> c.part === name, tc.components)
         # a part made in pieces (a hohlraum part): its pieces together
         es = elements(tc, name)
@@ -585,45 +606,17 @@ function _refresh_component_props!(sh::Presenter)
     return
 end
 
-# Refresh the properties of the selected part, frame, or assembly `key`: kind, name, and
-# file, parent frame and move-row frames, flags and role, fields, and placement steps.
-function _refresh_part_props!(sh::Presenter, key)
-    sess = sh.sess
-    i = part_index(sess.target, Symbol(key))
-    i === nothing && return
-    p = sess.target.parts[][i]
-    _set!(sh, "partKind", is_port_frame(p) ? "Port frame" : PART_KIND_LABELS[p.kind])
-    if p.kind === :frame
-        _set!(sh, "selTitle", String(p.name))
-        _set!(sh, "framePort", p.object)
-        _set!(sh, "frameTriad", p.name in sess.view.triads[])
-        _set!(sh, "frameInfo", _frame_info(sess, p))
-    elseif p.kind === :assembly
-        _set!(sh, "selTitle", String(p.name))
-        _set!(sh, "assemblyInfo", _assembly_info(sess, p))
-    end
-    _set!(sh, "partName", String(p.name))
-    src = cad_source(sess, p.file)
-    _set!(sh, "partFile", src)
-    _set!(sh, "partCopy", src != p.file)            # uses the copy saved in the session
-    _set!(sh, "partSourceExists", src != p.file && isfile(src))
-    # Its frame is that of the target or of another part.
-    frames = _part_frame_choices(sess, p)
-    _set!(sh, "frameLabels", [_frame_label(f) for f in frames])
-    _set!(sh, "partFrame", something(findfirst(==(p.frame), frames), 0) - 1)
-    # The move row moves along an axis of any frame, the part frame by default.
-    mf = _move_frame_choices(sess)
-    _set!(sh, "moveFrames", [_frame_label(f) for f in mf])
-    # (the part frame when another part is selected; kept by name as frames come and go)
-    get(sh.shown, "_movePart", nothing) === p.name || (sh.shown["_movePart"] = p.name;
-                                                        sh.shown["_moveFrameName"] = p.name)
-    _set!(sh, "moveFrame", something(findfirst(==(_move_frame(sh)), mf), 1) - 1)
-    _set!(sh, "partCoords", findfirst(==(p.coords), PART_COORDINATES) - 1)
-    _set!(sh, "partTwoSided", p.two_sided)
-    _set!(sh, "partInward", p.inward)
-    _set!(sh, "partAperture", p.aperture)
-    _set!(sh, "partRole", findfirst(==(part_role(p)), PART_ROLES) - 1)
-    _set!(sh, "partFilm", p.name in sess.drive.films[])
+# Return the selected parts, frames, and assemblies. Part `i`, which the page shows, is
+# first.
+function _selected_peers(sh::Presenter, i)
+    ps = sh.sess.target.parts[]
+    return [ps[i]; [ps[j] for j in _selected_parts(sh) if j != i]]
+end
+
+# Return the Properties field rows of part `p`. The rows are the part's sizes, position in
+# its coordinates, and remaining placement and surface fields. A hohlraum also has
+# entrance-hole, closure, and profile fields.
+function _part_field_rows(p)
     pos = Dict(part_position(p))
     fields = is_port_frame(p) ?
              [FieldRow("rotation", "Roll about the axis", "°", _num(p.values[:rotation]))] :
@@ -635,12 +628,8 @@ function _refresh_part_props!(sh::Presenter, key)
                           FieldRow(String(k), label, unit, _num(p.values[k]))
                for (k, label, unit, _) in PART_FIELDS
                if !(k in (:x, :y, :z)) && haskey(p.values, k)]]
-    # a hohlraum's ends and closing entrance holes
+    # a hohlraum's bottom entrance hole and closing entrance holes
     hoh = p.kind === :hohlraum
-    _set!(sh, "partTopEnd", hoh ? Int(p.values[:top_end]) : 1)
-    _set!(sh, "partBottomEnd", hoh ? Int(p.values[:bottom_end]) : 1)
-    _set!(sh, "partLehClosure", hoh && p.values[:leh_closure] != 0)
-    _set!(sh, "partCapsuleMesh", p.kind === :sphere && p.values[:capsule_mesh] != 0)
     hoh && p.values[:bottom_end] == 1 &&
         insert!(fields, length(PART_SIZE_FIELDS[:hohlraum]) + 1,
                 FieldRow("bottom_leh_radius", "Bottom LEH radius", "mm",
@@ -650,9 +639,6 @@ function _refresh_part_props!(sh::Presenter, key)
     # The profile of a hohlraum gives the waist and end radii of a frustraum, and
     # the breaks of a section list form a separate table (its radius field unused).
     prof = hoh ? Int(p.values[:profile]) : 0
-    _set!(sh, "partProfile", prof)
-    _set!(sh, "partSectionZ", hoh && prof == 2 ? [_num(z) for (z, _) in p.sections] : String[])
-    _set!(sh, "partSectionR", hoh && prof == 2 ? [_num(r) for (_, r) in p.sections] : String[])
     if hoh && prof != 0
         k = findfirst(f -> f.key == "radius", fields)
         if prof == 1
@@ -664,7 +650,173 @@ function _refresh_part_props!(sh::Presenter, key)
             deleteat!(fields, k)
         end
     end
+    return fields
+end
+
+# The text that Properties shows in place of a value that differs among the selected parts.
+const _MIXED = "—"
+
+# Return the fields that every part of `ps` has, in the order of the first part's fields.
+# Two fields are the same when their keys, labels, and units match. A field whose value
+# differs among the parts has an empty value and the `_MIXED` placeholder, and its key is
+# added to `mixed`.
+function _shared_fields(ps, mixed)
+    rows = [_part_field_rows(q) for q in ps]
+    out = FieldRow[]
+    for f in rows[1]
+        others = [findfirst(g -> g.key == f.key && g.label == f.label && g.unit == f.unit, r) for r in rows[2:end]]
+        any(isnothing, others) && continue
+        if !all(r[k].value == f.value for (r, k) in zip(rows[2:end], others))
+            f.value, f.placeholder = "", _MIXED
+            push!(mixed, f.key)
+        end
+        push!(out, f)
+    end
+    return out
+end
+
+# Return whether part `p` is read from a file, as an STL mesh or a VisRad object. With
+# the element size 0, such a part is meshed at the target's element size or on the VisRad
+# grid, and Properties shows the average element size of the built mesh instead of 0.
+_imported(p) = p.kind in (:mesh, :visrad)
+
+# Return the built components, element count, and element area (mm²) of the parts `ps`.
+# A part that is excluded from the calculations is measured on the ghost target, and a
+# part that is not built yet contributes nothing.
+function _built_parts(sess, ps)
+    n, A, comps = 0, 0.0, Briareus.Component[]
+    targets = filter(!isnothing, [sess.target.target[], sess.target.ghost[]])
+    for q in ps
+        k = findfirst(t -> any(c -> c.part === q.name, t.components), targets)
+        k === nothing && continue
+        t = targets[k]
+        es = elements(t, q.name)
+        n += length(es)
+        A += sum(t.elem_area[e] for e in es; init = 0.0)
+        append!(comps, (c for c in t.components if c.part === q.name))
+    end
+    return comps, n, A
+end
+
+# Return the Properties title for several selected parts, frames, or assemblies, such as
+# "3 parts".
+function _selection_title(ps)
+    n = length(ps)
+    all(q -> q.kind === :frame, ps) && return Controllers.counted(n, "frame")
+    all(q -> q.kind === :assembly, ps) && return Controllers.counted(n, "assembly", "assemblies")
+    return Controllers.counted(n, any(Controllers._no_geometry, ps) ? "item" : "part")
+end
+
+# Return the first line of the part page. For one part, the line gives the kind, the piece
+# count of a part built from several components, the element count, the area, and the
+# exact surface of a part built from one curved component. For several parts, the line
+# gives the element count and area of the parts together. The page's controls show every
+# other property, so the line does not repeat them.
+function _parts_summary(sess, ps)
+    comps, n, A = _built_parts(sess, ps)
+    one = length(ps) == 1
+    out = one ? [PART_KIND_LABELS[ps[1].kind]] : String[]
+    isempty(comps) && return join(out)
+    one && length(comps) > 1 && push!(out, Controllers.counted(length(comps), "piece"))
+    push!(out, Controllers.counted(n, "element"), @sprintf("%.4g mm²", A))
+    if one && length(comps) == 1 && comps[1].surface !== nothing
+        push!(out, "exact " * lowercase(replace(string(nameof(typeof(comps[1].surface))), "Surface" => "")) * " surface")
+    end
+    return join(out, ", ")
+end
+
+# Refresh the properties of the selected part, frame, or assembly `key`: kind, name, and
+# file, parent frame and move-row frames, flags and role, fields, and placement steps.
+# With several parts selected, the page shows the properties that the parts share.
+# `partMixed` lists the properties and field keys whose values differ among the parts, and
+# the page marks those controls instead of showing the first part's value.
+function _refresh_part_props!(sh::Presenter, key)
+    sess = sh.sess
+    i = part_index(sess.target, Symbol(key))
+    i === nothing && return
+    p = sess.target.parts[][i]
+    ps = _selected_peers(sh, i)
+    mixed = String[]
+    # Return the shown part's value of `f`, and add `name` to `mixed` when the parts differ.
+    shared(name, f) = (allequal(f(q) for q in ps) || push!(mixed, name); f(p))
+    kinds = unique(is_port_frame(q) ? "Port frame" : PART_KIND_LABELS[q.kind] for q in ps)
+    _set!(sh, "partKind", length(kinds) == 1 ? kinds[1] : "")
+    _set!(sh, "partHohlraum", any(q -> q.kind === :hohlraum, ps))
+    _set!(sh, "partSummary", _parts_summary(sess, ps))
+    if p.kind === :frame
+        _set!(sh, "selTitle", String(p.name))
+        _set!(sh, "framePort", p.object)
+        _set!(sh, "frameTriad", p.name in sess.view.triads[])
+        _set!(sh, "frameInfo", _frame_info(sess, p))
+    elseif p.kind === :assembly
+        _set!(sh, "selTitle", String(p.name))
+        _set!(sh, "assemblyInfo", _assembly_info(sess, p))
+    end
+    # With several selected, the pane's title is the selection size instead of one name.
+    length(ps) > 1 && _set!(sh, "selTitle", _selection_title(ps))
+    _set!(sh, "partName", String(p.name))
+    # The page shows the CAD file only when every selected part is read from it.
+    src = all(q -> q.file == p.file, ps) ? cad_source(sess, p.file) : ""
+    copied = !isempty(src) && src != p.file         # the parts use the copy saved in the session
+    _set!(sh, "partFile", src)
+    _set!(sh, "partCopy", copied)
+    _set!(sh, "partSourceExists", copied && Controllers._file_exists(src))
+    # Its frame is that of the target or of another part.
+    frames = _part_frame_choices(sess, p)
+    _set!(sh, "frameLabels", [_frame_label(f) for f in frames])
+    _set!(sh, "partFrame", something(findfirst(==(shared("partFrame", q -> q.frame)), frames), 0) - 1)
+    # The move row moves along an axis of any frame, the part frame by default.
+    mf = _move_frame_choices(sess)
+    _set!(sh, "moveFrames", [_frame_label(f) for f in mf])
+    # (the part frame when another part is selected; kept by name as frames come and go)
+    get(sh.shown, "_movePart", nothing) === p.name || (sh.shown["_movePart"] = p.name;
+                                                        sh.shown["_moveFrameName"] = p.name)
+    _set!(sh, "moveFrame", something(findfirst(==(_move_frame(sh)), mf), 1) - 1)
+    _set!(sh, "partCoords", findfirst(==(shared("partCoords", q -> q.coords)), PART_COORDINATES) - 1)
+    _set!(sh, "partTwoSided", shared("partTwoSided", q -> q.two_sided))
+    _set!(sh, "partInward", shared("partInward", q -> q.inward))
+    _set!(sh, "partAperture", shared("partAperture", q -> q.aperture))
+    _set!(sh, "partRole", findfirst(==(shared("partRole", part_role)), PART_ROLES) - 1)
+    films = sess.drive.films[]
+    _set!(sh, "partFilm", shared("partFilm", q -> q.name in films))
+    # The two groups of calculations that use the parts (`set_part_included!`).
+    _set!(sh, "partInDrive", shared("partInDrive", q -> part_in_drive(sess, q.name)))
+    _set!(sh, "partInChecks", shared("partInChecks", q -> part_in_checks(sess, q.name)))
+    # `_refresh_component_props!` sets the display mode of one part. With several parts
+    # selected, the modes are compared among the parts.
+    if length(ps) > 1 && !(p.kind in (:frame, :assembly))
+        modes = unique(display_mode(sess.view, c) for id in selected_ids(sess.view) for c in node_components(sess, id))
+        length(modes) > 1 && push!(mixed, "compDisplay")
+    end
+    # a hohlraum's ends and closing entrance holes, and a sphere's capsule mesh
+    hoh = p.kind === :hohlraum
+    value(k, d) = q -> get(q.values, k, d)
+    _set!(sh, "partTopEnd", hoh ? Int(shared("partTopEnd", value(:top_end, -1.0))) : 1)
+    _set!(sh, "partBottomEnd", hoh ? Int(shared("partBottomEnd", value(:bottom_end, -1.0))) : 1)
+    _set!(sh, "partLehClosure", hoh && shared("partLehClosure", q -> value(:leh_closure, 0.0)(q) != 0))
+    _set!(sh, "partCapsuleMesh", p.kind === :sphere && shared("partCapsuleMesh", q -> value(:capsule_mesh, 0.0)(q) != 0))
+    # The breaks of a section list form a separate table. The table edits one part, so
+    # the page shows it for a single selected hohlraum only.
+    prof = hoh ? Int(shared("partProfile", value(:profile, -1.0))) : 0
+    sections = hoh && prof == 2 && length(ps) == 1
+    _set!(sh, "partProfile", prof)
+    _set!(sh, "partSectionZ", sections ? [_num(z) for (z, _) in p.sections] : String[])
+    _set!(sh, "partSectionR", sections ? [_num(r) for (_, r) in p.sections] : String[])
+    fields = _shared_fields(ps, mixed)
+    # An imported mesh with the element size 0 shows the average element size of the built
+    # mesh as the placeholder of the empty box. The average is the square root of the mean
+    # element area, which is the side of a square element.
+    k = findfirst(f -> f.key == "h", fields)
+    if k !== nothing && all(q -> _imported(q) && q.values[:h] == 0, ps)
+        _, n, A = _built_parts(sess, ps)
+        if n > 0
+            f = fields[k]
+            f.value, f.placeholder = "", @sprintf("≈ %.3g", sqrt(A / n))
+            f.tip *= " The gray number is the average element size of the current mesh."
+        end
+    end
     _sync_rows!(sh, :partFieldModel, fields)
+    _set!(sh, "partMixed", mixed)
     rows, note = _step_rows(sess, i)
     _sync_rows!(sh, :stepModel, rows)
     _set!(sh, "placementNote", note)

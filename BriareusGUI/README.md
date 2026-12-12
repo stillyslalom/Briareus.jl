@@ -257,12 +257,15 @@ row, or analysis. Each page groups its fields into collapsible sections, and the
 browser's local storage records the closed sections. A field row places the label beside the
 control and moves the control below the label when the pane is too narrow for both, so
 the pane shows every field whole at its 320 px minimum width. The ⓘ button beside a
-section title or a label opens that topic in the Help panel.
+section title or a label opens that topic in the Help window.
 
-`src/help/` contains the Help panel and its topics. `topics.ts` defines every topic by page,
-with a one-line `tip` for the hover and a Markdown `text` for the panel. The presenter's
-`request_help` opens the panel at a topic key, and `help.test.ts` checks that every topic
-that the page names exists.
+`src/help/` contains the Help topics and the page that shows them. `topics.ts` defines
+every topic by page, with a one-line `tip` for the hover and a Markdown `text` for the
+page. Help opens in a separate window (`host.openHelpWindow`), and the main window sends
+each later topic to that window over a `BroadcastChannel`. When no window can open, the
+same page opens as a floating panel in the main window. The presenter's `request_help`
+opens Help at a topic key, and `help.test.ts` checks that every topic that the page names
+exists.
 
 `src/timebar/` contains the time bar, which appears under the panes once a drive history
 exists. The bar switches the 3D view between the static drive and the history, steps and

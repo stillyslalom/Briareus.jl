@@ -448,7 +448,7 @@ Settings that name parts of the previous design are reset to their defaults. The
 listed below.
 
   - Sweep subject, frame, line-of-sight object, and placement step.
-  - Drive cavity, films, and wall cavity.
+  - Drive cavity, films, parts excluded from the drive, and wall cavity.
   - Parts named in the diagnostics' views.
 
 Other analysis settings and the pulses are unchanged. The 3D view's display modes are
@@ -491,6 +491,7 @@ function _clear_drive!(dr::DriveState)
     _assign!(dr.cavity, false)
     _assign!(dr.cavity_point, zero(Vec3))
     _assign!(dr.films, Set{Symbol}())
+    _assign!(dr.omitted, Set{Symbol}())
     _assign!(dr.wall_cavity, nothing)
     return dr
 end

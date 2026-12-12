@@ -10,7 +10,7 @@ export type Domain = (typeof DIRTY_DOMAINS)[number] | "shell";
 export const SCENE_LAYERS = ["frames", "ghost", "body", "cut", "coloring", "beams", "unconverted", "selected_beams", "windows", "highlight", "sweep", "focus", "corridor", "comparison", "sight"] as const;
 export type SceneLayerName = (typeof SCENE_LAYERS)[number];
 
-export const PLOT_FORMATS = { flux_map: "csv", xray_image: "csv", time_chart: "csv", sweep_chart: "csv", diagnostic_image: "csv", slice: "svg", corridor: "svg", roe_ports: "svg" } as const;
+export const PLOT_FORMATS = { flux_map: "csv", foil_map: "csv", xray_image: "csv", time_chart: "csv", sweep_chart: "csv", diagnostic_image: "csv", slice: "svg", corridor: "svg", roe_ports: "svg" } as const;
 export type PlotName = keyof typeof PLOT_FORMATS;
 
 export const SERVER_METHODS = ["plot", "pick", "camera", "bounds", "shutdown"] as const;
@@ -43,6 +43,7 @@ export interface FieldRow {
   value: string;
   tip: string;
   section: string;
+  placeholder: string;
 }
 
 export interface StepRow {
@@ -199,6 +200,14 @@ export interface ImageRow {
   frame: number;
 }
 
+export interface BusyRow {
+  id: string;
+  label: string;
+  progress: string;
+  started: number;
+  cancel: boolean;
+}
+
 export interface RowModels {
   treeModel: TreeItem;
   partFieldModel: FieldRow;
@@ -221,6 +230,7 @@ export interface RowModels {
   folderModel: FolderRow;
   issueModel: IssueRow;
   diagImageModel: ImageRow;
+  busyModel: BusyRow;
 }
 export type ModelName = keyof RowModels;
 
@@ -261,7 +271,6 @@ export interface Properties {
   bn_power: string;
   bn_r: string;
   bn_z: string;
-  busy: string;
   cadPrompt: string;
   canRedo: boolean;
   canUndo: boolean;
@@ -284,7 +293,6 @@ export interface Properties {
   cmText: string;
   colorBy: string;
   compDisplay: number;
-  compIncluded: boolean;
   compInfo: string;
   cutAtTcc: boolean;
   cutAxis: string;
@@ -408,15 +416,20 @@ export interface Properties {
   partFile: string;
   partFilm: boolean;
   partFrame: number;
+  partHohlraum: boolean;
+  partInChecks: boolean;
+  partInDrive: boolean;
   partInward: boolean;
   partKind: string;
   partLehClosure: boolean;
+  partMixed: string[];
   partName: string;
   partProfile: number;
   partRole: number;
   partSectionR: string[];
   partSectionZ: string[];
   partSourceExists: boolean;
+  partSummary: string;
   partTopEnd: number;
   partTwoSided: boolean;
   pieceRole: number;
@@ -659,6 +672,7 @@ export interface Commands {
   br_cavity: [on: CommandArg];
   br_cavity_point: [text: CommandArg];
   br_part_film: [on: CommandArg];
+  br_part_include: [which: CommandArg, on: CommandArg];
   br_remove_selected: [];
   br_docs_url: [];
   br_new_assembly: [];
@@ -747,6 +761,7 @@ export interface Commands {
   br_tl_export: [url: CommandArg];
   br_tl_review: [url: CommandArg];
   br_cancel_all: [];
+  br_cancel_task: [id: CommandArg];
   br_tl_tight: [text: CommandArg];
   br_tl_hide_curved: [on: CommandArg];
   br_tl_focus: [i: CommandArg];

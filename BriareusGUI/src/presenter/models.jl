@@ -20,9 +20,12 @@ mutable struct TreeItem
     matrix::String                                 # a beam row's 2 × 3 dots, "" for none
 end
 
-# An editable field of the inspector: key, label, unit, value as text, its tooltip
-# (`_FIELD_TIPS`, "" for none), and the section of the page that shows it
-# (`_FIELD_SECTIONS`: "size", "placement", "material", "mesh", or "closure").
+# A `FieldRow` is one editable field of the inspector, with the value as text. `tip` is
+# the tooltip from `_FIELD_TIPS`, or "" without one. `section` is the page section that
+# shows the field, from `_FIELD_SECTIONS`: "size", "placement", "material", "mesh", or
+# "closure". `placeholder` is the gray text of an empty box, or "" without one. It marks a
+# value that differs among the selected parts, and it gives the average element size of
+# an imported mesh whose element size is 0.
 mutable struct FieldRow
     key::String
     label::String
@@ -30,9 +33,10 @@ mutable struct FieldRow
     value::String
     tip::String
     section::String
+    placeholder::String
 end
 FieldRow(key, label, unit, value, tip = get(_FIELD_TIPS, String(key), "")) =
-    FieldRow(key, label, unit, value, tip, get(_FIELD_SECTIONS, String(key), "size"))
+    FieldRow(key, label, unit, value, tip, get(_FIELD_SECTIONS, String(key), "size"), "")
 
 # The section of each part, assembly, and frame field that is not a size.
 const _FIELD_SECTIONS = Dict(
@@ -228,6 +232,17 @@ mutable struct IssueRow
     where_::String                                 # file name [key]
     message::String
     file::String
+end
+
+# One calculation that runs in the background, for the status bar. `started` is the Unix
+# time (s) at which it began, so a consumer shows the elapsed time without a refresh.
+# `cancel` is `true` when `br_cancel_task(id)` stops the calculation.
+mutable struct BusyRow
+    id::String
+    label::String
+    progress::String                               # "3/12", or "" without a count
+    started::Float64
+    cancel::Bool
 end
 
 _same(a, b) = all(f -> getfield(a, f) == getfield(b, f), fieldnames(typeof(a)))

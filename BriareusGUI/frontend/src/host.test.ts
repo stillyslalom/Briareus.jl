@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { browserHost, desktopHost, type DesktopApi } from "./host";
 
 /** A shell that records each call and answers from a table. */
@@ -25,9 +25,41 @@ function fakeShell(answers: Record<string, unknown>) {
 }
 
 describe("the browser host", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it("reads the endpoint from the query", () => {
     expect(browserHost("?port=8123&token=abc").endpoint).toEqual({ host: "127.0.0.1", port: 8123, token: "abc" });
     expect(browserHost("").endpoint).toBeNull();
+  });
+
+  it("opens one Help window, and focuses it for a later topic", async () => {
+    const popup = { closed: false, focused: 0, focus: () => void (popup.focused += 1) };
+    const opened: string[][] = [];
+    const open = (address: string, name: string, features: string) => {
+      opened.push([address, name, features]);
+      return popup;
+    };
+    vi.stubGlobal("window", { location: { pathname: "/app/" }, open });
+    const host = browserHost("?port=8123&token=abc");
+    expect(await host.openHelpWindow("beams.pointing")).toBe(true);
+    expect(opened).toHaveLength(1);
+    const [address, name, features] = opened[0];
+    // The address contains the topic and the session, and no server token.
+    expect(address).toBe("/app/?help=beams.pointing&session=8123");
+    expect(name).toBe("briareus-help-8123");
+    expect(features).toContain("popup");
+    // The open window is focused and not loaded again, and a closed one opens again.
+    expect(await host.openHelpWindow("part.triad")).toBe(true);
+    expect(opened).toHaveLength(1);
+    expect(popup.focused).toBe(2);
+    popup.closed = true;
+    expect(await host.openHelpWindow("part.triad")).toBe(true);
+    expect(opened.map(([next]) => next)).toEqual(["/app/?help=beams.pointing&session=8123", "/app/?help=part.triad&session=8123"]);
+  });
+
+  it("reports a blocked Help window", async () => {
+    vi.stubGlobal("window", { location: { pathname: "/" }, open: () => null });
+    expect(await browserHost("?port=8123&token=abc").openHelpWindow("beams.pointing")).toBe(false);
   });
 });
 
@@ -122,5 +154,15 @@ describe("the desktop host", () => {
     expect(await (await desktopHost(failing.api)).openPlotWindow("slice", {}, "1ω Slice")).toBe(false);
     host.closeWindow();
     expect(shell.closed()).toBe(1);
+  });
+
+  it("opens the Help window through the shell, with the topic and the session in the address", async () => {
+    const shell = fakeShell({ session_endpoint: { port: 51234, token: "t" }, load_layout: null, open_help_window: null });
+    const host = await desktopHost(shell.api);
+    expect(await host.openHelpWindow("start.keys")).toBe(true);
+    expect(shell.calls.at(-1)).toEqual(["open_help_window", { query: "help=start.keys&session=51234" }]);
+    // a shell that cannot open the window leaves Help to the panel in the main window
+    const failing = fakeShell({ session_endpoint: { port: 1, token: "t" }, load_layout: null, open_help_window: new Error("no window") });
+    expect(await (await desktopHost(failing.api)).openHelpWindow("start.keys")).toBe(false);
   });
 });

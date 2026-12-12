@@ -128,8 +128,8 @@ end
     apply_cad_roles!(sess::DesignSession, rows = suggest_cad_roles(sess).rows) -> Vector{String}
 
 Give each part of `rows` its suggested role ([`set_part_role!`](@ref)), the observed role
-last since one part holds it at a time. A CAD part suggested as the observed capsule gets
-a sphere fitted to it ([`fit_sphere`](@ref)). Returns one line per part whose role could
+last since one part holds it at a time. A CAD part suggested as the observed capsule keeps
+its name, and the calculations use a sphere fitted to it ([`fit_sphere`](@ref)). Returns one line per part whose role could
 not be given, with the reason; the other parts keep their new roles.
 """
 function apply_cad_roles!(sess::DesignSession, rows = suggest_cad_roles(sess).rows)

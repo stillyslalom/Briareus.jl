@@ -5,6 +5,7 @@
 // the application's configuration directory, and saves pictures through a native dialog.
 
 import { createContext, useContext } from "react";
+import { helpWindowQuery } from "./help/help";
 import { plotWindowQuery, type PlotId, type PlotView } from "./plots/catalog";
 import { endpointFromQuery, type Endpoint } from "./session/client";
 import { browserLayoutStore, type LayoutStore } from "./shell/layout";
@@ -34,6 +35,12 @@ export interface Host {
    * to `false` when no window opened, for example when a browser blocks the pop-up.
    */
   openPlotWindow(id: PlotId, view: PlotView, title: string): Promise<boolean>;
+  /**
+   * Open the Help window at `topic`, or focus the window if it is already open. An open
+   * window receives the topic from the caller through `sendHelpTopic`. Resolves to `false`
+   * when no window opened, for example when a browser blocks the pop-up.
+   */
+  openHelpWindow(topic: string): Promise<boolean>;
   /** Close this window. A plot window calls this after it sends its dock request to the main window. */
   closeWindow(): void;
   /**
@@ -65,6 +72,8 @@ export const PICTURE_NAME = "briareus-view.png";
 /** The host of a page in a browser, with the page's query string. */
 export function browserHost(query: string): Host {
   const endpoint = endpointFromQuery(query);
+  // The Help window that this page opened, for as long as the page knows it.
+  let help: Window | null = null;
   return {
     endpoint,
     layout: browserLayoutStore,
@@ -85,6 +94,19 @@ export function browserHost(query: string): Host {
       const opened = window.open(address, `briareus-plot-${id}`, "popup,width=760,height=560");
       opened?.focus();
       return opened !== null;
+    },
+    async openHelpWindow(topic) {
+      // An open Help window is only focused, so it is not loaded again and its search text stays.
+      if (help !== null && !help.closed) {
+        help.focus();
+        return true;
+      }
+      const session = endpoint?.port ?? 0;
+      const address = `${window.location.pathname}?${helpWindowQuery(topic, session)}`;
+      // After this page reloads, the window name still targets the Help window that the page opened before.
+      help = window.open(address, `briareus-help-${session}`, "popup,width=720,height=640");
+      help?.focus();
+      return help !== null;
     },
     closeWindow() {
       window.close();
@@ -147,6 +169,15 @@ export async function desktopHost(api: DesktopApi): Promise<Host> {
       if (Object.keys(view).length > 0) query.set("view", JSON.stringify(view));
       try {
         await api.invoke("open_plot_window", { plot: id, title, query: query.toString() });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    async openHelpWindow(topic) {
+      // The shell uses the query only for a new window, and it focuses an open one.
+      try {
+        await api.invoke("open_help_window", { query: helpWindowQuery(topic, endpoint.port) });
         return true;
       } catch {
         return false;

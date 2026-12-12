@@ -1,7 +1,7 @@
 # BriareusGUI session: a Briareus design (target, beams, analysis settings).
 # Lengths in mm, power in TW, angles in degrees; results are not saved.
 format = "BriareusGUI session"
-version = 14
+version = 15
 visrad_source = ""
 
 [beams]
@@ -119,6 +119,7 @@ beam_model = "visrad"
 cavity = true
 cavity_point = [0.0, 0.0, 0.0]
 films = ["hohlraum_window_1"]
+omitted = []
 spot_radius = 0.6
 unconverted_ratio = [0.03, 0.01]
 

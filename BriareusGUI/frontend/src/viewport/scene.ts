@@ -8,7 +8,7 @@ import { field, value, type Layer, type Points, type Segments, type Triangles } 
 import { CadCamera, dot, sub, type Vec3 } from "./camera";
 import { colormapColor, scaleFraction } from "./colormaps";
 import { cutComponents, cutFlags, cutRegionOf, CutShader, isRemoved, NO_CUT, planeHandle, type CutRegion } from "./cut";
-import { raycast } from "./raycast";
+import { anchorMeshes, raycastMeshes } from "./raycast";
 import { triadLength, type Handle, type TriadFrame } from "./triad";
 import { TriadGizmo, type TriadMove } from "./triadGizmo";
 
@@ -42,6 +42,45 @@ const HANDLE_COLOR = 0x1f6feb;
 const HANDLE_LENGTH = 0.45;
 // The handle is drawn over the scene, so no part and no beam volume hides it.
 const handleMaterial = () => new THREE.MeshBasicMaterial({ color: HANDLE_COLOR, depthTest: false, depthWrite: false, transparent: true });
+
+// `LAYER_ORDER` ranks the layers' translucent surfaces from the first drawn to the last.
+// Surfaces attached to the parts come first, and the volumes that pass through the parts
+// follow.
+const LAYER_ORDER: Record<SceneLayerName, number> = {
+  ghost: 1,
+  body: 2,
+  highlight: 3,
+  sweep: 4,
+  comparison: 5,
+  corridor: 6,
+  sight: 7,
+  unconverted: 8,
+  beams: 9,
+  selected_beams: 10,
+  focus: 11,
+  windows: 12,
+  frames: 13,
+  cut: 14,
+  coloring: 15,
+};
+const LINE_ORDER = 100;
+// The triad's drag preview and the section plane's handle are drawn after every layer,
+// because their groups have a higher order than the layers' groups, whose order is 0.
+const PREVIEW_GROUP_ORDER = 1;
+const HANDLE_GROUP_ORDER = 2;
+
+/**
+ * The `renderOrder` of a layer's object, which fixes the draw order of the translucent
+ * objects. The renderer draws every opaque object first, with depth writes. A translucent
+ * object is depth-tested against the opaque ones and writes no depth, so its color blends
+ * over each translucent object drawn before it. Every object is at the origin, so without
+ * this number Three.js would draw the translucent objects in their creation order, which
+ * changes whenever a layer is rebuilt. The surfaces are drawn in the order of
+ * `LAYER_ORDER`, and the translucent lines and points follow in the same layer order.
+ */
+export function drawOrder(layer: SceneLayerName, surface: boolean): number {
+  return LAYER_ORDER[layer] + (surface ? 0 : LINE_ORDER);
+}
 
 // Colors pass through the renderer as display values, without a conversion to linear light.
 THREE.ColorManagement.enabled = false;
@@ -127,28 +166,36 @@ function hasAlpha(colors: Float32Array): boolean {
 }
 
 // The geometry colors and the material settings for a primitive's colors: one color per
-// position, one color for every item, or no color.
-function colorSetup(geometry: THREE.BufferGeometry, colors: Float32Array, positionCount: number) {
+// position, one color for every item, or no color. A primitive is translucent when a
+// color has an opacity below 1, and `translucent` overrides that rule. An opaque
+// primitive writes depth. A translucent one is depth-tested and writes no depth, so it
+// never hides an object behind it (`drawOrder`).
+function colorSetup(geometry: THREE.BufferGeometry, colors: Float32Array, positionCount: number, translucent?: boolean) {
   const perPosition = colors.length === 4 * positionCount && positionCount > 1;
   if (perPosition) geometry.setAttribute("color", new THREE.BufferAttribute(colors, 4));
   const single = !perPosition && colors.length >= 4 ? colors : DEFAULT_COLOR;
-  const transparent = perPosition ? hasAlpha(colors) : single[3] < 1;
+  const transparent = translucent ?? (perPosition ? hasAlpha(colors) : single[3] < 1);
   return {
     vertexColors: perPosition,
     color: perPosition ? new THREE.Color(1, 1, 1) : new THREE.Color().setRGB(single[0], single[1], single[2], THREE.SRGBColorSpace),
     opacity: perPosition ? 1 : single[3],
     transparent,
+    depthTest: true,
     depthWrite: !transparent,
   };
 }
 
-function meshOf(t: Triangles, colors: Float32Array = t.colors): THREE.Mesh | null {
+/**
+ * The mesh of a triangle field with the given colors, or `null` for an empty field.
+ * `translucent` overrides the translucency that the colors imply (`colorSetup`).
+ */
+export function meshOf(t: Triangles, colors: Float32Array = t.colors, translucent?: boolean): THREE.Mesh | null {
   if (t.positions.length === 0) return null;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(t.positions, 3));
   geometry.setAttribute("normal", new THREE.BufferAttribute(t.normals, 3));
   if (t.faces.length > 0) geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(t.faces), 1));
-  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...colorSetup(geometry, colors, t.positions.length / 3) });
+  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...colorSetup(geometry, colors, t.positions.length / 3, translucent) });
   return new THREE.Mesh(geometry, material);
 }
 
@@ -219,7 +266,8 @@ export class SceneView {
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.setClearColor(BACKGROUND);
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.62 * Math.PI), this.headlight, this.headlight.target);
-    this.handleShaft.renderOrder = this.handleHead.renderOrder = 1000;
+    this.handle.renderOrder = HANDLE_GROUP_ORDER;
+    this.gizmo.preview.renderOrder = PREVIEW_GROUP_ORDER;
     this.handle.add(this.handleShaft, this.handleHead);
     this.handle.visible = false;
     this.scene.add(this.handle, this.gizmo.preview);
@@ -261,6 +309,7 @@ export class SceneView {
     const put = (key: string, object: THREE.Object3D | null) => {
       if (object === null) return;
       object.name = key;
+      object.renderOrder = drawOrder(layer.name, object instanceof THREE.Mesh);
       group.add(object);
     };
     if (layer.name === "body") {
@@ -309,9 +358,10 @@ export class SceneView {
       if (object !== null) this.cut.applyTo(object.material as THREE.Material);
       return object;
     };
-    if (opaque !== undefined) put("opaque", cut(meshOf(opaque, sourceColors(coloring, source("opaque_source"), 3))));
+    // The display mode sets each mesh's translucency, and the coloring's opacities do not change it.
+    if (opaque !== undefined) put("opaque", cut(meshOf(opaque, sourceColors(coloring, source("opaque_source"), 3), false)));
     if (translucent !== undefined) {
-      put("translucent", cut(meshOf(translucent, sourceColors(coloring, source("translucent_source"), 3, TRANSLUCENT_ALPHA))));
+      put("translucent", cut(meshOf(translucent, sourceColors(coloring, source("translucent_source"), 3, TRANSLUCENT_ALPHA), true)));
     }
     if (wire !== undefined) put("wire", cut(linesOf(wire, sourceColors(coloring, source("wire_source"), 2))));
   }
@@ -416,25 +466,23 @@ export class SceneView {
     this.invalidate();
   }
 
-  /** The distance along a ray to the drawn target, or `Infinity`. The ray passes through the regions that the cut removes. */
+  /**
+   * The distance along a ray to the first drawn surface, or `Infinity`. The surfaces are
+   * the target and the parts excluded from the calculations (`anchorMeshes`), and the ray
+   * passes through the regions that the cut removes. The camera anchors its gestures at
+   * this point. Selection picks do not use it, because the server computes them.
+   */
   raycast(origin: Vec3, direction: Vec3): number {
-    const body = this.layers.get("body");
     const group = this.groups.get("body");
     const region = this.cutRegion();
-    let best = Infinity;
-    for (const key of ["opaque", "translucent"]) {
-      const t = field(body, key, "triangles");
-      if (t === undefined) continue;
+    const kept = (key: string) => {
       const flags = (group?.getObjectByName(key) as THREE.Mesh | undefined)?.geometry.getAttribute("cutFlag")?.array;
-      const kept =
-        region.kind === "none" || flags === undefined
-          ? undefined
-          : (position: number, distance: number) =>
-              flags[position] !== 1 ||
-              !isRemoved(region, [origin[0] + distance * direction[0], origin[1] + distance * direction[1], origin[2] + distance * direction[2]]);
-      best = Math.min(best, raycast(origin, direction, t.positions, t.faces, kept));
-    }
-    return best;
+      if (region.kind === "none" || flags === undefined) return undefined;
+      return (position: number, distance: number) =>
+        flags[position] !== 1 ||
+        !isRemoved(region, [origin[0] + distance * direction[0], origin[1] + distance * direction[1], origin[2] + distance * direction[2]]);
+    };
+    return raycastMeshes(origin, direction, anchorMeshes(this.layers.get("body"), this.layers.get("ghost"), kept));
   }
 
   resize(width: number, height: number, pixelRatio: number): void {

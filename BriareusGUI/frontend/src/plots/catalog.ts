@@ -22,6 +22,7 @@ export interface PlotSpec {
 
 export const PLOTS = [
   { id: "flux_map", title: "Flux Map", kind: "image", domains: ["drive", "time", "beams", "tree"], empty: "No flux map yet. Compute the drive first." },
+  { id: "foil_map", title: "Foil Map", kind: "image", domains: ["drive", "time", "beams", "tree"], empty: "No foil map yet. Give a part the Backlighter foil role, then compute the drive." },
   { id: "xray_image", title: "X-Ray Image", kind: "image", domains: ["drive", "time", "view"], empty: "No x-ray image yet. Choose View, then Render from current view." },
   { id: "time_chart", title: "Time Charts", kind: "chart", domains: ["time", "drive", "beams", "optimize", "tree"], empty: "" },
   { id: "diagnostics", title: "Diagnostics", kind: "chart", domains: ["time", "drive"], empty: "" },

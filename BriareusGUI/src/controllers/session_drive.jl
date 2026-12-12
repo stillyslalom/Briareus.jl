@@ -9,14 +9,48 @@
 
 Whether the scenario was built for another target, other beam ports, cavity, beam
 model or observed surface ([`observed_name`](@ref)) (it must be computed again), or the
-target of the design is still being built. `false` before the first build.
+target of the design is still being built. A drive on the cavity is also stale when a beam
+is aimed at a part outside the cavity that the scenario has no elements for
+([`set_cavity!`](@ref)). The scenario is stale as well after a part enters or leaves the
+drive ([`set_part_included!`](@ref)). `false` before the first build.
 """
 function drive_stale(sess::DesignSession)
     k = sess.drive.key[]
     k === nothing && return false
     return sess.target.building[] || k[1] !== sess.target.target[] || k[2] != _ports(sess.beams.beams[]) ||
            k[3] != _cavity_key(sess.drive) || k[4] != _profile_state(_deposition_profile(sess.drive)) ||
-           k[5] !== observed_name(sess.target)
+           k[5] !== observed_name(sess.target) || k[7] != _omitted_parts(sess.drive, sess.target.target[]) ||
+           !_aims_resolved(sess)
+end
+
+# Return the parts of `t` that the drive leaves out (`DriveState.omitted`).
+_omitted_parts(dr::DriveState, t::Target) = Set{Symbol}(n for n in dr.omitted[] if _has_part(t, n))
+
+const _AIMS_MEMO = Ref{Any}(nothing)
+const _AIMS_LOCK = ReentrantLock()
+
+# Whether the scenario of a drive on the cavity has elements for every part that a beam
+# is aimed at. A part outside the cavity has them when the build kept it (`_aimed_parts`),
+# and a part with elements in the cavity counts as resolved, since its outer faces book
+# the light as a loss. The latest answer is kept for the same enclosure and beam geometry.
+function _aims_resolved(sess::DesignSession)
+    dr = sess.drive
+    enc, k = dr.enclosure[], dr.key[]
+    (enc === nothing || k === nothing || k[3] === nothing) && return true
+    t, beams = sess.target.target[], sess.beams.beams[]
+    h = hash(objectid(enc), hash(objectid(t)))
+    for b in beams
+        h = hash((direction(b), b.aim, b.spot.a, b.spot.b), h)
+    end
+    return lock(_AIMS_LOCK) do
+        m = _AIMS_MEMO[]
+        m !== nothing && m[1] == h && return m[2]
+        inside = Set(_cavity_parts(enc))
+        # A beam passes through a part that the drive leaves out, as through a film.
+        ok = all(p -> p in inside || p in k[6], _aimed_parts(t, beams, union(k[3][2], k[7])))
+        _AIMS_MEMO[] = (h, ok)
+        ok
+    end
 end
 
 # The cavity settings a scenario was built with (`nothing`: the whole target).
@@ -82,10 +116,19 @@ function build_scenario!(sess::DesignSession)
     mesh, parts = ts.mesh[], ts.parts[]
     foil = active_foil(ts)
     observed = observed_name(ts)
+    # Parts with a role keep their elements outside the cavity, as do the parts that a
+    # beam is aimed at (`_aimed_parts`).
+    keep = unique!(Symbol[foil_names(ts); observed === nothing ? Symbol[] : [observed]])
+    omit = _omitted_parts(dr, t)
     runner(function ()
+               # The drive is built on the target without the parts that it leaves out,
+               # and `base` is the target element of each element of that target.
+               td, base = _without_parts(t, omit)
                # the CAD parts' file facets, for the drive's fit of their curved faces
-               references = _fit_references(t, mesh, parts)
-               _build_scenario(t, beams; cavities, cavity, profile, references, foil, observed)
+               references = _fit_references(td, mesh, parts)
+               out = _build_scenario(td, beams; cavities, cavity, profile, references, foil, observed, keep)
+               index = base === nothing ? out.index : out.index === nothing ? base : base[out.index]
+               return (; out..., index)
            end, function (out)
         g == dr.generation[] || return
         dr.building[] = false
@@ -93,12 +136,15 @@ function build_scenario!(sess::DesignSession)
             dr.status[] = "Failed: " * _errmsg(out.err)
             return
         end
-        (; s, lookup, enc, index, film, escape, leak) = out.value
+        (; s, lookup, enc, index, film, escape, leak, restored, moved, held) = out.value
         dr.build_seconds[] = time() - t0
-        # a film found sealing the cavity joins the films (and the scenario's key)
-        film === nothing || (_assign!(dr.films, union(dr.films[], (film,)));
-                             cavity = (cavity[1], copy(dr.films[])))
-        dr.key[] = (t, _ports(beams), cavity, _profile_state(profile), observed)
+        # A film found sealing the cavity joins the films, and a shell around the cavity
+        # point leaves them. Both changes enter the scenario's key.
+        if film !== nothing || !isempty(restored)
+            _assign!(dr.films, setdiff(union(dr.films[], film === nothing ? () : (film,)), restored))
+            cavity = (cavity[1], copy(dr.films[]))
+        end
+        dr.key[] = (t, _ports(beams), cavity, _profile_state(profile), observed, Set(held), omit)
         dr.lookup[] = lookup
         dr.enclosure[] = enc
         dr.cavity_index[] = index
@@ -106,20 +152,44 @@ function build_scenario!(sess::DesignSession)
         dr.status[] = @sprintf("Built in %s: %d elements, %s", _seconds(dr.build_seconds[]),
                                nelements(s.target), counted(length(beams), "beam")) *
                       (enc === nothing ? "" : @sprintf(" (%d of the target's %d elements in the cavity)",
-                                                       nelements(s.target), nelements(t))) *
+                                                       count(enc.kept), nelements(t))) *
+                      (isempty(omit) ? "" : "; " * counted(length(omit), "part") * " excluded from the drive") *
                       (cavity !== nothing && enc === nothing ?
                        @sprintf("; computed on the whole target because the cavity point is in the open (%.0f%% of its rays escape)",
                                 100escape) : "") *
+                      (isempty(held) ? "" :
+                       "; " * join(sort!(String.(held)), ", ") * " outside the cavity " *
+                       (length(held) == 1 ? "keeps its elements" : "keep their elements") * " for the laser") *
+                      (moved === nothing || moved.shell === nothing ? "" :
+                       "; the cavity point lies inside $(moved.shell), so the cavity is the space around that part") *
                       (film === nothing ? "" :
                        "; $film sealed the point in a pocket (a capsule tent or window modeled as a solid), " *
-                       "so the cavity excludes it as a thin film (Properties)") *
+                       "so the cavity excludes it as a translucent film (Properties)") *
                       (enc !== nothing && cavity_sealed(dr) ?
-                       "; the cavity is a sealed pocket: mark the film that closes it (Properties ▸ Thin film)" : "") *
+                       "; the cavity is a sealed pocket: mark the film that closes it (Properties ▸ Translucent film)" : "") *
                       (enc === nothing || s.model === nothing ? "" : _closure_note(leak, out.value.closed)) *
                       (s.model === nothing ? "" : _cavities_note(out.value.cavities; enclosure = enc !== nothing)) *
                       (s.model === nothing ? _radiation_note(s.target) : _facet_note(s.target))
         _request_evaluation!(sess)
     end)
+    return sess
+end
+
+"""
+    cancel_drive!(sess::DesignSession) -> sess
+
+Cancel the scenario build that is running or waiting for the target. A worker cannot be
+interrupted, so a running build finishes in the background and its scenario is discarded.
+The previous scenario and its result stay as they are. The call does nothing when no
+build is under way.
+"""
+function cancel_drive!(sess::DesignSession)
+    dr = sess.drive
+    (dr.building[] || sess.build_queued[]) || return sess
+    dr.generation[] += 1
+    sess.build_queued[] = false
+    dr.building[] = false
+    dr.status[] = "Canceled"
     return sess
 end
 
@@ -442,6 +512,8 @@ rejected change sets the target's `error`.
 function include_components!(sess::DesignSession, names, include::Bool; spawn::Bool = sess.spawn[])
     ts = sess.target
     ex, names = _with_excluded(ts, ts.excluded[], names, !include)
+    # A part restored or excluded as a whole is no longer in the checks only.
+    _assign!(sess.drive.omitted, setdiff(sess.drive.omitted[], names))
     ex == ts.excluded[] && return sess
     if !spawn || !include
         _try_build!(ts; excluded = ex)
@@ -472,6 +544,144 @@ function include_components!(sess::DesignSession, names, include::Bool; spawn::B
     end
     _run_job(() -> _deliver_compiled(deliver, commit, _try_job(job)), true)
     return sess
+end
+
+# Return the names that the checks use for part `name` of `t`: the part's name, or the
+# piece names of a part built in pieces.
+_check_names(t::Target, name::Symbol) =
+    unique!([_is_piece(c) ? c.name : c.part for c in t.components if c.part === name && c.kind === :surface])
+
+"""
+    part_in_drive(sess::DesignSession, name::Symbol) -> Bool
+
+Return whether the laser deposition and the x-ray drive use part `name`
+([`set_part_included!`](@ref)).
+"""
+part_in_drive(sess::DesignSession, name::Symbol) =
+    !(name in sess.target.excluded[]) && !(name in sess.drive.omitted[])
+
+"""
+    part_in_checks(sess::DesignSession, name::Symbol) -> Bool
+
+Return whether the clearance check or the TaLIS checks use part `name`
+([`set_part_included!`](@ref)). A part is in the checks when one of its components has a
+role in either check. The checks use surfaces only, so the result is `false` for an
+aperture.
+"""
+part_in_checks(sess::DesignSession, name::Symbol) = name in _checked_parts(sess)
+
+# Return the parts of the target with a role in the clearance check or the TaLIS checks.
+function _checked_parts(sess::DesignSession)
+    rv, tl = sess.review, sess.talis
+    roles = union(rv.targets[], rv.hardware[], tl.capture[], tl.hardware[], tl.diagnostics[])
+    return Set{Symbol}(c.part for c in sess.target.target[].components
+                       if c.kind === :surface && (_is_piece(c) ? c.name : c.part) in roles)
+end
+
+# Whether part `name` has a surface that the checks can use, in the target or among the
+# excluded parts.
+function _checkable(ts::TargetSetup, name::Symbol)
+    surface(t) = t !== nothing && any(c -> c.part === name && c.kind === :surface, t.components)
+    return surface(ts.target[]) || surface(ts.ghost[])
+end
+
+# Give the components of part `name` their default roles in the clearance and TaLIS checks
+# (`on`), or no role in either check.
+function _set_check_roles!(sess::DesignSession, name::Symbol, on::Bool)
+    ts, rv, tl = sess.target, sess.review, sess.talis
+    t = ts.target[]
+    l = _landing(ts, t)
+    for n in _check_names(t, name)
+        set_role!(rv, n, !on ? :none : n in l.lands_on ? :target : :hardware)
+        set_talis_role!(tl, n, !on || n in l.observed ? :none : n in l.capture ? :capture : :hardware)
+    end
+    return sess
+end
+
+# Call `f` when part `name` is in the built target. A CAD part restored to the target is
+# remeshed on a worker first, and `f` then runs after the default roles of the new target
+# are set.
+function _when_built(f, sess::DesignSession, name::Symbol)
+    ts = sess.target
+    built() = !(name in ts.excluded[]) && _has_part(ts.target[], name)
+    built() && return f()
+    listener = Ref{Any}(nothing)
+    listener[] = on(ts.target) do _
+        built() || return
+        off(listener[])
+        f()
+    end
+    return nothing
+end
+
+"""
+    set_part_included!(sess::DesignSession, names, which::Symbol, on::Bool) -> Bool
+
+Include the parts `names` in one group of calculations, or exclude them from it. `which`
+is `:drive` for the laser deposition and the x-ray drive, or `:checks` for the clearance
+and TaLIS checks.
+
+- A part in both groups is in the target and has roles in the checks.
+- A part in the checks only stays in the target, and the drive is built without it
+  (`DriveState.omitted`). Beams and x-rays pass through it.
+- A part in the drive only has no role in either check, so the checks ignore it.
+- A part in neither group is excluded from the target and drawn as a ghost
+  ([`include_components!`](@ref)).
+
+A hohlraum part and a part with a role (observed, foil, or wall) need the drive, so they
+cannot be in the checks only. Such a request changes nothing, sets the target's `error`,
+and returns `false`. A part in the checks only returns to the drive when it gets a role.
+The checks use surfaces only, so `:checks` leaves an aperture unchanged.
+"""
+function set_part_included!(sess::DesignSession, names, which::Symbol, on::Bool)
+    which in (:drive, :checks) || throw(ArgumentError("the group must be :drive or :checks"))
+    ts, dr = sess.target, sess.drive
+    names = collect(Symbol, names)
+    ghost(n) = n in ts.excluded[]
+    # the parts that the request would leave in the checks without the drive
+    alone = which === :drive ? (on ? Symbol[] : filter(n -> !ghost(n) && part_in_checks(sess, n), names)) :
+            (on ? filter(n -> (ghost(n) || n in dr.omitted[]) && _checkable(ts, n), names) : Symbol[])
+    held = filter(n -> _needs_drive(ts, n), alone)
+    if !isempty(held)
+        reason = "a hohlraum or a part with a role needs the laser and x-ray drive, so "
+        ts.error[] = length(held) == 1 ? "$(held[1]): $(reason)it cannot be in the checks only" :
+                     reason * "these parts cannot be in the checks only: " * join(held, ", ")
+        return false
+    end
+    omit = copy(dr.omitted[])
+    restore, exclude, role, unrole = Symbol[], Symbol[], Symbol[], Symbol[]
+    for n in names
+        if which === :drive
+            if on
+                ghost(n) && (push!(restore, n); push!(unrole, n))
+                delete!(omit, n)
+            elseif !ghost(n)
+                part_in_checks(sess, n) ? push!(omit, n) : (push!(exclude, n); delete!(omit, n))
+            end
+        elseif !_checkable(ts, n)
+            # an aperture has no role in the checks
+        elseif on
+            ghost(n) ? (push!(restore, n); push!(omit, n)) : push!(role, n)
+        elseif !ghost(n)
+            n in omit ? (push!(exclude, n); delete!(omit, n)) : push!(unrole, n)
+        end
+    end
+    isempty(exclude) || include_components!(sess, exclude, false)
+    isempty(restore) || include_components!(sess, restore, true)
+    _assign!(dr.omitted, omit)
+    foreach(n -> _set_check_roles!(sess, n, true), role)
+    foreach(n -> _when_built(() -> _set_check_roles!(sess, n, false), sess, n), unrole)
+    label = length(names) > 3 ? counted(length(names), "part") : join(names, ", ")
+    sess.status[] = (on ? "Included $label in the " : "Excluded $label from the ") *
+                    (which === :drive ? "laser and x-ray drive" : "clearance and TaLIS checks")
+    isempty(ts.error[]) || (ts.error[] = "")
+    return true
+end
+
+# Whether the drive needs part `name`: a hohlraum part, or a part with a role.
+function _needs_drive(ts::TargetSetup, name::Symbol)
+    i = part_index(ts, name)
+    return i !== nothing && (ts.parts[][i].kind === :hohlraum || part_role(ts.parts[][i]) !== :none)
 end
 
 # Return the names of CAD (mesh) objects, such as mounting hardware, that reach farther
@@ -548,7 +758,7 @@ Base.@nospecializeinfer function import_visrad_workspace!(
     report(msg) = spawn && deliver(() -> g == sess.mesh_generation[] && _assign!(sess.meshing, msg))
     job = function ()
         ws = _visrad_workspace(path)
-        supported = [o for o in ws.objects if o.kind in (:mesh, :sphere, :rectangle, :cylindrical_hohlraum)]
+        supported = [o for o in ws.objects if o.kind in (:mesh, :sphere, :cylinder, :disk, :rectangle, :cylindrical_hohlraum)]
         isempty(supported) && throw(ArgumentError("$file has no target components Briareus reads"))
         any(include, supported) ||
             throw(ArgumentError("VisRad includes none of the workspace's objects in its calculations"))
@@ -687,7 +897,7 @@ const _VISRAD_COMPARISON = Ref{Any}(nothing)
 function _visrad_comparison(sess::DesignSession)
     src = sess.visrad_source[]
     res = sess.drive.result[]
-    (isempty(src) || res === nothing || !isfile(src)) && return nothing
+    (isempty(src) || res === nothing || !_file_exists(src)) && return nothing
     c = _VISRAD_COMPARISON[]
     c !== nothing && c[1] === res && c[2] == src && c[3] == mtime(src) && return c[4]
     ev = res.evaluation

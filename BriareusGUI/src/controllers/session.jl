@@ -197,6 +197,7 @@ function follow_renames!(sess::DesignSession, rn::AbstractDict)
     end
     _rename_nodes!(v, ids)
     rename!(dr.films, s -> Set{Symbol}(rs(collect(s))))
+    rename!(dr.omitted, s -> Set{Symbol}(rs(collect(s))))
     dr.wall_cavity[] === nothing || rename!(dr.wall_cavity, r)
     for st in (sess.review, sess.talis), f in (st isa ReviewState ? (:targets, :hardware) :
                                               (:capture, :hardware, :diagnostics))
@@ -378,9 +379,11 @@ function _connect!(sess::DesignSession)
     # error is cleared.
     on(_ -> isempty(bt.error[]) || (bt.error[] = ""), bt.by)
     on(_ -> _request_evaluation!(sess), dr.spot_radius)
-    onany((_...) -> _drive_inputs_changed!(sess), dr.cavity, dr.cavity_point, dr.films,
+    onany((_...) -> _drive_inputs_changed!(sess), dr.cavity, dr.cavity_point, dr.films, dr.omitted,
           dr.beam_model, dr.profile)
     on(_ -> _drive_inputs_changed!(sess), dr.unconverted_ratio)
+    # A part that gets a role needs the drive, so it is no longer in the checks only.
+    on(_ -> _assign!(dr.omitted, filter(n -> !_needs_drive(ts, n), dr.omitted[])), ts.parts)
     # a drive asked for while CAD parts remeshed, the target was built or a capsule was
     # fitted runs when the target is ready
     onany(ts.pending, ts.building, ts.fitting) do _...

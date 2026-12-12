@@ -37,8 +37,8 @@
     # Step 3 applies the roles and fits the capsule with a sphere, and the preview shows the
     # wall cylinder.
     @test isempty(apply_cad_roles!(sess, s.rows))
-    @test all(r -> part_role(ts.parts[][part_index(ts, r.name)]) === r.role || names[r.name] === :capsule, s.rows)
-    @test observed_name(ts) === :capsule && :foil in [names[n] for n in foil_names(ts)]
+    @test all(r -> part_role(ts.parts[][part_index(ts, r.name)]) === r.role, s.rows)
+    @test names[observed_name(ts)] === :capsule && :foil in [names[n] for n in foil_names(ts)]
     pv = curvature_preview(sess)
     w = only(r for r in pv if get(names, r.part, :none) === :wall)
     # (the caps left flat: their share of the area of the wall)
@@ -46,5 +46,5 @@
     area(m) = sum(tri(m.vertices[b] - m.vertices[a], m.vertices[c] - m.vertices[a]) for (a, b, c) in m.triangles)
     caps = area(annulus_mesh(1.2, 2.5, 4.5; nr = 2, nphi = 24))
     @test w.cylinders == 1 && w.spheres == 0 && abs(w.flat - 2caps / area(wall)) < 0.005
-    @test only(r for r in pv if r.part === :capsule).spheres == 1
+    @test only(r for r in pv if get(names, r.part, :none) === :capsule).spheres == 1
 end

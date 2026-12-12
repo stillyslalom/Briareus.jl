@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { Layer, Triangles } from "../session/layers";
 import { add, CadCamera, DOUBLE_CLICK, dot, norm, scale, sub, tweenPose, type Pixel, type Pose, type Vec3 } from "./camera";
-import { raycast } from "./raycast";
+import { anchorMeshes, raycast, raycastMeshes } from "./raycast";
 
 const close = (a: number, b: number, tolerance = 1e-9) => Math.abs(a - b) <= tolerance * Math.max(1, Math.abs(a), Math.abs(b));
 const closePixel = (a: Pixel, b: Pixel, tolerance = 1e-6) => Math.hypot(a[0] - b[0], a[1] - b[1]) < tolerance;
@@ -74,6 +75,28 @@ describe("the camera's projection", () => {
     expect(near).toBeLessThanOrEqual(1e-4 * norm(sub(c.lookat, c.eye)) + 1e-3);
     expect(far).toBeGreaterThanOrEqual(50_000);
   });
+
+  it("passes the bounding sphere's farthest point through a single-precision far plane", () => {
+    // The eye looks at the chamber center from the distance `d`, or away from it from 60 mm.
+    const distances = [0.1, 1, 15, 20, 100, 1e3, 1e4, 1e5, 3e6];
+    const poses: [Vec3, Vec3][] = [...distances.map((d): [Vec3, Vec3] => [[0, -d, 0], [0, 0, 0]]), [[0, -60, 0], [0, -75, 0]]];
+    const c = new CadCamera();
+    const ok = [5, 2000, 5000].flatMap((radius) =>
+      poses.map(([eye, lookat]) => {
+        c.eye = eye;
+        c.lookat = lookat;
+        c.bounds = { center: [0, 0, 0], radius };
+        const { near, far } = c.clipPlanes(false);
+        const farthest = dot(sub(c.bounds.center, c.eye), c.frame().forward) + radius;
+        // The clip test passes a point at the depth d while a·d − b ≤ d, with the matrix
+        // entries a and b in single precision. The product a·d is rounded by up to 2⁻²⁴ d.
+        const a = Math.fround((far + near) / (far - near));
+        const b = Math.fround((2 * far * near) / (far - near));
+        return near > 0 && far >= farthest && farthest * (a - 1 + 2 ** -24) < b;
+      }),
+    );
+    expect(ok.every(Boolean)).toBe(true);
+  });
 });
 
 describe("the camera's gestures", () => {
@@ -111,6 +134,74 @@ describe("the camera's gestures", () => {
     c.press([100, 100], "middle");
     c.move([300, 180]);
     expect(close(norm(sub(c.eye, pivot)), before)).toBe(true);
+  });
+
+  it.each([false, true])("orbits over empty space about the ray's point nearest to the target center (ortho %s)", (ortho) => {
+    const c = camera(ortho);
+    // Pans and zooms over empty space move the look-at point away from the target.
+    c.pan(260, -120);
+    c.zoom([80, 90], 0.4);
+    const px: Pixel = [700, 150];
+    const { origin, direction } = c.pixelRay(px);
+    const pivot = add(origin, scale(direction, dot(sub(c.home.center, origin), direction)));
+    expect(norm(sub(c.lookat, pivot))).toBeGreaterThan(0.5);
+    const before = norm(sub(c.eye, pivot));
+    c.press(px, "middle");
+    c.move([760, 210]);
+    c.move([640, 330]);
+    expect(close(norm(sub(c.eye, pivot)), before)).toBe(true);
+    // The orbit center is the one point that stays at its pixel.
+    expect(closePixel(c.project(pivot), px)).toBe(true);
+    expect(closePixel(c.project(c.lookat), c.project(pivot), 1)).toBe(false);
+  });
+
+  it.each([false, true])("zooms over empty space about the ray's point nearest to the target center (ortho %s)", (ortho) => {
+    const c = camera(ortho);
+    const px: Pixel = [640, 180];
+    const { origin, direction } = c.pixelRay(px);
+    const anchor = add(origin, scale(direction, c.missDistance(origin, direction)));
+    expect(Math.abs(dot(sub(anchor, c.home.center), direction))).toBeLessThan(1e-9);
+    const before = norm(sub(c.eye, anchor));
+    c.scroll(px, 2);
+    expect(closePixel(c.project(anchor), px)).toBe(true);
+    if (!ortho) expect(close(norm(sub(c.eye, anchor)), 0.85 ** 2 * before)).toBe(true);
+  });
+
+  it("keeps the anchor over empty space in front of the eye", () => {
+    const c = camera();
+    const center = c.home.center;
+    // The eye is beyond the target and looks away from it.
+    c.eye = add(center, [0, 10, 0]);
+    c.lookat = add(center, [0, 30, 0]);
+    const ray = c.pixelRay([450, 300]);
+    expect(dot(sub(center, ray.origin), ray.direction)).toBeLessThan(0);
+    expect(c.missDistance(ray.origin, ray.direction)).toBeCloseTo(5, 12);
+    c.zoom([450, 300], 0.5);
+    expect(norm(sub(c.eye, add(center, [0, 12.5, 0])))).toBeLessThan(1e-9);
+    // An eye at the target center anchors at half the target radius.
+    c.eye = center;
+    c.lookat = add(center, [0, 1, 0]);
+    const ahead = c.pixelRay([450, 300]);
+    expect(c.missDistance(ahead.origin, ahead.direction)).toBeCloseTo(0.5 * c.home.radius, 12);
+  });
+
+  it("orbits about a point on a part excluded from the calculations", () => {
+    const c = camera();
+    // The excluded part is a large triangle in the plane z = 1, between the eye and the target center.
+    const part: Triangles = { kind: "triangles", positions: new Float32Array([-50, -50, 1, 50, -50, 1, 0, 80, 1]), normals: new Float32Array(), faces: new Int32Array(), colors: new Float32Array() };
+    const ghost = { name: "ghost", revision: 1, fields: { triangles: part } } as Layer;
+    c.pick = (o, d) => raycastMeshes(o, d, anchorMeshes(undefined, ghost));
+    const px: Pixel = [450, 300];
+    const { origin, direction } = c.pixelRay(px);
+    const pivot = add(origin, scale(direction, c.pick(origin, direction)));
+    expect(pivot[2]).toBeCloseTo(1, 12);
+    expect(norm(sub(pivot, c.home.center))).toBeGreaterThan(1);
+    const before = norm(sub(c.eye, pivot));
+    c.press(px, "middle");
+    c.move([520, 340]);
+    c.move([610, 250]);
+    expect(close(norm(sub(c.eye, pivot)), before)).toBe(true);
+    expect(closePixel(c.project(pivot), px)).toBe(true);
   });
 
   it.each([false, true])("pans so that the grabbed point follows the pointer (ortho %s)", (ortho) => {
@@ -196,5 +287,32 @@ describe("the ray cast", () => {
     const corners = new Float32Array([0, 0, 2, 1, 0, 2, 1, 1, 2, 0, 1, 2]);
     const faces = new Int32Array([0, 1, 2, 0, 2, 3]);
     expect(raycast([0.25, 0.75, 0], [0, 0, 1], corners, faces)).toBeCloseTo(2, 12);
+  });
+
+  it("anchors on the body and on the parts excluded from the calculations", () => {
+    // A unit square at the height `z`, with its corner at `x`.
+    const square = (x: number, z: number): Triangles => ({
+      kind: "triangles",
+      positions: new Float32Array([x, 0, z, x + 1, 0, z, x + 1, 1, z, x, 1, z]),
+      normals: new Float32Array(),
+      faces: new Int32Array([0, 1, 2, 0, 2, 3]),
+      colors: new Float32Array(),
+    });
+    const body = { name: "body", revision: 1, fields: { opaque: square(0, 2), translucent: square(5, 3) } } as Layer;
+    // One excluded part is beside the body, and one is in front of the body's opaque square.
+    const ghost = { name: "ghost", revision: 1, fields: { triangles: square(3, 1) } } as Layer;
+    const front = { name: "ghost", revision: 1, fields: { triangles: square(0, 1.5) } } as Layer;
+    const up: Vec3 = [0, 0, 1];
+    const meshes = anchorMeshes(body, ghost);
+    expect(raycastMeshes([0.5, 0.5, 0], up, meshes)).toBeCloseTo(2, 12);
+    expect(raycastMeshes([5.5, 0.5, 0], up, meshes)).toBeCloseTo(3, 12);
+    expect(raycastMeshes([3.5, 0.5, 0], up, meshes)).toBeCloseTo(1, 12);
+    expect(raycastMeshes([3.5, 0.5, 0], up, anchorMeshes(body, undefined))).toBe(Infinity);
+    expect(raycastMeshes([0.5, 0.5, 0], up, anchorMeshes(body, front))).toBeCloseTo(1.5, 12);
+    expect(raycastMeshes([9, 9, 0], up, meshes)).toBe(Infinity);
+    // The cut's test applies to the body, and an excluded part is never cut.
+    const removed = anchorMeshes(body, ghost, () => () => false);
+    expect(raycastMeshes([0.5, 0.5, 0], up, removed)).toBe(Infinity);
+    expect(raycastMeshes([3.5, 0.5, 0], up, removed)).toBeCloseTo(1, 12);
   });
 });

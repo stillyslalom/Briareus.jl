@@ -1,8 +1,8 @@
 # Beam geometry for the viewer. The axis of each beam is traced from a start point outside
 # the target to the first opaque surface it meets, where its light is deposited. The volume
-# of the beam is the best-focus contour carried along the f-cone, as VisRad draws beams,
-# with each generator line ending where it meets a surface. The code is pure geometry and
-# uses no GL.
+# of the beam is the best-focus contour grown along the beam by the round or square
+# aperture, with each generator line ending where it meets a surface. The code is pure
+# geometry and uses no GL.
 
 """
 Beam drawing styles for the viewer. `:off` hides the beams, and `:rays` draws each beam's
@@ -50,31 +50,102 @@ end
 beam_paths(t::Target, beams; kw...) = [beam_path(t, b; kw...) for b in beams]
 
 """
+    aperture_axes(b::Beam) -> Union{Nothing,NTuple{2,Vec3}}
+
+Return the unit vectors along the two sides of beam `b`'s square aperture, or `nothing`
+for a round aperture. NIF beams and quads ([`has_unconverted`](@ref)) have square
+apertures, and every other beam has a round one. The square is aligned with the
+unconverted-light footprints of the same beam ([`unconverted_beamlets`](@ref)), and the
+first axis points along the displacement direction of the first footprint. The four
+footprints of a quad are turned by about 2° to 5° from the quad port's φ̂, in opposite
+senses. The quad's square uses their mean orientation, which is within 0.01° of the quad
+port's θ̂ and φ̂.
+"""
+function aperture_axes(b::Beam)
+    bl = unconverted_beamlets(b)
+    isempty(bl) && return nothing
+    e1, e2 = Briareus.spot_axes(b)
+    θ = [atan(dot(ô, e2), dot(ô, e1)) for (_, _, ô) in bl]
+    # A square is unchanged by a quarter turn, so the mean is computed on four times the
+    # angle from the first footprint.
+    α = θ[1] + angle(sum(x -> cis(4 * (x - θ[1])), θ)) / 4
+    ô = cos(α) * e1 + sin(α) * e2
+    return ô, cross(direction(b), ô)
+end
+
+# Return the contour point `w` and the aperture direction `u` of each generator line. The
+# ring at distance s from best focus has the vertices focus + s k + w + cone |s| u, so a
+# line has the direction k - cone u before best focus and k + cone u after it.
+function _generators(b::Beam, A, B, nring::Integer)
+    e1, e2 = Briareus.spot_axes(b)
+    axes = aperture_axes(b)
+    if axes === nothing
+        # For a round aperture, the contour point at the parametric angle ψ is paired with
+        # the radial direction at ψ. For a round spot, the ring is the contour grown by a
+        # circle. For an elliptical spot, the ring is the ellipse with both semi-axes
+        # longer by cone |s|.
+        ψs = range(0, 2π; length = nring + 1)[1:end-1]
+        return [A * cos(ψ) * e1 + B * sin(ψ) * e2 for ψ in ψs], [cos(ψ) * e1 + sin(ψ) * e2 for ψ in ψs]
+    end
+    (nring % 4 == 0 && nring >= 8) ||
+        throw(ArgumentError("a square aperture requires nring to be a multiple of 4 and at least 8"))
+    ô, q̂ = axes
+    # The outward normals of the square's sides are listed in the sense from e1 toward e2.
+    sides = (ô, -q̂, -ô, q̂, ô)
+    ws, us = Vec3[], Vec3[]
+    # Each corner of the square has one arc of the contour: the points whose outward
+    # normals lie between the normals of the two adjacent sides. `cospi` and `sinpi` are
+    # exact at the ends of an arc, so the last point of one arc equals the first point of
+    # the next arc, and the two lines from that point span a flat face.
+    for j in 1:4, x in range(0, 0.5; length = nring ÷ 4)
+        n = cospi(x) * sides[j] + sinpi(x) * sides[j+1]
+        τ = atan(B * dot(n, e2), A * dot(n, e1))
+        push!(ws, A * cos(τ) * e1 + B * sin(τ) * e2)
+        push!(us, sides[j] + sides[j+1])
+    end
+    return ws, us
+end
+
+"""
     beam_volume(t::Target, b::Beam; length = 2 t.scale, peak_fraction = 0.05,
                 nring = 24, nseg = 6) -> (vertices, faces)
 
-Triangle mesh of a beam's envelope: the best-focus contour at `peak_fraction` of the
-peak, grown along the beam by the f-cone (narrowing to best focus, widening after),
-from `length` mm before the aim point. Each of `nring` generator lines ends where it
-meets an opaque surface (or `length` mm past the aim); `nseg` rings sample each side
-of best focus. `faces` are index triples into `vertices`.
+Return the triangle mesh of a beam's envelope, which starts `length` mm before the aim
+point. `faces` are index triples into `vertices`.
+
+The cross-section at best focus is the spot contour at `peak_fraction` of the peak
+intensity. At a distance `s` from best focus, the cross-section is that contour grown by
+the beam's aperture ([`aperture_axes`](@ref)) scaled to a half-width of `s / (2 fnumber)`,
+so the envelope narrows to best focus and widens after it. The contour grows by a circle
+for a round aperture and by a square for the square aperture of a NIF beam or quad. Far
+from best focus, the square cross-section has corners rounded by the spot. The f-number of
+a square aperture is the focal length divided by the side of the square, not by its
+diagonal.
+
+Each of `nring` generator lines ends where it meets an opaque surface, or `length` mm
+past the aim point when it meets none. `nseg` rings sample each side of best focus. A
+square aperture requires `nring` to be a multiple of 4 and at least 8. Each corner then
+has `nring ÷ 4` lines, and a flat face joins the last line of one corner to the first line
+of the next corner.
 """
 function beam_volume(t::Target, b::Beam; length::Real = 2 * t.scale,
                      peak_fraction::Real = 0.05, nring::Integer = 24, nseg::Integer = 6)
     k = direction(b)
-    e1, e2 = Briareus.spot_axes(b)
     ρ = envelope_radius(b.spot, b.power; peak_fraction)
     A, B = ρ * b.spot.a, ρ * b.spot.b
+    # `fnumber` is the focal length divided by the aperture's full width, which is the
+    # diameter of a round aperture and the side of a square aperture, not its diagonal.
+    # The NIF defaults are consistent with the side convention. In the NIF beam table, the
+    # four beam axes of a quad lie 0.041 rad from the quad axis along θ̂ and 0.036 rad
+    # along φ̂. Adding the 0.024 rad half-width of an f/20.7 beam gives 0.065 rad and
+    # 0.060 rad, against 0.063 rad for the quad's f/7.9. The quad is drawn as a square of
+    # the f/7.9 half-width.
     cone = 1 / (2b.fnumber)
     focus = Vec3(b.aim) + b.defocus * k
     s0 = -(length + b.defocus)                   # start: `length` before the aim
     s1 = length - b.defocus                      # end without a hit
-    ψs = range(0, 2π; length = nring + 1)[1:end-1]
-    # Each generator is x = focus + w + s (k - cone u) before focus and uses (k + cone u)
-    # after it.
-    stops = map(ψs) do ψ
-        u = cos(ψ) * e1 + sin(ψ) * e2
-        w = A * cos(ψ) * e1 + B * sin(ψ) * e2
+    ws, us = _generators(b, A, B, nring)
+    stops = map(ws, us) do w, u
         d1 = k - cone * u
         o1 = focus + w + s0 * d1
         τ, tri = _hit(t, o1, d1 / norm(d1), -s0 * norm(d1))
@@ -87,9 +158,7 @@ function beam_volume(t::Target, b::Beam; length::Real = 2 * t.scale,
     ss = vcat(range(s0, 0; length = nseg + 1), range(0, max(smax, 0); length = nseg + 1)[2:end])
     smax < 0 && (ss = collect(range(s0, smax; length = nseg + 1)))
     verts = Vec3[]
-    for (ψ, st) in zip(ψs, stops), s in ss
-        u = cos(ψ) * e1 + sin(ψ) * e2
-        w = A * cos(ψ) * e1 + B * sin(ψ) * e2
+    for (w, u, st) in zip(ws, us, stops), s in ss
         sc = min(s, st)
         push!(verts, focus + w + sc * k + cone * abs(sc) * u)
     end

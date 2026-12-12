@@ -5,9 +5,10 @@ import { helpStore, searchHelp } from "./help";
 import { Markdown } from "./markdown";
 
 /**
- * The Help panel: the pages on the left and the topics of one page on the right. The
- * search box lists the topics of every page that contain its words. A request for a topic
- * shows the topic's page and scrolls to the topic.
+ * The content of the Help window, with the pages on the left and the topics of one page on
+ * the right. The search box lists the topics of every page that contain its words. A
+ * request for a topic shows the topic's page and scrolls to the topic. The main window
+ * shows the same content in a floating panel when the Help window cannot open.
  */
 export function HelpPanel() {
   const topic = useStore(helpStore, (state) => state.topic);
