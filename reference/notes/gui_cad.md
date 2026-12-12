@@ -541,3 +541,75 @@ targets (h = 0.2 mm) and the derived table are unchanged. No value here is fitte
   frustraum 90° − θ + 23° for the outer beams on the upper half (63° for 50°) and
   90° − θ − 23° for the inner beams on the lower half (43° for 23.5°): broader outer and
   narrower inner footprints at the same centroids.
+
+## Cavity selection: contact trimming, kept parts and obstacles (2026-12-11) *derived*
+
+`enclosure` selects whole elements by gathered flux. Where two parts of an assembly touch,
+that rule has two defects. An element across the contact edge radiates from its hidden
+portion, and the gathered flux spreads along the gap by about one element per reflection.
+`trim = true` (the default) removes the covered surface and repeats the selection. Every
+number below is an engineering default or a measurement on the test mock-up
+(`washer_hohlraum` in `test/enclosure.jl`: a washer of radii 0.6 and 2.0 mm on the end of
+a thick-walled hohlraum with a hole of radius 1.0 mm). No facility criterion sets them.
+
+- **Covered.** A triangle is covered when at least half of its 64 diffuse rays end within
+  a quarter of the element size on a surface within 60° of parallel. The half marks the
+  contact edge, where half of the rays leave past the edge. The 60° limit excludes the
+  walls of a corner. The quarter of the element size excludes facing walls of a real gap:
+  at a gap of 0.7 of that reach, cos θ > 0.7 covers 51% of a diffuse distribution, so
+  wider gaps are not covered.
+- **Deep.** In a contact, the short reach caps the covered fraction below 1 (a grazing ray
+  travels farther than the reach before it crosses the gap), so depth uses a second
+  count: the rays that end on a parallel surface within the whole element size. A patch
+  is deep when it is covered and that fraction exceeds 7/8 on each of its triangles. A
+  contact region (covered patches joined by shared vertices or by covering one another)
+  is trimmed only when it contains a deep patch. A strip 0.1 mm wide at a 40 µm gap
+  reaches 0.78 at its center and stays whole, so the facing waist faces of two hohlraum
+  halves remain in the cavity (the 40 µm waist gap of the `cad_target` test, open
+  fraction 4.2e-3 without a gap aperture and 6.0e-4 with one, unchanged).
+- **Resolution.** A partly covered triangle is divided into 16, and undivided quarters
+  stay whole. On the mock-up the open lip of the lower washer face is 2.011 mm². The
+  selection without trimming retains 11.31 mm² of the 11.44 mm² face. The trimmed face is
+  2.230 mm² at gaps of 10 µm and 40 µm, an excess of half a sub-triangle row.
+- **Obstacles.** With `obstacles = true` the surface left out stays as triangles without
+  elements. A 2 TW beam on the washer deposits 1.9993 TW on its elements in the whole
+  target and 2.0019 TW as the obstacle loss in the cut target (the back-side quadrature
+  is coarser), and a kept foil absorbs the same power to 1e-6.
+- **T-junctions.** The cut divides triangles at edge midpoints next to undivided
+  neighbors. `_open_boundary` treats an edge covered by the midpoint halves of other
+  edges as closed, to two levels. Counted as open rims, those seams would go to the
+  graded rim quadrature, and the rim search is quadratic in the number of rim edges. On
+  the mock-up the flagged triangles are the same 48 before and after the cut (the foil
+  and the shield).
+
+## Foil faces, curved foils, and films in open pockets (2026-12-11) *derived*
+
+A CAD backlighter foil is a thin slab, and the foil analyses apply to one face.
+Every threshold below is an engineering default, checked on mock-ups in
+`test/basics.jl` and the GUI tests and tried on real CAD workspaces. No facility
+criterion sets them.
+
+- **Exposed layer.** `foil_layer` excludes an element when a ray along its normal meets
+  the same part within two element widths. On a two-sided slab of two faces, each side
+  then has one face. Without the rule, the spot of a slab lit on one face includes the
+  unlit face, and its RMS nonuniformity is 100%.
+- **Closed slab.** A one-sided closed slab has outward normals on both faces, so both
+  are on the front side. The slab is detected when at least 80% of the part area is
+  backed by the part within two element widths. The faces are separated by the sign of
+  the normal along the leading eigenvector of the area-weighted `n nᵀ` sum, and unbacked
+  rim elements are excluded. The mock-up slab of 78 elements divides into two faces of
+  36 elements and 6 rim elements.
+- **Center.** The centroid of a curved face lies off its surface. `foil_center` moves
+  the centroid along the mean normal to the height of the nearest element, and returns
+  the centroid when the mean normal is shorter than 0.3 (a ring). The GUI then centers
+  the spot on the element nearest the absorbed-power centroid.
+- **Cylinder map.** A foil on one `CylinderSurface` is unrolled into arc length and
+  axial position, starting after the widest azimuthal gap between its elements.
+- **Film in an open pocket.** A capsule support film that closes the capsule into a
+  pocket with a small gap is not sealed (escape fraction above 1e-3), so the sealed-pocket
+  rule does not apply. A bounding part is treated as a film when the fraction of 256 rays
+  from the point that leave the target rises by less than 0.1 without the part, and the
+  cavity without the part has more than 3 times the area. A cavity wall fails the first
+  test, and a capsule in the cavity fails the second. On the mock-up tent with a hole at
+  each pole, the pocket has an escape fraction of 2.4e-3 and an area of 11.9 mm², and
+  the cavity without the tent has 52.6 mm².

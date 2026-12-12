@@ -112,8 +112,9 @@ detector pixel of side `p` records `L × (p/M)² × Ω` of an image of detected 
 """
 pinhole_solid_angle(im::XrayImager) = π * im.pinhole^2 / 4 / im.distance^2
 
-# Returns the first element along the ray of each pixel (0 for none) on target `t`, and
-# the closing-lip element that the ray crosses before it (0 for none), cached per target.
+# Returns the first element along the ray of each pixel on target `t` (`_first_elements`:
+# 0 or -1 for none), and the closing-lip element that the ray crosses before it (0 for
+# none), cached per target.
 function _imager_view(im::XrayImager, t::Target)
     lock(im.lock) do
         get!(im.cache, t) do

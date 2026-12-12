@@ -435,38 +435,45 @@ end
 # Finds the open boundary of the opaque surfaces. It consists of the triangle edges that
 # no other opaque triangle shares, such as entrance-hole rims and foil edges, and the
 # vertices on them. Per triangle, bit j-1 flags edge j, from vertex j to vertex j+1, and
-# bit j+2 flags vertex j; the vertices are v0, v0+e1 and v0+e2.
+# bit j+2 flags vertex j; the vertices are v0, v0+e1 and v0+e2. Where one side of a seam
+# is divided at edge midpoints and the other is not (a T-junction), the long edge and the
+# shorter edges that cover it are each used by one triangle, and the seam is still closed.
 function _open_boundary(t::Target)
     tol = 1e-9 * max(t.scale, 1.0)
     key(v) = (round(Int, v[1] / tol), round(Int, v[2] / tol), round(Int, v[3] / tol))
-    corners(tri) = (key(t.tri_v0[tri]), key(t.tri_v0[tri] + t.tri_e1[tri]),
-                    key(t.tri_v0[tri] + t.tri_e2[tri]))
+    points(tri) = (t.tri_v0[tri], t.tri_v0[tri] + t.tri_e1[tri], t.tri_v0[tri] + t.tri_e2[tri])
+    corners(tri) = map(key, points(tri))
     ekey(a, b) = a < b ? (a, b) : (b, a)
     opaque = findall(t.tri_opaque)
     count = Dict{NTuple{2,NTuple{3,Int}},Int}()
+    at = Dict{NTuple{3,Int},Vec3}()
     for tri in opaque
-        c = corners(tri)
+        x = points(tri)
+        c = map(key, x)
         for j in 1:3
             kk = ekey(c[j], c[mod1(j + 1, 3)])
             count[kk] = get(count, kk, 0) + 1
+            get!(at, c[j], x[j])
         end
     end
+    joined = _joined_edges(count, at, key)
+    isopen(kk) = count[kk] == 1 && !(kk in joined)
     onedge = Set{NTuple{3,Int}}()
-    for ((a, b), n) in count
-        n == 1 && (push!(onedge, a); push!(onedge, b))
+    for (a, b) in keys(count)
+        isopen((a, b)) && (push!(onedge, a); push!(onedge, b))
     end
     flags = zeros(UInt8, length(t.tri_area))
     for tri in opaque
         c = corners(tri)
         f = 0x00
         for j in 1:3
-            count[ekey(c[j], c[mod1(j + 1, 3)])] == 1 && (f |= 0x01 << (j - 1))
+            isopen(ekey(c[j], c[mod1(j + 1, 3)])) && (f |= 0x01 << (j - 1))
             c[j] in onedge && (f |= 0x01 << (j + 2))
         end
         flags[tri] = f
     end
     # Bound the distance of each triangle from the open boundary from below.
-    segs = [(a, b) for ((a, b), n) in count if n == 1]
+    segs = [kk for kk in keys(count) if isopen(kk)]
     pos(kk) = Vec3(kk[1] * tol, kk[2] * tol, kk[3] * tol)
     S = [(pos(a), pos(b)) for (a, b) in segs]
     rimdist = fill(Inf, length(t.tri_area))
@@ -484,6 +491,42 @@ function _open_boundary(t::Target)
         rimdist[tri] = max(dmin - rad, 0.0)
     end
     return flags, rimdist
+end
+
+# Returns the edges of T-junctions among the edges that one triangle uses (`count` 1). An
+# edge is joined when the two edges from its ends to its midpoint exist, each either as a
+# triangle edge or as two such halves in turn. The edge and the single-use edges that
+# cover it are then closed. `at` maps a vertex key to its position, and `key` maps a
+# position to its key.
+function _joined_edges(count::Dict{NTuple{2,K},Int}, at::Dict{K,Vec3}, key::F) where {K,F}
+    joined = Set{NTuple{2,K}}()
+    found = NTuple{2,K}[]
+    for ((a, b), n) in count
+        n == 1 || continue
+        empty!(found)
+        _edge_covered!(found, count, at, key, a, b, 2) || continue
+        push!(joined, (a, b))
+        union!(joined, found)
+    end
+    return joined
+end
+
+# Collects in `found` the single-use edges that cover the edge from `a` to `b`, and returns
+# whether the edge is covered. `depth` is the number of midpoint levels to search.
+function _edge_covered!(found::Vector{NTuple{2,K}}, count::Dict{NTuple{2,K},Int}, at::Dict{K,Vec3},
+                        key::F, a::K, b::K, depth::Int) where {K,F}
+    m = key((at[a] + at[b]) / 2)
+    (m == a || m == b || !haskey(at, m)) && return false
+    for (p, q) in ((a, m), (m, b))
+        e = p < q ? (p, q) : (q, p)
+        n = get(count, e, 0)
+        if n == 1
+            push!(found, e)
+        elseif n == 0
+            (depth > 1 && _edge_covered!(found, count, at, key, p, q, depth - 1)) || return false
+        end
+    end
+    return true
 end
 
 const _GL2 = (0.5 - sqrt(3) / 6, 0.5 + sqrt(3) / 6)

@@ -10,8 +10,13 @@ rays and lines of sight, absorb laser light, and radiate from their front side (
 back side when `two_sided`). `kind = :aperture` components (e.g. laser entrance holes)
 are transparent diagnostic surfaces that record the x-ray flux crossing them and
 re-emit nothing, or, with a `GapClosure` or `LipClosure` albedo, re-emit what a closing lip of plasma
-would (see `aperture`). `surface` is the exact `CurvedSurface` the mesh approximates, if any;
-the radiation model then uses the curved geometry (see `view_factors`).
+would (see `aperture`). `kind = :obstacle` components are opaque geometry without
+elements. They block laser rays and lines of sight, and laser light that meets either
+side is the loss `<part>_outside` in `component_power`. They neither receive nor emit
+x-rays, and the radiation model has no unknowns for them. [`enclosure`](@ref) uses them
+for the surfaces outside a cavity. `surface` is the exact `CurvedSurface` the mesh
+approximates, if any; the radiation model then uses the curved geometry (see
+`view_factors`).
 
 `part` names the user's part the component belongs to: the component name, unless it is a
 piece of a part split for computation ([`curved_components`](@ref) names the pieces of
@@ -30,8 +35,10 @@ struct Component
     part::Symbol
     function Component(name, mesh, material; kind::Symbol = :surface, two_sided::Bool = false,
                        surface::Union{Nothing,CurvedSurface} = nothing, part = name)
-        kind in (:surface, :aperture) || throw(ArgumentError("kind must be :surface or :aperture"))
+        kind in (:surface, :aperture, :obstacle) ||
+            throw(ArgumentError("kind must be :surface, :aperture or :obstacle"))
         kind === :aperture && two_sided && throw(ArgumentError("apertures are one-sided"))
+        kind === :obstacle && two_sided && throw(ArgumentError("obstacles have no radiating side"))
         new(Symbol(name), mesh, material, kind, two_sided, surface, Symbol(part))
     end
 end
@@ -67,8 +74,8 @@ translate(c::Component, t) = transform(c, SMatrix{3,3,Float64}(I), t)
 
 Assembled target geometry. Each patch side that radiates becomes an *element* (the
 unknowns of the radiation model): one element per patch for one-sided surfaces and
-apertures, two for two-sided surfaces. The back side of a one-sided surface absorbs
-laser light as a loss but is not modeled radiatively.
+apertures, two for two-sided surfaces, and none for obstacles. The back side of a
+one-sided surface absorbs laser light as a loss but is not modeled radiatively.
 
 `closed = true` declares that the elements (apertures included) form a closed enclosure, so
 `RadiationModel` balances its view factors by default (`enforce_closure!`). `hohlraum` sets
@@ -151,10 +158,11 @@ function Target(components::AbstractVector{Component}; closed::Bool = false,
             ar = norm(cr) / 2
             push!(ta, ar); push!(tn, ar > 0 ? cr / (2ar) : zero(Vec3))
             push!(tcomp, ci); push!(tfront, 0); push!(tback, 0)
-            push!(topaque, c.kind === :surface)
+            push!(topaque, c.kind !== :aperture)
         end
         mine = Int[]
-        for side in (c.two_sided ? (1, -1) : (1,))
+        # An obstacle has triangles and no elements.
+        for side in (c.kind === :obstacle ? () : c.two_sided ? (1, -1) : (1,))
             for r in m.patches
                 gr = r .+ t_offset
                 A = sum(ta[gr])

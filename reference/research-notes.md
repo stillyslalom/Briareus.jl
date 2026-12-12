@@ -165,6 +165,8 @@ Target construction, frames, the GUI and compile latency.
 - [Frustraum cone pointing: derived (2026-11-03) *derived*](notes/gui_cad.md#frustraum-cone-pointing-derived-2026-11-03-derived)
 - [Frustraum pointing tutorial: clearance, power balance and drive (2026-12-03) *derived*](notes/gui_cad.md#frustraum-pointing-tutorial-clearance-power-balance-and-drive-2026-12-03-derived)
 - [Visibility default on the GUI presets (2026-11-03) *measured*](notes/gui_cad.md#visibility-default-on-the-gui-presets-2026-11-03-measured)
+- [Cavity selection: contact trimming, kept parts and obstacles (2026-12-11) *derived*](notes/gui_cad.md#cavity-selection-contact-trimming-kept-parts-and-obstacles-2026-12-11-derived)
+- [Foil faces, curved foils, and films in open pockets (2026-12-11) *derived*](notes/gui_cad.md#foil-faces-curved-foils-and-films-in-open-pockets-2026-12-11-derived)
 
 ### [notes/optimization_repointing.md](notes/optimization_repointing.md)
 

@@ -7,12 +7,13 @@
 
 Result of `enclosure`: the reduced `target`, and how it was cut from `source`.
 
-- `target`: the components of `source` cut to their kept patches (components left
-  empty are dropped).
-- `index[i]`: the element of `source` that element `i` of `target` is.
+- `target`: the components of `source` cut to their kept patches. Components left empty
+  are dropped, or stay as obstacles with `obstacles = true`.
+- `index[i]`: the element of `source` that element `i` of `target` is. A trimmed element
+  of `target` covers the lit portion of its source element.
 - `kept[e]`: whether element `e` of `source` passed the selection. Both sides of a
-  two-sided patch are kept when either passes, so `target` can contain sides with
-  `kept` false.
+  two-sided patch are kept when either passes, and the elements of the `keep` parts are
+  kept whatever their flux, so `target` can contain elements with `kept` false.
 - `flux[e]`: the relative flux on element `e` of `source` that determined the
   selection (`NaN` for elements beyond `radius`, which cast no rays); see `enclosure`.
 - `escape`: the fraction of the rays from the point that leave the bounding sphere or
@@ -52,7 +53,8 @@ end
 
 """
     enclosure(target, point = (0, 0, 0); threshold = 0.05, albedo = 0.9, rays = 64,
-              points = 8, point_rays = 4096, radius = Inf, seed = 1) -> Enclosure
+              points = 8, point_rays = 4096, radius = Inf, seed = 1, trim = true,
+              keep = (), obstacles = false) -> Enclosure
     enclosure(components, point; kwargs...)
 
 The elements of `target` that bound the free-space region containing `point` (mm). They
@@ -100,6 +102,38 @@ however weakly, within the bound set by `radius`. The random numbers come from `
 the element index, so the result does not depend on the thread count. An element whose flux
 is within the sampling noise of the threshold can fall either way.
 
+`trim = true` removes the selected surface that lies in contact behind another surface,
+which matters where the parts of an assembly touch. A washer that rests on a hohlraum
+end has a face that is open inside the hole and lies behind the wall beyond it. An
+element across the edge of the hole would otherwise radiate from its hidden portion
+too, and the gathered flux spreads along the gap between the parts by about one element
+per reflection.
+
+A triangle is covered when at least half of its diffuse rays end on an opaque surface
+within a quarter of the element size, which is the square root of the element area. Only
+surfaces within 60° of parallel to the triangle count, so the walls of a corner do not
+cover it. An element whose triangles are all covered is dropped. An element with a
+covered portion is cut along the contact edge: each triangle is divided into as many as
+16, and the element keeps the open sub-triangles. The selection is then repeated without
+the covered surface.
+
+Trimming applies to deep contacts only. Covered elements that share a vertex or cover
+one another across the gap form a contact region, and a region is trimmed when more than
+7/8 of the rays from each triangle of one of its elements end on the covering surface. Two facing strips a few gap
+widths wide, such as the waist faces of two hohlraum halves, therefore stay whole. The
+faces of a gap wider than about a fifth of the element size are not covered. Apertures
+and elements on a `DiskSurface` are not trimmed. `trim = false` selects whole elements
+by their flux only.
+
+`keep` names parts or components whose elements are all kept, whatever their flux, such
+as a backlighter foil outside the cavity that the laser irradiates. With
+`obstacles = true`, the portion of each opaque component that the selection leaves out
+stays in `enc.target` as the obstacle component `<name>/outside` of the same part
+(`Component(...; kind = :obstacle)`). The laser and lines of sight then meet the whole
+assembly, while the radiation model has unknowns for the cavity and the `keep` parts
+only. Laser light that meets an obstacle is the loss `<part>_outside` of
+`component_power`.
+
 Removing elements outside the view of the cavity does not change the radiosity of the
 rest. Removing a surface seen through an opening turns the radiation that it would have
 returned into an escape, which `return_area` estimates against `open_area`; a lower
@@ -111,7 +145,8 @@ x-rays at their thickness, or the point should be placed on the side wanted.
 """
 function enclosure(t::Target, point = (0.0, 0.0, 0.0); threshold::Real = 0.05, albedo::Real = 0.9,
                    rays::Integer = 64, points::Integer = 8, point_rays::Integer = 4096,
-                   radius::Real = Inf, seed::Integer = 1)
+                   radius::Real = Inf, seed::Integer = 1, trim::Bool = true, keep = (),
+                   obstacles::Bool = false)
     rays > 0 && points > 0 && point_rays > 0 ||
         throw(ArgumentError("rays, points and point_rays must be positive"))
     threshold >= 0 || throw(ArgumentError("threshold must not be negative"))
@@ -119,12 +154,44 @@ function enclosure(t::Target, point = (0.0, 0.0, 0.0); threshold::Real = 0.05, a
     p = Vec3(point...)
     R = Float64(radius)
     N = nelements(t)
+    held = falses(N)
+    held[elements(t, (Symbol(n) for n in keep)...)] .= true
+    select(tg) = _select_elements(tg, p, R, Float64(threshold), Float64(albedo), Int(rays), Int(points),
+                                  Int(point_rays), UInt64(seed))
+    sel = select(t)
+    # `src` is the target that the selection ran on, and `from` gives the element of t for
+    # each of its elements.
+    src, from = t, collect(1:N)
+    if trim
+        open, trims = _open_elements(t, sel.kept, held, Int(rays), UInt64(seed))
+        if !all(open) || !isempty(trims)
+            # The selection is repeated without the covered surface, which had passed
+            # flux along the contact gaps to the elements beyond them.
+            src, from = _cut_target(t, open, trims, obstacles)
+            sel = select(src)
+        end
+    end
+    sub, index = _cut_target(src, sel.kept .| held[from], Dict{Int,BitVector}(), obstacles)
+    kept = falses(N)
+    kept[from] = sel.kept
+    flux = [norm(t.elem_centroid[e] - p) <= R ? 0.0 : NaN for e in 1:N]
+    flux[from] = sel.flux
+    return Enclosure(sub, t, p, from[index], kept, flux, sel.escape, sel.open_area, sel.leak_area,
+                     sel.return_area, sel.back_area, sel.back, Int(rays))
+end
+
+# Selects the elements of `t` by the gathered flux, as `enclosure` describes, and returns
+# `(; kept, flux, escape, open_area, leak_area, return_area, back_area, back)` with the
+# meanings of the fields of `Enclosure`.
+function _select_elements(t::Target, p::Vec3, R::Float64, threshold::Float64, albedo::Float64, rays::Int,
+                          points::Int, point_rays::Int, seed::UInt64)
+    N = nelements(t)
     ε = _ray_eps(t)
     cand = Bool[norm(t.elem_centroid[e] - p) <= R for e in 1:N]
     hits = zeros(Int32, rays, N)
     E0 = zeros(N)
-    _cast_elements!(hits, E0, t, cand, p, R, ε, UInt64(seed), points)
-    E = _gather_flux(hits, E0, Float64(albedo), threshold == 0)
+    _cast_elements!(hits, E0, t, cand, p, R, ε, seed, points)
+    E = _gather_flux(hits, E0, albedo, threshold == 0)
     firsts, escape, back = _point_rays(t, p, R, ε, point_rays)
     seen = filter(>(0), firsts)
     Eref = isempty(seen) ? 0.0 : sum(E[e] for e in seen) / length(seen)
@@ -149,9 +216,7 @@ function enclosure(t::Target, point = (0.0, 0.0, 0.0); threshold::Real = 0.05, a
             end
         end
     end
-    sub, index = _cut_target(t, kept)
-    return Enclosure(sub, t, p, index, kept, flux, escape, open_area, leak_area, return_area,
-                     back_area, back, Int(rays))
+    return (; kept, flux, escape, open_area, leak_area, return_area, back_area, back)
 end
 
 enclosure(cs::AbstractVector{<:Component}, point = (0.0, 0.0, 0.0); kwargs...) =
@@ -216,12 +281,7 @@ function _cast_element!(hits, E0, t::Target, e::Int, p::Vec3, R::Float64, ε::Fl
     for r in 1:k
         x, n, s = _element_point(t, e, side, tris, Atot, s)
         s, u3 = _uniform(s); s, u4 = _uniform(s)
-        # cosine-weighted direction, stratified in sin²θ
-        w = (r - 1 + u3) / k
-        st, ct = sqrt(w), sqrt(1 - w)
-        φ = 2π * u4
-        b1, b2 = _ortho_basis(n)
-        d = ct * n + st * (cos(φ) * b1 + sin(φ) * b2)
+        d = _stratified_direction(n, r, k, u3, u4)
         o = x + ε * n
         th, id = closest_hit(t.bvh, o, d, _sphere_exit(o, d, p, R))
         hits[r, e] = id == 0 ? Int32(0) : _side_hit(t, id, d)
@@ -239,6 +299,16 @@ function _cast_element!(hits, E0, t::Target, e::Int, p::Vec3, R::Float64, ε::Fl
     end
     E0[e] = E / npts
     return nothing
+end
+
+# Returns the cosine-weighted direction about the normal `n` for ray `r` of `k`, stratified
+# in sin²θ, from the uniform numbers `u` and `v`.
+@inline function _stratified_direction(n, r, k, u, v)
+    w = (r - 1 + u) / k
+    st, ct = sqrt(w), sqrt(1 - w)
+    φ = 2π * v
+    b1, b2 = _ortho_basis(n)
+    return ct * n + st * (cos(φ) * b1 + sin(φ) * b2)
 end
 
 # Returns the first element side that a ray from p along d (unit) meets within `left`,
@@ -306,15 +376,204 @@ function _gather_flux(hits::Matrix{Int32}, E0::Vector{Float64}, albedo::Float64,
     return E
 end
 
+# Returns the four triangles that the edge midpoints divide the triangle (a, b, c) into,
+# with its orientation. `mid` returns the midpoint of two corners.
+@inline function _split4(a, b, c, mid)
+    ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+    return ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))
+end
+
+# Returns the 16 triangles of two such divisions, in a fixed order.
+@inline function _split16(a, b, c, mid)
+    q = _split4(a, b, c, mid)
+    return (_split4(q[1]..., mid)..., _split4(q[2]..., mid)..., _split4(q[3]..., mid)...,
+            _split4(q[4]..., mid)...)
+end
+
+_midpoint(a::Vec3, b::Vec3) = (a + b) / 2
+
+# Returns two fractions of the `rays` diffuse rays from the triangle (a, b, c), on the side
+# of its normal `n`: the rays that end within the distance `reach` on an opaque surface
+# within 60° of parallel to the triangle, and those that end on such a surface within
+# `4reach`. The walls of a corner, which stand across the triangle, do not count. The
+# first fraction measures the cover of the triangle. It stays below 1 in a contact,
+# because a grazing ray travels farther than `reach` before it crosses the gap. The second
+# fraction measures the depth of the triangle in the contact, since the rays that it
+# misses leave past the contact edge. The triangles that the rays of the first fraction
+# end on are added to `cover`.
+function _covered_fraction(t::Target, a::Vec3, b::Vec3, c::Vec3, n::Vec3, ε::Float64, reach::Float64,
+                           rays::Int, s::UInt64, cover::Vector{Int32})
+    e1, e2 = b - a, c - a
+    near = far = 0
+    for r in 1:rays
+        s, u1 = _uniform(s); s, u2 = _uniform(s); s, u3 = _uniform(s); s, u4 = _uniform(s)
+        q = sqrt(u1)
+        x = a + q * (1 - u2) * e1 + q * u2 * e2
+        τ, id = closest_hit(t.bvh, x + ε * n, _stratified_direction(n, r, rays, u3, u4), 4reach)
+        (id != 0 && abs(dot(t.tri_normal[id], n)) > 0.5) || continue
+        far += 1
+        if τ <= reach
+            near += 1
+            push!(cover, id)
+        end
+    end
+    return near / rays, far / rays
+end
+
+# Finds the selected surface of `t` that lies in contact behind another surface, such as
+# the portion of a washer face behind the wall that the washer rests on. A triangle is
+# covered when at least half of its diffuse rays end on an opaque surface within a
+# quarter of the element size (the square root of the element area), on each radiating
+# side of its patch. The result is `(open, trims)`. `open[e]` is `false` for the elements
+# of `kept` whose triangles are all covered. An element with a covered portion is cut:
+# each triangle is divided into 16, and `trims` contains the mask of the open
+# sub-triangles in the order of `_split16`, keyed by the first triangle of the patch.
+# Apertures, elements of `held`, and elements of components on a `DiskSurface`, whose
+# area comes from the patch outline, are left as they are. So are the patches of a shallow
+# contact, such as two facing strips a few gap widths wide (`_keep_shallow_contacts!`).
+function _open_elements(t::Target, kept::BitVector, held::BitVector, rays::Int, seed::UInt64)
+    ε = _ray_eps(t)
+    fronts = [e for e in 1:nelements(t) if t.elem_side[e] == 1 && !held[e] &&
+              (kept[e] || (b = t.tri_back[first(t.elem_tris[e])]; b > 0 && kept[b])) &&
+              (c = t.components[t.elem_comp[e]]; c.kind === :surface && !(c.surface isa DiskSurface))]
+    out = Vector{Union{Nothing,Bool,BitVector}}(nothing, length(fronts))
+    deep = fill(false, length(fronts))
+    cover = Vector{Vector{Int}}(undef, length(fronts))
+    block = 16
+    _tforeach(cld(length(fronts), block)) do b
+        for i in (b-1)*block+1:min(b * block, length(fronts))
+            out[i], deep[i], cover[i] = _trim_patch(t, fronts[i], ε, rays, seed)
+        end
+    end
+    _keep_shallow_contacts!(out, deep, cover, t, fronts)
+    open = trues(nelements(t))
+    trims = Dict{Int,BitVector}()
+    for (i, f) in enumerate(fronts)
+        o = out[i]
+        o === nothing && continue
+        k = first(t.elem_tris[f])
+        if o === false
+            b = t.tri_back[k]
+            open[f] = false
+            b > 0 && (open[b] = false)
+        else
+            trims[k] = o
+        end
+    end
+    return open, trims
+end
+
+# Resets to open the covered patches of a shallow contact. A contact region is a set of
+# patches with covered surface that are connected, either through a shared vertex or
+# across the contact, where one patch covers the other. The region is deep when one of
+# its patches is `deep`, and only deep regions are trimmed. `out`, `deep`, and `cover` are
+# the outcomes of `_trim_patch` for the front elements `fronts`.
+function _keep_shallow_contacts!(out, deep::Vector{Bool}, cover::Vector{Vector{Int}}, t::Target,
+                                 fronts::Vector{Int})
+    tol = 1e-9 * max(t.scale, 1.0)
+    key(v) = (round(Int, v[1] / tol), round(Int, v[2] / tol), round(Int, v[3] / tol))
+    at = Dict{NTuple{3,Int},Vector{Int}}()
+    corners = Vector{Vector{NTuple{3,Int}}}(undef, length(fronts))
+    across = [Int[] for _ in fronts]
+    index = Dict(f => i for (i, f) in enumerate(fronts))
+    for (i, f) in enumerate(fronts)
+        out[i] === nothing && continue
+        ks = NTuple{3,Int}[]
+        for k in t.elem_tris[f]
+            v0 = t.tri_v0[k]
+            push!(ks, key(v0), key(v0 + t.tri_e1[k]), key(v0 + t.tri_e2[k]))
+        end
+        corners[i] = unique!(ks)
+        for kk in corners[i]
+            push!(get!(Vector{Int}, at, kk), i)
+        end
+        for e in cover[i]
+            j = get(index, e, 0)
+            (j == 0 || out[j] === nothing) && continue
+            push!(across[i], j)
+            push!(across[j], i)
+        end
+    end
+    reached = copy(deep)
+    queue = findall(deep)
+    function reach!(j)
+        reached[j] && return
+        reached[j] = true
+        push!(queue, j)
+    end
+    while !isempty(queue)
+        i = pop!(queue)
+        foreach(reach!, across[i])
+        for kk in corners[i]
+            foreach(reach!, at[kk])
+        end
+    end
+    for i in eachindex(out)
+        reached[i] || (out[i] = nothing)
+    end
+    return out
+end
+
+# Returns the outcome of `_open_elements` for the patch of front element `f`, whether
+# the patch lies deep in a contact, and the front elements of the patches that cover it.
+# The outcome is `nothing` for an open patch, `false` for a covered one, or the mask of
+# its open sub-triangles. A covered patch is deep when more than 7/8 of the rays of each
+# of its triangles end on the covering surface within the element size.
+function _trim_patch(t::Target, f::Int, ε::Float64, rays::Int, seed::UInt64)
+    tris = t.elem_tris[f]
+    two = t.tri_back[first(tris)] > 0
+    reach = sqrt(sum(t.tri_area[k] for k in tris)) / 4
+    stream(k, j) = _splitmix(seed ⊻ (UInt64(k) * 0x9fb21c651e98df25) ⊻ (UInt64(j) * 0xd6e8feb86659fd93))[2]
+    hit = Int32[]
+    # A two-sided patch is covered where both of its sides are.
+    function covered(k, j, a, v, w)
+        n = t.tri_normal[k]
+        x = _covered_fraction(t, a, v, w, n, ε, reach, rays, stream(k, j), hit)
+        two || return x
+        return min.(x, _covered_fraction(t, a, v, w, -n, ε, reach, rays, stream(k, j + 32), hit))
+    end
+    cover() = unique!(Int[t.tri_front[k] for k in hit if t.tri_front[k] > 0])
+    corners(k) = (t.tri_v0[k], t.tri_v0[k] + t.tri_e1[k], t.tri_v0[k] + t.tri_e2[k])
+    # The patch is divided when a triangle is covered in part, so that a contact edge
+    # across large triangles is found too.
+    lo, hi, depth = 1.0, 0.0, 1.0
+    for k in tris
+        t.tri_area[k] > 0 || continue
+        x, y = covered(k, 0, corners(k)...)
+        lo, hi, depth = min(lo, x), max(hi, x), min(depth, y)
+    end
+    hi < 1 / 8 && return nothing, false, Int[]
+    lo > 7 / 8 && return false, true, cover()
+    mask = falses(16 * length(tris))
+    for (i, k) in enumerate(tris)
+        for (j, (a, v, w)) in enumerate(_split16(corners(k)..., _midpoint))
+            mask[16 * (i - 1) + j] = t.tri_area[k] > 0 ? covered(k, j, a, v, w)[1] < 0.5 : true
+        end
+    end
+    all(mask) && return nothing, false, Int[]
+    any(mask) && return mask, false, cover()
+    return false, depth > 7 / 8, cover()
+end
+
 # Returns the components of t cut to the patches with a kept element (both sides of a
-# two-sided patch), and the source element of each element of the result.
-function _cut_target(t::Target, kept)
+# two-sided patch), and the source element of each element of the result. `trims` maps
+# the first triangle of a trimmed patch to the mask of its kept sub-triangles
+# (`_open_elements`). With `obstacles`, the portion of each opaque component left out
+# stays as the obstacle component `<name>/outside` of the same part. Obstacle components
+# of t are kept as they are.
+function _cut_target(t::Target, kept, trims::AbstractDict = Dict{Int,BitVector}(), obstacles::Bool = false)
     comps = Component[]
     off = 0
     keep_elem = falses(nelements(t))
     for c in t.components
         m = c.mesh
+        if c.kind === :obstacle
+            push!(comps, c)
+            off += ntriangles(m)
+            continue
+        end
         keep = falses(npatches(m))
+        cut = false
         for (pi, r) in enumerate(m.patches)
             isempty(r) && continue
             k = first(r) + off
@@ -323,43 +582,107 @@ function _cut_target(t::Target, kept)
             if keep[pi]
                 f > 0 && (keep_elem[f] = true)
                 b > 0 && (keep_elem[b] = true)
+                cut |= haskey(trims, k)
             end
         end
+        if all(keep) && !cut
+            push!(comps, c)
+        else
+            inside, outside = _split_patches(m, keep, trims, off)
+            any(keep) && push!(comps, Component(c.name, inside, c.material; kind = c.kind, two_sided = c.two_sided,
+                                                surface = c.surface, c.part))
+            obstacles && c.kind === :surface && ntriangles(outside) > 0 &&
+                push!(comps, Component(Symbol(c.name, "/outside"), outside, c.material; kind = :obstacle, c.part))
+        end
         off += ntriangles(m)
-        any(keep) || continue
-        mesh = all(keep) ? m : _select_patches(m, keep)
-        push!(comps, Component(c.name, mesh, c.material; kind = c.kind, two_sided = c.two_sided,
-                               surface = c.surface, c.part))
     end
-    return Target(comps; t.visibility), findall(keep_elem)
+    return Target(_merge_obstacles(comps); t.visibility), findall(keep_elem)
 end
 
-# Returns the mesh made of the patches p with keep[p], in order, sharing vertices as
-# before.
-function _select_patches(m::Mesh, keep)
-    out = Mesh()
-    vmap = zeros(Int, length(m.vertices))
-    for (pi, r) in enumerate(m.patches)
-        keep[pi] || continue
-        t0 = length(out.triangles) + 1
-        for k in r
-            push!(out.triangles, map(m.triangles[k]) do vi
-                vmap[vi] == 0 && (push!(out.vertices, m.vertices[vi]); vmap[vi] = length(out.vertices))
-                vmap[vi]
-            end)
+# Returns `comps` with the obstacle components of one name merged into the first of them.
+# A second cut of a component adds to the obstacle that the first cut left.
+function _merge_obstacles(comps::Vector{Component})
+    allunique(c.name for c in comps) && return comps
+    out = Component[]
+    at = Dict{Symbol,Int}()
+    for c in comps
+        i = get(at, c.name, 0)
+        if i == 0
+            push!(out, c)
+            at[c.name] = length(out)
+        else
+            d = out[i]
+            out[i] = Component(d.name, merge_meshes(d.mesh, c.mesh), d.material; kind = :obstacle, d.part)
         end
-        push!(out.patches, t0:length(out.triangles))
     end
     return out
+end
+
+# Returns two meshes cut from `m`: the patches p with keep[p], in order, and the
+# remainder. A kept patch whose first triangle, counted from `off`, has a mask in `trims`
+# contributes its kept sub-triangles to the first mesh and the others to the second.
+# Vertices are shared as before, and the sub-triangles of a patch share their edge
+# midpoints.
+function _split_patches(m::Mesh, keep, trims::AbstractDict, off::Int)
+    inside, outside = Mesh(), Mesh()
+    verts = copy(m.vertices)
+    mids = Dict{NTuple{2,Int},Int}()
+    mid(i, j) = get!(mids, minmax(i, j)) do
+        push!(verts, (verts[i] + verts[j]) / 2)
+        length(verts)
+    end
+    vin, vout = Dict{Int,Int}(), Dict{Int,Int}()
+    function add!(mesh, vmap, tri)
+        push!(mesh.triangles, map(tri) do vi
+            get!(vmap, vi) do
+                push!(mesh.vertices, verts[vi])
+                length(mesh.vertices)
+            end
+        end)
+    end
+    for (pi, r) in enumerate(m.patches)
+        i0, o0 = length(inside.triangles) + 1, length(outside.triangles) + 1
+        mask = keep[pi] && !isempty(r) ? get(trims, first(r) + off, nothing) : nothing
+        if mask === nothing
+            for k in r
+                keep[pi] ? add!(inside, vin, m.triangles[k]) : add!(outside, vout, m.triangles[k])
+            end
+        else
+            # A triangle is divided only as far as its mask requires: it stays whole when
+            # its 16 sub-triangles are on one side, and each quarter stays whole likewise.
+            emit(on, tri) = on ? add!(inside, vin, tri) : add!(outside, vout, tri)
+            for (i, k) in enumerate(r)
+                bits = view(mask, 16 * (i - 1) + 1:16 * i)
+                if all(bits) || !any(bits)
+                    emit(bits[1], m.triangles[k])
+                    continue
+                end
+                for (q, quarter) in enumerate(_split4(m.triangles[k]..., mid))
+                    qb = view(bits, 4 * (q - 1) + 1:4 * q)
+                    if all(qb) || !any(qb)
+                        emit(qb[1], quarter)
+                    else
+                        for (j, tri) in enumerate(_split4(quarter..., mid))
+                            emit(qb[j], tri)
+                        end
+                    end
+                end
+            end
+        end
+        length(inside.triangles) >= i0 && push!(inside.patches, i0:length(inside.triangles))
+        length(outside.triangles) >= o0 && push!(outside.patches, o0:length(outside.triangles))
+    end
+    return inside, outside
 end
 
 function Base.show(io::IO, ::MIME"text/plain", enc::Enclosure)
     t = enc.source
     nk = count(enc.kept)
     split = any(c -> c.part !== c.name, t.components)
+    radiating = [c for c in enc.target.components if c.kind !== :obstacle]
     println(io, "Enclosure of ", Tuple(enc.point), ": ", nelements(enc.target), " of ", nelements(t),
             " elements (", nk, " selected), ",
-            split ? length(parts(enc.target)) : length(enc.target.components), " of ",
+            split ? length(unique(c.part for c in radiating)) : length(radiating), " of ",
             split ? length(parts(t)) : length(t.components), split ? " parts" : " components")
     @printf(io, "  escape %.4f of the rays from the point; open area %.4g mm², leak area %.4g mm² (returning %.3g mm²), back sides %.4g mm² (%d rays per element)\n",
             enc.escape, enc.open_area, enc.leak_area, enc.return_area, enc.back_area, enc.rays)
@@ -407,7 +730,8 @@ sides when `two_sided`), through these steps:
    into elements ([`coarsen_mesh`](@ref)). At most one of them may be given. Only the
    kept facets are divided, which is much cheaper when most of an assembly lies outside
    the cavity. With `inside`, the selection is then repeated on the elements, and an
-   element that straddles the edge of the lit region averages its flux over its area.
+   element across the edge of a contact between parts is cut to its open portion (`trim`
+   of [`enclosure`](@ref)).
 4. `fit` splits each remeshed part into its cylinders, cones, spheres and the rest. It
    is on by default when `remesh` is given, and it may also be a named tuple of keywords
    of [`curved_components`](@ref) and [`fit_surfaces`](@ref). An example is
@@ -475,8 +799,11 @@ function cad_target(parts; orient::Bool = true, toward = (0.0, 0.0, 0.0), inside
     end
     isempty(comps) && throw(ArgumentError("no parts given"))
     select = inside !== nothing
+    (haskey(enclosure_kw, :keep) || haskey(enclosure_kw, :obstacles)) &&
+        throw(ArgumentError("enclosure_kw takes no `keep` or `obstacles`: call `enclosure` on the target for those"))
     if select
-        enc = enclosure(comps, inside; enclosure_kw...)
+        # CAD facets are kept whole here: the fits need their vertices on the true surfaces.
+        enc = enclosure(comps, inside; enclosure_kw..., trim = false)
         comps, cad = enc.target.components, cad[_survivors(enc)]
     end
     facets = [c.mesh for c in comps]     # the kept CAD facets, the reference for the fits

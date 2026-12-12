@@ -50,14 +50,23 @@ end
     enc = enclosure(t)                     # from the capsule center
     names(tt) = Set(c.name for c in tt.components)
     @test names(enc.target) == Set([:inner, :cap_in, :rim, :capsule, :shield, :well, :well_out])
-    # every element of the kept components, both sides of the shield, nothing else
-    for c in enc.target.components
-        i = component_index(t, c.name)
-        @test all(enc.kept[t.comp_elems[i]])
-        @test npatches(c.mesh) == npatches(t.components[i].mesh)
-    end
+    # Every element of the kept components is kept, with both sides of the shield. The
+    # one exception is the outer bottom face of the well box, which rests on the cap
+    # 10 µm away and is covered.
+    whole = [c for c in enc.target.components if c.name !== :well_out]
+    at = [component_index(t, c.name) for c in whole]
+    @test all(i -> all(enc.kept[t.comp_elems[i]]), at)
+    @test all(npatches(c.mesh) == npatches(t.components[i].mesh) for (c, i) in zip(whole, at))
+    wo = t.comp_elems[component_index(t, :well_out)]
+    @test enc.kept[wo] == [t.elem_normal[e][3] > -0.5 for e in wo]
     @test count(enc.kept) == nelements(enc.target)
-    @test enc.target.elem_centroid == t.elem_centroid[enc.index]
+    # The cap elements under the box lose its 0.2 mm × 0.2 mm footprint, to the size of a
+    # sub-triangle, and every other element is unchanged.
+    cut = [i for i in 1:nelements(enc.target) if enc.target.elem_area[i] < (1 - 1e-9) * t.elem_area[enc.index[i]]]
+    @test !isempty(cut) && all(i -> enc.target.components[enc.target.elem_comp[i]].name === :cap_in, cut)
+    @test sum(t.elem_area[enc.index[i]] - enc.target.elem_area[i] for i in cut) ≈ 0.04 rtol = 0.25
+    same = setdiff(1:nelements(enc.target), cut)
+    @test enc.target.elem_centroid[same] == t.elem_centroid[enc.index[same]]
     @test enc.target.elem_normal == t.elem_normal[enc.index]
     shield = t.comp_elems[component_index(t, :shield)]
     @test any(e -> t.elem_normal[e][3] < 0, shield) && any(e -> t.elem_normal[e][3] > 0, shield)
@@ -97,20 +106,26 @@ end
     # a point in nothing
     @test_throws ArgumentError enclosure(t, (0.0, 0.0, 50.0); radius = 5.0)
 
-    # Elements that the cavity cannot see do not exchange radiation with it, so the kept
-    # target reproduces the capsule flux of the full target. Without the mount the agreement
-    # is within round-off. The mount face returns the little the hole sends it (leak area).
+    # Elements that the cavity cannot see do not exchange radiation with it, so the target
+    # kept by flux alone reproduces the capsule flux of the full target. Without the mount
+    # the agreement is within round-off. The mount face returns the little the hole sends
+    # it (leak area). The trimmed target also lacks the faces in the contact gap under the
+    # well box, which changes the capsule flux by less than 10⁻³.
     P = zeros(nelements(t))
     P[t.comp_elems[component_index(t, :inner)]] .= 1.0
     cap(sol, tt) = sum(sol.H[e] * tt.elem_area[e] for e in elements(tt, :capsule)) / sum(tt.elem_area[elements(tt, :capsule)])
     full = solve(RadiationModel(t), P)
-    sub = solve(RadiationModel(enc.target), P[enc.index])
+    byflux = enclosure(t; trim = false)
+    @test count(byflux.kept) == count(enc.kept) + 1 && byflux.target.elem_area == t.elem_area[byflux.index]
+    sub = solve(RadiationModel(byflux.target), P[byflux.index])
     tn = thick_hohlraum(mount = false)
     nomount = solve(RadiationModel(tn), P[1:nelements(tn)])
-    @test cap(sub, enc.target) ≈ cap(nomount, tn) rtol = 1e-10
-    @test sub.H ≈ nomount.H[enc.index] rtol = 1e-10
-    δ = cap(full, t) / cap(sub, enc.target) - 1
+    @test cap(sub, byflux.target) ≈ cap(nomount, tn) rtol = 1e-10
+    @test sub.H ≈ nomount.H[byflux.index] rtol = 1e-10
+    δ = cap(full, t) / cap(sub, byflux.target) - 1
     @test 0 < δ < 1e-3
+    trimmed = solve(RadiationModel(enc.target), P[enc.index])
+    @test cap(trimmed, enc.target) ≈ cap(sub, byflux.target) rtol = 1e-3
     # all of the leak goes to the mount face (the only dropped element the cavity sees),
     # which would return 0.9 × its flux of it: little against the open holes
     @test enc.leak_area > 0
@@ -140,6 +155,94 @@ end
     # not have a curved region, so the result is the same as flat.
     tf = visrad_target(ws; select = mesh_only, orient = true, remesh = 0.3, inside = q, fit = false)
     @test [c.name for c in tf.components] == [c.name for c in tr.components] && tf.elem_area == tr.elem_area
+end
+
+# The thick-walled hohlraum with a washer on its top end, 10 µm above the outer cap, and a
+# two-sided foil beside it, out of view of its holes. The washer hole (radius 0.6) is
+# smaller than the hole of the end wall (radius 1), so the lower washer face is open
+# inside r = 1 and lies behind the cap beyond it.
+function washer_hohlraum(; gap = 0.01, r1 = 0.6, r2 = 2.0)
+    cs = [c for c in thick_hohlraum(mount = false).components if !(c.name in (:well, :well_out))]
+    z = 4.3 + gap
+    washer = merge_meshes(annulus_mesh(r1, r2, z; nr = 2, nphi = 24, up = false),
+                          annulus_mesh(r1, r2, z + 0.2; nr = 2, nphi = 24, up = true),
+                          cylinder_mesh(r1, z, z + 0.2; nz = 1, nphi = 24, inward = true),
+                          cylinder_mesh(r2, z, z + 0.2; nz = 1, nphi = 24, inward = false))
+    foil = translate(rectangle_mesh(2.0, 2.0; nu = 4, nv = 4), Vec3(5.0, 0.0, 0.0))
+    return Target([cs; Component(:washer, washer, gold()); Component(:foil, foil, gold(); two_sided = true)])
+end
+
+@testset "enclosure: contact trimming, kept parts and obstacles" begin
+    t = washer_hohlraum()
+    lip = π * (1.0^2 - 0.6^2)                       # the open area of the lower washer face
+    lower(tg) = [e for e in elements(tg, :washer) if tg.elem_normal[e][3] < -0.5]
+    corners(tg, e) = (v for k in tg.elem_tris[e] for v in (tg.tri_v0[k], tg.tri_v0[k] + tg.tri_e1[k],
+                                                           tg.tri_v0[k] + tg.tri_e2[k]))
+    # By flux alone, whole elements of the washer face and of the cap under it are selected
+    # far into the contact gap.
+    byflux = enclosure(t; trim = false)
+    @test sum(byflux.target.elem_area[lower(byflux.target)]) > 2lip
+    @test !isempty(elements(byflux.target, :cap_out))
+    # The trimmed face ends at the edge of the hole, to the size of a sub-triangle, and
+    # the cap under the washer is not selected.
+    enc = enclosure(t)
+    tg = enc.target
+    @test sum(tg.elem_area[lower(tg)]) ≈ lip rtol = 0.15
+    @test maximum(hypot(v[1], v[2]) for e in lower(tg) for v in corners(tg, e)) < 1.1
+    @test isempty(intersect((:cap_out, :foil), [c.name for c in tg.components]))
+    @test enclosure(t).target.elem_area == tg.elem_area              # deterministic
+    # A shallow contact stays whole. A washer face that extends 0.1 mm over the cap, 40 µm
+    # away from it, is nowhere deep in the contact, so trimming changes nothing.
+    ts = washer_hohlraum(; gap = 0.04, r1 = 0.9, r2 = 1.1)
+    shallow = enclosure(ts)
+    @test shallow.kept == enclosure(ts; trim = false).kept
+    @test shallow.target.elem_area == ts.elem_area[shallow.index]
+    # `keep` adds the foil whole. Its elements are not part of the selection.
+    held = enclosure(t; keep = (:foil,))
+    foil = elements(t, :foil)
+    @test !any(held.kept[foil]) && held.kept == enc.kept
+    @test issubset(foil, held.index) && nelements(held.target) == nelements(tg) + length(foil)
+    @test held.target.elem_area[elements(held.target, :foil)] == t.elem_area[foil]
+    # With obstacles, the surface left out stays as geometry without elements.
+    obs = enclosure(t; keep = (:foil,), obstacles = true)
+    to = obs.target
+    @test obs.kept == held.kept && to.elem_centroid == held.target.elem_centroid
+    out = [c for c in to.components if c.kind === :obstacle]
+    @test Set(c.name for c in out) == Set(Symbol(n, "/outside") for n in (:outer, :cap_out, :washer))
+    @test all(c -> isempty(to.comp_elems[component_index(to, c.name)]), out)
+    @test Set(parts(to)) == Set(parts(t)) && isempty(elements(to, :outer))
+    @test sum(to.tri_area) ≈ sum(t.tri_area) rtol = 1e-12
+    @test !Briareus.visible(to, Vec3(0.0, 0.0, 0.0), Vec3(4.0, 0.0, 0.0))    # through the outer wall
+    @test Briareus.visible(held.target, Vec3(2.15, 0.0, 0.0), Vec3(4.0, 0.0, 0.0))
+    # Laser light that meets an obstacle is the loss of its part, and the kept foil
+    # absorbs as in the whole target.
+    sp = SuperGaussianSpot(0.2; order = 2.0)
+    beams = [Beam("top"; theta = 0, phi = 0, power = 2.0, spot = sp, fnumber = 8.0, aim = (1.5, 0.0, 4.51)),
+             Beam("side"; theta = 0, phi = 0, power = 3.0, spot = sp, fnumber = 8.0, aim = (5.0, 0.0, 0.0))]
+    power(tt) = component_power(deposit(DepositionOperator(tt, beams), beams), tt)
+    full, cut = power(t), power(to)
+    @test full[:washer] ≈ 2.0 rtol = 1e-3
+    # The quadrature of a loss on an unmodeled side is coarser than that of an element.
+    @test cut[:washer_outside] ≈ full[:washer] rtol = 5e-3
+    # The trimmed washer face is divided at edge midpoints against undivided neighbors.
+    # Those seams are closed, so the open boundary is that of the whole target.
+    rims(tt) = count(!=(0), Briareus._open_boundary(tt)[1])
+    @test length(to.tri_area) > length(t.tri_area) && rims(to) == rims(t) > 0
+    @test cut[:foil] ≈ full[:foil] rtol = 1e-6
+    @test cut[:foil] ≈ 3.0 rtol = 1e-3
+    # The radiation model of the cut target has unknowns for the elements only.
+    m = RadiationModel(to)
+    @test size(m.F) == (nelements(to), nelements(to))
+    # A line of sight from the side first meets the outer wall, an element of the whole
+    # target and an obstacle of the cut one. An image takes `blocked` there, which is the
+    # background value by default.
+    cam = OrthoCamera((-1.0, 0.0, 0.0); up = (0.0, 0.0, 1.0), center = (0.0, 0.0, 0.0), width = 1.0, nx = 4)
+    @test all(==(1.0), render(t, ones(nelements(t)), cam))
+    @test all(==(0.0), render(to, ones(nelements(to)), cam; blocked = 0.0))
+    @test all(isnan, render(to, ones(nelements(to)), cam))
+    @test_throws ArgumentError Component(:x, t.components[1].mesh, gold(); kind = :obstacle, two_sided = true)
+    @test_throws ArgumentError cad_target([:a => t.components[1].mesh]; inside = (0, 0, 0),
+                                          enclosure_kw = (; obstacles = true))
 end
 
 @testset "suggested roles of CAD parts" begin

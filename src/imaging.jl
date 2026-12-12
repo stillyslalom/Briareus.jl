@@ -30,24 +30,32 @@ function OrthoCamera(direction; up = Vec3(0, 0, 1), center = zero(Vec3), width,
 end
 
 """
-    render(target, values, camera; background = NaN, transmission = nothing) -> Matrix
+    render(target, values, camera; background = NaN, blocked = background,
+           transmission = nothing) -> Matrix
 
 Image of a per-element field. Each pixel shows `values[e]` for the element first met
 along its line of sight, or `background` where there is none; apertures are
 transparent. Row 1 is the top of the image. Pass `radiance(sol)` for an x-ray image or
 `laser_flux(dep, target)` for a deposition map.
 
+`blocked` is the value of a pixel whose line of sight first meets a surface side
+without an element: the back of a one-sided surface, or an obstacle
+(`Component(...; kind = :obstacle)`). Such a surface emits nothing and hides the surfaces
+behind it, so `blocked = 0` renders it dark in an x-ray image. The default does not
+distinguish it from the background.
+
 `transmission` is a per-element open fraction, the `transmission` of a
 `RadiationSolution`. With it, a pixel seen through the closing lip of an entrance hole
 (an aperture with a `GapClosure` or `LipClosure` albedo) is weighted by the open
 fraction of the lip element that its line of sight crosses, as in [`DanteView`](@ref).
 """
-function render(t::Target, values::AbstractVector, cam::OrthoCamera; background = NaN,
+function render(t::Target, values::AbstractVector, cam::OrthoCamera; background = NaN, blocked = background,
                 transmission::Union{Nothing,AbstractVector} = nothing)
     elems, lips = _first_elements(t, cam, transmission !== nothing)
     img = fill(Float64(background), cam.ny, cam.nx)
     for j in 1:cam.nx, i in 1:cam.ny
         e = elems[i, j]
+        e < 0 && (img[i, j] = Float64(blocked))
         e > 0 || continue
         v = Float64(ForwardDiff.value(values[e]))
         l = lips[i, j]
@@ -56,9 +64,11 @@ function render(t::Target, values::AbstractVector, cam::OrthoCamera; background 
     return img
 end
 
-# Returns the first element met along the line of sight of each pixel of `cam` (0 for
-# none). With `with_lips` it also returns the closing-lip element that the line of sight
-# crosses before that element (0 for none); otherwise that matrix is all zero.
+# Returns the first element met along the line of sight of each pixel of `cam`. The value
+# is 0 when the line of sight meets no surface, and -1 when it first meets a surface side
+# without an element. With `with_lips` it also returns the closing-lip element that the
+# line of sight crosses before that element (0 for none); otherwise that matrix is all
+# zero.
 function _first_elements(t::Target, cam::OrthoCamera, with_lips::Bool)
     elems, lips = zeros(Int32, cam.ny, cam.nx), zeros(Int32, cam.ny, cam.nx)
     far = 4 * (t.scale + norm(cam.center)) + 1
@@ -71,7 +81,7 @@ function _first_elements(t::Target, cam::OrthoCamera, with_lips::Bool)
             th, tri = closest_hit(t.bvh, o, cam.dir)
             tri == 0 && continue
             e = dot(cam.dir, t.tri_normal[tri]) < 0 ? t.tri_front[tri] : t.tri_back[tri]
-            e > 0 || continue
+            e > 0 || (elems[i, j] = -1; continue)
             elems[i, j] = e
             isempty(ltris.ids) || (lips[i, j] = _first_lip(t, ltris, o, cam.dir, th))
         end
