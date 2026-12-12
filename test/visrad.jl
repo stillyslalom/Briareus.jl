@@ -646,8 +646,12 @@ end
     m = msg(() -> visrad_target(ws))
     @test occursin("Cyl_Hohlraum_0", m) && occursin("Length 1 value", m)
     # A malformed or missing position and a missing albedo are refused on reading.
-    m = msg(() -> read_visrad_workspace(edit(rekey("Marker", "Position 2", "abc"))))
-    @test occursin("Marker", m) && occursin("Position 2", m) && occursin("abc", m)
+    m = msg(() -> read_visrad_workspace(edit(rekey("Rectangle_0", "Position 2", "abc"))))
+    @test occursin("Rectangle_0", m) && occursin("Position 2", m) && occursin("abc", m)
+    # The marker is excluded from VisRad's calculations, so it is skipped with a warning.
+    wm = @test_logs (:warn, r"Marker is not imported.*Position 2.*abc") match_mode = :any read_visrad_workspace(
+        edit(rekey("Marker", "Position 2", "abc")))
+    @test !any(o -> o.name == "Marker", wm.objects) && any(o -> o.name == "Rectangle_0", wm.objects)
     m = msg(() -> read_visrad_workspace(edit(rekey("CAD_0", "Position 1", nothing))))
     @test occursin("CAD_0", m) && occursin("Position 1", m)
     @test occursin("Albedo value", msg(() -> read_visrad_workspace(edit(rekey("Rectangle_0", "Albedo value", nothing)))))
@@ -662,6 +666,67 @@ end
     r, r0 = ws.objects[1], ws0.objects[1]
     @test r.color == (0.7, 0.5, 0.0) && r.visible && r.position == r0.position
     @test visrad_target(ws).elem_normal == visrad_target(ws0).elem_normal
+end
+
+@testset "workspace (.vrw): cylinders, disks, and key points" begin
+    # Object blocks as the readers pass them on, with made-up values. Lengths are in cm in
+    # a block and in mm in the components.
+    function block(name, type; lengths = zeros(6), pts = (0, 0, 0), pos = (0, 0, 0), angles = (0, 0, 0), key = 0,
+                   ref = "Target Chamber", flip = 0, include = 1)
+        p = Dict{String,String}("Object type" => string(type), "Normals in/out" => string(flip),
+                                "Reference coord. system name" => ref, "Set position of ID" => string(key),
+                                "Coord. sys. geometry type" => "0", "Tilt angle" => string(angles[1]),
+                                "Rotation angle" => string(angles[2]), "Spin angle" => string(angles[3]),
+                                "Albedo value" => "0.7", "Xray conv. effic. value" => "0.6",
+                                "Laser reflectivity value" => "0", "Include in radiosity calc." => string(include),
+                                "Include in dir laser dep calc." => string(include))
+        for k in 1:6
+            p["Length $k value"] = string(lengths[k])
+        end
+        for k in 1:3
+            p["Number of mesh pts $k"] = string(pts[k])
+            p["Position $k"] = string(pos[k])
+        end
+        return (; name, params = p, nodes = Briareus.Vec3[], faces = Vector{Int}[])
+    end
+    objects(blocks...) = Briareus._vrw_build_objects(collect(blocks), Dict{String,String}())
+    part(blk) = only(visrad_component(only(objects(blk))))
+    span(c, k) = extrema(v[k] for v in c.mesh.vertices)
+    msg(f) = try f(); "" catch e; e isa ArgumentError ? e.msg : rethrow() end
+
+    # A tube along +x, 1 mm in radius and 2 mm long, positioned at x = 3.2 mm by its
+    # centroid, its top (the +z end of the object), or its bottom.
+    tube(key) = part(block("Tube", 2; lengths = [0.1, 0.2, 0, 360, 0, 0], pts = (11, 12, 3), pos = (0.32, 0, 0),
+                           angles = (90, 0, 0), key))
+    @test all(span(tube(0), 1) .≈ (2.2, 4.2)) && all(span(tube(1), 1) .≈ (1.2, 3.2)) &&
+          all(span(tube(2), 1) .≈ (3.2, 5.2))
+    t = Target(tube(2))
+    @test nelements(t) == 10 * 12 && tube(2).surface isa CylinderSurface
+    @test all(v -> hypot(v[2], v[3]) ≈ 1.0, tube(2).mesh.vertices)
+    @test all(e -> t.elem_normal[e][2] * t.elem_centroid[e][2] + t.elem_normal[e][3] * t.elem_centroid[e][3] > 0,
+              1:nelements(t))                                                # outward
+    # A band of 320° with flipped normals: mesh points 2 counts the azimuthal nodes.
+    band = part(block("Band", 2; lengths = [0.9, 0.1, 0, 320, 0, 0], pts = (3, 9, 3), flip = 1))
+    t = Target(band)
+    φ = [mod(atand(c[2], c[1]), 360) for c in t.elem_centroid]
+    @test nelements(t) == 2 * 8 && all(span(band, 3) .≈ (-0.5, 0.5)) && maximum(φ) ≈ 300 && minimum(φ) ≈ 20
+    @test all(e -> t.elem_normal[e][1] * t.elem_centroid[e][1] + t.elem_normal[e][2] * t.elem_centroid[e][2] < 0,
+              1:nelements(t))                                                # inward
+    # A washer in the object's x-y plane facing +z, or -z with flipped normals.
+    washer(flip) = part(block("Washer", 3; lengths = [0.5, 0.2, 0, 360, 180, 0], pts = (4, 12, 0), pos = (0, 0, 0.3), flip))
+    t = Target(washer(0))
+    @test nelements(t) == 3 * 12 && all(n -> n[3] ≈ 1, t.elem_normal) && all(span(washer(0), 3) .≈ (3.0, 3.0))
+    @test sum(t.elem_area) ≈ π * (5^2 - 2^2) && all(n -> n[3] ≈ -1, Target(washer(1)).elem_normal)
+    @test occursin("partial disks", msg(() -> part(block("Sector", 3; lengths = [0.5, 0, 0, 90, 180, 0], pts = (4, 12, 0)))))
+    @test occursin("azimuthal limits", msg(() -> part(block("Arc", 2; lengths = [0.5, 0.1, 90, 90, 0, 0], pts = (4, 12, 0)))))
+
+    # An object placed by a key point or in a frame that is not read is refused when VisRad
+    # includes it in its calculations and skipped with a warning otherwise.
+    corner(include) = block("Plate", 4; lengths = [0.4, 0.4, 0, 360, 180, 0], pts = (10, 10, 0), key = 3, include)
+    marker(include) = block("Marker", 2; lengths = [0.01, 0.1, 0, 360, 0, 0], pts = (11, 12, 3), ref = "P   0 -   0", include)
+    @test occursin("key point", msg(() -> objects(corner(1)))) && occursin("reference coordinate system", msg(() -> objects(marker(1))))
+    kept = @test_logs (:warn, r"Plate is not imported") (:warn, r"Marker is not imported") objects(corner(0), marker(0), block("Disk", 3; lengths = [0.5, 0, 0, 360, 180, 0], pts = (4, 12, 0)))
+    @test [o.name for o in kept] == ["Disk"] && only(kept).kind === :disk
 end
 
 @testset "workspace results: element tables, radiosity and modes" begin

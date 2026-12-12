@@ -670,6 +670,27 @@ test fixture rebuilds the layout from rows copied from these files.
   same page). 1 = sphere (Length 1 = radius, Lengths 2–5 = 0, 360, 0, 180 angular
   limits), 4 = rectangle (Length 1 × 2), 5 = cylindrical hohlraum (Length 1 = radius,
   2 = length, 3 = LEH radius) are inferred from parameters. **M**
+- **Cylinders and disks (2026-12-11).** A third real workspace has cylinder and disk
+  primitives. Type 2 is read as a cylinder and type 3 as a disk, from their parameters.
+  For a cylinder, Length 1 is the radius, Length 2 is the length along the object's z
+  axis, and Lengths 3 and 4 are the azimuthal limits in degrees. The limits are 0 and
+  360 for a full turn, and a section has a smaller span. For a disk, Length 1 is the outer
+  radius and Length 2 is the inner radius, with limits of 0 and 360 on every disk seen. A
+  partial disk is rejected. **M**
+- **Cylinder and disk grids.** Mesh points 1 are read as axial nodes on a cylinder and
+  radial nodes on a disk. Mesh points 2 are read as azimuthal elements for a full turn
+  and as azimuthal nodes for a section, by analogy with the hohlraum grid. No element
+  table was compared for these two kinds. **L**
+- **Key points.** `Set position of ID` selects the object point that `Position` places,
+  and 0 is the centroid. The manual lists Centroid, Top, and Bottom for a cylinder
+  (VR/grid/set_object_position.html), and the file values 1 and 2 are read as the top
+  and the bottom. The manual does not state which end is the top. The +z end is used,
+  since tubes positioned by their bottom at a hohlraum wall then extend outward. Other
+  key points are rejected. **M**
+- **Excluded objects.** An object that VisRad excludes from the radiosity and laser
+  calculations is skipped with a warning when its placement cannot be read, as for a
+  marker whose reference frame is a diagnostic port. An included object with such a placement
+  is an error.
 - **Primitive grids** from VisRad's element counts (Power Source table): a rectangle with
   10 × 10 mesh points has 81 elements; a hohlraum with (11, 12, 4) has 216 = 10 × 12
   wall + 2 × 3 × 12 end cap (albedo 0.7) + 2 × 12 LEH (albedo 0, indices 192–215).

@@ -15,8 +15,8 @@
 One target component of a VisRad workspace, as read by `read_visrad_workspace`.
 
 Fields: `name`; VisRad's object `type` code and the `kind` Briareus recognizes
-(`:mesh` for CAD/generalized meshes, `:sphere`, `:rectangle`, `:cylindrical_hohlraum`,
-`:other`); the `folder` path in VisRad's component tree (`""` at the top); `params`,
+(`:mesh` for CAD/generalized meshes, `:sphere`, `:cylinder`, `:disk`, `:rectangle`,
+`:cylindrical_hohlraum`, `:other`); the `folder` path in VisRad's component tree (`""` at the top); `params`,
 every `key = value` line of the object verbatim; `rotation` and `position` (mm), the
 object frame in the target-chamber frame (`x_chamber = rotation * x_object +
 position`); `mesh`, the surface in the chamber frame (mm) for meshes (one patch per
@@ -72,13 +72,28 @@ function Base.show(io::IO, ws::VisRadWorkspace)
           count(b -> _vr_v(b.power) > 0, ws.beams), " on)")
 end
 
-# VisRad object type codes seen in workspaces. Meanings of 1, 4 and 5 are inferred from
+# VisRad object type codes seen in workspaces. Meanings of 1 to 5 are inferred from
 # their parameters and element counts (*assumption* for the code itself); 13 is an
 # explicit node/connectivity mesh. 11 is the small invisible "reference cone" VisRad
 # creates for a multi-shape STEP import, and the shapes are placed in its reference frame
 # (VR/grid/import_export_cad_files.html); it is not meshed.
-const _VRW_KINDS = Dict(1 => :sphere, 4 => :rectangle, 5 => :cylindrical_hohlraum, 11 => :cone,
-                        13 => :mesh)
+const _VRW_KINDS = Dict(1 => :sphere, 2 => :cylinder, 3 => :disk, 4 => :rectangle, 5 => :cylindrical_hohlraum,
+                        11 => :cone, 13 => :mesh)
+
+# Return the offset (mm, object frame) from the key point of VisRad object `name` that
+# its position refers to, to the object's centroid. VisRad positions a cylinder by its
+# centroid, top, or bottom (VR/grid/set_object_position.html), stored as 0, 1, or 2. The
+# top is the `+z` end of the cylinder: tubes positioned by their bottom at a hohlraum wall
+# then extend outward (*assumption* for the stored codes and the end names).
+function _vrw_key_offset(p, name)
+    id = _vrw_int(p, "Set position of ID", name, 0)
+    id == 0 && return zero(Vec3)
+    kind = get(_VRW_KINDS, _vrw_int(p, "Object type", name, -1), :other)
+    (kind === :cylinder && id in (1, 2)) ||
+        throw(ArgumentError("VisRad object $name is positioned by a key point other than its centroid (not supported)"))
+    half = 5 * _vrw_float(p, "Length 2 value", name)                # half the length, mm
+    return Vec3(0, 0, id == 1 ? -half : half)
+end
 
 # ---------------------------------------------------------------------------------------
 # Text scanning
@@ -273,6 +288,32 @@ function _vrw_primitive(kind, name, p, mat; h = nothing)
                                   surface = DiskSurface(center = (0, 0, -z))))
         end
         return comps
+    elseif kind === :cylinder
+        # Length 1 = radius, Length 2 = length, and Lengths 3 and 4 = the azimuthal limits
+        # in degrees (*assumption*). Mesh points 1 = axial nodes, and mesh points 2 =
+        # azimuthal elements of a full turn or azimuthal nodes of a section. The normals
+        # point outward by default.
+        R, H = L(1), L(2)
+        a, b = _vrw_float(p, "Length 3 value", name), _vrw_float(p, "Length 4 value", name)
+        0 < b - a <= 360 || throw(ArgumentError("VisRad cylinder $name: the azimuthal limits $a and $b degrees are not usable"))
+        full = b - a == 360
+        arc = R * deg2rad(b - a)
+        nz = h === nothing ? max(1, N(1) - 1) : cells(H)
+        nphi = h === nothing ? (full ? max(3, N(2)) : max(1, N(2) - 1)) : max(full ? 8 : 1, cells(arc))
+        m = cylinder_mesh(R, -H / 2, H / 2; nz, nphi, inward = flip, phi0 = deg2rad(a), span = deg2rad(b - a))
+        return [Component(name, m, mat; surface = CylinderSurface(R))]
+    elseif kind === :disk
+        # Length 1 = outer radius and Length 2 = inner radius (*assumption*), in the
+        # object's x-y plane with the normal along +z (VR/grid/specifying_orient_angles.html).
+        # Mesh points 1 = radial nodes, and mesh points 2 = azimuthal elements.
+        R, r = L(1), L(2)
+        (_vrw_float(p, "Length 3 value", name), _vrw_float(p, "Length 4 value", name)) == (0.0, 360.0) ||
+            throw(ArgumentError("VisRad disk $name: partial disks are not supported"))
+        0 <= r < R || throw(ArgumentError("VisRad disk $name: the inner radius $r mm is not below the outer radius $R mm"))
+        nr = h === nothing ? max(1, N(1) - 1) : cells(R - r)
+        nphi = h === nothing ? max(3, N(2)) : max(8, cells(2π * R))
+        m = annulus_mesh(r, R, 0.0; nr, nphi, up = !flip)
+        return [Component(name, m, mat; surface = DiskSurface())]
     end
     return Component[]
 end
@@ -305,22 +346,32 @@ function _vrw_build_objects(blocks, folders)
         haskey(frames, name) && return frames[name]
         depth > length(blocks) && throw(ArgumentError("cyclic VisRad reference frames at $name"))
         p = byname[name].params
-        _vrw_int(p, "Set position of ID", name, 0) == 0 ||
-            throw(ArgumentError("VisRad object $name is positioned by a key point other than its centroid (not supported)"))
+        offset = _vrw_key_offset(p, name)
         ref = get(p, "Reference coord. system name", "Target Chamber")
         R0, t0 = _vrw_frame_of(ref, n -> haskey(byname, n) ? frame(n, depth + 1) : nothing)
         x = _vrw_point(_vrw_int(p, "Coord. sys. geometry type", name), _vrw_float(p, "Position 1", name),
                        _vrw_float(p, "Position 2", name), _vrw_float(p, "Position 3", name))
         R = euler_rotation(_vrw_float(p, "Tilt angle", name), _vrw_float(p, "Rotation angle", name),
                            _vrw_float(p, "Spin angle", name))
-        return frames[name] = (R0 * R, R0 * x + t0)
+        return frames[name] = (R0 * R, R0 * (x + R * offset) + t0)
     end
     objs = VisRadObject[]
     for blk in blocks
         p = blk.params
         type = _vrw_int(p, "Object type", blk.name, -1)
         kind = get(_VRW_KINDS, type, :other)
-        R, t = frame(blk.name)
+        placed = try
+            frame(blk.name)
+        catch err
+            err isa ArgumentError || rethrow()
+            # An object that VisRad leaves out of its calculations, such as a line-of-sight
+            # marker in a diagnostic port frame, is skipped when its placement is not read.
+            (_vrw_int(p, "Include in radiosity calc.", blk.name, 0) != 0 ||
+             _vrw_int(p, "Include in dir laser dep calc.", blk.name, 0) != 0) && rethrow()
+            @warn "VisRad object $(blk.name) is not imported: $(err.msg)"
+            continue
+        end
+        R, t = placed
         mesh = nothing
         if kind === :mesh
             # The nodes are in the object frame (cm), centered on its centroid. The
@@ -558,8 +609,8 @@ resolved to the target-chamber frame. Build a Briareus target from the component
 `visrad_target`.
 
 **Components** become `VisRadObject`s. CAD meshes keep VisRad's surface elements as
-patches (one per triangle). Spheres, rectangles and cylindrical hohlraums are meshed on
-VisRad's grid when converted by `visrad_target`. Objects are placed by VisRad's
+patches (one per triangle). Spheres, cylinders, disks, rectangles, and cylindrical
+hohlraums are meshed on VisRad's grid when converted by `visrad_target`. Objects are placed by VisRad's
 orientation angles and position (`VR/grid/specifying_orient_angles.html`), relative to the
 chamber or to another component. The parameters that set the geometry and material of
 an object (its position, coordinate type and orientation angles, the lengths and mesh
@@ -674,7 +725,9 @@ the curved walls as it does for a primitive hohlraum. The pieces, `<name>/cyl1`,
 reports use (see `cad_target`); `fit = false` keeps one flat component.
 
 A rectangle becomes one component (normal +z before orientation) and a sphere one with a
-`SphereSurface`. A cylindrical hohlraum becomes five components, `<name>_wall`,
+`SphereSurface`. A cylinder becomes one component with a `CylinderSurface` about the
+object's z axis, between its azimuthal limits, and a disk or annulus becomes one with a
+`DiskSurface`. A cylindrical hohlraum becomes five components, `<name>_wall`,
 `_cap_top`, `_cap_bottom` and the apertures `_leh_top` and `_leh_bottom`, with the curved
 surfaces `hohlraum` uses. All are meshed on VisRad's grid (`Number of mesh pts`, which
 reproduces VisRad's element table), or with `primitive_h` (mm) on Briareus's grid for
@@ -931,8 +984,8 @@ visrad_power_sources(ws::VisRadWorkspace; kw...) = visrad_power_sources(ws.path;
 # surface element, in file order, because the row order is the connectivity order. This
 # was checked on the NIF workspaces, where Briareus's deposition matches VisRad's at
 # every element. On a rectangle VisRad runs the local x fastest and `rectangle_mesh` the
-# local y (measured on the foil workspace, research notes). The order on spheres and
-# hohlraums is unknown.
+# local y (measured on the foil workspace, research notes). The order on the other
+# primitives is unknown.
 function _vrw_row_patches(o::VisRadObject, n)
     o.kind === :mesh && return collect(1:n)
     if o.kind === :rectangle
@@ -968,8 +1021,8 @@ one. Elements are matched as follows.
   with `VisRadProfile`) on 2388 wall elements of a NIF workspace.
 - On a rectangle on VisRad's grid, VisRad's elements run the local x fastest (measured
   on a foil workspace).
-- On spheres and cylindrical hohlraums, VisRad's element order is not established; only
-  the counts are. An object of these kinds with any laser power is refused; leave it out
+- On spheres, cylinders, disks, and cylindrical hohlraums, VisRad's element order is not
+  established; only the counts are. An object of these kinds with any laser power is refused; leave it out
   of the target (`visrad_target(ws; select)`) to map the rest.
 
 On a two-sided component the power is assigned to its front elements (VisRad's table has one
