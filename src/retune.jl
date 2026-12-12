@@ -128,10 +128,10 @@ FaceFlux(model::RadiationModel, face; uniformity::Real = 1.0) = FaceFlux(model, 
 
 The laser drive of a foil, such as a backlighter, for [`retune_drive`](@ref). The
 quantity is the absorbed laser irradiance `I_e = P_e/A_e` (TW/mm²) of each element of
-the part or component `foil` on side `side` (1 front, -1 back) whose centroid lies
-within `radius` (mm) of `center`. By default `center` is the area centroid of the foil
-elements on that side. The level is the mean `Σ P_e / Σ A_e`, and the shape terms are
-those of [`FaceFlux`](@ref). These are the uniformity and intensity terms of
+the part or component `foil` on the exposed layer of side `side` (1 front, -1 back; see
+[`foil_layer`](@ref)) whose centroid lies within `radius` (mm) of `center`. By default
+`center` is the center of that layer ([`foil_center`](@ref)). The level is the mean
+`Σ P_e / Σ A_e`, and the shape terms are those of [`FaceFlux`](@ref). These are the uniformity and intensity terms of
 [`irradiance_objective`](@ref). Its spill term has no counterpart here, since the
 pointing is fixed. No radiation model is used, since the deposition is linear in the
 powers. The reference is `(; time, deposition)`, the absorbed laser `Deposition` of the
@@ -218,10 +218,9 @@ end
 function _retune_setup(q::FoilIrradiance, ref, need_ref::Bool, t::Target)
     q.uniformity >= 0 || throw(ArgumentError("uniformity must not be negative"))
     q.radius > 0 || throw(ArgumentError("the spot radius must be positive"))
-    on = [e for e in elements(t, q.foil) if t.elem_side[e] == q.side]
+    on = foil_layer(t, q.foil; side = q.side)
     isempty(on) && throw(ArgumentError("the foil $(q.foil) has no elements on side $(q.side)"))
-    Aon = t.elem_area[on]
-    c0 = q.center === nothing ? sum(Aon .* t.elem_centroid[on]) / sum(Aon) : q.center
+    c0 = q.center === nothing ? foil_center(t, on) : q.center
     es = [e for e in on if norm(t.elem_centroid[e] - c0) <= q.radius]
     isempty(es) && throw(ArgumentError("no elements of $(q.foil) within $(q.radius) mm of the spot center"))
     A = t.elem_area[es]

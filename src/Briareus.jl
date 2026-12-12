@@ -113,7 +113,7 @@ export planck_fraction, planck_fractions, spectral_edges, MBandEmission, mband_c
 export AbstractParameterization, GroupPointing, nparams, parameter_names, initial_parameters, parameters, apply, bounds,
        Scenario, Evaluation, evaluate, subset, flux_ylm, asymmetry_objective, influence_matrix,
        clipped_fraction, missed_fraction, power_fraction,
-       flux_moments, mean_flux, symmetry_objective, irradiance_objective, face_flux, face_mean_flux,
+       flux_moments, mean_flux, symmetry_objective, irradiance_objective, foil_layer, foil_center, face_flux, face_mean_flux,
        face_nonuniformity, face_flux_objective, optimize_pointing, PointingResult, report,
        mode_sensitivity, mode_uncertainty, sample_modes, infer_errors
 export HeldParameters, PowerScales

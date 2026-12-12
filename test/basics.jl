@@ -688,6 +688,41 @@ end
     img = render(t, laser_flux(dep, t), OrthoCamera((0, 0, -1); up = (0, 1, 0), width = 4.0, nx = 64))
     @test count(isfinite, img) ≈ 64^2 * (3 / 4)^2 rtol = 0.05
     @test maximum(filter(isfinite, img)) > 0
+    # Every element of a single sheet is in the foil's exposed layer. A thin two-sided slab,
+    # as a CAD foil often is, has two faces, and only the face toward each side is exposed.
+    @test foil_layer(t, :bl) == elements(t, :bl) && isempty(foil_layer(t, :bl; side = -1))
+    face(z) = transform(rectangle_mesh(3.0, 3.0; nu = 6, nv = 6), [1 0 0; 0 1 0; 0 0 1], Vec3(0, 0, z))
+    slab = Target(Component(:slab, merge_meshes(face(0.005), face(-0.005)), gold(); two_sided = true))
+    up, down = foil_layer(slab, :slab), foil_layer(slab, :slab; side = -1)
+    @test length(up) == length(down) == 36
+    @test all(e -> slab.elem_centroid[e][3] > 0 && slab.elem_normal[e][3] > 0.99, up) &&
+          all(e -> slab.elem_centroid[e][3] < 0 && slab.elem_normal[e][3] < -0.99, down)
+    # A one-sided closed slab has an outward normal on each face. The faces are separated
+    # by the normal's sign along the slab's principal normal axis, and the rim is excluded.
+    flipped = transform(rectangle_mesh(3.0, 3.0; nu = 6, nv = 6), [1 0 0; 0 -1 0; 0 0 -1], Vec3(0, 0, -0.005))
+    rim = transform(rectangle_mesh(3.0, 0.01; nu = 6, nv = 1), [1 0 0; 0 0 1; 0 -1 0], Vec3(0, 1.5, 0))
+    solid = Target(Component(:solid, merge_meshes(face(0.005), flipped, rim), gold()))
+    top, bottom = foil_layer(solid, :solid), foil_layer(solid, :solid; side = -1)
+    @test length(elements(solid, :solid)) == 78 && length(top) == length(bottom) == 36 && isempty(intersect(top, bottom))
+    @test all(e -> solid.elem_normal[e][3] > 0.99, top) && all(e -> solid.elem_normal[e][3] < -0.99, bottom)
+    # The center of a flat layer is its centroid. The centroid of a curved layer lies off
+    # its surface, and the center is on the surface. A ring has no single center.
+    @test foil_center(t, foil_layer(t, :bl)) == sum(t.elem_area .* t.elem_centroid) / sum(t.elem_area)
+    arc = Target(Component(:arc, cylinder_mesh(3.0, -0.5, 0.5; phi0 = -π / 6, span = π / 3, nz = 4, nphi = 8), gold();
+                           surface = CylinderSurface(3.0)))
+    ca = foil_center(arc, foil_layer(arc, :arc))
+    centroid = sum(arc.elem_area .* arc.elem_centroid) / sum(arc.elem_area)
+    @test hypot(centroid[1], centroid[2]) < 2.9 && 2.98 < hypot(ca[1], ca[2]) < 3 + 1e-9 && abs(ca[2]) < 1e-9
+    ring = Target(Component(:ring, cylinder_mesh(3.0, -0.5, 0.5; nz = 4, nphi = 48), gold()))
+    @test norm(foil_center(ring, foil_layer(ring, :ring))) < 1e-9
+    # the objective and the retune see the lit face only
+    b1 = [Beam("b"; theta = 30, phi = 0, power = 1.0, spot = omega_spot(:SG4), fnumber = 6.7)]
+    sl = Scenario(slab, GroupPointing(b1; by = :group, fields = (:z,), mirror = false))
+    ev = evaluate(sl, initial_parameters(sl.param))
+    lit = [e for e in up if norm(slab.elem_centroid[e]) <= 0.4]
+    P, A = ev.deposition.element[lit], slab.elem_area[lit]
+    @test sum(P) > 0 && irradiance_objective(:slab; center = (0, 0, 0), radius = 0.4, spill = 0.0)(ev) ≈
+                         rms_nonuniformity(P ./ A, A)^2
     # x-ray power toward a detector above the foil equals ΣB A cosθ / π
     B = ones(nelements(t))
     @test line_of_sight_power(t, B, (0, 0, 1)) ≈ 9.0 / π rtol = 1e-6

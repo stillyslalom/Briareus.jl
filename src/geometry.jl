@@ -675,12 +675,14 @@ function conforming_grid(a, b, n::Integer, breaks; periodic::Bool = false)
 end
 
 """
-    cylinder_mesh(radius, z0, z1; nz, nphi, inward = true, phi0 = 0.0, zbreaks = (),
-                  phibreaks = ())
+    cylinder_mesh(radius, z0, z1; nz, nphi, inward = true, phi0 = 0.0, span = 2π,
+                  zbreaks = (), phibreaks = ())
 
 Builds an open cylinder of the given radius about the z axis spanning `z0 ≤ z ≤ z1`,
 with `nz` axial by `nphi` azimuthal quadrilateral patches. Front faces point toward the
-axis when `inward`, as for a hohlraum wall, and away from it otherwise.
+axis when `inward`, as for a hohlraum wall, and away from it otherwise. A `span` below
+2π (radians) builds the section from azimuth `phi0` to `phi0 + span`, without
+`phibreaks`.
 
 `zbreaks` (mm) and `phibreaks` (radians) are lines that the mesh must contain, such as
 the edges of a window cut into the wall. The grid is then uniform between consecutive
@@ -688,10 +690,12 @@ breaks with about the default spacing (`conforming_grid`), so whole patches tile
 region bounded by break lines exactly. Without breaks the grid is uniform from `phi0`.
 """
 function cylinder_mesh(radius, z0, z1; nz::Integer, nphi::Integer, inward::Bool = true,
-                       phi0 = 0.0, zbreaks = (), phibreaks = ())
+                       phi0 = 0.0, span = 2π, zbreaks = (), phibreaks = ())
+    0 < span <= 2π || throw(ArgumentError("the azimuthal span must be in (0, 2π]"))
+    span == 2π || isempty(phibreaks) || throw(ArgumentError("a cylinder section takes no azimuthal break lines"))
     m = Mesh()
     zs = isempty(zbreaks) ? range(z0, z1; length = nz + 1) : conforming_grid(z0, z1, nz, zbreaks)
-    φs = isempty(phibreaks) ? range(phi0, phi0 + 2π; length = nphi + 1) :
+    φs = isempty(phibreaks) ? range(phi0, phi0 + span; length = nphi + 1) :
          conforming_grid(phi0, phi0 + 2π, nphi, phibreaks; periodic = true)
     nz, nphi = length(zs) - 1, length(φs) - 1
     for i in 1:nz, j in 1:nphi

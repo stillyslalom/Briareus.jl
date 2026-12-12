@@ -257,22 +257,95 @@ function influence_matrix(s::Scenario, beams::AbstractVector{<:Beam};
 end
 
 """
+    foil_layer(target, name; side = 1) -> Vector{Int}
+
+Return the elements of the part or component `name` on side `side` (1 front, -1 back)
+that form its exposed layer. A CAD foil is often a thin slab with two faces, and only
+the face toward the laser absorbs light. An element is excluded when a ray from its
+centroid along its normal intersects another surface of `name` within two element
+widths, where the element width is the square root of the element area. Every element of
+a single sheet is in the layer.
+
+A one-sided part that is a closed thin slab has both faces on its front side. The slab is
+detected when at least 80% of the part's area is backed by another surface of the part
+within two element widths behind it. Its two faces are then separated by the sign of the
+element normal along the slab's principal normal axis, and the rim elements are excluded.
+The front is the face whose normals point along that axis in the direction with a
+positive largest chamber component.
+"""
+function foil_layer(t::Target, name::Symbol; side::Integer = 1)
+    own = Set{Int}(i for (i, c) in enumerate(t.components) if c.name === name || c.part === name)
+    es = elements(t, name)
+    # Whether a ray from element `e` along `sgn` times its normal meets the part nearby.
+    function covered(e, sgn)
+        d = sgn * t.elem_normal[e]
+        reach = 2 * sqrt(t.elem_area[e])
+        _, k = closest_hit(t.bvh, t.elem_centroid[e] + 1e-6 * reach * d, d, reach)
+        return k != 0 && t.tri_comp[k] in own
+    end
+    if !isempty(es) && all(e -> t.elem_side[e] == 1, es)
+        faces = [e for e in es if !covered(e, 1) && covered(e, -1)]
+        if sum(t.elem_area[faces]; init = 0.0) >= 0.8 * sum(t.elem_area[es])
+            axis = _principal_normal(t, faces)
+            return [e for e in faces if side * dot(t.elem_normal[e], axis) > 0]
+        end
+    end
+    return [e for e in es if t.elem_side[e] == side && !covered(e, 1)]
+end
+
+# Return the unit vector along which the normals of elements `es` are most aligned: the
+# leading eigenvector of the area-weighted sum of `n nᵀ`, with its largest component
+# positive. For the two faces of a slab, this is the direction of the face normals.
+function _principal_normal(t::Target, es)
+    M = zeros(3, 3)
+    for e in es
+        n = t.elem_normal[e]
+        M .+= t.elem_area[e] .* (n * n')
+    end
+    v = eigen(Symmetric(M)).vectors[:, 3]
+    return Vec3((v[argmax(abs.(v))] < 0 ? -v : v)...)
+end
+
+"""
+    foil_center(target, layer) -> Vec3
+
+Return the center of the foil layer `layer`, a vector of element indices such as the
+result of [`foil_layer`](@ref). The center is the layer's area centroid, moved along the
+layer's mean normal onto the layer, since the centroid of a curved layer lies off its
+surface. For a flat layer, the center is the centroid. A layer that curves through more
+than about a half turn, such as a ring, has no single center, and the function returns
+the centroid.
+"""
+function foil_center(t::Target, layer::AbstractVector{<:Integer})
+    A = t.elem_area[layer]
+    c = sum(A .* t.elem_centroid[layer]) / sum(A)
+    m = sum(A .* t.elem_normal[layer]) / sum(A)
+    norm(m) > 0.3 || return c
+    m = normalize(m)
+    # The surface height is read from the element nearest the line along the mean normal.
+    offset(e) = (r = t.elem_centroid[e] - c; norm(r - dot(r, m) * m))
+    e = layer[argmin(map(offset, layer))]
+    s = dot(t.elem_centroid[e] - c, m)
+    return abs(s) > 1e-9 * max(t.scale, 1.0) ? c + s * m : c
+end
+
+"""
     irradiance_objective(name; center, radius, intensity = nothing, uniformity = 1.0,
                          spill = 1.0, intensity_weight = 1.0, side = 1)
 
 Objective for a laser-irradiated foil such as a backlighter. The region is the set of
-elements of component `name` within `radius` of `center`, on side `side` (1 front, -1
-back). The objective is the RMS nonuniformity of the absorbed laser intensity over the
-region, plus `spill ×` the squared fraction of delivered power landing outside it. With
-`intensity` (TW/mm²) given, the objective adds `intensity_weight × (mean/intensity - 1)²`.
+elements of component `name` within `radius` of `center`, on the exposed layer of side
+`side` (1 front, -1 back; see [`foil_layer`](@ref)). The objective is the RMS
+nonuniformity of the absorbed laser intensity over the region, plus `spill ×` the squared
+fraction of delivered power landing outside it. With `intensity` (TW/mm²) given, the
+objective adds `intensity_weight × (mean/intensity - 1)²`.
 """
 function irradiance_objective(name::Symbol; center, radius, intensity = nothing,
                               uniformity = 1.0, spill = 1.0, intensity_weight = 1.0, side = 1)
     c0 = Vec3(center...)
     return function (ev::Evaluation)
         t = ev.scenario.target
-        es = [e for e in elements(t, name) if t.elem_side[e] == side &&
-              norm(t.elem_centroid[e] - c0) <= radius]
+        es = [e for e in foil_layer(t, name; side) if norm(t.elem_centroid[e] - c0) <= radius]
         isempty(es) && throw(ArgumentError("no elements of $name within radius"))
         P = ev.deposition.element[es]
         A = t.elem_area[es]
