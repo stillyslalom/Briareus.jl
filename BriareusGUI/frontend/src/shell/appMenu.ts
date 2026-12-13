@@ -10,31 +10,31 @@ import type { KeyStroke } from "./layout";
 
 /** The files that a menu command reads, with the presenter command that reads each. */
 export const OPEN_FILES = {
-  session: { title: "Open a Briareus session", filters: [{ name: "Briareus session", extensions: ["briar", "toml"] }], command: "br_open_session" },
-  vrw: { title: "Import a VisRad workspace", filters: [{ name: "VisRad workspace", extensions: ["vrw"] }], command: "br_import_visrad_workspace" },
-  beams: { title: "Import a beam table", filters: [{ name: "Beam table", extensions: ["csv", "tsv", "txt"] }], command: "br_import_beams" },
-  sst: { title: "Apply a NIF SST pointing file", filters: [{ name: "SST pointing", extensions: ["csv", "tsv", "txt"] }], command: "br_import_sst" },
-  summary: { title: "Apply a VisRad laser beam summary", filters: [{ name: "Beam summary", extensions: ["csv", "tsv", "txt"] }], command: "br_import_summary" },
-  compare: { title: "Compare with a saved design or VisRad workspace", filters: [{ name: "Designs", extensions: ["briar", "vrw"] }], command: "br_compare_design" },
-  stl: { title: "Insert a part from an STL mesh", filters: [{ name: "STL mesh", extensions: ["stl"] }], command: "br_add_stl" },
+  session: { title: "Open Briareus session", filters: [{ name: "Briareus session", extensions: ["briar", "toml"] }], command: "br_open_session" },
+  vrw: { title: "Import VisRad workspace", filters: [{ name: "VisRad workspace", extensions: ["vrw"] }], command: "br_import_visrad_workspace" },
+  beams: { title: "Import beam table", filters: [{ name: "Beam table", extensions: ["csv", "tsv", "txt"] }], command: "br_import_beams" },
+  sst: { title: "Apply NIF SST pointing file", filters: [{ name: "SST pointing", extensions: ["csv", "tsv", "txt"] }], command: "br_import_sst" },
+  summary: { title: "Apply VisRad laser beam summary", filters: [{ name: "Beam summary", extensions: ["csv", "tsv", "txt"] }], command: "br_import_summary" },
+  compare: { title: "Compare with saved design or VisRad workspace", filters: [{ name: "Designs", extensions: ["briar", "vrw"] }], command: "br_compare_design" },
+  stl: { title: "Insert part from STL mesh", filters: [{ name: "STL mesh", extensions: ["stl"] }], command: "br_add_stl" },
 } as const satisfies Record<string, FileRequest & { command: string }>;
 
 /** The files that menu commands write, each with a dialog title, suggested name, filters, and command with extra arguments. */
 export const SAVE_FILES = {
-  session: { title: "Save the session with its CAD files", name: "design.briar", filters: [{ name: "Briareus session", extensions: ["briar"] }], command: "br_save_session", args: [false] },
-  sessionRefs: { title: "Save the session without its CAD files (by path)", name: "design.briar.toml", filters: [{ name: "Briareus session, CAD files by path", extensions: ["toml"] }], command: "br_save_session", args: [true] },
-  vrw: { title: "Write the beams into a copy of the VisRad workspace", name: "design.vrw", filters: [{ name: "VisRad workspace", extensions: ["vrw"] }], command: "br_export_visrad_workspace", args: [] },
-  beams: { title: "Export the beam table", name: "beams.csv", filters: [{ name: "CSV table", extensions: ["csv"] }], command: "br_export_beams", args: [] },
-  sst: { title: "Write the pointing as a NIF SST file", name: "pointing.csv", filters: [{ name: "CSV table", extensions: ["csv"] }], command: "br_export_sst", args: [] },
-  summary: { title: "Write a VisRad laser beam summary", name: "beam-summary.csv", filters: [{ name: "CSV table", extensions: ["csv"] }], command: "br_export_summary", args: [] },
-  stl: { title: "Export the target as STL (mm)", name: "target.stl", filters: [{ name: "STL mesh", extensions: ["stl"] }], command: "br_export_stl", args: [] },
-  script: { title: "Export the design as a Julia script", name: "design.jl", filters: [{ name: "Julia script", extensions: ["jl"] }], command: "br_export_script", args: [] },
+  session: { title: "Save session with embedded CAD files", name: "design.briar", filters: [{ name: "Briareus session", extensions: ["briar"] }], command: "br_save_session", args: [false] },
+  sessionRefs: { title: "Save session with CAD file paths", name: "design.briar.toml", filters: [{ name: "Briareus session (CAD paths only)", extensions: ["toml"] }], command: "br_save_session", args: [true] },
+  vrw: { title: "Export VisRad workspace copy with current beams", name: "design.vrw", filters: [{ name: "VisRad workspace", extensions: ["vrw"] }], command: "br_export_visrad_workspace", args: [] },
+  beams: { title: "Export beam table", name: "beams.csv", filters: [{ name: "CSV table", extensions: ["csv"] }], command: "br_export_beams", args: [] },
+  sst: { title: "Export NIF SST pointing file", name: "pointing.csv", filters: [{ name: "CSV table", extensions: ["csv"] }], command: "br_export_sst", args: [] },
+  summary: { title: "Export VisRad laser beam summary", name: "beam-summary.csv", filters: [{ name: "CSV table", extensions: ["csv"] }], command: "br_export_summary", args: [] },
+  stl: { title: "Export target as STL (mm)", name: "target.stl", filters: [{ name: "STL mesh", extensions: ["stl"] }], command: "br_export_stl", args: [] },
+  script: { title: "Export design as Julia script", name: "design.jl", filters: [{ name: "Julia script", extensions: ["jl"] }], command: "br_export_script", args: [] },
 } as const satisfies Record<string, FileRequest & { name: string; command: string; args: readonly unknown[] }>;
 
 /** The folders that a menu command writes into. */
 export const SAVE_FOLDERS = {
-  results: { title: "Folder for the results: the drive, and the drive history when there is one", command: "br_export_results" },
-  review: { title: "Folder for the 1ω review report: HTML, CSV, and one SVG slice per tight pair", command: "br_tl_review" },
+  results: { title: "Select folder for results (drive and drive history, if computed)", command: "br_export_results" },
+  review: { title: "Select folder for 1ω review report (HTML, CSV, and SVG slices)", command: "br_tl_review" },
 } as const;
 
 export type OpenKind = keyof typeof OPEN_FILES;
@@ -62,6 +62,10 @@ export interface MenuActions {
   quit?: () => void;
   /** Open the command palette. */
   palette(): void;
+  /** Open the list of beam and diagnostic ports, and add a port frame on the chosen port. */
+  portFrame(): void;
+  /** Restore the default pane layout. */
+  resetLayout(): void;
 }
 
 /** The menu bar's titles, in the order of `appMenus`. */
@@ -155,9 +159,9 @@ export function runShortcut(command: ShortcutCommand, properties: Partial<Proper
   }
 }
 
-/** A line that checks one value of a setting. */
-function choice(text: string, current: string | undefined, value: string, run: () => void, enabled?: boolean): MenuItem {
-  return { text, checked: current === value, run, enabled };
+/** A line that checks one value of a setting. `keywords` are other words that the command palette searches. */
+function choice(text: string, current: string | undefined, value: string, run: () => void, enabled?: boolean, keywords?: string): MenuItem {
+  return { text, checked: current === value, run, enabled, keywords };
 }
 
 /** The menus of the menu bar for the session's current state. */
@@ -193,7 +197,8 @@ export function appMenus(properties: Partial<Properties>, a: MenuActions): AppMe
     null,
     { text: "Import VisRad workspace…", run: () => a.open("vrw") },
     {
-      text: properties.visradSource === undefined || properties.visradSource === "" ? "Export VisRad workspace…" : `Export VisRad workspace (beams into ${properties.visradSource})…`,
+      // The export writes a copy of the imported workspace and never overwrites it.
+      text: properties.visradSource === undefined || properties.visradSource === "" ? "Export VisRad workspace…" : `Export VisRad workspace (${properties.visradSource} copy)…`,
       enabled: properties.visradSource !== undefined && properties.visradSource !== "",
       run: () => a.save("vrw"),
     },
@@ -205,7 +210,7 @@ export function appMenus(properties: Partial<Properties>, a: MenuActions): AppMe
     { text: "Export beam table…", run: () => a.save("beams") },
     { text: "Export VisRad SST pointing…", run: () => a.save("sst") },
     { text: "Export VisRad beam summary…", run: () => a.save("summary") },
-    { text: history ? "Export results with the drive history…" : "Export results…", enabled: properties.driveCurrent === true, run: () => a.saveFolder("results") },
+    { text: history ? "Export results with drive history…" : "Export results…", enabled: properties.driveCurrent === true, run: () => a.saveFolder("results") },
     { text: "Export target as STL…", run: () => a.save("stl") },
     { text: "Export Julia script…", run: () => a.save("script") },
     { text: "Export 1ω review report…", enabled: nif, run: () => a.saveFolder("review") },
@@ -221,8 +226,9 @@ export function appMenus(properties: Partial<Properties>, a: MenuActions): AppMe
     {
       title: "Edit",
       items: [
-        { text: "Undo", shortcut: SHORTCUT_LABELS.undo, enabled: properties.canUndo === true, run: () => a.call("br_undo") },
-        { text: "Redo", shortcut: SHORTCUT_LABELS.redo, enabled: properties.canRedo === true, run: () => a.call("br_redo") },
+        // The presenter names the edit, as in "Undo view change (cutaway)".
+        { text: properties.undoLabel || "Undo", shortcut: SHORTCUT_LABELS.undo, enabled: properties.canUndo === true, run: () => a.call("br_undo") },
+        { text: properties.redoLabel || "Redo", shortcut: SHORTCUT_LABELS.redo, enabled: properties.canRedo === true, run: () => a.call("br_redo") },
         null,
         {
           text: count > 1 ? `Remove ${count} selected` : "Remove selected",
@@ -248,7 +254,8 @@ export function appMenus(properties: Partial<Properties>, a: MenuActions): AppMe
         { text: "Diagnostic window", enabled: properties.hasHohlraum === true, run: () => a.call("br_add_window") },
         null,
         { text: "Assembly from selected parts", run: () => a.call("br_new_assembly") },
-        { text: "Frame in the selected frame", run: () => a.call("br_add_frame") },
+        { text: "Child frame", keywords: "frame in selected frame coordinate", run: () => a.call("br_add_frame") },
+        { text: "Port frame…", keywords: "diagnostic port axis DIM TANDM", run: () => a.portFrame() },
       ],
     },
     {
@@ -300,6 +307,7 @@ export function appMenus(properties: Partial<Properties>, a: MenuActions): AppMe
       title: "View",
       items: [
         { text: PALETTE_LINE, shortcut: SHORTCUT_LABELS.palette, run: () => a.palette() },
+        { text: "Reset layout", keywords: "panes panels tabs restore default arrangement", run: () => a.resetLayout() },
         null,
         { text: "Fit all", run: () => a.call("br_fit_all") },
         { text: "Fit selection", run: () => a.call("br_fit_selection") },
@@ -318,8 +326,10 @@ export function appMenus(properties: Partial<Properties>, a: MenuActions): AppMe
         null,
         { text: "Orthographic projection", checked: properties.ortho === true, run: () => a.call("br_projection", properties.ortho !== true) },
         { text: "Turntable orbit", checked: properties.turntable === true, run: () => a.call("br_turntable", properties.turntable !== true) },
-        { text: "Cutaway", checked: properties.cutaway === true, run: () => a.call("br_set_cutaway", properties.cutaway !== true) },
-        { text: "Cut settings…", run: () => a.showPanel("cut") },
+        { text: "Cutaway", keywords: "section clip hide", checked: properties.cutaway === true, run: () => a.call("br_set_cutaway", properties.cutaway !== true) },
+        { text: "Cut settings…", keywords: "section clip", run: () => a.showPanel("cut") },
+        { text: "Show all parts", keywords: "unhide hidden visible", run: () => a.call("br_show_all_parts") },
+        { text: "Measure distance", keywords: "measure distance ruler dimension", checked: properties.measuring === true, run: () => a.call("br_measure", properties.measuring !== true) },
         { text: "Frame statistics", checked: getFlag(FRAME_STATS, false), run: () => setFlag(FRAME_STATS, !getFlag(FRAME_STATS, false)) },
         null,
         {
@@ -327,9 +337,9 @@ export function appMenus(properties: Partial<Properties>, a: MenuActions): AppMe
           items: [
             choice("Rays", properties.beamStyle, "rays", () => a.call("br_beam_style", "rays")),
             choice("Volumes", properties.beamStyle, "volumes", () => a.call("br_beam_style", "volumes")),
-            choice("Hidden", properties.beamStyle, "off", () => a.call("br_beam_style", "off")),
+            choice("Hidden", properties.beamStyle, "off", () => a.call("br_beam_style", "off"), undefined, "hide beams"),
             null,
-            { text: "Show disabled beams", checked: properties.showOff === true, run: () => a.call("br_show_off", properties.showOff !== true) },
+            { text: "Show disabled beams", keywords: "hidden off beams", checked: properties.showOff === true, run: () => a.call("br_show_off", properties.showOff !== true) },
             null,
             choice("Color by cone", properties.beamColor, "group", () => a.call("br_beam_color", "group")),
             choice("Color by clearance", properties.beamColor, "clearance", () => a.call("br_beam_color", "clearance")),
@@ -337,7 +347,7 @@ export function appMenus(properties: Partial<Properties>, a: MenuActions): AppMe
             choice("Color by rules-of-engagement tier", properties.beamColor, "roe", () => a.call("br_beam_color", "roe")),
             null,
             choice("1ω light: nominal footprint", properties.omega1Contour, "nominal", () => a.call("br_omega1_contour", "nominal")),
-            choice("1ω light: 10% contour of the TaLIS rules", properties.omega1Contour, "talis_10pct", () => a.call("br_omega1_contour", "talis_10pct")),
+            choice("1ω light: TaLIS 10% contour", properties.omega1Contour, "talis_10pct", () => a.call("br_omega1_contour", "talis_10pct")),
             choice("1ω light: worst-case contour", properties.omega1Contour, "talis_worst", () => a.call("br_omega1_contour", "talis_worst")),
           ],
         },
@@ -345,9 +355,9 @@ export function appMenus(properties: Partial<Properties>, a: MenuActions): AppMe
           text: "Color target by",
           items: [
             choice("Components", properties.colorBy, "component", () => a.call("br_set_color", "component")),
-            choice("Absorbed laser", properties.colorBy, "laser", () => a.call("br_set_color", "laser")),
-            choice("X-ray radiosity", properties.colorBy, "radiosity", () => a.call("br_set_color", "radiosity")),
-            choice("Incident x-ray flux", properties.colorBy, "incident", () => a.call("br_set_color", "incident")),
+            choice("Absorbed laser", properties.colorBy, "laser", () => a.call("br_set_color", "laser"), undefined, "intensity irradiance deposition W/cm²"),
+            choice("X-ray radiosity", properties.colorBy, "radiosity", () => a.call("br_set_color", "radiosity"), undefined, "emission flux"),
+            choice("Incident x-ray flux", properties.colorBy, "incident", () => a.call("br_set_color", "incident"), undefined, "irradiance temperature Tr drive"),
             null,
             choice("1ω disposition", properties.colorBy, "omega1_disposition", () => a.call("br_set_color", "omega1_disposition")),
             choice("1ω clearance margin", properties.colorBy, "omega1_margin", () => a.call("br_set_color", "omega1_margin")),
@@ -367,6 +377,7 @@ export function appMenus(properties: Partial<Properties>, a: MenuActions): AppMe
       items: [
         {
           text: "Drive",
+          keywords: "x-ray flux radiation temperature Tr symmetry modes P2 view factors",
           shortcut: SHORTCUT_LABELS.drive,
           enabled: properties.driveBuilding !== true,
           run: () => {
@@ -374,21 +385,22 @@ export function appMenus(properties: Partial<Properties>, a: MenuActions): AppMe
             a.showResults("drive");
           },
         },
-        { text: "Optimization…", run: () => a.showTask("optimize") },
-        { text: "Clearance…", run: () => a.showTask("clearance") },
+        { text: "Optimization…", keywords: "pointing symmetry P2 uniformity", run: () => a.showTask("optimize") },
+        { text: "Clearance…", keywords: "envelope hardware keep-out interference collision", run: () => a.showTask("clearance") },
         { text: "Placement sweep…", run: () => a.showTask("sweep") },
         { text: "TaLIS…", enabled: nif, run: () => a.showTask("talis") },
-        { text: "X-ray image from current view", run: () => a.call("br_xray_image") },
+        { text: "X-ray image from current view", keywords: "radiance render", run: () => a.call("br_xray_image") },
         null,
         {
           text: "Drive history",
+          keywords: "time pulse radiation temperature Tr",
           enabled: properties.timeHasPulses === true && properties.timeRunning !== true,
           run: () => {
             a.call("br_time_run");
             a.showResults("time");
           },
         },
-        { text: "Retune to a reference drive…", enabled: properties.driveCurrent === true, run: () => a.showPanel("retune") },
+        { text: "Retune to reference drive…", enabled: properties.driveCurrent === true, run: () => a.showPanel("retune") },
         null,
         { text: "Cancel running analyses", run: () => a.call("br_cancel_all") },
       ],

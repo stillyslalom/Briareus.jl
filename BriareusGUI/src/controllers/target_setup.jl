@@ -23,6 +23,8 @@ The target being designed, with these fields.
 - `error`: the last rejected edit.
 - `excluded`: the component names excluded from the calculations (see
   [`set_excluded!`](@ref)).
+- `facets`: the CAD parts built from their file facets without remeshing. These are the
+  parts in the clearance and TaLIS checks only ([`set_part_included!`](@ref)).
 - `ghost`: the excluded components for drawing, or `nothing`.
 - `active_foil`: the foil chosen with [`set_active_foil!`](@ref), or `nothing`. It
   follows a rename, and [`active_foil`](@ref) gives the foil that the analyses use.
@@ -56,6 +58,7 @@ struct TargetSetup
     target::Observable{Target}
     error::Observable{String}
     excluded::Observable{Set{Symbol}}
+    facets::Observable{Set{Symbol}}        # CAD parts built from their file facets (in the checks only)
     ghost::Observable{Union{Nothing,Target}}
     pending::Observable{Set{Symbol}}       # CAD parts being remeshed (drawn from their facets)
     spawn::Base.RefValue{Bool}             # remesh on workers (a window's session sets it)
@@ -81,7 +84,7 @@ function TargetSetup(; starter::Symbol = :hohlraum, resolution::Symbol = :standa
     ps = isempty(parts) ? _starter_or_none(starter, mesh) : collect(PartSpec, parts)
     t = build_target(mesh, ps)
     return TargetSetup(Observable(mesh), Observable(_preset_of(mesh)), Observable(ps),
-                       Observable(t), Observable(""), Observable(Set{Symbol}()),
+                       Observable(t), Observable(""), Observable(Set{Symbol}()), Observable(Set{Symbol}()),
                        Observable{Union{Nothing,Target}}(nothing), Observable(Set{Symbol}()),
                        Ref(false), Ref{Any}(f -> f()), Ref(0), Observable(false),
                        Observable(Set{Symbol}()), Dict{Symbol,Int}(), Any[],
@@ -158,18 +161,20 @@ that File ▸ New target ▸ Empty starts from.
 """
 build_target(resolution::Symbol, parts) = build_target(MESH_PRESETS[resolution], parts)
 
-build_target(mesh::MeshSpec, parts::AbstractVector{PartSpec}; raw = ()) =
-    _target_of(_target_components(mesh, parts; raw))
+build_target(mesh::MeshSpec, parts::AbstractVector{PartSpec}; raw = (), facets = ()) =
+    _target_of(_target_components(mesh, parts; raw, facets))
 build_target(ts::TargetSetup) = build_target(ts.mesh[], ts.parts[])
 
-# The components of a design (`raw`: names of CAD parts drawn from their file's facets).
-function _target_components(mesh::MeshSpec, parts::AbstractVector{PartSpec}; raw = ())
+# Returns the components of a design. `raw` lists the CAD parts drawn from their file
+# facets as they are, and `facets` lists the CAD parts built from their oriented file
+# facets (`part_components`).
+function _target_components(mesh::MeshSpec, parts::AbstractVector{PartSpec}; raw = (), facets = ())
     mesh.h > 0 && mesh.capsule_h > 0 || throw(ArgumentError("element sizes must be positive"))
     comps = Component[]
     frames = isempty(parts) ? Dict{Symbol,Frame}() : part_frames(parts)
     for part in parts
         new = part_components(part, mesh.h; frame = frames[part.name], raw = part.name in raw,
-                              capsule_h = mesh.capsule_h)
+                              facets = part.name in facets, capsule_h = mesh.capsule_h)
         for c in new
             any(d -> d.name === c.name, comps) && throw(ArgumentError("two components are named $(c.name)"))
         end
@@ -186,27 +191,38 @@ function _leh_closure(p::AbstractDict, wall::Material)
     return GapClosure(closure = p[:leh_closure_time], width = p[:leh_closure_width], after = wall.albedo)
 end
 
+# Returns the parts among `names` that are built from their file facets: the CAD parts
+# without a role.
+_facet_parts(parts, names) =
+    Set{Symbol}(p.name for p in parts if p.name in names && p.kind in (:visrad, :mesh) && part_role(p) === :none)
+
 # Rebuild with changed inputs, committing them only if the geometry accepts them.
 # `prebuilt` is the `(target, ghost)` for exactly these inputs when a worker has already
 # built it ([`import_visrad_workspace!`](@ref)). With `spawn[]`, CAD parts that are not
 # meshed yet are drawn from their file facets and meshed on workers (`pending`), and the
 # target is built again when they are ready. A large target that was not built before is
 # built on a worker (`building`) unless `sync` is set, and the inputs are committed
-# immediately.
+# immediately. The CAD parts in `facets` are built from their oriented file facets
+# (`part_components`). A hohlraum part or a part with a role is in the drive and is
+# removed from `facets`, so assigning a role to a part remeshes it.
 function _try_build!(ts::TargetSetup; mesh = ts.mesh[], parts = ts.parts[], excluded = ts.excluded[],
-                     prebuilt = nothing, sync::Bool = !ts.spawn[], renames = Dict{Symbol,Symbol}())
+                     facets = ts.facets[], prebuilt = nothing, sync::Bool = !ts.spawn[],
+                     renames = Dict{Symbol,Symbol}())
     try
         frames = part_frames(parts)
-        waiting = prebuilt === nothing && ts.spawn[] ? _unmeshed_parts(mesh, parts, excluded) : Symbol[]
+        facets = _facet_parts(parts, facets)
+        waiting = prebuilt === nothing && ts.spawn[] ? _unmeshed_parts(mesh, parts, excluded, facets) : Symbol[]
         # components left out of the calculations (those still in the target)
         built, lists = if prebuilt === nothing
-            keep, gh = _split_lists(_target_components(mesh, parts; raw = union(Set{Symbol}(excluded), waiting)),
+            keep, gh = _split_lists(_target_components(mesh, parts; raw = union(Set{Symbol}(excluded), waiting),
+                                                       facets),
                                     excluded)
             !sync && _build_later(keep, gh) ? (nothing, (keep, gh)) : (_targets_of(keep, gh), nothing)
         else
             prebuilt, nothing
         end
         _assign!(ts.excluded, Set{Symbol}(excluded))
+        _assign!(ts.facets, facets)
         built === nothing || (ts.ghost[] === built[2] || (ts.ghost[] = built[2]))
         # This comes first, so that what follows a frame sees the frames of the design,
         # and beams aimed in the frame of a renamed part follow its new name.
@@ -278,7 +294,8 @@ end
 function _mesh_in_background!(ts::TargetSetup, g::Integer, names, mesh, parts)
     deliver = ts.deliver[]
     todo = [p for p in parts if p.name in names]
-    job = () -> _mesh_parts(todo, mesh, Set{Symbol}(), _ -> nothing, ""; all = parts)
+    facets = ts.facets[]
+    job = () -> _mesh_parts(todo, mesh, Set{Symbol}(), _ -> nothing, ""; all = parts, facets)
     _run_job(() -> _deliver_compiled(deliver, out -> _meshed!(ts, g, out), _try_job(job)), true)
     return nothing
 end
@@ -378,7 +395,7 @@ function new_target!(ts::TargetSetup, starter::Symbol = :hohlraum)
         return false
     end
     _cancel_fits!(ts)
-    _try_build!(ts; parts, excluded = Set{Symbol}()) || return false
+    _try_build!(ts; parts, excluded = Set{Symbol}(), facets = Set{Symbol}()) || return false
     ts.active_foil[] = nothing
     return true
 end
@@ -423,7 +440,8 @@ end
     target_summary(ts::TargetSetup) -> String
 
 Summarize the target by listing the hohlraum parts with their windows and the other parts,
-followed by the element count.
+followed by the element count. The file facets of CAD parts in the checks only are counted
+separately, as in `"Target with 2 parts, 5228 elements, 100000 facets in the checks only"`.
 """
 function target_summary(ts::TargetSetup)
     t = ts.target[]
@@ -435,7 +453,15 @@ function target_summary(ts::TargetSetup)
     nw > 0 && (kind *= " with " * counted(nw, "window"))
     no > 0 && (kind *= (nh == 0 ? " with " : " and ") * counted(no, "part"))
     w = target_waiting(ts)
-    return "$kind, $(counted(nelements(t), "element"))" * (isempty(w) ? "" : "; " * w)
+    return "$kind, $(_element_summary(ts))" * (isempty(w) ? "" : "; " * w)
+end
+
+# Returns the element count as text. A CAD part in the checks only is built from its file
+# facets, and the drive has no elements on them, so the text counts these facets separately.
+function _element_summary(ts::TargetSetup)
+    t = ts.target[]
+    nf = sum(c -> c.part in ts.facets[] ? length(elements(t, c.name)) : 0, t.components; init = 0)
+    return counted(nelements(t) - nf, "element") * (nf == 0 ? "" : ", $(counted(nf, "facet")) in the checks only")
 end
 
 """

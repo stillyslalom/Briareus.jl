@@ -3,6 +3,7 @@ import type { Properties } from "../protocol";
 import { MENU_TITLES, OPEN_FILES, SAVE_FILES, appMenus, menuShortcut, runShortcut, type MenuActions } from "./appMenu";
 import type { KeyStroke } from "./layout";
 import type { MenuItem } from "./overlays";
+import { menuEntries, rankEntries } from "./palette";
 
 function stroke(key: string, modifiers: Partial<KeyStroke> = {}): KeyStroke {
   return { key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...modifiers };
@@ -25,6 +26,8 @@ function recorder(quit = false) {
     saveView: () => void done.push(["saveView"]),
     quit: quit ? () => void done.push(["quit"]) : undefined,
     palette: () => void done.push(["palette"]),
+    portFrame: () => void done.push(["portFrame"]),
+    resetLayout: () => void done.push(["resetLayout"]),
   };
   return { done, actions };
 }
@@ -63,8 +66,9 @@ describe("application menu", () => {
   it("enables lines by the session's state", () => {
     const { actions } = recorder();
     expect(line({ visradSource: "" }, actions, "File", ["Export VisRad workspace…"]).enabled).toBe(false);
-    expect(line({ visradSource: "shot.vrw" }, actions, "File", ["Export VisRad workspace (beams into shot.vrw)…"]).enabled).toBe(true);
+    expect(line({ visradSource: "shot.vrw" }, actions, "File", ["Export VisRad workspace (shot.vrw copy)…"]).enabled).toBe(true);
     expect(line({ canUndo: false }, actions, "Edit", ["Undo"]).enabled).toBe(false);
+    expect(line({ canUndo: true, undoLabel: "Undo view change (cutaway)" }, actions, "Edit", ["Undo view change (cutaway)"]).enabled).toBe(true);
     expect(line({ selKind: "part", selectionCount: 3 }, actions, "Edit", ["Remove 3 selected"]).enabled).toBe(true);
     expect(line({ selKind: "beam" }, actions, "Edit", ["Remove selected"]).enabled).toBe(false);
     expect(line({ facility: "omega" }, actions, "Beams", ["Load preset", "NIF quads (48)"]).enabled).toBe(false);
@@ -91,6 +95,48 @@ describe("application menu", () => {
       ["showPanel", "cadprep"],
       ["showPanel", "transform"],
     ]);
+  });
+
+  it("opens the port list for a port frame from the Insert menu", () => {
+    const { done, actions } = recorder();
+    line({}, actions, "Insert", ["Port frame…"]).run?.();
+    expect(done).toEqual([["portFrame"]]);
+    expect(rankEntries(menuEntries(appMenus({}, actions)), "diagnostic port")[0]?.text).toBe("Port frame…");
+  });
+
+  it("shows every hidden part from the View menu", () => {
+    const { done, actions } = recorder();
+    line({}, actions, "View", ["Show all parts"]).run?.();
+    expect(done).toEqual([["call", "br_show_all_parts"]]);
+  });
+
+  it("starts and ends the measure tool from the View menu", () => {
+    const { done, actions } = recorder();
+    const off = line({ measuring: false }, actions, "View", ["Measure distance"]);
+    const on = line({ measuring: true }, actions, "View", ["Measure distance"]);
+    expect([off.checked, on.checked]).toEqual([false, true]);
+    off.run?.();
+    on.run?.();
+    expect(done).toEqual([
+      ["call", "br_measure", true],
+      ["call", "br_measure", false],
+    ]);
+    const entries = menuEntries(appMenus({}, actions));
+    expect(["measure", "distance", "ruler", "dimension"].map((word) => rankEntries(entries, word)[0]?.text)).toEqual(Array(4).fill("Measure distance"));
+  });
+
+  it("resets the pane layout from the View menu", () => {
+    const { done, actions } = recorder();
+    line({}, actions, "View", ["Reset layout"]).run?.();
+    expect(done).toEqual([["resetLayout"]]);
+  });
+
+  it("gives the command palette the physicist's words for menu lines", () => {
+    const entries = menuEntries(appMenus({}, recorder().actions));
+    expect(rankEntries(entries, "intensity")[0]?.text).toBe("Absorbed laser");
+    expect(rankEntries(entries, "reset")[0]?.text).toBe("Reset layout");
+    expect(rankEntries(entries, "Tr").some((entry) => entry.text === "Drive")).toBe(true);
+    expect(rankEntries(entries, "P2").some((entry) => entry.text === "Drive")).toBe(true);
   });
 
   it("offers Quit only where the page can close its window", () => {

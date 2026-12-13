@@ -107,26 +107,49 @@
     # the selection: a component's triangles, or the selected beams' axes
     select!(sess.view, "part:capsule")
     ncap = count(k -> t.components[k].part === :capsule, t.tri_comp)
-    @test length(scene_layer(s, :highlight).triangles.positions) == 3 * ncap
+    @test length(scene_layer(s, :highlight).triangles.positions) == 3 * ncap &&
+          isempty(scene_layer(s, :highlight).hidden)
+    # A hidden part is highlighted faintly, so that it does not cover the drawn parts.
+    set_display!(sess.view, :capsule, :invisible)
+    hl = scene_layer(s, :highlight)
+    @test isempty(hl.triangles) && length(hl.hidden.positions) == 3 * ncap && only(hl.hidden.colors)[4] < 0.5
+    set_display!(sess.view, :capsule, :opaque)
     ctr, r = selection_bounds(sess)
     @test selection_center(sess) == ctr && sqrt(sum(abs2, ctr)) < 0.1 && r > 0
     select!(sess.view, "group:inner23")
     @test isempty(scene_layer(s, :highlight).triangles) && length(scene_layer(s, :selected_beams).rays.positions) == 16
+    # The highlight draws only the selected beams whose 3ω light is drawn.
+    names = [b.name for b in sess.beams.beams[]]
+    Controllers.show_only_beams!(sess.view, names, names[node_beams(sess.beams, "group:inner30")])
+    select!(sess.view, "beams")
+    @test length(scene_layer(s, :selected_beams).rays.positions) == 2 * length(node_beams(sess.beams, "group:inner30"))
+    Controllers.show_only_beams!(sess.view, names, names)
+    @test isempty(sess.view.hidden_beams[]) && length(scene_layer(s, :selected_beams).rays.positions) == 96
     select!(sess.view, "")
     @test selection_bounds(sess) === nothing && isempty(scene_layer(s, :selected_beams).rays)
 
-    # The target sphere has the target's bounding radius. The overlay sphere reaches the
-    # farthest drawn point: a beam start, at the drawn beam length.
+    # The target sphere bounds the drawn triangles, within the target's bounding radius.
+    # The overlay sphere reaches the farthest drawn point: a beam start, at the drawn beam
+    # length.
     far() = maximum(p -> sqrt(sum(abs2, p.start)), scene_layer(s, :beams).paths)
+    drawn_points(t) = [p for k in eachindex(t.tri_area) if scene_layer(s, :body).drawn[k] != 0
+                       for p in (t.tri_v0[k], t.tri_v0[k] + t.tri_e1[k], t.tri_v0[k] + t.tri_e2[k])]
+    inside(sphere, pts) = all(p -> sqrt(sum(abs2, p - sphere[1])) <= sphere[2] * (1 + 1e-12), pts)
     b = scene_bounds(s)
-    @test b.target == (Briareus.Vec3(0, 0, 0), t.scale) && b.overlay[1] == b.target[1]
+    @test inside(b.target, drawn_points(t)) && b.target[2] <= t.scale && b.overlay[1] == Briareus.Vec3(0, 0, 0)
     @test isapprox(b.overlay[2], far(); rtol = 1e-6) && b.overlay[2] > 1.5 * t.scale
+    # Hiding parts shrinks the target sphere to the drawn parts: here the capsule.
+    set_display!(sess.view, [c.name for c in t.components if c.part !== :capsule], :invisible)
+    bc = scene_bounds(s).target
+    @test inside(bc, drawn_points(t)) && bc[2] < 0.5 * b.target[2]
+    set_display!(sess.view, [c.name for c in t.components if c.part !== :capsule], :opaque)
+    @test scene_bounds(s).target == b.target
     sess.view.beam_length[] = 40.0
     @test isapprox(scene_bounds(s).overlay[2], far(); rtol = 1e-6) && far() > 35
-    # With no beam drawn, the overlay sphere is the target sphere. The 1ω light of one
-    # beam extends it, and so does a part left out of the calculations.
+    # With no beam drawn, the overlay sphere is the target's bounding sphere. The 1ω light
+    # of one beam extends it, and so does a part left out of the calculations.
     sess.view.beams[] = :off
-    @test scene_bounds(s).overlay == scene_bounds(s).target
+    @test scene_bounds(s).overlay[2] == t.scale
     sess.view.beams[] = :rays
     set_beams_drawn!(sess.view, [sess.beams.beams[][1].name], 1, true)
     uc = maximum(p -> sqrt(sum(abs2, Float64.(p))), scene_layer(s, :unconverted).lines.positions)
@@ -136,7 +159,8 @@
     sess.view.beams[] = :off
     include_components!(sess, [:hohlraum], false; spawn = false)
     bg = scene_bounds(s)
-    @test bg.target[2] == sess.target.target[].scale < t.scale && isapprox(bg.overlay[2], t.scale; rtol = 1e-6)
+    @test bg.target[2] <= sess.target.target[].scale * (1 + 1e-12) && sess.target.target[].scale < t.scale &&
+          isapprox(bg.overlay[2], t.scale; rtol = 1e-6)
     include_components!(sess, [:hohlraum], true; spawn = false)
     sess.view.beams[] = :rays
     t = sess.target.target[]
@@ -224,7 +248,8 @@ end
     p = pick_scene(s, o, d)
     @test p.kind === :surface && p.id == "comp:hohlraum_wall" && p.triangle == tri && p.distance == τ
     @test pick_scene(s, far, d).kind === :none && pick_surface(s, far, d) == (Inf, 0) && pick_ghost(sess, o, d) == (Inf, :none)
-    @test pick_text(s, p) == "Wall" && pick_text(s, pick_scene(s, far, d)) == ""
+    @test pick_text(s, p) == "Wall, at " * point_text(Briareus.Vec3(o) + τ * Briareus.Vec3(d)) &&
+          pick_text(s, pick_scene(s, far, d)) == ""
     # An invisible wall is passed through. An opaque surface behind a see-through wall is
     # picked, and without one the see-through wall is.
     set_display!(sess.view, :hohlraum_wall, :invisible)
@@ -290,4 +315,23 @@ end
     @test isempty(scene_layer(s, :comparison).arrows) && seen[end] == (:comparison,)
     clear_comparison!(s)
     @test isempty(scene_layer(s, :comparison).triangles)
+end
+
+@testset "scene layers: a part excluded from the calculations does not block a pick (no window)" begin
+    sess = DesignSession(resolution = :coarse)
+    sess.view.cutaway[] = false
+    s = scene_layers(sess)
+    o, d = (20.0, 0.0, 0.0), (-1.0, 0.0, 0.0)
+    # The excluded wall's ghost lies in front of the capsule along the ray, and the click
+    # and the readout give the capsule.
+    @test set_excluded!(sess.target, :hohlraum_wall, true)
+    τg, ghost = pick_ghost(sess, o, d)
+    p = pick_scene(s, o, d)
+    @test ghost === :hohlraum_wall && p.kind === :surface && p.id == component_id(sess.target, :capsule) && τg < p.distance
+    @test pick_text(s, p) == "Capsule, at " * point_text(p.point)
+    # Without a drawn surface under the pointer, the excluded wall is picked.
+    set_display!(sess.view, :capsule, :invisible)
+    g = pick_scene(s, o, d)
+    @test g.kind === :ghost && g.id == component_id(sess.target, :hohlraum_wall) && g.distance == τg
+    @test pick_text(s, g) == "Wall, excluded from calculations, at " * point_text(g.point)
 end

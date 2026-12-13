@@ -94,8 +94,8 @@ center and radius of a sphere; and the axis and radii of a torus. The curved fac
 carry their exact surfaces ([`StepFace`](@ref)), and the components built from them
 ([`step_components`](@ref), [`cad_target`](@ref)) need no [`fit_surfaces`](@ref). The
 1ω curvature classification ([`talis_check`](@ref)) and the radiation model use the
-exact surfaces. Free-form faces, such as B-spline fillets, stay as flat triangles with
-the curvature estimated from the mesh.
+exact surfaces. Free-form faces, such as B-spline fillets, stay as flat triangles, and
+the 1ω classification fits or estimates their curvature from the mesh.
 
 Each solid of the file gives one [`StepSolid`](@ref), named by its label. The faces outside
 every solid (sheets, such as a foil drawn as a surface) give one more each, named by

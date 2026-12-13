@@ -7,38 +7,48 @@ Steps of the guided preparation of a CAD target ([`cad_prep_rows`](@ref),
 [`split_cad_part!`](@ref), [`suggest_cad_roles`](@ref), [`apply_cad_roles!`](@ref),
 [`curvature_preview`](@ref)).
 
-- `:split`: orient the STL parts and split each into its connected pieces.
-- `:detect`: detect cavities, capsules, foils, and hardware.
-- `:assign`: assign the roles and preview the curved surfaces fitted to the parts that
-  take one.
+- `:split`: list the CAD mesh parts, and split each STL part into its connected pieces.
+- `:detect`: detect cavities, capsules, foils, and hardware, and assign the roles that the
+  user confirms.
+- `:preview`: preview the curved surfaces fitted to the parts that have a role.
 """
-const CAD_PREP_STEPS = (:split, :detect, :assign)
+const CAD_PREP_STEPS = (:split, :detect, :preview)
 
-const CAD_PREP_LABELS = Dict(:split => "1. Orient and split", :detect => "2. Detect cavities, foils, and hardware",
-                             :assign => "3. Assign roles and preview curvature fits")
+const CAD_PREP_LABELS = Dict(:split => "1. Orient and split", :detect => "2. Detect and assign roles",
+                             :preview => "3. Preview curvature fits")
 
 """
     cad_prep_rows(ts::TargetSetup) -> Vector{NamedTuple}
 
-Return one row `(; index, name, file, facets, pieces)` per STL part of the design (kind
-`:mesh`). The row gives the part index, name, source file, facet count, and number of
-connected pieces (`Briareus.connected_pieces`, with vertices welded). As in meshing
+Return one row `(; index, name, source, file, facets, pieces)` per CAD mesh part of the
+design. These parts are the STL parts (kind `:mesh`, `source = :stl`) and the CAD meshes
+of an imported VisRad workspace (`source = :visrad`). The row gives the part index, name,
+source file, and facet count. For an STL part, `pieces` is the number of connected pieces
+(`Briareus.connected_pieces`, with vertices welded), which [`split_cad_part!`](@ref)
+separates. A VisRad mesh is not split, and its `pieces` is 0. As in meshing
 (`Briareus.orient_mesh`), the facets of each part face out of a closed solid, or toward
 the target center for an open sheet. A part that cannot be loaded gives
 `facets = pieces = 0`.
 """
 function cad_prep_rows(ts::TargetSetup)
-    out = NamedTuple{(:index, :name, :file, :facets, :pieces),Tuple{Int,Symbol,String,Int,Int}}[]
+    out = NamedTuple{(:index, :name, :source, :file, :facets, :pieces),Tuple{Int,Symbol,Symbol,String,Int,Int}}[]
     for (i, p) in enumerate(ts.parts[])
-        p.kind === :mesh || continue
+        p.kind in (:mesh, :visrad) || continue
         n, k = try
-            m = _stl_facets(p.file, p.object, p.values[:scale])
-            occursin('#', p.object) ? (npatches(m), 1) : (npatches(m), length(_stl_pieces(p.file, p.object, m)))
+            if p.kind === :visrad
+                o = _visrad_object(p.file, p.object)
+                o.kind === :mesh || continue
+                (o.mesh === nothing ? 0 : npatches(o.mesh), 0)
+            else
+                m = _stl_facets(p.file, p.object, p.values[:scale])
+                occursin('#', p.object) ? (npatches(m), 1) : (npatches(m), length(_stl_pieces(p.file, p.object, m)))
+            end
         catch err
             err isa ArgumentError || err isa SystemError || rethrow()
             (0, 0)
         end
-        push!(out, (; index = i, name = p.name, file = basename(p.file), facets = n, pieces = k))
+        push!(out, (; index = i, name = p.name, source = p.kind === :mesh ? :stl : :visrad,
+                    file = basename(p.file), facets = n, pieces = k))
     end
     return out
 end
@@ -59,14 +69,14 @@ function split_cad_part!(ts::TargetSetup, i::Integer)
     ps = ts.parts[]
     p = ps[i]
     try
-        p.kind === :mesh || throw(ArgumentError("only an STL part is split into pieces"))
-        occursin('#', p.object) && throw(ArgumentError("$(p.name) is one piece already"))
+        p.kind === :mesh || throw(ArgumentError("only STL parts can be split into pieces"))
+        occursin('#', p.object) && throw(ArgumentError("$(p.name) is already a single piece"))
         ownedby(f) = Symbol(first(split(String(f), '.'; limit = 2))) === p.name     # a piece frame's part
         any(q -> q !== p && (ownedby(q.frame) || any(st -> any(ownedby, Briareus.GUIAPI.step_references(st)), q.steps)), ps) &&
-            throw(ArgumentError("other parts are placed in $(p.name): place them elsewhere first"))
+            throw(ArgumentError("other parts are placed in $(p.name); move them to another parent frame first"))
         m = _stl_facets(p.file, p.object, p.values[:scale])
         n = length(_stl_pieces(p.file, p.object, m))
-        n > 1 || throw(ArgumentError("$(p.name) is one connected piece"))
+        n > 1 || throw(ArgumentError("$(p.name) is a single connected piece and cannot be split"))
         taken = setdiff(union(Set(all_component_names(ts)), (q.name for q in ps), keys(part_frames(ts))),
                         (p.name,))
         asm = p.name
@@ -87,54 +97,130 @@ end
 """
     suggest_cad_roles(sess::DesignSession; kwargs...) -> (; rows, cavities, text)
 
-The roles that the geometry of the target suggests for the parts of the design
-(`Briareus.cad_roles`, with its keywords; the cavities are looked for at target chamber
-center and at the center of each part that encloses it). One row per part that takes a
-role in the window, `(; index, name, role, kind, cavity, current)`: the suggested role
-(one of [`PART_ROLES`](@ref)), the kind of shape (`:capsule`, `:wall`, `:sheet`,
-`:solid` or `:hardware`), the cavity it bounds (0 for none) and the role it has now.
-Hohlraum parts are left out, since their pieces hold their roles. `text` lists the
-cavities and the rows.
+Return the roles that the target geometry suggests for the parts of the design
+(`Briareus.cad_roles`, with its keywords). Cavity detection searches from target chamber
+center and from the center of each enclosing part. The aim points of the enabled beams
+are the evidence for a foil: a sheet is suggested as a foil only when a beam aims at it.
+A design without enabled beams has no such evidence, so every sheet is then suggested as
+a foil, and its row is unchecked.
+
+`rows` has one row per part, `(; index, name, role, kind, cavity, current, aims, checked,
+tip)`, without the hohlraum parts, whose pieces have the roles.
+
+- `role`: the suggested role, one of [`PART_ROLES`](@ref).
+- `kind`: the shape kind (`:capsule`, `:holder`, `:film`, `:wall`, `:patch`, `:leh`,
+  `:sheet`, `:solid`, or `:hardware`).
+- `cavity`: the index of the cavity that the part bounds, or that a patch or an
+  entrance-hole edge belongs to. It is 0 for a part outside every cavity.
+- `current`: the part's role now.
+- `aims`: the number of enabled beams that aim at a sheet.
+- `checked`: whether the suggestion is unambiguous and differs from the current state.
+  This is the case for the only capsule of the target, walls and patches of a cavity
+  found from target chamber center, sheets that a beam aims at, and films without the
+  translucent-film setting.
+- `tip`: a one-line explanation of the suggestion.
+
+For a film, such as a capsule tent, `suggest_cad_roles` suggests the role `:none`
+together with the translucent-film setting. Assigning the row applies that setting to
+the part ([`apply_cad_roles!`](@ref)).
+
+`text` lists the cavities.
 """
 function suggest_cad_roles(sess::DesignSession; kwargs...)
     ts = sess.target
     t = ts.target[]
-    r = cad_roles(t; kwargs...)
-    rows = NamedTuple{(:index, :name, :role, :kind, :cavity, :current),Tuple{Int,Symbol,Symbol,Symbol,Int,Symbol}}[]
-    for x in r.parts
+    bt = sess.beams
+    aimed = [b.aim for (b, on) in zip(bt.beams[], bt.enabled[]) if on && b.power > 0]
+    aims = isempty(aimed) ? nothing : aimed
+    r = cad_roles(t; aims, kwargs...)
+    found = [x for x in r.parts if (i = part_index(ts, x.part); i !== nothing && ts.parts[][i].kind !== :hohlraum)]
+    ncapsules = count(x -> x.kind === :capsule, found)
+    rows = map(found) do x
         i = part_index(ts, x.part)
-        i === nothing && continue
-        p = ts.parts[][i]
-        p.kind === :hohlraum && continue
-        push!(rows, (; index = i, name = x.part, role = x.role, kind = x.kind, cavity = x.cavity, current = part_role(p)))
+        current = part_role(ts.parts[][i])
+        central = x.cavity > 0 && norm(r.cavities[x.cavity].center) < 1e-9 * t.scale
+        film = x.kind === :film
+        sure = x.kind === :capsule ? ncapsules == 1 : x.role === :wall ? central :
+               film ? !(x.part in sess.drive.films[]) : x.role === :foil && x.aims > 0
+        tip = _cad_role_tip(x, ncapsules, central, aims !== nothing)
+        (; index = i, name = x.part, x.role, x.kind, x.cavity, current, x.aims,
+         checked = sure && (film || x.role !== current), tip)
     end
     io = IOBuffer()
     if isempty(r.cavities)
-        println(io, "no cavity found")
+        print(io, "No cavity found.")
     else
         for (k, c) in enumerate(r.cavities)
-            @printf(io, "cavity %d at (%.3g, %.3g, %.3g) mm, %.0f%% enclosed: %s\n", k, c.center..., 100 * c.enclosed,
+            k > 1 && println(io)
+            @printf(io, "Cavity %d at %s, %.0f%% enclosed: %s", k, point_text(c.center), 100 * c.enclosed,
                     join(c.walls, ", "))
         end
     end
-    for x in rows
-        @printf(io, "%s: %s, suggested %s%s\n", x.name, x.kind, PART_ROLE_LABELS[x.role],
-                x.current === x.role ? "" : " (now " * PART_ROLE_LABELS[x.current] * ")")
-    end
     return (; rows, r.cavities, text = String(take!(io)))
+end
+
+# Return the one-line explanation of the role suggested for row `x` of `cad_roles`.
+# `ncapsules` is the number of capsules found, `central` is whether the part bounds a
+# cavity found from target chamber center, and `beams` is whether enabled beams were
+# checked for aim points on the sheets.
+function _cad_role_tip(x, ncapsules::Integer, central::Bool, beams::Bool)
+    if x.kind === :capsule
+        ncapsules == 1 && return "Closed, nearly spherical shell; suggested as the observed capsule"
+        return "One of $ncapsules nearly spherical shells; only one part can be observed, so check the capsule row"
+    elseif x.kind === :holder
+        return "Closed shell around the capsule (such as a tent or holder); no role suggested"
+    elseif x.kind === :film
+        return "Thin closed shell around the capsule (such as a tent); suggested as a translucent film"
+    elseif x.kind === :patch
+        central && return "Set into the wall of cavity $(x.cavity) (such as a window or plug); suggested as a wall"
+        return "Set into the wall of cavity $(x.cavity), detected from a part center; confirm whether it is a wall"
+    elseif x.kind === :leh
+        return "Borders an entrance hole of cavity $(x.cavity); checked as an entrance-hole edge, no role suggested"
+    elseif x.role === :wall
+        central && return "Bounds cavity $(x.cavity) surrounding target chamber center; suggested as a wall"
+        return "Bounds cavity $(x.cavity), detected from a part center; confirm whether it is a cavity wall"
+    elseif x.kind === :sheet
+        x.aims > 0 && return "Thin sheet with $(counted(x.aims, "beam aim point")); suggested as a backlighter foil"
+        beams || return "Thin sheet; suggested as a backlighter foil (unconfirmed without enabled beams)"
+        return "Thin sheet without beam aim points; no role suggested"
+    elseif x.kind === :wall
+        return "Encloses its center without bounding a cavity; no role suggested"
+    elseif x.kind === :solid
+        return "Solid part; no role suggested"
+    end
+    return "Hardware that does not bound a cavity; no role suggested"
 end
 
 """
     apply_cad_roles!(sess::DesignSession, rows = suggest_cad_roles(sess).rows) -> Vector{String}
 
-Give each part of `rows` its suggested role ([`set_part_role!`](@ref)), the observed role
-last since one part holds it at a time. A CAD part suggested as the observed capsule keeps
-its name, and the calculations use a sphere fitted to it ([`fit_sphere`](@ref)). Returns one line per part whose role could
-not be given, with the reason; the other parts keep their new roles.
+Assign each part in `rows` the role in its `role` field ([`set_part_role!`](@ref)). The
+observed role is assigned last, because only one part can have it. A CAD part with the
+observed role retains its name, and the calculations use a sphere fitted to it
+([`fit_sphere`](@ref)). When several rows request the observed role, `apply_cad_roles!`
+skips those rows and applies the others. The return value has one line for each part
+whose role is unchanged, with the reason, and a failed row does not undo the other rows.
+
+For a row of kind `:film` with the role `:none`, `apply_cad_roles!` applies the
+translucent-film setting to the part ([`set_cavity!`](@ref)), so the beams pass through
+it. When the rows have no `kind` field, `apply_cad_roles!` runs `suggest_cad_roles` to
+identify the films.
 """
 function apply_cad_roles!(sess::DesignSession, rows = suggest_cad_roles(sess).rows)
     ts = sess.target
     failed = String[]
+    plain = [x.name for x in rows if x.role === :none]
+    if !isempty(plain)
+        kinds = all(x -> hasproperty(x, :kind), rows) ? rows : suggest_cad_roles(sess).rows
+        films = [x.name for x in kinds if x.kind === :film && x.name in plain]
+        dr = sess.drive
+        isempty(setdiff(films, dr.films[])) || set_cavity!(dr, dr.cavity[]; films = union(dr.films[], films))
+    end
+    seen = [x.name for x in rows if x.role === :observed]
+    if length(seen) > 1
+        push!(failed, "only one part can be observed, so " * _and_list(string.(seen)) * " remained unchanged")
+        rows = [x for x in rows if x.role !== :observed]
+    end
     for x in sort(collect(rows); by = x -> x.role === :observed)
         i = part_index(ts, x.name)
         i === nothing && continue

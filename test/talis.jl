@@ -60,30 +60,65 @@
     @test cf.status === :fail && cf.margin < 0 && occursin("blow-by", cf.note)
 
     # 3ω capture, analytic: the 10% contour sits 2 − xa − ρ10 from the foil edge at x = 2.
+    # The foil stands alone, because the plate above shadows that edge.
     ρ10 = log(10)^(1 / 4) * 0.3
+    tf = Target(foil(:f, (0, 0, 0), (0, 0, 1); width = 4.0, n = 8))
     for xa in (0.0, 0.6, 1.0)
-        rc = talis_check(t, [remake(b; aim = (xa, 0.0, 0.0))]; capture = (:f,), rtol = 0)
+        rc = talis_check(tf, [remake(b; aim = (xa, 0.0, 0.0))]; capture = (:f,), rtol = 0)
         cp = trow(rc, :capture_3w, :f)
         @test lowerbound(cp.nominal, 2 - xa - ρ10)
         @test lowerbound(cp.worst, 2 - xa - ρ10 - R - 1 / 16 - tan05 * 2)
         @test cp.status === (cp.worst >= 0.5 ? :pass : :fail)
         xa > 0 && @test cp.point ≈ Vec3(2, 0, 0) atol = 1e-9
     end
-    @test trow(talis_check(t, [remake(b; aim = (1.0, 0.0, 0.0))]; capture = (:f,)), :capture_3w, :f).status === :fail
-    @test trow(talis_check(t, [remake(b; aim = (0.9, 0.0, 0.0))]; capture = (:f,)), :capture_3w, :f).status === :pass
+    @test trow(talis_check(tf, [remake(b; aim = (1.0, 0.0, 0.0))]; capture = (:f,)), :capture_3w, :f).status === :fail
+    @test trow(talis_check(tf, [remake(b; aim = (0.9, 0.0, 0.0))]; capture = (:f,)), :capture_3w, :f).status === :pass
     # an axis that misses the substrate fails capture outright
     rmiss = talis_check(t, [remake(b; aim = (3.0, 0.0, 0.0))]; capture = (:f,))
     @test trow(rmiss, :capture_3w, :none).status === :fail
-    # For incidence on a flat foil with the beam axis at θ from its normal, the worst angle
-    # is θ plus the half-angle of the f-cone, atan(1/16) = 3.576°, with no rule tolerance.
-    # The limit therefore falls at θ = 66.42°.
+    # For incidence on a flat foil with the beam axis at θ from its normal, the angle is θ
+    # with no rule tolerance, and the rule fails at θ ≥ 70°. The steepest ray of the f-cone
+    # is at θ plus the half-angle atan(1/16) = 3.576°, so the row is a review from
+    # θ = 66.42° to the limit.
     big = Target(foil(:f, (0, 0, 0), (0, 0, 1); width = 12.0, n = 12))
-    hc = atand(1 / 16)
-    incs = [(θ, st, trow(talis_check(big, [Beam("i"; theta = θ, phi = 30, spot, fnumber = 8.0)]; capture = (:f,)),
-                         :incidence_3w, :f)) for (θ, st) in ((60.0, :pass), (66.3, :pass), (66.5, :fail), (75.0, :fail))]
-    @test all(isapprox(i.nominal, θ + hc; atol = 1e-6) && isapprox(i.worst, θ + hc; atol = 1e-6) &&
-              isapprox(i.margin, 70 - θ - hc; atol = 1e-6) && i.status === st && i.unit === :deg
+    inc(θ; kw...) = trow(talis_check(big, [Beam("i"; theta = θ, phi = 30, spot, fnumber = 8.0)]; capture = (:f,), kw...),
+                         :incidence_3w, :f)
+    incs = [(θ, st, inc(θ)) for (θ, st) in ((60.0, :pass), (66.3, :pass), (66.5, :review), (69.9, :review),
+                                            (70.1, :fail), (75.0, :fail))]
+    @test all(isapprox(i.nominal, θ; atol = 1e-6) && isapprox(i.worst, θ; atol = 1e-6) &&
+              isapprox(i.margin, 70 - θ; atol = 1e-6) && i.status === st && i.unit === :deg
               for (θ, st, i) in incs)
+    @test all(occursin(st === :fail ? "blow-by" : st === :review ? "steepest ray" : r"^$", i.note) for (_, st, i) in incs)
+    # The review note lists the beam power and the beam cross-section on the steep faces,
+    # here the whole footprint. In the beam cross-section the footprint is the 10% contour
+    # of radius ρ10, widened by the f-cone along the tilt direction, where the foil is
+    # x tan θ from the focal plane. At the angle φ from the tilt direction the footprint
+    # radius is ρ(φ) = ρ10/(1 − |cos φ| tan θ/16), and the cross-section is ½∫ρ(φ)² dφ. A
+    # circle of radius ρ in the profile exp(−ρ⁴) contains erf((ρ/a)²) of the power, so
+    # the power lies between the values for ρ10 and the largest radius ρ(0).
+    note = inc(66.5).note
+    pw = parse(Float64, match(r"on ([0-9.e+-]+)% of the beam power", note)[1]) / 100
+    ar = parse(Float64, match(r"over ([0-9.e+-]+) mm²", note)[1])
+    ρφ(φ) = ρ10 / (1 - abs(cos(φ)) * tand(66.5) / 16)
+    erfq(u) = 2 / sqrt(π) * sum(exp(-(u * (i - 0.5) / 1000)^2) for i in 1:1000) * u / 1000
+    @test erfq((ρ10 / 0.3)^2) - 0.005 <= pw <= erfq((ρφ(0.0) / 0.3)^2) + 0.005
+    @test ar ≈ sum(ρφ(2π * (i - 0.5) / 3600)^2 for i in 1:3600) * 2π / 3600 / 2 rtol = 0.02
+    # Steep faces below either size threshold give no review row.
+    @test inc(66.5; incidence_power = 0.999).status === :pass && inc(66.5; incidence_area = 1.0).status === :pass &&
+          inc(66.5; incidence_power = 0.0, incidence_area = 0.3).status === :review
+    @test_throws ArgumentError inc(60.0; incidence_power = 2.0)
+    @test_throws ArgumentError inc(60.0; incidence_area = -1.0)
+    # A small steep face within the error radius of the axis does not count. A 0.04 mm tab
+    # tilted 80° lies 0.05 mm from the axis of a beam at normal incidence on a foil. The
+    # tab intercepts less than 0.1% of the beam power, so the rule passes on the foil at 0°.
+    # With both thresholds at zero the tab counts and the rule fails at 80°.
+    tab = foil(:tab, (0.05, 0.0, 0.3), (-sind(80), 0.0, cosd(80)); width = 0.04, n = 1)
+    ttab = Target(foil(:f, (0, 0, 0), (0, 0, 1); width = 4.0, n = 8), tab)
+    it = only(x for x in talis_check(ttab, [b]; capture = (:f, :tab)).rows if x.rule === :incidence_3w)
+    @test it.status === :pass && it.worst == 0 && it.nominal == 0 && it.note == ""
+    i0 = only(x for x in talis_check(ttab, [b]; capture = (:f, :tab), incidence_power = 0.0).rows
+              if x.rule === :incidence_3w)
+    @test i0.status === :fail && isapprox(i0.worst, 80; atol = 1e-9) && i0.nominal == 0
 
     # 1ω footprint, analytic: one NIF beamlet aimed at TCC. A 0.1 mm square in the 3ω
     # focal plane with its far edge δ inside the 4.45 mm clear radius on the side
@@ -163,7 +198,7 @@
     @test xm.offending_area ≈ 16 rtol = 1e-12
     @test xt.exposed_area ≈ 16 * cosd(45) rtol = 1e-12
     @test xt.offending_area == 0 && abs(dot(xt.reflected, k)) < 1e-12
-    @test occursin("from 16 mm² of 16 mm²", mg.note)
+    @test occursin("from 16 of the 16 mm² of lit specular surface", mg.note) && occursin("16 mm² on flat faces", mg.note)
     # The reflected 1ω power, against the uniform 22 mm square of the beamlet: the plate
     # takes 16/22² of it in the focal plane; 100 mm upstream the square is wider by the
     # cone to the focus 460 mm beyond. A plate over the whole square, with mesh lines on
@@ -178,6 +213,30 @@
     xw = only(talis_check(mirror(30.0, 26.0, 15, 13, 15.8 * ô), [bl]; capture = (), open_ports = [pq]).reflections)
     @test xw.reflected_fraction ≈ 1 rtol = 1e-12
     @test omega1_reflection(rm, cm) === nothing && length(rm.reflections) == 1
+    # Only lit sub-triangles count. With a prism footprint the 1ω rays are parallel to the
+    # beamlet. A shield over half of the mirror, with its edge on a mesh line of the mirror,
+    # then halves the exposed area and the reflected power.
+    prism = (; capture = (), open_ports = [pq], omega1_focus = Inf, lens_distance = Inf)
+    shield = Component(:shield, transform(rectangle_mesh(2.0, 6.0; nu = 2, nv = 2), Rm, 9.0 * ô - 3.0 * k), gold())
+    rh = talis_check(Target(pl, shield), [bl]; prism...)
+    xh = omega1_reflection(rh, trow(rh, :management_1w, :mirror))
+    @test xh.exposed_area ≈ 8 rtol = 1e-12
+    @test xh.offending_area ≈ 8 rtol = 1e-12
+    @test xh.reflected_fraction ≈ 8 / 22^2 rtol = 1e-12
+    @test dot(xh.point, ô) < 8 && trow(rh, :management_1w, :mirror).status === :fail
+    # A convex solid is lit on the facets that face upstream, and their area projected along
+    # the beam is half the projected area of the closed mesh.
+    tsol = Target(Component(:lump, translate(sphere_mesh(6.0; ntheta = 12, nphi = 24), 15.8 * ô), gold()))
+    xl = only(talis_check(tsol, [bl]; prism..., curvature = Dict(:lump => (:sphere, 6.0))).reflections)
+    @test xl.exposed_area ≈ sum(abs(dot(cross(tsol.tri_e1[j], tsol.tri_e2[j]), k)) for j in eachindex(tsol.tri_area)) / 4 rtol = 1e-12
+    @test dot(xl.point - 15.8 * ô, k) < 0
+    # Two plates mirror the beamlet straight into the open port, so both angles are zero and
+    # the margins are equal. `violations` then lists the plate that reflects more light first.
+    two = Target(Component(:small, transform(rectangle_mesh(2.0, 2.0; nu = 2, nv = 2), Rm, 8.0 * ô), gold()),
+                 Component(:large, transform(rectangle_mesh(4.0, 4.0; nu = 2, nv = 2), Rm, 14.0 * ô), gold()))
+    v2 = [x for x in violations(talis_check(two, [bl]; capture = (), open_ports = [-k])) if x.rule === :management_1w]
+    @test [x.component for x in v2] == [:large, :small] && v2[1].worst == v2[2].worst == 0
+    @test v2[1].margin == v2[2].margin == -20
 
     # Curved surface reflecting toward a port: the upstream pole of a sphere in the 1ω
     # footprint reflects 1ω straight back toward the FOA. R = 6 mm (≥ 5 mm) fails the
@@ -209,7 +268,7 @@
                for j in eachindex(tcb.tri_area)]
     @test minimum(acosd(clamp(dot(r, port), -1, 1)) for r in sampled) > 21
     mcb = trow(talis_check(tcb, [bl]; capture = (), open_ports = [port], level = 0), :management_1w, :ball)
-    @test mcb.status === :fail && mcb.worst <= -1 + 1e-9
+    @test mcb.status === :fail && mcb.worst == 0        # the spread reaches the port, so the angle is zero
     cyl(rad) = Component(:stalk, transform(cylinder_mesh(rad, -3.0, 3.0; nz = 6, nphi = 24, inward = false),
                                            hcat(ô, k, cross(ô, k)), 9.0 * ô), gold();
                          surface = CylinderSurface(rad; origin = 9.0 * ô, axis = cross(ô, k)))
@@ -273,16 +332,93 @@
     @test du.status === :review && occursin("spacing unknown", du.note)
     ub = Component(:ball, translate(sphere_mesh(6.0; ntheta = 24, nphi = 48), 12.0 * ô), gold())   # no surface tag
     @test trow(talis_check(Target(ub), [bl]; capture = (), open_ports = [-k]), :management_1w, :ball).status === :review
-    # Meshes without a surface have their radii estimated from the mesh, exact on a
-    # regular cylinder. A bare 1.5 mm stalk scatters on its estimate with a quarter added;
-    # a bare 2.5 mm one is given the reflection check and reviewed.
+    # A mesh without a surface is judged on the surfaces fitted to its faces. A bare 1.5 mm
+    # stalk scatters on its fitted radius, and a bare 2.5 mm stalk is given the reflection
+    # check and reviewed. The limits are inclusive: a 2 mm stalk and a 5 mm sphere scatter,
+    # and radii 1% larger do not.
     bare(m) = Component(:stalk, transform(m, hcat(ô, k, cross(ô, k)), 9.0 * ô), gold())
     rod(rad) = cylinder_mesh(rad, -3.0, 3.0; nz = 6, nphi = 24, inward = false)
     mb = trow(talis_check(Target(bare(rod(1.5))), [bl]; capture = (), open_ports = [-k]), :management_1w, :stalk)
-    @test mb.status === :pass && mb.unit === :mm
-    @test mb.worst ≈ 1.25 * 1.5 rtol = 1e-9
-    @test mb.margin ≈ 2 - 1.25 * 1.5 rtol = 1e-9
+    @test mb.status === :pass && mb.unit === :mm && occursin("fitted radius", mb.note)
+    @test mb.worst ≈ 1.5 rtol = 1e-9
+    @test mb.margin ≈ 0.5 rtol = 1e-9
     @test trow(talis_check(Target(bare(rod(2.5))), [bl]; capture = (), open_ports = [-k]), :management_1w, :stalk).status === :review
+    m2 = trow(talis_check(Target(bare(rod(2.0))), [bl]; capture = (), open_ports = [-k]), :management_1w, :stalk)
+    @test m2.status === :pass && m2.margin < 1e-6
+    @test m2.worst ≈ 2 rtol = 1e-9
+    @test trow(talis_check(Target(bare(rod(2.02))), [bl]; capture = (), open_ports = [-k]), :management_1w, :stalk).status === :review
+    @test dimpled((:sphere, 5.0)).status === :pass && dimpled((:sphere, 5.05)).status === :fail
+    # An elliptic stalk is fitted piecewise. Each fitted cylinder passes through or near
+    # the vertex lines of a few adjacent strips, so its radius lies between the ellipse's
+    # least and largest radii of curvature, b²/a and a²/b.
+    oval = (m = rod(1.0); Mesh([Vec3(1.1 * v[1], v[2], v[3]) for v in m.vertices], m.triangles, m.patches))
+    mo = trow(talis_check(Target(bare(oval)), [bl]; capture = (), open_ports = [-k]), :management_1w, :stalk)
+    @test mo.status === :pass && mo.unit === :mm && occursin("fitted radius", mo.note)
+    @test 1.0^2 / 1.1 < mo.worst < 1.1^2 / 1.0
+    # Two flat strips that meet at 15° may be facets of a curved face, and neither counts as
+    # a flat face. The same holds for a flat strip beside an unfitted facet. Faces that meet
+    # at a crease, in one plane, or at a fitted curved face remain flat faces.
+    let
+        hinge(θ) = [(Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(1, 1, 0)), (Vec3(0, 0, 0), Vec3(1, 1, 0), Vec3(0, 1, 0)),
+                    (Vec3(1, 0, 0), Vec3(1 + cosd(θ), 0, sind(θ)), Vec3(1 + cosd(θ), 1, sind(θ))),
+                    (Vec3(1, 0, 0), Vec3(1 + cosd(θ), 1, sind(θ)), Vec3(1, 1, 0))]
+        nrm(tris) = [normalize(cross(b - a, c - a)) for (a, b, c) in tris]
+        face(s) = Briareus.SurfaceRegion(s === nothing ? :plane : :cylinder, s, Vec3(0, 0, 0), Vec3(0, 0, 1), Int[], 1.0, 0.0, 0.0, 1)
+        kept(θ, second, region) = (ts = hinge(θ);
+                                   Briareus._drop_facet_planes!(copy(region), [face(nothing), face(second)], ts, nrm(ts), 1e-7))
+        @test kept(15.0, nothing, [1, 1, 2, 2]) == [0, 0, 0, 0]
+        @test kept(15.0, nothing, [1, 1, 0, 0]) == [0, 0, 0, 0]
+        @test kept(90.0, nothing, [1, 1, 2, 2]) == [1, 1, 2, 2]
+        @test kept(0.2, nothing, [1, 1, 2, 2]) == [1, 1, 2, 2]
+        @test kept(0.0, nothing, [1, 1, 0, 0]) == [1, 1, 0, 0]
+        @test kept(15.0, CylinderSurface(2.0), [1, 1, 2, 2]) == [1, 1, 2, 2]
+    end
+    # The sheet has spherical dimples on square cells, and every vertex lies on the sphere
+    # of its cell, so each dimple is fitted as a sphere. Dimples of 5 mm scatter, and
+    # dimples of 6 mm reflect from their floors toward the port. A flat flange beside the
+    # 5 mm dimples is the only specular surface, and its 4 mm² are the reflecting area.
+    function dimples(rad, h; cells = 3, n = 8)
+        m = Mesh()
+        for ix in 1:cells, iy in 1:cells
+            c0 = Vec3((2ix - cells - 1) * h, (2iy - cells - 1) * h, 0)
+            P(i, j) = (x = -h + 2h * i / n; y = -h + 2h * j / n; c0 + Vec3(x, y, rad - sqrt(rad^2 - x^2 - y^2)))
+            for i in 0:n-1, j in 0:n-1
+                add_polygon!(m, [P(i, j), P(i + 1, j), P(i + 1, j + 1)]; facing = Vec3(0, 0, 1))
+                add_polygon!(m, [P(i, j), P(i + 1, j + 1), P(i, j + 1)]; facing = Vec3(0, 0, 1))
+            end
+        end
+        return m
+    end
+    sheet(m) = Target(Component(:sheet, transform(m, Rm, 10.0 * ô), gold()))
+    r5 = talis_check(sheet(dimples(5.0, 1.5)), [bl]; prism...)
+    m5 = trow(r5, :management_1w, :sheet)
+    @test m5.status === :pass && m5.unit === :mm && occursin("fitted radius", m5.note)
+    @test m5.worst ≈ 5 rtol = 1e-9
+    @test isempty(r5.reflections)
+    r6 = talis_check(sheet(dimples(6.0, 1.5)), [bl]; prism...)
+    m6d = trow(r6, :management_1w, :sheet)
+    @test m6d.status === :review && m6d.unit === :deg && occursin("; 0 mm² on flat faces", m6d.note)
+    flange = translate(rectangle_mesh(2.0, 2.0; nu = 3, nv = 3), Vec3(0, 6.5, 0))
+    rtab = talis_check(sheet(merge_meshes(dimples(5.0, 1.5), flange)), [bl]; prism...)
+    mtab = trow(rtab, :management_1w, :sheet)
+    xtab = omega1_reflection(rtab, mtab)
+    @test mtab.status === :review && xtab.spread == 0
+    @test mtab.worst ≈ α - 1.0 atol = 1e-6
+    @test xtab.exposed_area ≈ 4 rtol = 1e-12
+    @test xtab.offending_area ≈ 4 rtol = 1e-12
+    @test occursin("from 4 of the 4 mm²", mtab.note) && occursin("; 4 mm² on flat faces", mtab.note)
+    d5 = omega1_disposition(sheet(merge_meshes(dimples(5.0, 1.5), flange)), [bl]; prism.open_ports, prism.omega1_focus,
+                            prism.lens_distance)
+    @test count(==(:curved_safe), d5.status) == 9 * 128 && count(==(:review), d5.status) == 18
+    @test all(x -> isapprox(x, 5; rtol = 1e-9), d5.R1[d5.status .=== :curved_safe])
+    # A remeshed sheet is fitted on the facets from which it was remeshed. The points that
+    # the remesh adds lie off the spheres, so without the reference no dimple is fitted.
+    raw5 = transform(dimples(5.0, 1.5; n = 4), Rm, 10.0 * ô)
+    fine5 = Target(Component(:sheet, remesh_mesh(raw5; size = 0.4), gold()))
+    mref = trow(talis_check(fine5, [bl]; prism..., references = Dict(:sheet => raw5)), :management_1w, :sheet)
+    @test mref.status === :pass && occursin("fitted radius", mref.note)
+    @test mref.worst ≈ 5 rtol = 1e-9
+    @test !occursin("fitted radius", trow(talis_check(fine5, [bl]; prism...), :management_1w, :sheet).note)
     # A stalk and a flat flange in one mesh: the stalk scatters, and the flange, edge-on
     # to the beam, reflects it forward, far from the port behind. Judged as a single unknown
     # surface, the ruling of the stalk that faces the beam sent the item to review.
@@ -306,7 +442,8 @@
     # and beams on several threads share them.
     let tl = Target(Component(:c, icosphere_mesh(6.0; n = 4), gold()))
         cxl = (; curv = Dict{Int,Briareus._LazyCurvature}(), curv_lock = ReentrantLock(),
-               geo = Dict(1 => Briareus._talis_samples(tl, 1, 0)))
+               curv_locks = Dict{Int,ReentrantLock}(),
+               references = Dict{Symbol,Mesh}(), geo = Dict(1 => Briareus._talis_samples(tl, 1, 0)))
         lc = Briareus._component_curvature(tl, 1, cxl)
         full = Briareus._mesh_curvature(cxl.geo[1].tris, tl.tri_normal; scale = tl.scale)
         ks = 1:3:length(full)
@@ -318,6 +455,23 @@
         @test count(k -> lc.state[k][] == 0x02, eachindex(full)) == length(ks)
         @test Briareus._component_curvature(tl, 1, cxl) === lc
     end
+    # The surface fit of a mesh is computed once and shared by later checks. A mesh with
+    # other patches, another reference, or equal content in new arrays is fitted again.
+    let m = cylinder_mesh(1.5, -2.0, 2.0; nz = 4, nphi = 24, inward = false)
+        regions, of = Briareus._region_fit(m, nothing)
+        direct = fit_surfaces(m)
+        @test [r.kind for r in regions] == [r.kind for r in direct] && [r.patches for r in regions] == [r.patches for r in direct]
+        @test length(of) == length(m.triangles) && all(k -> of[k] == 0 || regions[of[k]].surface isa CylinderSurface, eachindex(of))
+        @test Briareus._region_fit(m, nothing)[1] === regions && Briareus._region_fit(m, nothing)[2] === of
+        fine = Mesh(m.vertices, m.triangles, [j:j for j in 1:length(m.triangles)])     # the same triangle vector
+        refit = Briareus._region_fit(fine, nothing)[1]
+        @test refit !== regions && Briareus._region_fit(fine, nothing)[1] === refit
+        onref = Briareus._region_fit(fine, m)[1]
+        @test onref !== refit && Briareus._region_fit(fine, m)[1] === onref
+        @test Briareus._region_fit(fine, nothing)[1] !== onref
+        copied = Mesh(copy(m.vertices), copy(m.triangles), copy(m.patches))
+        @test Briareus._region_fit(copied, nothing)[1] !== Briareus._region_fit(m, nothing)[1]
+    end
 
     # NIF ignition-style "sombrero": an annular 1ω shield in the LEH plane around a
     # hohlraum. Flat, it mirrors each quad into the conjugate FOA of its hemisphere and
@@ -326,6 +480,31 @@
                   nz = 12, nphi = 24, nr_cap = 2)
     som = Component(:sombrero, annulus_mesh(3.2, 14.0, 5.05; nr = 4, nphi = 48, up = true), gold())
     ts = Target(vcat(th.components, [som]))
+    # A ray in the BVH of the capture triangles gives the result of the same ray in the
+    # target BVH with the other components skipped, and so does the reach test.
+    let capset = Set(i for (i, c) in enumerate(ts.components) if c.name in (:wall, :capsule)),
+        noncap = Set(setdiff(eachindex(ts.components), capset)), rng = MersenneTwister(7)
+        cb = Briareus._capture_bvh(ts, capset)
+        @test sort(cb.ids) == [id for id in sort(ts.bvh.ids) if ts.tri_comp[id] in capset]
+        other = id -> !(ts.tri_comp[id] in capset)
+        os = [Vec3((16 .* rand(rng, 3) .- 8)...) for _ in 1:4000]
+        ds = [normalize(Vec3(randn(rng, 3)...)) for _ in 1:4000]
+        Ls = 20 .* rand(rng, 4000)
+        hits = [any_hit(cb, os[i], ds[i], Ls[i]) for i in eachindex(os)]
+        @test hits == [any_hit(ts.bvh, os[i], ds[i], Ls[i], other) for i in eachindex(os)]
+        @test 400 < count(hits) < 3600
+        bq = remake(nif_quads()[1]; aim = (0.0, 0.0, 5.05))
+        env = BeamEnvelope(bq; peak_fraction = 0.01)
+        cone = Briareus.cone_directions(bq, 13)[1]
+        gc = Briareus._gap_closure(ts, capset, 0.05)
+        xs = [Vec3(8 * rand(rng) - 4, 8 * rand(rng) - 4, 5.05 + 3 * rand(rng)) for _ in 1:300]
+        reach = map(xs) do x
+            d, s = Briareus.envelope_distance(env, x)
+            (Briareus._reachable(ts, noncap, env, cone, x, d, s, gc),
+             Briareus._reachable(ts, noncap, env, cone, x, d, s, gc, cb))
+        end
+        @test all(r -> r[1] == r[2], reach) && 0 < count(first, reach) < 300
+    end
     qs = nif_quads()
     rz = Dict(:inner23 => (1.09, 3.09), :inner30 => (0.6, 3.63), :outer44 => (0.0, 5.2), :outer50 => (0.0, 5.01))
     qs = map(filter(b -> b.port[3] > 0, qs)) do b
@@ -414,9 +593,9 @@
     θport(x) = port_angles(only(b for b in ob if b.name == x.beam))[1]
     inc = [x for x in rb.rows if x.rule === :incidence_3w]
     hcone(x) = atand(1 / (2only(b for b in ob if b.name == x.beam).fnumber))
-    @test all(x -> isapprox(x.worst, θport(x) + hcone(x); atol = 1e-6) &&
-                   x.status === (θport(x) + hcone(x) < 70 ? :pass : :fail), inc)
-    @test count(x -> x.status === :fail, inc) == count(b -> port_angles(b)[1] + atand(1 / (2b.fnumber)) >= 70, ob)
+    @test all(x -> isapprox(x.worst, θport(x); atol = 1e-6) &&
+                   x.status === (θport(x) >= 70 ? :fail : θport(x) + hcone(x) > 70 ? :review : :pass), inc)
+    @test count(x -> x.status === :fail, inc) == count(b -> port_angles(b)[1] >= 70, ob) > 0
     st = [x for x in rb.rows if x.rule === :clearance_3w && x.component === :stalk]
     @test all(x -> x.status === :pass && x.worst == Inf, st)           # behind the foil
     # repointing one beam toward the edge fails its capture
@@ -451,6 +630,115 @@
     @test length(TALIS_OUT_OF_SCOPE) >= 5
 end
 
+@testset "TaLIS capture surface" begin
+    # The capture components form a single capture surface. Every beam here points
+    # straight down unless stated, with the spot of the testset above.
+    trow(r, rule, c) = only(x for x in r.rows if x.rule === rule && x.component === c)
+    lowerbound(v, exact; ε = 1e-4) = exact - ε - 1e-9 <= v <= exact + 1e-9
+    quad!(m, pts, f) = add_polygon!(m, [Vec3(p...) for p in pts]; facing = Vec3(f...))
+    spot = SuperGaussianSpot(0.3; order = 4.0)
+    b = Beam("b"; theta = 0, phi = 0, power = 1.0, spot, fnumber = 8.0)
+    ρ10 = log(10)^(1 / 4) * 0.3
+    hc = atand(1 / 16)
+
+    # Two flush plates, 2 × 4 mm, with a joint of width δ along x = 0, and the beam axis
+    # 0.3 mm from the joint. Across a joint narrower than the 0.1 mm gap the footprint
+    # stays captured. The margin is then measured to the far edge at x = 2 + δ/2, and the
+    # plates do not get clearance rows against each other. Across a 0.3 mm joint the
+    # light leaves the surface, and the margin is measured to the joint edge at x = 0.15.
+    plates(δ) = Target(foil(:p1, (-1 - δ / 2, 0, 0), (0, 0, 1); width = 2.0, height = 4.0, n = 4),
+                       foil(:p2, (1 + δ / 2, 0, 0), (0, 0, 1); width = 2.0, height = 4.0, n = 4))
+    on(δ) = talis_check(plates(δ), [remake(b; aim = (0.3, 0.0, 0.0))]; capture = (:p1, :p2), omega1 = false,
+                        rtol = 0)
+    rn, rw = on(0.02), on(0.3)
+    cn, cw = trow(rn, :capture_3w, :p2), trow(rw, :capture_3w, :p2)
+    @test cn.status === :pass && lowerbound(cn.nominal, 2.01 - 0.3 - ρ10) && cn.point ≈ Vec3(2.01, 0, 0)
+    @test !any(r -> r.rule === :clearance_3w, rn.rows)
+    @test cw.status === :fail && lowerbound(cw.nominal, 0.15 - ρ10) && cw.point ≈ Vec3(0.15, 0, 0)
+
+    # A closed box has no free edges. Its substrate edge is the rim of the top face, and
+    # the margin follows the closed form of the open foil.
+    function box(lo, hi)
+        m = Mesh()
+        (x0, y0, z0), (x1, y1, z1) = lo, hi
+        quad!(m, [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], (0, 0, 1))
+        quad!(m, [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)], (0, 0, -1))
+        quad!(m, [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)], (0, -1, 0))
+        quad!(m, [(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)], (0, 1, 0))
+        quad!(m, [(x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1)], (-1, 0, 0))
+        quad!(m, [(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)], (1, 0, 0))
+        return m
+    end
+    tb = Target(Component(:box, box((-2, -2, -0.5), (2, 2, 0)), gold()))
+    bx = [trow(talis_check(tb, [remake(b; aim = (xa, 0.0, 0.0))]; capture = (:box,), omega1 = false, rtol = 0),
+               :capture_3w, :box) for xa in (0.6, 1.0)]
+    @test all(lowerbound(c.nominal, 2 - xa - ρ10) && c.point ≈ Vec3(2, 0, 0) for (c, xa) in zip(bx, (0.6, 1.0)))
+    @test bx[1].status === :pass && bx[2].status === :fail
+
+    # Hardware under a capture foil, reached by the light only through the foil, is
+    # skipped, though it lies upstream of the landing plane of a beam 60° off the foil
+    # normal. The same plate above the foil fails.
+    bo = Beam("o"; theta = 60, phi = 0, power = 1.0, spot, fnumber = 8.0)
+    fo = foil(:f, (0, 0, 0), (0, 0, 1); width = 6.0, n = 6)
+    hw(z) = Component(:h, translate(rectangle_mesh(0.7, 2.0; nu = 2, nv = 2), (0.65, 0.0, z)), gold(); two_sided = true)
+    under, over = (trow(talis_check(Target(fo, hw(z)), [bo]; capture = (:f,), omega1 = false), :clearance_3w, :h)
+                   for z in (-0.3, 0.3))
+    @test under.status === :pass && under.worst == Inf && occursin("not reached", under.note)
+    @test over.status === :fail && over.worst < 0
+
+    # Incidence is measured on the whole capture surface. A plate hinged up by 30° at
+    # x = 0 counts once the error disk about the beam axis on the flat plate reaches it.
+    # The disk has a radius of 0.075 mm, so it reaches the hinge from x = −0.05 and not
+    # from x = −0.2, where the 10% footprint does.
+    m1, m2 = Mesh(), Mesh()
+    quad!(m1, [(-2, -2, 0), (0, -2, 0), (0, 2, 0), (-2, 2, 0)], (0, 0, 1))
+    quad!(m2, [(0, -2, 0), (2cosd(30), -2, 2sind(30)), (2cosd(30), 2, 2sind(30)), (0, 2, 0)], (-sind(30), 0, cosd(30)))
+    th = Target(Component(:p1, m1, gold(); two_sided = true), Component(:p2, m2, gold(); two_sided = true))
+    hinge = [trow(talis_check(th, [remake(b; aim = (xa, 0.0, 0.0))]; capture = (:p1, :p2), omega1 = false),
+                  :incidence_3w, :p1) for xa in (-0.05, -0.2, -1.2)]
+    @test isapprox(hinge[1].worst, 30; atol = 1e-6) && hinge[1].nominal == 0 && hinge[2].worst == 0 &&
+          hinge[3].worst == 0
+
+    # A slot 0.2 mm deep in a plate has walls parallel to the beam, 0.05 mm from the beam
+    # axis at the nearer wall. The walls intercept no beam power, so they count only with
+    # the size thresholds at zero. They are then excluded when the slot is narrower than
+    # the gap, and they fail incidence at 90° when the slot is wider.
+    function slot(w)
+        m, h = Mesh(), w / 2
+        quad!(m, [(-2, -2, 0), (-h, -2, 0), (-h, 2, 0), (-2, 2, 0)], (0, 0, 1))
+        quad!(m, [(h, -2, 0), (2, -2, 0), (2, 2, 0), (h, 2, 0)], (0, 0, 1))
+        quad!(m, [(-h, -2, 0), (-h, -2, -0.2), (-h, 2, -0.2), (-h, 2, 0)], (1, 0, 0))
+        quad!(m, [(h, -2, 0), (h, -2, -0.2), (h, 2, -0.2), (h, 2, 0)], (-1, 0, 0))
+        quad!(m, [(-h, -2, -0.2), (h, -2, -0.2), (h, 2, -0.2), (-h, 2, -0.2)], (0, 0, 1))
+        return Target(Component(:s, m, gold(); two_sided = true))
+    end
+    narrow, wide = (talis_check(slot(w), [remake(b; aim = (w / 2 + 0.05, 0.0, 0.0))]; capture = (:s,), omega1 = false,
+                                incidence_power = 0.0) for w in (0.05, 0.4))
+    @test trow(narrow, :incidence_3w, :s).status === :pass && trow(narrow, :incidence_3w, :s).worst == 0
+    @test trow(wide, :incidence_3w, :s).status === :fail && trow(wide, :incidence_3w, :s).worst == 90
+    sized = trow(talis_check(slot(0.4), [remake(b; aim = (0.25, 0.0, 0.0))]; capture = (:s,), omega1 = false),
+                 :incidence_3w, :s)
+    @test sized.status === :pass && sized.worst == 0 && sized.note == ""
+    @test trow(narrow, :capture_3w, :s).status === :pass && trow(wide, :capture_3w, :s).status === :pass
+
+    # The wall of a template hohlraum cut at the waist into two parts, joined, apart by
+    # 22 µm, or apart by 0.3 mm. A beam through the top entrance hole intercepts the
+    # wall next to the waist, with its footprint across the joint.
+    hr = hohlraum(length = 10.1, radius = 2.875, leh_radius = 1.55, capsule_radius = 0.9,
+                  nz = 8, nphi = 16, capsule_ntheta = 8, capsule_nphi = 12)
+    wall = only(c for c in hr.components if c.name === :wall)
+    up, dn = split_mesh(wall.mesh, x -> x[3] > 0)
+    halves(δ) = Target([Component(:wall_top, translate(up, (0, 0, δ / 2)), wall.material),
+                        Component(:wall_bottom, translate(dn, (0, 0, -δ / 2)), wall.material),
+                        (c for c in hr.components if c.name !== :wall)...]; closed = hr.closed)
+    bw = Beam("w"; theta = 30, phi = 0, power = 1.0, spot, fnumber = 8.0, aim = (-2.85, 0.0, 0.35))
+    hh = [talis_check(halves(δ), [bw]; capture = (:wall_top, :wall_bottom), omega1 = false) for δ in (0.0, 0.022, 0.3)]
+    caps = [trow(r, :capture_3w, :wall_top) for r in hh]
+    @test caps[1].status === :pass && caps[2].status === :pass && caps[2].point[3] > 5
+    @test caps[3].status === :fail && isapprox(caps[3].point[3], 0.15; atol = 1e-9)
+    @test !any(r -> r.rule === :clearance_3w && r.component in (:wall_top, :wall_bottom), Iterators.flatten(r.rows for r in hh))
+end
+
 @testset "TaLIS requirement text" begin
     # The requirement of each rule takes its thresholds from the report settings.
     s = (; capture_contour = 0.1, capture_margin = 0.2, max_incidence = 70.0, clearance_contour = 0.01,
@@ -458,11 +746,11 @@ end
          sphere_radius = 2.5, reflection_angle = 10.0, stay_in = 6.0)
     req(rule) = talis_requirement(rule, s)
     @test req(:capture_3w) == "10% contour ≥ 0.2 mm inside the substrate edge"
-    @test req(:incidence_3w) == "incidence < 70° to the surface normal"
+    @test req(:incidence_3w) == "beam-axis incidence < 70° to the surface normal"
     @test req(:clearance_3w) == "1% contour > 0.5 mm from the component"
     @test req(:clearance_1w) == "1ω 10% footprint (1.25 mm off the 3ω axis) > 3 mm from the component"
     @test req(:management_1w) ==
-          "curvature radius < 4 mm (cylinder) or < 2.5 mm (sphere), or specular 1ω > 10° from open ports"
+          "curvature radius ≤ 4 mm (cylinder) or ≤ 2.5 mm (sphere), or specular 1ω > 10° from open ports"
     @test req(:diagnostic_1w) == "diagnostics ≥ 10 mm (at TCC) to 25 mm (at 1 m) from 1ω light"
     @test req(:tas_stay_in) == "≤ 6 mm beyond the extreme aim points (TAS)"
     @test req(:other) == "other"
@@ -611,12 +899,27 @@ end
     sts(name) = Set(d.status[of(name)])
     @test length(d.status) == length(t.tri_area) && d.ports == [pq, -k]
     @test sts(:mirror) == Set([:fail]) && sts(:tilted) == Set([:specular_clear])
-    @test sts(:near) == Set([:tight]) && sts(:far) == Set([:clear]) && sts(:ball) == Set([:curved_safe])
+    @test sts(:near) == Set([:tight]) && sts(:far) == Set([:clear]) && sts(:ball) == Set([:curved_safe, :shadowed])
     @test :review in sts(:lump) && !(:fail in sts(:lump))
+    # The ball is convex and nothing is upstream of it, so a facet is lit exactly where it
+    # faces the 1ω light, which converges on the 1ω focus F1. The facing test n·(F1 − x) is
+    # affine in x, so its sign at the three vertices settles every point of a facet.
+    F1 = 460.0 * k + 15.8 * (1 + 460.0 / 7700.0) * ô
+    function facing(j)
+        vs = (t.tri_v0[j], t.tri_v0[j] + t.tri_e1[j], t.tri_v0[j] + t.tri_e2[j])
+        n = cross(t.tri_e1[j], t.tri_e2[j])
+        n *= sign(dot(n, sum(vs) / 3 - cb))
+        return map(x -> dot(n, F1 - x), vs)
+    end
+    @test all(j -> all(<(0), facing(j)) ? d.status[j] === :curved_safe :
+                   all(>(0), facing(j)) ? d.status[j] === :shadowed : true, of(:ball))
+    @test count(j -> all(>(0), facing(j)), of(:ball)) > 100 && count(j -> all(<(0), facing(j)), of(:ball)) > 100
+    @test all(isnan, d.R1[of(:ball)][d.status[of(:ball)] .=== :shadowed])
     @test all(d.beam[of(:mirror)] .== 1) && all(d.beamlet[of(:mirror)] .== 1) && all(d.margin[of(:far)] .== Inf)
     @test all(d.port[of(:mirror)] .== 2) && all(d.port[of(:far)] .== 0) && all(isnan, d.port_angle[of(:near)])
-    @test all(d.R1[of(:ball)] .== 4) && all(d.R2[of(:ball)] .== 4) && all(isnan, d.R1[of(:near)])
-    @test all(isinf, d.R1[of(:mirror)]) && !any(d.shadowed)
+    lit_ball = [j for j in of(:ball) if d.status[j] === :curved_safe]
+    @test all(d.R1[lit_ball] .== 4) && all(d.R2[lit_ball] .== 4) && all(isnan, d.R1[of(:near)])
+    @test all(isinf, d.R1[of(:mirror)])
     @test occursin("fail", sprint(show, d))
     # the rows of talis_check give the same verdicts, margins and angles
     r = talis_check(t, [bl]; capture = (), rtol = 0, kw...)
@@ -637,10 +940,17 @@ end
     @test all(dd.margin[of(:far)] .< 0) && Set(dd.status[of(:mirror)]) == Set([:fail])
     # a shield upstream of the mirror shadows it and nothing else in the footprint
     ts = Target(comps..., plate(:shield, 5.0, Rm, 8.0 * ô - 3.0 * k))
-    ds = omega1_disposition(ts, [bl]; shadows = true, kw...)
+    ds = omega1_disposition(ts, [bl]; kw...)
     ofs(name) = [j for j in eachindex(ts.tri_area) if ts.components[ts.tri_comp[j]].name === name && ts.tri_area[j] > 0]
-    @test all(ds.shadowed[ofs(:mirror)]) && !any(ds.shadowed[ofs(:shield)]) && !any(ds.shadowed[ofs(:tilted)])
-    @test Set(ds.status[ofs(:mirror)]) == Set([:fail])                  # shadowing does not change a verdict
+    @test Set(ds.status[ofs(:mirror)]) == Set([:shadowed]) && Set(ds.status[ofs(:shield)]) == Set([:fail])
+    @test ds.status[ofs(:tilted)] == d.status[of(:tilted)] && all(ds.margin[ofs(:mirror)] .< 0)
+    @test occursin("shadowed", sprint(show, ds))
+    # the management rule passes the shadowed mirror and fails the shield in its place
+    rs = talis_check(ts, [bl]; capture = (), rtol = 0, kw...)
+    rows(c) = only(x for x in rs.rows if x.rule === :management_1w && x.component === c)
+    @test rows(:mirror).status === :pass && occursin("shadowed", rows(:mirror).note)
+    @test omega1_reflection(rs, rows(:mirror)) === nothing && rows(:shield).status === :fail
+    @test only(x for x in rs.rows if x.rule === :clearance_1w && x.component === :mirror).status === :review
     # the whole quad: the verdict of a triangle is the most severe over its beamlets
     quad = only(b for b in nif_quads() if b.quad == bl.quad)
     dq = omega1_disposition(t, [quad, bl]; kw...)

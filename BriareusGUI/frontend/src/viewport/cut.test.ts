@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Layer } from "../session/layers";
 import type { Vec3 } from "./camera";
-import { cutFlags, cutRegionOf, formatOffset, handleShift, isRemoved, NO_CUT, planeHandle, rangeBounds, segmentDistance, type CutRegion } from "./cut";
+import { cutComponentItems, cutFlags, cutRegionOf, formatOffset, handleShift, isRemoved, NO_CUT, planeHandle, rangeBounds, segmentDistance, type CutRegion } from "./cut";
 import { raycast } from "./raycast";
 
 const sector = (azimuth: number, width: number, more: Partial<CutRegion> = {}): CutRegion => ({ ...NO_CUT, kind: "sector", azimuth, width, ...more });
@@ -94,5 +94,21 @@ describe("the cut region", () => {
     const kept = (_position: number, distance: number) => !isRemoved(plane, [0.25, 0.25, distance]);
     expect(raycast(origin, direction, positions, undefined, kept)).toBeCloseTo(2, 12);
     expect(raycast(origin, direction, positions, undefined, (position) => position !== 0 && position !== 3)).toBe(Infinity);
+  });
+});
+
+describe("the cut components submenu", () => {
+  it("lists every component with its state, and a line switches that state", () => {
+    const calls: [string, boolean][] = [];
+    const items = cutComponentItems(["hohlraum_wall", "shield"], ["Wall"], ["hohlraum_wall"], (name, on) => calls.push([name, on]));
+    expect(items.map((item) => [item?.text, item?.checked])).toEqual([
+      ["Wall", true],
+      ["shield", false],
+    ]);
+    items.forEach((item) => item?.run?.());
+    expect(calls).toEqual([
+      ["hohlraum_wall", false],
+      ["shield", true],
+    ]);
   });
 });

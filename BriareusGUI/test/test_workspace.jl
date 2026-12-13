@@ -19,6 +19,8 @@ using LinearAlgebra: norm
     s.optimize.fields[] = [:z, :r, :power]
     s.review.peak_fraction[] = 3e-4
     s.talis.tolerance[] = 0.7
+    s.talis.incidence_power[] = 0.02
+    s.talis.incidence_area[] = 0.1
     s.drive.spot_radius[] = 0.6
     s.view.beams[] = :volumes
     set_display!(s.view, :capsule, :invisible)
@@ -37,6 +39,7 @@ using LinearAlgebra: norm
     @test [p.values for p in s2.target.parts[]] == [p.values for p in s.target.parts[]]
     @test nelements(s2.target.target[]) == nelements(s.target.target[])
     @test s2.optimize.weights[] == Dict(2 => 1.0, 4 => 0.5) && s2.optimize.iterations[] == 37
+    @test s2.talis.incidence_power[] == 0.02 && s2.talis.incidence_area[] == 0.1
     @test s2.view.beams[] === :volumes && display_mode(s2.view, :capsule) === :invisible
     @test count(b -> b.quad == "Q31T", s2.beams.beams[]) == 4    # the split quad
     @test !can_undo(s2)                                          # history starts at the load
@@ -679,12 +682,14 @@ end
     @test r1 ≈ 0.05 / 0.9 && r2 ≈ 0.02 / 0.93
     u = unconverted_ratios(s)
     @test u.omega1 ≈ [0.05 / 0.9, 0, 0] && u.omega2 ≈ [0, 0.02 / 0.93, 0]
-    @test occursin("1ω light on 1 beam", s.status[]) && occursin("2ω light on 1 beam", s.status[])
+    # The ratios print as percentages of the 3ω power, 0.05/0.9 as 5.6%.
+    @test occursin("1ω light on 1 beam at 5.6% of the 3ω power", s.status[]) &&
+          occursin("2ω light on 1 beam at 2.2% of the 3ω power", s.status[])
     # beams whose fractions differ: the mean weighted by the 3ω power
     uc = (; ratio = (; omega1 = [0.1, 0.2, 0.0], omega2 = [0.0, 0.0, 0.0]))
     note = Controllers._set_visrad_ratio!(s.drive, uc, [(; power = 1.0), (; power = 3.0), (; power = 2.0)])
     @test s.drive.unconverted_ratio[][1] ≈ (0.1 + 0.6) / 4 && s.drive.unconverted_ratio[][2] ≈ r2
-    @test occursin("0.1 to 0.2", note) && occursin("power-weighted mean", note)
+    @test occursin("10% to 20% (the drive uses the power-weighted mean 17.5%)", note)
 end
 
 @testset "comparison with the deposition a VisRad workspace saves (no GL)" begin
@@ -725,7 +730,7 @@ end
     write(src0, synthetic_workspace())
     import_visrad_workspace!(s, src0; include = o -> o.name == "CAD_0")
     build_scenario!(s)
-    @test visrad_parity(s) === nothing && occursin("saves no laser deposition", s.status[])
+    @test visrad_parity(s) === nothing && occursin("contains no saved laser deposition", s.status[])
     @test isempty(visrad_parity_rows(s))
 end
 
@@ -777,6 +782,12 @@ end
     # an edit to a beam goes back into a copy of the workspace, the rest unchanged
     edit_beams!(s.beams, 1, :power, "3.0"; by = :beam)
     out = joinpath(dir, "out.vrw")
+    # The export writes a copy: the imported workspace, under any spelling of its path, is
+    # refused and left as it was.
+    before = read(src, String)
+    @test_throws ArgumentError export_visrad_workspace(s, src)
+    @test_throws ArgumentError export_visrad_workspace(s, joinpath(dirname(src), ".", basename(src)))
+    @test read(src, String) == before
     export_visrad_workspace(s, out)
     back = read_visrad_workspace(out)
     @test back.beams[1].power ≈ 3.0 rtol = 1e-4
@@ -810,6 +821,60 @@ end
     record!(s)
     @test undo!(s) && ts.target[] === t1
     @test redo!(s) && ts.target[] === t2
+end
+
+@testset "VisRad objects that VisRad hides, and a quoted path (no GL)" begin
+    P = BriareusGUI
+    dir = mktempdir()
+    src = joinpath(dir, "hidden.vrw")
+    # VisRad hides the foil, which its calculations include, and the marker, which they
+    # exclude.
+    obj = ""
+    lines = map(split(synthetic_workspace(), '\n')) do l
+        startswith(l, "Begin Parameters for Object") && (obj = String(strip(split(l, '=')[2])))
+        return occursin("Object visibility", l) && obj in ("Rectangle_0", "Marker") ? replace(l, "= 1" => "= 0") : l
+    end
+    write(src, join(lines, '\n'))
+    s = DesignSession(resolution = :coarse)
+    sh = P.Presenter(s)
+    # A session is saved before the import. The imported design replaces it, so Save
+    # session must not overwrite that file, and the session path is cleared.
+    saved = joinpath(dir, "before.briar")
+    P.with_presenter(() -> P.br_save_session(saved, false), sh)
+    @test sh.session_path == saved
+    # A path in quotes, as Windows' "Copy as path" gives it, is read without them.
+    P.with_presenter(() -> P.br_import_visrad_workspace(" \"" * src * "\" "), sh)
+    P._refresh!(sh)
+    ts = s.target
+    @test s.visrad_source[] == abspath(src)
+    @test sh.session_path == "" && sh.shown["sessionPath"] == ""
+    # Hiding changes only the drawing: the hidden foil stays in the calculations.
+    @test display_mode(s.view, :Rectangle_0) === :invisible && display_mode(s.view, :Marker) === :invisible
+    @test display_mode(s.view, :CAD_0) === :opaque && display_mode(s.view, :Cyl_Hohlraum_0_wall) === :opaque
+    @test :Rectangle_0 in component_names(ts.target[]) && !(:Marker in component_names(ts.target[]))
+    @test occursin("; 2 parts hidden (matching VisRad), 1 still included in calculations (choose View ▸ Show all parts to display them)",
+                   s.status[])
+    # The model tree marks the hidden foil, and not the hidden marker, which the
+    # calculations exclude.
+    rows = model_tree(s; all_rows = true)
+    foil, marker = (only(r for r in rows if r.label == n) for n in ("Rectangle_0", "Marker"))
+    @test foil.on == 0 && foil.detail == "hidden" && marker.detail == "excluded from calculations"
+    # Show all parts draws every hidden part, and the other display modes stay.
+    set_display!(s.view, :CAD_0, :wireframe)
+    P.with_presenter(P.br_show_all_parts, sh)
+    @test s.view.display[] == Dict(:CAD_0 => :wireframe)
+    # A missing file is reported by the path as typed, not as joined to the working folder.
+    err = try
+        import_visrad_workspace!(s, "nowhere.vrw")
+    catch e
+        e
+    end
+    @test err isa ArgumentError && err.msg == "VisRad workspace not found: nowhere.vrw"
+    @test s.status[] == "Import of nowhere.vrw failed: VisRad workspace not found: nowhere.vrw"
+    # A new target also replaces the saved design.
+    P.with_presenter(() -> P.br_save_session(saved, false), sh)
+    P.with_presenter(() -> P.br_new_target("empty"), sh)
+    @test sh.session_path == ""
 end
 
 @testset "VisRad import in the background, roles, laser-only drive (no GL)" begin
@@ -864,6 +929,10 @@ end
     component(name) = only(c for c in ts.target[].components if c.name === name)
     cad = component(:CAD_0)
     facets = only(part_components(ts.parts[][k], ts.mesh[].h; frame = part_frames(ts)[:CAD_0], raw = true)).mesh.vertices
+    # The guided CAD preparation lists the workspace's CAD mesh beside any STL part.
+    @test only(r for r in cad_prep_rows(ts) if r.name === :CAD_0).source === :visrad &&
+          all(r -> r.facets > 0, cad_prep_rows(ts))
+    old = ts.parts[]
     @test set_part_role!(ts, k, :observed)
     @test length(ts.parts[]) == np && part_index(ts, :CAD_0) == k && observed_name(ts) === :CAD_0 &&
           !(:CAD_0 in ts.excluded[]) && !observed_flat(ts)
@@ -872,10 +941,17 @@ end
     @test cap.surface isa Briareus.SphereSurface && cap !== cad
     @test all(v -> abs(norm(v - center) - cap.surface.radius) < 1e-6, facets)
     @test all(v -> abs(norm(v - center) - cap.surface.radius) < 1e-9, cap.mesh.vertices)
+    # The status line reports the sphere that replaces the CAD surface.
+    text = Controllers._role_change_text(ts, old, [:CAD_0], PART_ROLE_LABELS[:observed])
+    @test startswith(text, "CAD_0: observed") &&
+          occursin(BriareusGUI.@sprintf("a sphere of radius %.3f mm fitted at (", cap.surface.radius), text)
     # The excluded marker sphere can take the role. The CAD capsule then loses the role
     # and returns to its CAD surface, and the marker stays excluded.
     m = part_index(ts, :Marker)
+    old = ts.parts[]
     @test set_part_role!(ts, m, :observed)
+    @test Controllers._role_change_text(ts, old, [:Marker], PART_ROLE_LABELS[:observed]) ==
+          "Marker: observed (x-ray drive on a capsule or face); CAD_0 lost the observed role and returns to its CAD surface"
     @test :Marker in ts.excluded[] && part_role(ts.parts[][m]) === :observed &&
           !(:Marker in component_names(ts.target[])) && part_role(ts.parts[][k]) === :none &&
           observed_name(ts) === nothing && component(:CAD_0) === cad
@@ -893,7 +969,7 @@ end
         build_scenario!(s)
         dr = s.drive
         @test dr.scenario[] !== nothing && dr.scenario[].model === nothing
-        @test occursin("laser only", dr.status[]) && occursin("most are in", dr.status[])
+        @test occursin("\nLaser only: x-ray view factors", dr.status[]) && occursin("most are in", dr.status[])
         res = dr.result[]
         @test res !== nothing && res.solution === nothing && res.spot !== nothing   # the foil's spot
         @test all(isnan, element_values(res, :radiosity))
@@ -987,12 +1063,27 @@ end
     s = DesignSession(resolution = :coarse)
     t1 = @elapsed import_visrad_workspace!(s, src)          # compiles too
     ts = s.target
-    # A part drawn only is left out of the calculations and drawn from the facets of its
-    # file, without remeshing.
-    @test :BIG_CAD in ts.excluded[] && !(:BIG_CAD in component_names(ts.target[]))
-    @test length(ts.ghost[].tri_area) >= 100_000
-    @test occursin("drawn only", s.status[]) && occursin("BIG_CAD", s.status[])
+    # Far hardware is in the clearance and TaLIS checks only. The part is in the target on
+    # the facets of its file, without remeshing, and the drive leaves it out, so its
+    # facets do not count toward the x-ray limit.
+    big = only(c for c in ts.target[].components if c.name === :BIG_CAD)
+    @test !(:BIG_CAD in ts.excluded[]) && ts.facets[] == Set([:BIG_CAD])
+    @test length(big.mesh.triangles) == 100_000 && npatches(big.mesh) == 100_000
+    @test s.drive.omitted[] == Set([:BIG_CAD]) && !part_in_drive(s, :BIG_CAD) && part_in_checks(s, :BIG_CAD)
+    @test :BIG_CAD in s.talis.hardware[] && :BIG_CAD in s.review.hardware[]
+    @test occursin("in the clearance and TaLIS checks only", s.status[]) && occursin("BIG_CAD", s.status[])
+    @test !occursin("laser only", s.status[])
+    @test endswith(target_summary(ts), "$(nelements(ts.target[]) - 100_000) elements, 100000 facets in the checks only")
     @test t1 < 60
+    # A saved session restores the part on its file facets.
+    mktempdir() do d
+        path = joinpath(d, "far.briar.toml")
+        save_session(path, s)
+        sr = DesignSession(resolution = :coarse)
+        load_session!(sr, path)
+        @test sr.target.facets[] == Set([:BIG_CAD]) && sr.drive.omitted[] == Set([:BIG_CAD])
+        @test length(sr.target.target[].tri_area) == length(ts.target[].tri_area)
+    end
     # again, from the caches (a second import in the window): seconds
     s2 = DesignSession(resolution = :coarse)
     @test (@elapsed import_visrad_workspace!(s2, src)) < 10
@@ -1004,10 +1095,18 @@ end
     RADIATION_MAX_ELEMENTS[] = 500
     try
         s3 = DesignSession(resolution = :coarse)
-        import_visrad_workspace!(s3, small; display_only = :none)
-        @test :BIG_CAD in component_names(s3.target.target[])
+        import_visrad_workspace!(s3, small; checks_only = :none)
+        @test :BIG_CAD in component_names(s3.target.target[]) && isempty(s3.target.facets[])
         @test occursin("laser only", s3.status[]) && occursin("BIG_CAD", s3.status[])
         n = nelements(s3.target.target[])
+        # A part moved to the checks only is rebuilt on its 20,000 file facets, and a part
+        # returned to the drive is remeshed.
+        remeshed = length(s3.target.target[].tri_area)
+        @test set_part_included!(s3, [:BIG_CAD], :drive, false) && s3.target.facets[] == Set([:BIG_CAD])
+        facets = only(c for c in s3.target.target[].components if c.name === :BIG_CAD).mesh
+        @test length(facets.triangles) == 20_000 && !occursin("laser only", Controllers._radiation_note(s3))
+        @test set_part_included!(s3, [:BIG_CAD], :drive, true) && isempty(s3.target.facets[])
+        @test length(s3.target.target[].tri_area) == remeshed && nelements(s3.target.target[]) == n
         # Leaving it out again is cheap, since its facets are used as they are.
         @test (@elapsed include_components!(s3, [:BIG_CAD], false)) < 10
         @test :BIG_CAD in s3.target.excluded[] && nelements(s3.target.target[]) < n
@@ -1064,7 +1163,7 @@ end
     src = joinpath(dir, "tube.vrw")
     write(src, sliver_workspace(4000))
     s = DesignSession(resolution = :coarse)
-    import_visrad_workspace!(s, src; display_only = :none)
+    import_visrad_workspace!(s, src; checks_only = :none)
     c = only(c for c in s.target.target[].components if c.name === :BIG_CAD)
     @test c.surface isa Briareus.CylinderSurface && isapprox(c.surface.radius, 3.0; rtol = 1e-6)
     # the drive's status names flat components of many facets per element
@@ -1096,7 +1195,7 @@ end
     # Without apertures the cavity is open, with two LEHs taking ~4% of the rays.
     o = drive()
     @test !o.closed && !o.leak.apertures && o.leak.fraction > 0.02
-    @test occursin("add apertures", Controllers._closure_note(o.leak, o.closed))
+    @test occursin("Add apertures", Controllers._closure_note(o.leak, o.closed))
     # one LEH closed (the top disk faces down, into the cavity): still open
     @test add_part!(ts, :disk; name = :leh_top, aperture = true, inward = true, z = 2.0, r1 = 0.6, h = 0.3)
     o = drive()
@@ -1163,8 +1262,9 @@ end
     @test length(elements(st, :foil)) == length(elements(t, :foil))
     @test all(c -> c.kind === :obstacle, [c for c in st.components if c.part === :shield])
     @test nelements(st) == nelements(t) - length(elements(t, :shield))
-    @test occursin("foil outside the cavity keeps its elements for the laser", dr.status[]) &&
-          occursin("view factors balanced", dr.status[])
+    # The build status has one sentence per line.
+    @test "Outside the cavity, foil has elements for the laser." in split(dr.status[], '\n') &&
+          occursin("\nThe cavity is closed by its apertures, and its view factors are balanced", dr.status[])
     sum_lines = split(cavity_summary(dr), '\n')
     @test "Outside the cavity, with elements for the laser: foil" in sum_lines &&
           "Outside the cavity, as obstacles: shield" in sum_lines
@@ -1183,7 +1283,7 @@ end
     @test drive_stale(s) && dr.result[] === nothing
     build_scenario!(s)
     @test !drive_stale(s) && all(r -> r.held, [r for r in cavity_rows(dr) if r.name in (:foil, :shield)])
-    @test occursin("foil, shield outside the cavity keep their elements for the laser", dr.status[])
+    @test occursin("\nOutside the cavity, foil and shield have elements for the laser.", dr.status[])
     @test power()["shield"] > 1 && nelements(dr.scenario[].target) == nelements(t)
 end
 

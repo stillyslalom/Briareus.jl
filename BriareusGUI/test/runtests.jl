@@ -49,6 +49,7 @@ closed_design(ts) = (cs = Controllers._closed_cavities(ts); !isempty(cs) && all(
     include("test_units.jl")            # quads as units, facilities, instruments, pulse shapes, the history export (no GL)
     include("test_app.jl")              # the `briareus` command: argument parsing and the headless commands (no GL)
     include("test_scene_layers.jl")     # the 3D scene as data: layers, revisions, picking (no GL)
+    include("test_measure.jl")          # coordinates under the pointer, part distances, the measure tool (no GL)
     include("test_plots.jl")            # the plots as data: JSON payloads, the CSV writers (no GL)
     include("test_presenter.jl")        # the presenter: changes, commands, view commands, the tick (no GL)
     include("test_dirty.jl")            # the presenter's dirty domains, partial against full refreshes (no GL)

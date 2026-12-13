@@ -856,38 +856,68 @@ hohlraums, halfraums with several cavities, packages, backlighter foils, and
 free-standing hardware. They are engineering heuristics, so a user confirms them.
 
 Each part is measured by `rays` rays (a Fibonacci lattice) from the center of its
-bounding box against that part alone. The share of rays that meet it is its enclosure
-of that center, and the share of hits on the front of a surface (either side of a
-two-sided one) tells a cavity, whose surfaces face the center, from a solid seen from
-within its material.
+bounding box against that part alone. The share of rays that intersect the part is its
+enclosure of that center. The share of hits on the front of a surface (either side of a
+two-sided one) distinguishes a cavity, whose surfaces face the center, from a solid seen
+from within its material.
 
 - A part is round when the distances of its triangle centroids from that center differ
   by less than `spread` of the largest and its three principal extents agree within
   `spread`. A round part that encloses its center by at least `enclosed` is a capsule,
   suggested `:observed`.
+- A closed shell with an attachment, such as a capsule with its fill tube or stalk, is
+  not round about the center of its bounding box. Such a part is a capsule too when
+  three conditions hold for one of the points tried for cavities (see below). At least
+  `enclosed` of the rays from the point reach the part before any other part, at least
+  `enclosed` of them intersect it within `spread` of their median distance, and the
+  point lies in another cavity once the part and any shells around it are ignored. A stalk outside the shell
+  does not change these first hits, and a fill tube that enters the shell shortens only
+  a few rays. This rule does not make a shell that no other part encloses, such as a
+  spherical hohlraum with a diagnostic snout, a capsule.
+- The search repeats from the same point with the shells found so far ignored, so it
+  also finds nested shells, such as a capsule in a tent or holder. The innermost shell is
+  the capsule, suggested `:observed`. The shells around it are holders, suggested
+  `:none`, and the cavity search ignores them.
+- A holder whose wall is thinner than `thin` of its median distance from the capsule
+  center is a film, such as a capsule tent, suggested `:none`. The beams and the x-rays
+  pass through a film, so the drive and the checks exclude it.
 - A part whose smallest principal extent is under `thin` of its middle one is a sheet,
   such as a foil, shield or washer, suggested `:foil` unless it bounds a cavity. A rod
-  or tube is not a sheet.
-- A cavity is a point from which at least `enclosed` of the rays meet a surface from its
-  front, ignoring capsules and apertures. The points tried are `points` (target
+  or tube is not a sheet. With `aims`, a list of beam aim points (mm), a sheet is
+  suggested `:foil` only when an aim point lies within `thin` of its middle extent from
+  it, and `:none` otherwise. Without `aims`, every sheet is suggested `:foil`.
+- A cavity is a point from which at least `enclosed` of the rays intersect a surface on
+  its front, ignoring capsules and apertures. The points tried are `points` (target
   chamber center by default) and the center of the bounding box of each part that
-  encloses that center from the front, such as each halfraum of a pair. Points whose cavities have the same
-  walls give one cavity. The parts that at least 5% of the rays of a cavity meet first
-  are its walls, suggested `:wall`.
+  encloses that center from the front, such as each halfraum of a pair. Points whose
+  cavities have the same walls give one cavity. The walls of a cavity, suggested
+  `:wall`, are the parts that at least 5% of its rays reach before any other part.
+- A part that is visible from the cavity center, and whose visible face continues the
+  cavity walls within `opening` (mm), is a patch, such as a window or a plug set into the
+  wall, suggested `:wall`. A part that touches the walls and whose visible face borders
+  an opening of the cavity at least `opening` wide, such as an entrance-hole washer, is
+  an entrance-hole edge, suggested `:none` (see [`entrance_edges`](@ref)). Narrower
+  openings, such as assembly gaps around a window, do not count.
 - Other parts are hardware, suggested `:none`.
 
 `parts` has one row per part, `(; part, role, kind, enclosed, front, extents, center,
-cavity)`: `kind` is `:capsule`, `:wall`, `:sheet`, `:solid` (the center lies inside its
-material) or `:hardware`, `extents` are the principal extents (mm, smallest first) and
-`cavity` is the index of the first cavity that it bounds (0 for none). `cavities` has one
-row per cavity, `(; center, enclosed, walls)`.
+cavity, aims)`. The fields are the following:
+
+- `kind`: one of `:capsule`, `:holder`, `:film`, `:wall`, `:patch`, `:leh`, `:sheet`,
+  `:solid` (the center lies inside its material), or `:hardware`.
+- `extents`: the principal extents (mm, smallest first).
+- `cavity`: the index of the first cavity that the part bounds, or that a patch or an
+  entrance-hole edge belongs to. It is 0 for a part outside every cavity.
+- `aims`: the number of `aims` on a sheet (0 for other parts and without `aims`).
+
+`cavities` has one row per cavity, `(; center, enclosed, walls)`.
 """
 function cad_roles(t::Target; points = [(0.0, 0.0, 0.0)], rays::Integer = 512, enclosed::Real = 0.75,
-                   thin::Real = 0.05, spread::Real = 0.15)
+                   thin::Real = 0.05, spread::Real = 0.15, aims = nothing, opening::Real = 0.25)
     rays > 0 || throw(ArgumentError("rays must be positive"))
     ps = [p for p in parts(t) if any(c -> c.part === p && c.kind !== :aperture, t.components)]
     partof = Symbol[t.components[c].part for c in t.tri_comp]
-    # whether a ray along `d` meets triangle `k` on a radiating side
+    # whether a ray along `d` intersects triangle `k` on a radiating side
     facing(d, k) = dot(d, t.tri_normal[k]) < 0 || t.components[t.tri_comp[k]].two_sided
     golden = π * (3 - sqrt(5))
     dirs = map(0:rays-1) do i
@@ -896,15 +926,20 @@ function cad_roles(t::Target; points = [(0.0, 0.0, 0.0)], rays::Integer = 512, e
         Vec3(ρ * cos(i * golden), ρ * sin(i * golden), z)
     end
     ε = 1e-9 * t.scale
-    # the first triangle that a ray from `o` along `d` meets among those `keep` accepts
+    aimpts = aims === nothing ? Vec3[] : Vec3[Vec3(a...) for a in aims]
+    # Return the first triangle along the ray from `o` along `d` among those that `keep`
+    # accepts, and the distance to it. A ray that misses every accepted triangle returns
+    # 0 and `Inf`.
     function first_hit(o, d, keep)
+        s = 0.0
         for _ in 1:256
             th, tri = closest_hit(t.bvh, o, d)
-            tri == 0 && return 0
-            keep(tri) && return Int(tri)
+            tri == 0 && return 0, Inf
+            keep(tri) && return Int(tri), s + th
             o += (th + ε) * d
+            s += th + ε
         end
-        return 0
+        return 0, Inf
     end
     rows = map(ps) do p
         tris = [k for k in eachindex(partof) if partof[k] === p && t.tri_opaque[k]]
@@ -921,7 +956,7 @@ function cad_roles(t::Target; points = [(0.0, 0.0, 0.0)], rays::Integer = 512, e
         isround = (maximum(r) - minimum(r)) < spread * maximum(r) && ext[1] > (1 - spread) * ext[3]
         nhit = nfront = 0
         for d in dirs
-            k = first_hit(o, d, tri -> partof[tri] === p)
+            k, _ = first_hit(o, d, tri -> partof[tri] === p)
             k == 0 && continue
             nhit += 1
             nfront += facing(d, k)
@@ -931,16 +966,84 @@ function cad_roles(t::Target; points = [(0.0, 0.0, 0.0)], rays::Integer = 512, e
         kind = isround && f >= enclosed ? :capsule :
                ext[1] < thin * ext[2] ? :sheet :
                f >= enclosed ? (front >= 0.5 ? :wall : :solid) : :hardware
-        (; part = p, kind, enclosed = f, front, extents = (ext[1], ext[2], ext[3]), center = o)
+        # Count the aim points within `thin` of the middle extent from a sheet.
+        tol = thin * ext[2]
+        naims = kind === :sheet ?
+                count(a -> any(k -> _point_triangle_distance(a, t.tri_v0[k], t.tri_v0[k] + t.tri_e1[k],
+                                                             t.tri_v0[k] + t.tri_e2[k]) <= tol, tris), aimpts) : 0
+        (; part = p, kind, enclosed = f, front, extents = (ext[1], ext[2], ext[3]), center = o, aims = naims)
     end
     capsules = Set(r.part for r in rows if r.kind === :capsule)
     cavities = NamedTuple{(:center, :enclosed, :walls),Tuple{Vec3,Float64,Vector{Symbol}}}[]
     tries = vcat([Vec3(x...) for x in points], [r.center for r in rows if r.kind === :wall])
+    # Return the closed shell around `o`, ignoring the parts in `seen`, when the shell is
+    # at nearly one distance in every direction. Return `nothing` when no such shell exists.
+    function shell_at(o, seen)
+        counts = Dict{Symbol,Int}()
+        dist = Dict{Symbol,Vector{Float64}}()
+        for d in dirs
+            k, s = first_hit(o, d, tri -> !(partof[tri] in seen))
+            k == 0 && continue
+            counts[partof[k]] = get(counts, partof[k], 0) + 1
+            push!(get!(dist, partof[k], Float64[]), s)
+        end
+        isempty(counts) && return nothing
+        n, p = maximum((n, p) for (p, n) in counts)
+        n >= enclosed * rays || return nothing
+        # A fill tube that enters the shell shortens a few rays, so the test counts the
+        # hits near the median distance.
+        ds = sort!(dist[p])
+        med = ds[(length(ds) + 1) ÷ 2]
+        return count(s -> abs(s - med) < spread * med, ds) >= enclosed * rays ? p : nothing
+    end
+    # whether `o` lies in a cavity once the capsules and the parts in `seen` are ignored
+    in_cavity(o, seen) = count(dirs) do d
+        k, _ = first_hit(o, d, tri -> !(partof[tri] in capsules) && !(partof[tri] in seen))
+        k != 0 && facing(d, k)
+    end >= enclosed * rays
+    # Nested shells around one point, such as a capsule in a tent or holder, are found
+    # from the inside out. When the outermost one lies in a cavity, the innermost one is
+    # the capsule and the others are holders.
+    # Return whether shell `p` around `o` is a film. Along each ray from `o`, the wall
+    # thickness is the distance from the first triangle of `p` to the next one. The shell
+    # is a film when its median thickness is under `thin` of its median distance from `o`.
+    function film(o, p)
+        mine = tri -> partof[tri] === p
+        th, ds = Float64[], Float64[]
+        for d in dirs
+            k, s = first_hit(o, d, mine)
+            k == 0 && continue
+            k2, s2 = first_hit(o + (s + ε) * d, d, mine)
+            k2 == 0 && continue
+            push!(th, s2 + ε)
+            push!(ds, s)
+        end
+        isempty(th) && return false
+        return sort!(th)[(length(th) + 1) ÷ 2] < thin * sort!(ds)[(length(ds) + 1) ÷ 2]
+    end
+    holders = Set{Symbol}()
+    films = Set{Symbol}()
+    for o in tries
+        seen = Symbol[]
+        outer = 0
+        while length(seen) < 8
+            p = shell_at(o, seen)
+            p === nothing && break
+            push!(seen, p)
+            in_cavity(o, seen) && (outer = length(seen))
+        end
+        outer > 0 || continue
+        push!(capsules, seen[1])
+        union!(holders, seen[2:outer])
+        union!(films, filter(p -> film(o, p), seen[2:outer]))
+    end
+    # The cavity search ignores holders as it ignores capsules.
+    union!(capsules, holders)
     for o in tries
         counts = Dict{Symbol,Int}()
         nfront = 0
         for d in dirs
-            k = first_hit(o, d, tri -> !(partof[tri] in capsules))
+            k, _ = first_hit(o, d, tri -> !(partof[tri] in capsules))
             (k == 0 || !facing(d, k)) && continue
             nfront += 1
             counts[partof[k]] = get(counts, partof[k], 0) + 1
@@ -949,11 +1052,186 @@ function cad_roles(t::Target; points = [(0.0, 0.0, 0.0)], rays::Integer = 512, e
         walls = sort!([p for (p, n) in counts if n >= 0.05 * rays])
         any(c -> c.walls == walls, cavities) || push!(cavities, (; center = o, enclosed = nfront / rays, walls))
     end
+    # The patches and entrance-hole edges of each cavity, among the parts that neither
+    # bound a cavity nor are capsules, holders, or foils with aim points on them.
+    patch, edge = Dict{Symbol,Int}(), Dict{Symbol,Int}()
+    foil(r) = r.kind === :sheet && (aims === nothing || r.aims > 0)
+    cands = [r.part for r in rows if !(r.part in capsules) && !foil(r) &&
+                                     !any(c -> r.part in c.walls, cavities)]
+    items = [Set(part_pieces(t, p)) for p in cands]
+    for (ci, c) in enumerate(cavities)
+        wallc = Set(i for p in c.walls for i in part_pieces(t, p))
+        faces = _cavity_faces(t, c.center, items, wallc, tri -> !(partof[tri] in capsules); opening)
+        for (p, f) in zip(cands, faces)
+            f.flush && !haskey(edge, p) && get!(patch, p, ci)
+            f.edge && !haskey(patch, p) && get!(edge, p, ci)
+        end
+    end
     out = map(rows) do r
         cav = something(findfirst(c -> r.part in c.walls, cavities), 0)
-        kind = cav > 0 && r.kind in (:hardware, :sheet, :solid) ? :wall : r.kind
-        role = kind === :capsule ? :observed : kind === :wall && cav > 0 ? :wall : kind === :sheet ? :foil : :none
-        (; part = r.part, role, kind, r.enclosed, r.front, r.extents, r.center, cavity = cav)
+        kind = r.part in films ? :film : r.part in holders ? :holder : r.part in capsules ? :capsule :
+               cav > 0 && r.kind in (:hardware, :sheet, :solid) ? :wall : foil(r) ? r.kind :
+               haskey(patch, r.part) ? :patch : haskey(edge, r.part) ? :leh : r.kind
+        cav = kind === :patch ? patch[r.part] : kind === :leh ? edge[r.part] : cav
+        role = kind === :capsule ? :observed : kind in (:wall, :patch) && cav > 0 ? :wall :
+               kind === :sheet && foil(r) ? :foil : :none
+        (; part = r.part, role, kind, r.enclosed, r.front, r.extents, r.center, cavity = cav, r.aims)
     end
     return (; parts = out, cavities)
+end
+
+# Probe the surfaces of the components `items` (sets of component indices) that are
+# visible from the point `o`, for `cad_roles` and `entrance_edges`. Rays from `o` pass
+# through every triangle that `seen` rejects. A triangle is visible when the first
+# triangle along the ray from `o` to its centroid belongs to the item, faces the ray on a
+# radiating side, and lies at the centroid's distance. Each item samples at most `nmax`
+# of its visible triangles. For a sampled triangle at distance r, probe rays from `o`
+# are turned away from it by the angles δ = `opening`/r and 2δ, toward eight azimuths.
+# Returns one row `(; visible, edge, flush)` per item:
+# - `visible`: the number of visible triangles among those tested (at most `ntest`).
+# - `edge`: whether, for at least two azimuths, both probes leave the target, and a probe
+#   that leaves the item reaches a `walls` triangle within `opening`/2.5 of the sampled
+#   triangle's plane. The item then borders an opening at least `opening` wide and is
+#   in contact with the walls, as an entrance-hole washer is. A part in front of the
+#   opening without that contact, such as a stalk, is not an edge.
+# - `flush`: whether at least half the probes that leave the item reach a `walls`
+#   triangle within `opening` of the sampled triangle's plane, without bordering an
+#   opening. The item then continues the walls.
+function _cavity_faces(t::Target, o::Vec3, items, walls::Set{Int}, seen; opening::Real,
+                       nmax::Integer = 256, ntest::Integer = 4096)
+    ε = 1e-9 * t.scale
+    function hit(x, d)
+        s = 0.0
+        for _ in 1:256
+            th, tri = closest_hit(t.bvh, x, d)
+            tri == 0 && return 0, Inf
+            seen(tri) && return Int(tri), s + th
+            x += (th + ε) * d
+            s += th + ε
+        end
+        return 0, Inf
+    end
+    centroid(k) = t.tri_v0[k] + (t.tri_e1[k] + t.tri_e2[k]) / 3
+    return map(items) do item
+        tris = [k for k in eachindex(t.tri_comp) if t.tri_comp[k] in item && t.tri_opaque[k] && seen(k)]
+        tris = tris[1:max(1, cld(length(tris), ntest)):end]
+        vis = Int[]
+        for k in tris
+            c = centroid(k)
+            r = norm(c - o)
+            r > 0 || continue
+            d = (c - o) / r
+            (dot(d, t.tri_normal[k]) < 0 || t.components[t.tri_comp[k]].two_sided) || continue
+            j, s = hit(o, d)
+            j != 0 && t.tri_comp[j] in item && s >= r * (1 - 1e-4) - ε && push!(vis, k)
+        end
+        edges = left = flush = touch = 0
+        for k in vis[1:max(1, cld(length(vis), nmax)):end]
+            c = centroid(k)
+            r = norm(c - o)
+            d = (c - o) / r
+            u = normalize(cross(d, abs(d[1]) < 0.9 ? Vec3(1, 0, 0) : Vec3(0, 1, 0)))
+            v = cross(d, u)
+            n = t.tri_normal[k]
+            δ = opening / r
+            for j in 0:7
+                sφ, cφ = sincospi(j / 4)
+                w = cφ * u + sφ * v
+                escaped = true
+                counted = false
+                for m in (1, 2)
+                    dm = normalize(d + tan(m * δ) * w)
+                    jj, sm = hit(o, dm)
+                    jj == 0 && continue
+                    escaped = false
+                    if !counted && !(t.tri_comp[jj] in item)
+                        counted = true
+                        left += 1
+                        if t.tri_comp[jj] in walls
+                            h = abs(dot(o + sm * dm - c, n))
+                            flush += h <= opening
+                            touch += h <= opening / 2.5
+                        end
+                    end
+                end
+                edges += escaped
+            end
+        end
+        border = edges >= 2
+        (; visible = length(vis), edge = border && touch > 0, flush = !border && left > 0 && 2flush >= left)
+    end
+end
+
+"""
+    entrance_edges(target, walls; hardware = all other surfaces, transparent = (),
+                   opening = 0.25, rays = 512, enclosed = 0.75) -> Vector{Symbol}
+
+Return the `hardware` items, parts or components, that border an entrance hole of the
+cavity that `walls` bound, such as entrance-hole washers and end caps. The result is
+meant for the `leh` keyword of [`clearance`](@ref) and [`talis_check`](@ref).
+
+The candidate cavity points are target chamber center, the center of each wall's
+bounding box, and the center of the bounding box of all the walls. A point is in the
+cavity when at least `enclosed` of `rays` rays from it intersect the walls or the
+hardware on a radiating side. The rays pass through every other surface, so capsules,
+foils, and the `transparent` items do not block them.
+
+A hardware item borders an entrance hole when part of its surface, visible from a
+cavity point, lies next to an opening at least `opening` (mm) wide and touches the
+walls. The test turns probe rays from the point away from a visible triangle by
+`opening` and by twice that width, in eight directions. The item borders an opening
+when both probes leave the target in at least two directions. It touches the walls
+when a probe that passes the item reaches a wall within `opening`/2.5 of the
+triangle's plane. Narrower openings, such as assembly gaps around a window, do not
+count, and neither does a part in front of an opening without contact with the walls,
+such as a capsule stalk. A part that continues the walls without such an opening, such
+as a window set into the wall, is not an edge. The criterion is geometric and an
+engineering choice, not a facility rule.
+"""
+function entrance_edges(t::Target, walls; hardware = nothing, transparent = (), opening::Real = 0.25,
+                        rays::Integer = 512, enclosed::Real = 0.75)
+    opening > 0 || throw(ArgumentError("opening must be positive"))
+    comps(n) = Set(part_pieces(t, Symbol(n)))
+    wallc = isempty(walls) ? Set{Int}() : union((comps(n) for n in walls)...)
+    gone = isempty(transparent) ? Set{Int}() : union((comps(n) for n in transparent)...)
+    names = hardware === nothing ?
+            unique!([c.part for (ci, c) in enumerate(t.components)
+                     if c.kind === :surface && !(ci in wallc) && !(ci in gone)]) :
+            Symbol[Symbol(n) for n in hardware]
+    items = [setdiff(comps(n), wallc, gone) for n in names]
+    keep = [!isempty(i) for i in items]
+    names, items = names[keep], items[keep]
+    (isempty(wallc) || isempty(items)) && return Symbol[]
+    shown = union(wallc, items...)
+    seen = tri -> t.tri_comp[tri] in shown
+    # Candidate cavity points: TCC and the centers of the walls' bounding boxes.
+    box(cs) = (vs = [v for k in eachindex(t.tri_comp) if t.tri_comp[k] in cs
+                     for v in (t.tri_v0[k], t.tri_v0[k] + t.tri_e1[k], t.tri_v0[k] + t.tri_e2[k])];
+               (reduce((a, b) -> min.(a, b), vs) + reduce((a, b) -> max.(a, b), vs)) / 2)
+    pts = unique!(Vec3[Vec3(0.0, 0.0, 0.0), (box(comps(n)) for n in walls)..., box(wallc)])
+    golden = π * (3 - sqrt(5))
+    dirs = map(0:rays-1) do i
+        z = 1 - (2i + 1) / rays
+        ρ = sqrt(max(1 - z^2, 0.0))
+        Vec3(ρ * cos(i * golden), ρ * sin(i * golden), z)
+    end
+    ε = 1e-9 * t.scale
+    function front(o, d)
+        x = o
+        for _ in 1:256
+            th, tri = closest_hit(t.bvh, x, d)
+            tri == 0 && return false
+            seen(tri) && return dot(d, t.tri_normal[tri]) < 0 || t.components[t.tri_comp[tri]].two_sided
+            x += (th + ε) * d
+        end
+        return false
+    end
+    border = falses(length(items))
+    for o in pts
+        count(d -> front(o, d), dirs) >= enclosed * rays || continue
+        for (k, f) in enumerate(_cavity_faces(t, o, items, wallc, seen; opening))
+            border[k] |= f.edge
+        end
+    end
+    return names[border]
 end

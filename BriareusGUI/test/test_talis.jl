@@ -53,6 +53,13 @@ using LinearAlgebra: dot, cross
     # Each worst value is a lower bound within max(1e-4, 0.01 |worst|), the defaults.
     @test c0.worst - c3.worst ≈ tand(0.5) * hypot(x0, 2.0) atol = 0.01 * (c0.worst + c3.worst) + 2e-4
     @test edit_talis!(tl, :tolerance, "0.5")
+    # The steep-face thresholds of the incidence rule are entered in percent and mm².
+    @test tl.incidence_power[] == 0.05 && tl.incidence_area[] == 0
+    @test edit_talis!(tl, :incidence_power, "2") && edit_talis!(tl, :incidence_area, "0.1")
+    @test talis_kwargs(tl, rv).incidence_power == 0.02 && talis_kwargs(tl, rv).incidence_area == 0.1
+    @test !edit_talis!(tl, :incidence_power, "120") && occursin("at most 100", tl.error[])
+    @test !edit_talis!(tl, :incidence_area, "-1") && tl.incidence_area[] == 0.1
+    @test edit_talis!(tl, :incidence_power, "5") && edit_talis!(tl, :incidence_area, "0") && tl.error[] == ""
     # A pivot at the edge point gives zero allowance at that point.
     @test edit_talis!(tl, :pivot_point, "1.6, 0, 2")
     set_talis_pivot!(tl, :point)
@@ -165,6 +172,21 @@ end
     im = disposition_info(tl, t, [bl], first(of(:mirror)))
     @test occursin("radii of curvature flat, flat", im) && occursin("from open port", im)
     @test occursin("above 5 mm", disposition_info(tl, t, [bl], first(of(:far))))
+    # A plate behind the mirror is in the footprint, and the mirror shadows it. The facet
+    # report gives the shadow, and the plate reflects none of the light. The 4 mm mirror
+    # reflects its share of the 22 mm square.
+    t2 = Target(plate(:mirror, 4.0, 8.0 * ô), plate(:behind, 2.0, 8.0 * ô + 2.0 * k))
+    tl2 = TaLISState()
+    _assign(tl2.capture, [:mirror]); _assign(tl2.hardware, [:behind])
+    start_talis!(tl2, ReviewState(), t2, [bl]; spawn = false)
+    behind = [j for j in eachindex(t2.tri_area) if t2.components[t2.tri_comp[j]].name === :behind]
+    @test Set(disposition_status(tl2, t2)[behind]) == Set([:shadowed])
+    @test startswith(disposition_info(tl2, t2, [bl], first(behind)), "shadowed by surfaces upstream; 1ω margin -")
+    @test DISPOSITION_COLORS[:shadowed] == DISPOSITION_COLORS[:clear]
+    rows2 = talis_rows(tl2)
+    managed(c) = findall(x -> x.rule === :management_1w && x.component === c, rows2)
+    @test reflected_share(tl2, managed(:mirror)) ≈ 16 / 22^2 rtol = 1e-12
+    @test reflected_share(tl2, managed(:behind)) == 0 && only(rows2[managed(:behind)]).status === :pass
     # A row under inspection: the approach of a clearance row with its 3D-view drawing, and
     # the reflection and cone of a management row decided on reflection.
     rows = talis_rows(tl)
@@ -248,16 +270,19 @@ end
     start_talis!(sess; spawn = false)
     r = tl.report[]
     # The pointing of the template grazes the LEH lips, which is an LEH-clearance review and
-    # does not count as a failure. Apart from the closed window, which is hardware in the 1%
-    # contours of beams that land beside it, the only failures are the incidence of quads on
-    # the wall. Their axes meet the wall below 70°, and the steepest rays of their f-cones
-    # (axis + 3.6° at f/7.9) above it.
+    # does not count as a failure. The only failures are on the closed window, which is
+    # hardware in the 1% contours of beams that intersect the wall beside it. The inner
+    # quads pass the incidence rule on the axis ray, below 70°, and are reviews because the
+    # steepest rays of their f-cones (axis + 3.6° at f/7.9) exceed 70°.
     lip = [x for x in r.rows if x.rule === :clearance_3w && x.component in (:hohlraum_cap_top, :hohlraum_cap_bottom)]
     @test any(x -> x.status === :review, lip) && all(x -> x.status in (:pass, :review), lip)
     @test all(x -> occursin("LEH clearance", x.note), (x for x in lip if x.status === :review))
-    bad = [x for x in r.rows if x.status === :fail && x.component !== :hohlraum_window_1]
-    @test !isempty(bad) && all(x -> x.rule === :incidence_3w && x.component === :hohlraum_wall &&
-                                   x.nominal - atand(1 / (2 * 7.9)) < 70, bad)   # quads are f/7.9
+    @test all(x -> x.component === :hohlraum_window_1, (x for x in r.rows if x.status === :fail))
+    steep = [x for x in r.rows if x.rule === :incidence_3w && x.status === :review]
+    @test !isempty(steep) && all(x -> x.component === :hohlraum_wall && x.worst < 70 &&
+                                      x.worst + atand(1 / (2 * 7.9)) > 70 && occursin("steepest ray", x.note), steep)
+    @test all(x -> x.worst + atand(1 / (2 * 7.9)) <= 70,
+              (x for x in r.rows if x.rule === :incidence_3w && x.status === :pass))
     @test any(x -> x.status === :fail && x.rule === :clearance_3w, (x for x in r.rows if x.component === :hohlraum_window_1))
     @test !any(x -> x.component === :capsule && x.rule !== :tas_stay_in, r.rows)   # stay-in covers every part
     rules = Set(x.rule for x in r.rows)
@@ -268,9 +293,55 @@ end
     # Every quad is deposited on the wall, so capture rows have no free substrate edge to
     # measure.
     @test all(x -> x.component === :hohlraum_wall, (x for x in r.rows if x.rule === :capture_3w))
-    @test occursin("48 beams", talis_brief(tl))
+    # The findings partition the checks: one per status, rule, and reason. The window
+    # failure, the LEH reviews on the two caps, and the steepest-ray reviews on the wall are
+    # the open ones, and the summaries count them.
+    rows = talis_rows(tl)
+    fs = talis_findings(tl)
+    @test talis_findings(tl) === fs                                    # cached for the report
+    @test sort!(reduce(vcat, [f.members for f in fs])) == collect(eachindex(rows))
+    @test all(f -> sort!(reduce(vcat, [p.members for p in f.parts])) == sort(f.members) &&
+                   all(p -> all(i -> rows[i].component === p.component, p.members), f.parts), fs)
+    @test all(f -> all(i -> rows[i].rule === f.rule, f.members) && f.worst === rows[f.members[1]] &&
+                   issorted([rows[i].margin for i in f.members]), fs)
+    @test allunique([f.key for f in fs]) && allunique([p.key for f in fs for p in f.parts])
+    @test issorted([findfirst(==(f.status), FINDING_STATUSES) for f in fs])
+    opened = open_findings(tl)
+    failing = [f for f in opened if f.status === :fail]
+    @test !isempty(failing) && all(f -> [p.component for p in f.parts] == [:hohlraum_window_1], failing) &&
+          Set(f.rule for f in failing) == Set(x.rule for x in r.rows if x.status === :fail)
+    leh = only(f for f in opened if f.rule === :clearance_3w && f.status === :review)
+    @test Set(p.component for p in leh.parts) == Set([:hohlraum_cap_top, :hohlraum_cap_bottom]) &&
+          occursin("LEH clearance", leh.reason) && length(leh.members) == length(filter(x -> x.status === :review, lip))
+    inc = only(f for f in opened if f.rule === :incidence_3w)
+    @test inc.status === :review && length(inc.members) == length(steep) && occursin("steepest ray", inc.reason)
+    # A 1ω clearance check that does not clear is deferred to its management check, so it
+    # counts neither as an open finding nor as a review of its rule.
+    deferred = [x for x in r.rows if x.rule === :clearance_1w && x.status === :review]
+    @test all(f -> f.rule !== :clearance_1w, opened)
+    @test sum(f -> length(f.members), (f for f in fs if f.status === :deferred); init = 0) == length(deferred)
+    @test all(f -> f.reason == TALIS_DEFERRED_NOTE, (f for f in fs if f.status === :deferred))
+    rr1 = only(x for x in talis_rule_rows(tl) if x.rule === :clearance_1w)
+    @test rr1.review == 0 && rr1.deferred == length(deferred) && rr1.pass + rr1.deferred == count(x -> x.rule === :clearance_1w, r.rows)
+    nopen(st) = count(f -> f.status === st, opened)
+    checks(st) = sum(f -> length(f.members), (f for f in opened if f.status === st); init = 0)
+    @test talis_brief(tl) == "48 beams, $(length(r.rows)) checks; $(length(opened)) findings: " *
+                             "$(nopen(:fail)) fail ($(checks(:fail)) checks), $(nopen(:review)) review ($(checks(:review)) checks)"
     st, txt = task_status(sess, :talis)
-    @test st === :attention && occursin(r"\d+ fail, \d+ review", txt)  # LEH reviews, incidence fails
+    # The window fails, and the LEH edges and the steepest rays are reviews.
+    @test st === :attention && txt == (nopen(:fail) == 1 ? "1 finding fails" : "$(nopen(:fail)) findings fail") *
+                                      ", $(nopen(:review)) to review"
+    # The beam summary lists a few beams by name in natural order and counts a longer list
+    # by beam group.
+    table = [["Q$(k)T" => :inner for k in 1:8]; ["Q$(k)B" => :outer for k in 1:16]]
+    @test beam_summary(["Q10B", "Q9B", "Q2T", "Q9B"], table) == (; text = "Q2T, Q9B, Q10B", detail = "inner: 1 of 8; outer: 2 of 16")
+    @test beam_summary(first.(table[1:8]), table) == (; text = "all 8 beams of inner", detail = "inner: all 8")
+    @test beam_summary(first.(table[9:15]), table) == (; text = "7 of 16 beams of outer", detail = "outer: 7 of 16")
+    @test beam_summary(first.(table[3:20]), table) == (; text = "18 beams in 2 groups", detail = "inner: 6 of 8; outer: 12 of 16")
+    @test beam_summary(first.(table), table) == (; text = "all 24 beams", detail = "inner: all 8; outer: all 16")
+    @test beam_summary(["upper beams"], table) == (; text = "upper beams", detail = "") &&
+          beam_summary(String[], table) == (; text = "", detail = "") &&
+          beam_summary(["b$k" for k in 1:7]).text == "7 beams"
     # The roles follow the target. A removed window leaves the selection, and a new one is
     # checked.
     set_talis_role!(tl, :capsule, :hardware)
@@ -289,6 +360,43 @@ end
     set_review_view!(sess.review, :talis)
     @test sess.review.view[] === :talis
     @test_throws ArgumentError set_review_view!(sess.review, :tally)
+end
+
+@testset "TaLIS checks: a dimpled CAD shield (no GL)" begin
+    # The part is an STL sheet of 5 mm spherical dimples on square cells, placed above the
+    # entrance hole in the 1ω footprints of the upper quads. The check fits each dimple on
+    # the part's file facets, so the shield scatters the 1ω light. The remeshed part is not
+    # fitted without those facets.
+    sheet = Mesh()
+    for ix in 1:4, iy in 1:4
+        c0 = Vec3((2ix - 5) * 1.5, (2iy - 5) * 1.5, 0)
+        P(i, j) = (x = -1.5 + i / 2; y = -1.5 + j / 2; c0 + Vec3(x, y, 5 - sqrt(25 - x^2 - y^2)))
+        for i in 0:5, j in 0:5
+            add_polygon!(sheet, [P(i, j), P(i + 1, j), P(i + 1, j + 1)]; facing = Vec3(0, 0, 1))
+            add_polygon!(sheet, [P(i, j), P(i + 1, j + 1), P(i, j + 1)]; facing = Vec3(0, 0, 1))
+        end
+    end
+    file = joinpath(mktempdir(), "shield.stl")
+    write_stl(file, sheet; binary = false)
+    sess = DesignSession(resolution = :coarse)
+    @test isempty(talis_references(sess))
+    @test add_part!(sess.target, :mesh; name = :shield, file, h = 0.5, x = 9.0, z = 9.0)
+    await_target!(sess.target)
+    @test :shield in sess.talis.hardware[]
+    refs = talis_references(sess)
+    @test collect(keys(refs)) == [:shield] && length(refs[:shield].triangles) == 16 * 72
+    start_talis!(sess; spawn = false)
+    managed(r) = [x for x in r.rows if x.rule === :management_1w && x.component === :shield]
+    fitted = managed(sess.talis.report[])
+    @test length(fitted) > 20 && all(x -> x.status === :pass && occursin("fitted radius", x.note), fitted)
+    @test all(x -> isapprox(x.worst, 5; rtol = 1e-4), fitted)
+    t = sess.target.target[]
+    of = [j for j in eachindex(t.tri_area) if t.components[t.tri_comp[j]].name === :shield]
+    @test !(:review in disposition_status(sess.talis, t)[of]) && :curved_safe in disposition_status(sess.talis, t)[of]
+    bare = TaLISState()
+    Controllers._assign!(bare.capture, sess.talis.capture[]); Controllers._assign!(bare.hardware, sess.talis.hardware[])
+    start_talis!(bare, sess.review, t, active_beams(sess.beams); spawn = false)
+    @test !any(x -> occursin("fitted radius", x.note), managed(bare.report[]))
 end
 
 @testset "keep-out map (no GL)" begin

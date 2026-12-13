@@ -79,6 +79,7 @@ include("controllers/workspace.jl")           # session files, undo and redo
 include("controllers/script_export.jl")       # the session as a Julia script
 include("controllers/placement_triad.jl")     # the 3D view's placement triad
 include("controllers/scene_layers.jl")        # the 3D scene as data, and picking in it
+include("controllers/measure.jl")             # the measure tool and the distance between parts
 include("controllers/plots.jl")               # the plots as data, and their exports
 
 export display_number
@@ -90,7 +91,7 @@ export import_visrad_workspace!, export_visrad_workspace, export_results, retune
        retune_to_reference!, session_state, restore!, save_session, load_session!, session_script,
        write_session_script, cad_source, relink_cad!,
        reload_cad_sources!, EditHistory, record!, undo!,
-       redo!, can_undo, can_redo, reset_history!
+       redo!, can_undo, can_redo, undo_text, redo_text, reset_history!
 export TargetSetup, MeshSpec, MESH_PRESETS,
        MESH_RESOLUTIONS, build_target, new_target!,
        set_resolution!, edit_mesh!, target_summary, component_names, surface_names,
@@ -100,13 +101,13 @@ export PartSpec, PartGeometry, PART_KINDS, PART_KIND_LABELS, PART_FIELDS, PART_S
        part_axis, part_center, add_part!, remove_part!, remove_parts!, replaced_parts, remove_nodes!,
        edit_part!, set_part_flag!, part_index,
        FRAME_LABELS, part_frame_def, is_port_frame, user_frames, frame_users, add_frame!,
-       add_port_frame!, port_choices, transform_coordinates, add_frame_from_transform!,
+       add_port_frame!, port_choices, facility_ports, find_port, transform_coordinates, add_frame_from_transform!,
        part_frames, set_part_frame!, nudge_part!, turn_part!, nudged_parts, turned_parts,
        set_excluded!, PART_STEP_KINDS,
        PART_STEP_LABELS, step_kind, add_part_step!, remove_part_step!, move_part_step!,
        edit_part_step!, part_placement,
        PART_COORDINATES, PART_POSITION_FIELDS, part_position, set_part_coords!, part_components,
-       all_component_names, PART_ROLES, PART_ROLE_LABELS, part_role, set_part_role!,
+       all_component_names, PART_ROLES, PART_ROLE_LABELS, part_role, set_part_role!, set_part_roles!,
        PIECE_ROLES, PIECE_ROLE_LABELS, piece_role, piece_roles, set_piece_role!,
        foil_names, active_foil, set_active_foil!, foil_components, observed_name, observed_flat, wall_names, rename_map,
        observed_components, wall_components, cavity_walls, observed_cavity,
@@ -143,7 +144,8 @@ export DriveState, DriveResult, DRIVE_FIELDS, DRIVE_FIELD_LABELS, MODE_DEGREES, 
        set_side_view!, set_cavity!, cavity_rows, cavity_summary, cavity_sealed,
        set_view!, flux_lookup, flux_map, foil_map, power_rows, element_values, drive_summary,
        BEAM_MODELS, BEAM_MODEL_LABELS, set_beam_model!, set_unconverted_ratio!, unconverted_ratios,
-       unconverted_summary, drive_cavity, set_drive_cavity!
+       unconverted_summary, drive_cavity, set_drive_cavity!, drive_notes, roled_parts, DRIVE_NOTE_SHARE, SHIELD_FLUX_SHARE, delivered_text,
+       surface_mean_text, flux_map_reason, drive_problem
 export TimeState, DriveHistory, TIME_CHARTS, TIME_CHART_LABELS, set_chart!, load_pulses!,
        use_pulse_shape!, PULSE_SHAPES, PULSE_SHAPE_LABELS, PULSE_UNITS, set_pulse_unit!, start_history!,
        cancel_history!, history_stale,
@@ -159,14 +161,15 @@ export OptimizeState, OptimizeResult, OBJECTIVES, OBJECTIVE_LABELS, OPTIMIZE_FIE
        parameter_rows
 export ReviewState, REVIEW_QUALITY, REVIEW_VIEWS, review_batch, default_selection!, set_role!,
        set_review_view!, edit_review!, clearance_kwargs, start_clearance!, cancel_clearance!,
-       clearance_rows, worst_rows, review_brief, export_clearance, review_stale
+       clearance_rows, worst_rows, clearance_findings, clearance_reason, reflected_share, beam_summary, review_brief, export_clearance, review_stale,
+       clearance_problem
 export TaLISState, TALIS_PIVOTS, TALIS_RULE_LABELS, TALIS_TOLERANCE_NOTE, TALIS_SCOPE_NOTE, set_talis_role!,
-       set_talis_pivot!, edit_talis!, talis_kwargs, start_talis!, cancel_talis!, talis_rows,
+       set_talis_pivot!, edit_talis!, talis_kwargs, talis_references, start_talis!, cancel_talis!, talis_rows,
        DISPOSITION_MODES, DISPOSITION_COLORS, DISPOSITION_RANGE, disposition_kwargs, set_disposition_filter!,
        disposition_of, disposition_status, disposition_info, focus_talis_row!, clear_talis_focus!,
        talis_focus_text, talis_view!, pinch_approaches, set_talis_pinch!, pick_disposition!, disposition_label, slice_drawing, slice_text,
        talis_rule_rows, talis_notes, talis_brief, export_talis, talis_stale,
-       talis_role
+       talis_role, FINDING_STATUSES, TALIS_DEFERRED_NOTE, talis_findings, open_findings
 export PORT_MARK_ANGLE, OMEGA1_CONTOURS, set_omega1_contour!
 export CorridorState, CORRIDOR_COLORS, CORRIDOR_OPACITY, corridor_kwargs, update_corridor!, clear_corridor!,
        corridor_stale, corridor_text, corridor_surface, corridor_sight_lines, corridor_omitted, show_corridor!, set_corridor_radius!,
@@ -192,6 +195,9 @@ export SceneLayers, SCENE_LAYERS, scene_layers, scene_layer, layer_revision, on_
        SceneTriangles, SceneSegments, ScenePoints, SceneLabels, scene_color, show_sight!, clear_sight!,
        show_comparison!, clear_comparison!, PICK_PIXELS, pick_surface, pick_ghost, pick_beam, pick_scene, pick_text,
        select_pick!, selection_bounds, selection_center, scene_bounds, beam_status
+export MeasurePoint, SNAP_PIXELS, PAIR_AUTO_TRIANGLES, TOUCH_DISTANCE, point_text, measure_text, set_measuring!,
+       measuring, snap_points, measure_point, measure_move!, measure_click!, built_components, built_center,
+       built_axis, selected_part_pair, part_distance
 export DesignSession, TASKS, TASK_LABELS, task_status, run_task!, follow_renames!, set_color!, drive_stale,
        build_scenario!, cancel_drive!, accept_optimum!, radiation_size, include_components!,
        set_part_included!, part_in_drive, part_in_checks,

@@ -732,7 +732,7 @@ function sweep_brief(sw::SweepState)
                     push!(parts, @sprintf("minimum clearance %.3f mm at %+.4g", w.min_clearance, w.value)))
     nb = count(w -> w.los_clear === false, rows)
     any(w -> w.los_clear !== missing, rows) && push!(parts, nb == 0 ? "line of sight clear" :
-                                                            "line of sight blocked at $nb")
+                                                            "line of sight blocked at " * counted(nb, "step"))
     return join(parts, ", ")
 end
 

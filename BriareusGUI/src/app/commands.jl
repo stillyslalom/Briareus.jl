@@ -106,7 +106,8 @@ function _talis_inputs(sess::DesignSession)
     beams = active_beams(sess.beams)
     isempty(beams) && return "no beams are enabled"
     isempty(sess.talis.capture[]) && return "no capture component: choose the components that intercept the beams and save the design"
-    return (; target = sess.target.target[], beams, kw = talis_kwargs(sess.talis, sess.review))
+    return (; target = sess.target.target[], beams,
+            kw = (; talis_kwargs(sess.talis, sess.review)..., references = talis_references(sess)))
 end
 
 """

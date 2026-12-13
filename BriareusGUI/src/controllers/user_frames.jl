@@ -26,6 +26,62 @@ end
 const _NIF_QUAD_PORTS = Dict(q => p for (p, q) in NIF_QUAD_NAMES)
 
 """
+    facility_ports(bt::BeamTable) -> Vector{NamedTuple}
+
+Return the diagnostic ports of the beam table's facility as `(; name, theta, phi, role,
+alias, label)` (`Briareus.diagnostic_ports`), in the order of the facility table. `role`
+is the manipulator on the port, such as `"DIM"`, or `""`, and `alias` is the port's other
+name, such as `"P90-124"`, or `""`. `label` names a port with a role by the role and the
+name that users know, such as `"DIM 90-78"` or `"TANDM 90-124"` for P90-123, and is `""`
+for a port without a role. A facility without a diagnostic-port table has no ports.
+"""
+facility_ports(bt::BeamTable) = [_port_row(p) for p in diagnostic_ports(bt.facility[])]
+
+_port_row(p) = (; p.name, p.theta, p.phi, p.role, p.alias,
+                label = isempty(p.role) ? "" : p.role * " " * lstrip(isempty(p.alias) ? p.name : p.alias, 'P'))
+
+"""
+    find_port(bt::BeamTable, text) -> (; name, theta, phi, role, alias, label, beam)
+
+Return the port called `text` for the beam table's facility, with its angles in degrees.
+The name is a diagnostic port of the facility, written as `"P90-78"`, `"90-78"`, or
+`"090-078"` (or an alias such as `"90-124"`); a NIF quad such as `"Q31B"`; or a beam port
+of [`port_choices`](@ref). Letter case is ignored. `name` is the table name, and `role`,
+`alias`, and `label` are those of [`facility_ports`](@ref), empty for a beam port. `beam`
+is `true` for a beam port. An unknown name throws an `ArgumentError` whose message lists
+the accepted forms.
+"""
+function find_port(bt::BeamTable, text::AbstractString)
+    name = strip(text)
+    facility = bt.facility[]
+    d = diagnostic_port(facility, name)
+    d === nothing || return (; _port_row(d)..., beam = false)
+    quad = uppercase(name)
+    if facility === :nif && haskey(_NIF_QUAD_PORTS, quad)
+        θ, φ = port_angles(:nif, quad)
+        return (; name = quad, theta = Float64(θ), phi = Float64(φ), role = "", alias = "", label = "", beam = true)
+    end
+    beams = port_choices(bt)
+    k = findfirst(q -> lowercase(q.name) == lowercase(name), beams)
+    k === nothing || return (; beams[k]..., role = "", alias = "", label = "", beam = true)
+    throw(ArgumentError(_port_forms(bt, name)))
+end
+
+# The error message of `find_port`, with the name forms that the facility accepts.
+function _port_forms(bt::BeamTable, name)
+    beams = port_choices(bt)
+    forms = String[]
+    isempty(diagnostic_ports(bt.facility[])) || push!(forms, "a diagnostic port name (P90-78, 90-78, or 090-078)")
+    if bt.facility[] === :nif
+        push!(forms, "a quad name (Q31B)")
+    elseif !isempty(beams)
+        push!(forms, "a beam port name ($(first(beams).name))")
+    end
+    push!(forms, "the angles θ, φ")
+    return "no port named \"$name\"; enter " * join(forms, ", ", length(forms) > 2 ? ", or " : " or ")
+end
+
+"""
     transform_coordinates(ts::TargetSetup, from, to, c; input = :cartesian,
                           output = :cartesian, direction = false) -> NTuple{3,Float64}
 

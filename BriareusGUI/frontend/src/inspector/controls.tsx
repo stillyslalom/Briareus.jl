@@ -34,7 +34,7 @@ export function Info({ topic, tip }: { topic: string; tip?: string }) {
 }
 
 /** The text shown in place of a value that differs among the selected parts. The presenter's field rows use the same text. */
-export const MIXED = "—";
+export const MIXED = "mixed";
 
 /**
  * A collapsible section of a page. `id` identifies the section's stored state, so a section

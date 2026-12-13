@@ -44,8 +44,29 @@ export interface PickResult {
   triangle: number;
   beam: number;
   distance: number | null;
+  /** The picked point on the drawn facet in chamber coordinates (mm), or `null` when the pick is a beam or is empty. */
+  point: Vec3 | null;
   /** With the `describe` option: one line about the pick, as the server formats it. */
   text?: string;
+}
+
+export interface MeasureOptions {
+  /** Place a point of the measurement, instead of moving the pointer. */
+  click?: boolean;
+  /** Snap to TCC, an aim point, or a part's center near the pointer (default `true`). */
+  snap?: boolean;
+  /** The pointer position from the view's top left corner (pixels). */
+  pixel?: [number, number];
+  /** The view-projection matrix as 16 numbers by column. */
+  matrix?: number[];
+  /** The view's width and height (pixels). */
+  viewport?: [number, number];
+}
+
+/** The result of the `measure` method: the readout or status text, and the placed point (mm), or `null`. */
+export interface MeasureResult {
+  text: string;
+  point: Vec3 | null;
 }
 
 export interface PickOptions {
@@ -153,6 +174,11 @@ export class SessionClient {
   /** Pick the scene along a ray. With `select`, the server selects the picked node. */
   pick(origin: Vec3, direction: Vec3, options: PickOptions = {}): Promise<PickResult> {
     return this.request("pick", [origin, direction, options]) as Promise<PickResult>;
+  }
+
+  /** Move the measure tool's pointer along a ray, or place a point with `click`. */
+  measure(origin: Vec3, direction: Vec3, options: MeasureOptions = {}): Promise<MeasureResult> {
+    return this.request("measure", [origin, direction, options]) as Promise<MeasureResult>;
   }
 
   /** Store this client's camera pose for the commands that read it. */

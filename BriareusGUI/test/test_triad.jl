@@ -141,7 +141,7 @@ end
     m.status[] = ""
     @test move_with_triad!(m, :shield, (:plane, 3), (0.0, 0.0)) && m.status[] == "" &&
           _same_parts(m.target.parts[], ref.target.parts[])
-    @test !move_with_triad!(m, :nowhere, (:move, 1), 0.1) && m.status[] == "Not moved: no part named nowhere"
+    @test !move_with_triad!(m, :nowhere, (:move, 1), 0.1) && m.status[] == "Could not move: no part named nowhere"
     @test add_port_frame!(m.target, "Q31T", 23.5, 78.75)
     @test triad_target(m, m.target.parts[][findfirst(is_port_frame, m.target.parts[])].name) === nothing
 

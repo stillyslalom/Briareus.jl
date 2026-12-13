@@ -19,7 +19,7 @@ th,td{border:1px solid #d0d0d0;padding:3px 8px;text-align:left;vertical-align:to
 th{background:#f0f0f0}table.sortable th{cursor:pointer}td.num{text-align:right;font-variant-numeric:tabular-nums}
 .chip{display:inline-block;padding:0 7px;border-radius:9px;color:#fff;font-size:12px;white-space:nowrap}
 .pass,.green,.clear{background:#009E73}.review,.amber,.tight{background:#E69F00;color:#1a1a1a}.fail,.red{background:#D55E00}
-.curved_safe,.specular_clear{background:#0072B2}.unchecked,.none{background:#888}
+.curved_safe,.specular_clear{background:#0072B2}.unchecked,.none,.shadowed{background:#888}
 figure{margin:10px 0 18px;padding:10px;border:1px solid #d0d0d0;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
 figcaption{font-weight:600;flex-basis:100%}figure table{max-width:560px;margin:0}div.scroll{overflow-x:auto}
 details{margin:6px 0}summary{cursor:pointer;color:#333}

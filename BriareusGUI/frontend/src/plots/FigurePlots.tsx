@@ -83,7 +83,7 @@ function ChartBody({ id, name, options, click, header, viewItems, view, setView,
       {error !== "" ? (
         <Message text={error} />
       ) : data === null ? (
-        <Message text="Loading the chart…" />
+        <Message text="Loading chart…" />
       ) : !hasFigure ? (
         <Message text={data.empty} />
       ) : (
@@ -197,7 +197,7 @@ function ImageBody({ id, name, options, header, viewItems, view, setView, action
         { text: "Logarithmic color scale", checked: view.log === true, run: () => setView({ ...view, log: !view.log, range: undefined }) },
         {
           // Locking stores the current image's range and applies it to later images, such as other history steps.
-          text: "Lock the color range",
+          text: "Lock color range",
           checked: view.range !== undefined,
           enabled: data !== null,
           run: () => setView({ ...view, range: view.range !== undefined || data === null ? undefined : (valueRange(data.values, view.log === true) ?? undefined) }),
@@ -213,7 +213,7 @@ function ImageBody({ id, name, options, header, viewItems, view, setView, action
   return (
     <div className="plot-column">
       {header}
-      {error !== "" ? <Message text={error} /> : figure === null ? <Message text={pending ? "Loading the image…" : empty} /> : <PlotlyFigure figure={figure} subject={subject} handle={handle} />}
+      {error !== "" ? <Message text={error} /> : figure === null ? <Message text={pending ? "Loading image…" : empty} /> : <PlotlyFigure figure={figure} subject={subject} handle={handle} />}
     </div>
   );
 }
@@ -221,7 +221,9 @@ function ImageBody({ id, name, options, header, viewItems, view, setView, action
 const NO_OPTIONS: PlotOptions = {};
 
 export function FluxMapPlot(props: PlotBodyProps) {
-  return <ImageBody {...props} id="flux_map" name="flux_map" options={NO_OPTIONS} />;
+  // The server gives the reason for a missing map, such as a drive without an observed part.
+  const reason = useProperty("fluxMapEmpty") ?? "";
+  return <ImageBody {...props} empty={reason === "" ? props.empty : reason} id="flux_map" name="flux_map" options={NO_OPTIONS} />;
 }
 
 export function FoilMapPlot(props: PlotBodyProps) {

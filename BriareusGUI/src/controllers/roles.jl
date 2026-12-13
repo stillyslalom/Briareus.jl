@@ -418,8 +418,8 @@ end
 Give part `i` a role in the analyses, one of [`PART_ROLES`](@ref). The part keeps its
 name and its place in the model tree. Its components, and therefore the target, are
 unchanged, except for a CAD part that gains or loses the observed role. A hohlraum part
-takes no role; its pieces have separate roles, with the wall role on the wall and caps by
-default (see [`set_piece_role!`](@ref)).
+cannot be assigned a role. Its pieces have separate roles, and the wall and caps have
+the wall role by default (see [`set_piece_role!`](@ref)).
 
 - `:foil` marks the part as a foil, which is a backlighter whose spot the foil objective
   makes uniform. It applies to a disk, rectangle, cylinder, or mesh, or to a VisRad
@@ -447,49 +447,152 @@ is set, or immediately when no fit is needed.
 function set_part_role!(ts::TargetSetup, i::Integer, role::Symbol; done = () -> nothing)
     _check_part_index(ts, i)
     role in PART_ROLES || throw(ArgumentError("a part's role must be one of $PART_ROLES"))
-    ps = copy(ts.parts[])
-    p = ps[i]
+    p = ts.parts[][i]
     part_role(p) === role && (done(); return true)
-    try
-        _no_geometry(p) && throw(ArgumentError("$(_kind_phrase(p.kind)) has no surface, so it cannot have a role"))
-        p.kind === :hohlraum &&
-            throw(ArgumentError("the roles of a hohlraum part are set on its pieces, and its wall and caps " *
-                                "have the wall role; select a piece to change its role"))
-        shape = _part_shape(p)
-        if role === :observed && shape !== :sphere && !(shape in _FLAT_OBSERVED)
-            shape === :mesh ||
-                throw(ArgumentError("the observed surface is a sphere, a flat face (a rectangle or disk), " *
-                                    "or a CAD part a sphere is fitted to"))
-            return _capsule_from_part!(ts, i; done)
-        end
-        # (a two-sided face faces both ways: not a flat face, `observed_flat`)
-        role === :observed && shape in _FLAT_OBSERVED && p.two_sided &&
-            throw(ArgumentError("the observed face is one-sided: make the part one-sided first"))
-        role === :foil && !(shape in (:rectangle, :disk, :cylinder, :mesh)) &&
-            throw(ArgumentError("the backlighter foil is a rectangle, disk, cylinder, or mesh"))
-        role === :wall && p.aperture &&
-            throw(ArgumentError("an aperture is transparent: a wall is a surface"))
-    catch err
-        err isa ArgumentError || rethrow()
-        ts.error[] = _errmsg(err)
+    why = _role_refusal(p, role)
+    why === nothing || (ts.error[] = why; return false)
+    role === :observed && _part_shape(p) === :mesh && return _capsule_from_part!(ts, i; done)
+    _commit_roles!(ts, [i], role) || return false
+    done()
+    return true
+end
+
+"""
+    set_part_roles!(ts::TargetSetup, idx, role::Symbol) -> Bool
+
+Give each part of `idx` the role `role` ([`set_part_role!`](@ref)) as one change of the
+design. Any number of parts can have the roles `:none`, `:foil`, and `:wall`. One part at
+a time has the observed role, so `:observed` with more than one part sets `error` and
+returns `false`. When a part cannot take the role, no role changes, and `error` names the
+part and the reason. For a single part, the call is [`set_part_role!`](@ref).
+"""
+function set_part_roles!(ts::TargetSetup, idx, role::Symbol)
+    idx = unique!(collect(Int, idx))
+    foreach(i -> _check_part_index(ts, i), idx)
+    role in PART_ROLES || throw(ArgumentError("a part's role must be one of $PART_ROLES"))
+    length(idx) == 1 && return set_part_role!(ts, idx[1], role)
+    if role === :observed
+        ts.error[] = "only one part can be observed: select one part to give it the observed role"
         return false
     end
+    ps = ts.parts[]
+    change = [i for i in idx if part_role(ps[i]) !== role]
+    isempty(change) && (ts.error[] = ""; return true)
+    refused = [(ps[i].name, why) for i in change for why in (_role_refusal(ps[i], role),) if why !== nothing]
+    if !isempty(refused)
+        n, why = refused[1]
+        more = length(refused) > 1 ? " ($(counted(length(refused) - 1, "other part")) as well)" : ""
+        ts.error[] = "no role changed, since $n cannot take the role$more: $why"
+        return false
+    end
+    return _commit_roles!(ts, change, role)
+end
+
+# Return why part `p` cannot take `role`, or `nothing` when it can. A CAD mesh can take the
+# observed role, which fits a sphere to it (`_capsule_from_part!`).
+function _role_refusal(p::PartSpec, role::Symbol)
+    role === :none && return nothing
+    _no_geometry(p) && return "$(_kind_phrase(p.kind)) has no surface, so it cannot have a role"
+    p.kind === :hohlraum &&
+        return "the roles of a hohlraum part are set on its pieces, and its wall and caps have the wall role; " *
+               "select a piece to change its role"
+    shape = try
+        _part_shape(p)
+    catch err
+        err isa ArgumentError || rethrow()
+        return _errmsg(err)
+    end
+    if role === :observed
+        shape === :sphere || shape === :mesh || shape in _FLAT_OBSERVED ||
+            return "the observed surface is a sphere, a flat face (a rectangle or disk), or a CAD part a sphere is fitted to"
+        # (a two-sided face faces both ways: not a flat face, `observed_flat`)
+        shape in _FLAT_OBSERVED && p.two_sided && return "the observed face is one-sided: make the part one-sided first"
+    end
+    role === :foil && !(shape in (:rectangle, :disk, :cylinder, :mesh)) &&
+        return "the backlighter foil is a rectangle, disk, cylinder, or mesh"
+    role === :wall && p.aperture && return "an aperture is transparent: a wall is a surface"
+    return nothing
+end
+
+# Give the parts `idx` role `role` after `_role_refusal` accepted it for each. A part that
+# gives up the observed role to one of them loses it, and the target is built again only
+# when a CAD capsule gains or loses its fitted sphere.
+function _commit_roles!(ts::TargetSetup, idx, role::Symbol)
+    ps = copy(ts.parts[])
     role === :observed && _drop_observed!(ps)            # one observed surface at a time
-    ps[i] = _with(ps[i]; foil = role === :foil, observed = role === :observed, wall = role === :wall)
+    for i in idx
+        ps[i] = _with(ps[i]; foil = role === :foil, observed = role === :observed, wall = role === :wall)
+    end
     first_foil = role === :foil && active_foil(ts) === nothing
     if _capsule_changed(ts.parts[], ps)
         # A CAD capsule that loses the observed role returns to its CAD surface.
         _try_build!(ts; parts = ps) || return false
-        first_foil && (ts.active_foil[] = ps[i].name)
-        done()
-        return true
+    else
+        # The geometry is unchanged, so the parts are committed without building the target.
+        ts.error[] = ""
+        ts.parts[] = ps
     end
-    # The geometry is unchanged, so the parts are committed without building the target.
-    ts.error[] = ""
-    ts.parts[] = ps
-    first_foil && (ts.active_foil[] = ps[i].name)
-    done()
+    first_foil && (ts.active_foil[] = ps[first(idx)].name)
     return true
+end
+
+# Return the parts of `ps` and the pieces (by component name) that have the observed role.
+function _observed_holders(ps)
+    out = Symbol[]
+    for p in ps
+        p.observed && push!(out, p.name)
+        s = _observed_piece(p)
+        s === nothing || push!(out, piece_name(p.name, s))
+    end
+    return out
+end
+
+# Return the status line for a role change of the parts or pieces `names` to the role
+# labeled `label`, from the part list `old` to the current one. The line names the parts
+# and their new role. It also reports a part or piece that lost the observed role to them,
+# a CAD capsule that returns to its CAD surface, and a CAD part whose surface the
+# calculations replace by a fitted sphere, with the sphere's radius and center.
+function _role_change_text(ts::TargetSetup, old::AbstractVector, names, label::AbstractString)
+    names = collect(Symbol, names)
+    new = ts.parts[]
+    who = length(names) > 3 ? counted(length(names), "part") : _and_list(String.(names))
+    out = [who * ": " * lowercase(label)]
+    fitted(ps) = Set(p.name for p in ps if _fitted_capsule(p))
+    for n in setdiff(_observed_holders(old), _observed_holders(new), names)
+        push!(out, n in fitted(old) && !(n in fitted(new)) ?
+                   "$n lost the observed role and returns to its CAD surface" : "$n lost the observed role")
+    end
+    for n in intersect(names, setdiff(fitted(old), fitted(new)))
+        push!(out, "$n returns to its CAD surface")
+    end
+    for n in setdiff(fitted(new), fitted(old))
+        s = _fitted_sphere(ts, n)
+        push!(out, s === nothing ? "a fitted sphere replaces the CAD surface of $n in the calculations" :
+                   "a sphere of radius " * _coordinate_text(s.radius) * " mm fitted at " * point_text(s.center) *
+                   " replaces the CAD surface of $n in the calculations")
+    end
+    return join(out, "; ")
+end
+
+# Join `xs` as a list in a sentence: "a", "a and b", or "a, b, and c".
+_and_list(xs) = length(xs) <= 2 ? join(xs, " and ") : join(xs[1:end-1], ", ") * ", and " * xs[end]
+
+# Return the sphere fitted to CAD capsule `name` (a `SphereSurface` in chamber
+# coordinates), or `nothing` when the part has no fitted sphere. The fit is cached with
+# the part's components, so this call does not fit the sphere again.
+function _fitted_sphere(ts::TargetSetup, name::Symbol)
+    i = part_index(ts, name)
+    i === nothing && return nothing
+    p = ts.parts[][i]
+    _fitted_capsule(p) || return nothing
+    cs = try
+        part_components(p, ts.mesh[].h; frame = part_frames(ts)[name], capsule_h = ts.mesh[].capsule_h)
+    catch err
+        err isa ArgumentError || rethrow()
+        return nothing
+    end
+    k = findfirst(c -> c.surface isa SphereSurface, cs)
+    return k === nothing ? nothing : cs[k].surface
 end
 
 # Clear the observed role of every part of `ps` and of their pieces (in place; a piece
@@ -574,7 +677,7 @@ end
 # (`_apply_capsule!`). With `spawn[]`, a part of more than `BACKGROUND_TRIANGLES` facets is
 # fitted on a worker first (`fitting`), which checks that the part has a sphere. The role
 # is set when that fit is done, on the part as it is then. A part edited during the fit is
-# fitted again, and a removed part gets no role.
+# fitted again, and a part removed during the fit is not assigned the role.
 function _capsule_from_part!(ts::TargetSetup, i::Integer; done = () -> nothing)
     p = ts.parts[][i]
     mesh, frame = ts.mesh[], part_frames(ts)[p.name]

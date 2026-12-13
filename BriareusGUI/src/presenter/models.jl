@@ -96,6 +96,10 @@ mutable struct BeamRow
     on::Int
     frame::String                                  # the aim frame's name, its label the tooltip
     frameTip::String
+    # `spread` has one entry per edited column (z, r, phiOffset, defocus, power). An entry
+    # is "" when the row shows its value, and it is the tooltip of an empty cell when the
+    # quads of a cone row differ.
+    spread::Vector{String}
 end
 
 mutable struct ModeRow
@@ -135,6 +139,24 @@ mutable struct ClearRow
     nominal::String
     power::String
     intensity::String
+    group::Int                                     # its group's row in `clearGroupModel`, from 0
+end
+
+# A row of this model is one group of clearance rows (`clearance_findings`): the beams
+# with the same status on a component. The numbers belong to the closest beam.
+mutable struct ClearGroupRow
+    key::String                                    # the same for a later report, for the expansion state
+    status::String
+    component::String
+    pairs::Int
+    beams::String                                  # the beams in a few words (`beam_summary`)
+    beamsTip::String                               # their count per beam group
+    beam::String                                   # the closest beam
+    worst::String
+    nominal::String
+    power::String
+    intensity::String
+    reason::String                                 # the thresholds that set the status (`clearance_reason`)
 end
 
 # One diagnostic window; numbers as text-field text.
@@ -151,16 +173,39 @@ mutable struct WindowRow
     round::Bool
 end
 
-# TaLIS rows: the summary of one rule, one check and one note.
+# TaLIS rows: the summary of one rule, one group of checks, one check, and one note.
 mutable struct RuleRow
     label::String
     requirement::String
     pass::Int
     review::Int
+    deferred::Int                                  # 1ω clearance checks whose outcome is the management check
     fail::Int
     worst::String                                  # worst margin with unit
     where_::String                                 # its beam / component
     status::String                                 # worst status
+end
+
+# A row of this model is one group of TaLIS checks (`talis_findings`). A row at level 0 is
+# a finding, and a row at level 1 is one part of the finding above it. The numbers belong
+# to the check with the smallest margin.
+mutable struct FindingRow
+    key::String                                    # the same for a later report, for the expansion state
+    level::Int
+    status::String                                 # fail, review, deferred, or pass
+    label::String                                  # the rule at level 0, the part at level 1
+    scope::String                                  # at level 0: the part, or the number of parts
+    onePart::Bool                                  # whether the row covers one part, which can be selected
+    leaf::Bool                                     # whether the checks are listed directly below the row
+    checks::Int
+    beams::String                                  # the beams in a few words (`beam_summary`)
+    beamsTip::String                               # their count per beam group
+    margin::String
+    where_::String                                 # the beam of the worst check, with its part at level 0
+    worst::String
+    required::String
+    reason::String                                 # at level 0: the note of the worst check
+    requirement::String                            # the rule's requirement
 end
 
 mutable struct TalisRow
@@ -173,6 +218,7 @@ mutable struct TalisRow
     nominal::String
     required::String
     note::String
+    finding::Int                                   # the row in `findingModel` that lists it, from 0
 end
 
 mutable struct NoteRow

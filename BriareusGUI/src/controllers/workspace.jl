@@ -92,6 +92,9 @@ function session_state(sess::DesignSession)
         "diagnostics" => _strs(tl.diagnostics[]),
         "tolerance" => tl.tolerance[], "pivot" => String(tl.pivot[]),
         "pivot_point" => collect(tl.pivot_point[]), "omega1" => tl.omega1[])
+    # (the steep-face thresholds of the incidence rule are saved when they differ from the defaults)
+    tl.incidence_power[] == 0.05 || (talis["incidence_power"] = tl.incidence_power[])
+    tl.incidence_area[] == 0.0 || (talis["incidence_area"] = tl.incidence_area[])
     state = Dict{String,Any}("format" => SESSION_FORMAT, "version" => SESSION_VERSION,
                              "visrad_source" => sess.visrad_source[],
                              "target" => target, "beams" => beams,
@@ -171,7 +174,9 @@ function _restore!(sess::DesignSession, state::AbstractDict, keep_target::Bool)
     # An undo step whose target matches the built, settled design keeps the target.
     if !(keep_target && !ts.building[] && isempty(ts.pending[]) && isempty(ts.fitting[]) && isempty(ts.error[]))
         _cancel_fits!(ts)                 # a capsule fit in flight was for another design
-        _try_build!(ts; mesh, parts, excluded = Set(_syms(t["excluded"]))) ||
+        # The parts in the checks only are built from their file facets.
+        _try_build!(ts; mesh, parts, excluded = Set(_syms(t["excluded"])),
+                    facets = Set{Symbol}(_syms(state["drive"]["omitted"]))) ||
             throw(ArgumentError("the saved target was rejected: $(ts.error[])"))
     end
     a = t["active_foil"]
@@ -199,6 +204,8 @@ function _restore!(sess::DesignSession, state::AbstractDict, keep_target::Bool)
     _assign!(sess.drive.spot_radius, Float64(d["spot_radius"]))
     set_cavity!(sess.drive, d["cavity"]; point = Float64.(d["cavity_point"]), films = _syms(d["films"]))
     _assign!(sess.drive.omitted, Set{Symbol}(_syms(d["omitted"])))
+    # An undo step that kept the target may change which parts are in the checks only.
+    _facet_parts(ts.parts[], sess.drive.omitted[]) == ts.facets[] || _try_build!(ts; facets = sess.drive.omitted[])
     set_beam_model!(sess.drive, Symbol(d["beam_model"]); profile = _state_profile(d["profile"]))
     set_unconverted_ratio!(sess.drive, Float64.(d["unconverted_ratio"])...)
     # An optimization result stays, since it is current while the design is the one it
@@ -235,6 +242,8 @@ function _restore!(sess::DesignSession, state::AbstractDict, keep_target::Bool)
     _assign!(tl.pivot, Symbol(c["pivot"]))
     _assign!(tl.pivot_point, Tuple(Float64.(c["pivot_point"])))
     _assign!(tl.omega1, c["omega1"])
+    _assign!(tl.incidence_power, Float64(get(c, "incidence_power", 0.05)))
+    _assign!(tl.incidence_area, Float64(get(c, "incidence_area", 0.0)))
     _restore_sweep!(sess.sweep, state["sweep"])
     tms = state["time"]
     ids = String[String(x) for x in tms["diagnostics"]]
@@ -723,31 +732,80 @@ end
 """
     undo!(sess::DesignSession) -> Bool
 
-Return the design to its state before the last edit (`false` if there is none).
+Return the design to its state before the last edit (`false` when the undo history is
+empty). The status line reports the kind of edit, such as "Undid a change to the beams"
+or "Undid a view change (cutaway)", from the sections of the saved state that differ.
 """
 function undo!(sess::DesignSession)
     record!(sess)
     h = sess.history
     isempty(h.undo) && return false
-    push!(h.redo, h.current)
-    _step_to!(sess, pop!(h.undo))
-    sess.status[] = "Undid an edit"
+    from, to = h.current, pop!(h.undo)
+    push!(h.redo, from)
+    _step_to!(sess, to)
+    sess.status[] = "Undid " * _step_text(from, to)
     return true
 end
 
 """
     redo!(sess::DesignSession) -> Bool
 
-Repeat the last undone edit (`false` if there is none).
+Repeat the last undone edit (`false` when the redo history is empty). The status line
+reports the kind of edit, as for [`undo!`](@ref).
 """
 function redo!(sess::DesignSession)
     record!(sess)
     h = sess.history
     isempty(h.redo) && return false
-    push!(h.undo, h.current)
-    _step_to!(sess, pop!(h.redo))
-    sess.status[] = "Redid an edit"
+    from, to = h.current, pop!(h.redo)
+    push!(h.undo, from)
+    _step_to!(sess, to)
+    sess.status[] = "Redid " * _step_text(from, to)
     return true
+end
+
+# The design sections of a history state, with the words that describe a change to each.
+# A change to the target also updates the check roles, so the checks are named only
+# without one.
+const _STEP_SECTIONS = ("target" => "parts", "beams" => "beams", "time" => "pulses",
+                        "drive" => "drive settings", "optimize" => "optimizer settings",
+                        "sweep" => "sweep", "review" => "clearance check",
+                        "talis" => "TaLIS checks", "visrad_source" => "VisRad source")
+
+# The view settings of a history state, with the words that describe a change to them.
+const _STEP_VIEW = (("cutaway", "cut_azimuth", "cut_width", "cut_components", "cut_kind", "cut_axis", "cut_range",
+                     "cut_point", "cut_normal", "cut_shift", "cut_line", "cut_rotation") => "cutaway",
+                    ("display",) => "display modes", ("triads",) => "frame axes",
+                    ("beams", "beam_color", "beam_length", "hidden_beams", "shown_1w", "shown_2w", "show_off") => "beam drawing",
+                    ("color", "side") => "coloring")
+
+# Return the kind of edit between the history states `a` and `b`, such as "a change to the
+# beams" or "a view change (beam table rows)", for the undo and redo status lines.
+function _step_text(a, b)
+    differs(x, y, k) = !isequal(get(x, k, nothing), get(y, k, nothing))
+    words = [w for (k, w) in _STEP_SECTIONS if differs(a, b, k)]
+    "parts" in words && filter!(w -> !(w in ("clearance check", "TaLIS checks")), words)
+    # A target change of the element sizes only is a change to the mesh.
+    ta, tb = get(a, "target", Dict{String,Any}()), get(b, "target", Dict{String,Any}())
+    "parts" in words && all(k -> k == "mesh" || !differs(ta, tb, k), union(keys(ta), keys(tb))) &&
+        replace!(words, "parts" => "mesh")
+    # The beam table's row grouping is a view setting stored with the beams.
+    rows = false
+    if "beams" in words
+        ba, bb = a["beams"], b["beams"]
+        if all(k -> k == "by" || !differs(ba, bb, k), union(keys(ba), keys(bb)))
+            rows = true
+            filter!(!=("beams"), words)
+        end
+    end
+    view = String[]
+    rows && push!(view, "beam table rows")
+    va, vb = get(a, "view", Dict{String,Any}()), get(b, "view", Dict{String,Any}())
+    for (ks, w) in _STEP_VIEW
+        any(k -> differs(va, vb, k), ks) && push!(view, w)
+    end
+    isempty(words) && return isempty(view) ? "an edit" : "a view change (" * join(view, ", ") * ")"
+    return "a change to the " * _and_list(words)
 end
 
 # Return an edit-history snapshot: the session state without the recorded diagnostics and
@@ -820,6 +878,25 @@ function can_undo(sess::DesignSession)
     return false
 end
 can_redo(sess::DesignSession) = !isempty(sess.history.redo)
+
+"""
+    undo_text(sess::DesignSession) -> String
+    redo_text(sess::DesignSession) -> String
+
+Return the kind of edit that [`undo!`](@ref) reverts or [`redo!`](@ref) repeats, such as
+"a change to the beams" or "a view change (cutaway)", the words of the status line after
+the step. The result is empty without a step. It is also empty while the latest edit is
+not recorded yet ([`record!`](@ref)), because describing that edit requires a snapshot
+of the design. A window records each edit after its event, so the text is available
+between edits.
+"""
+undo_text(sess::DesignSession) = _next_step_text(sess.history, sess.history.undo)
+redo_text(sess::DesignSession) = _next_step_text(sess.history, sess.history.redo)
+
+function _next_step_text(h, steps)
+    (isempty(steps) || h.current === nothing || h.changes[] != h.seen) && return ""
+    return _step_text(h.current, steps[end])
+end
 
 """
     reset_history!(sess::DesignSession)

@@ -3,6 +3,8 @@
 // and the 3D view open the same menu.
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CommandPalette } from "./CommandPalette";
+import type { PaletteEntry } from "./palette";
 
 /** One line of a menu. `null` is a separator. */
 export type MenuItem = null | {
@@ -14,6 +16,8 @@ export type MenuItem = null | {
   enabled?: boolean;
   /** The keyboard shortcut, shown at the right of the line. */
   shortcut?: string;
+  /** Other words for the command, which the command palette also searches. The menu does not show them. */
+  keywords?: string;
   /** The lines of a submenu, which opens beside this line. */
   items?: readonly MenuItem[];
 };
@@ -35,6 +39,8 @@ export interface TextPrompt {
   label: string;
   value?: string;
   placeholder?: string;
+  /** A wide dialog, for a file or folder path. */
+  wide?: boolean;
   accept: (text: string) => void;
 }
 
@@ -47,12 +53,24 @@ export interface ChoicePrompt {
   accept: (index: number) => void;
 }
 
+/**
+ * A searchable list in the command palette's box, for a list too long for a menu. Typing
+ * filters the entries, and Enter or a click runs the highlighted entry.
+ */
+export interface SearchPrompt {
+  /** The search box's label and placeholder text. */
+  label: string;
+  placeholder: string;
+  entries: readonly PaletteEntry[];
+}
+
 export interface Overlays {
   /** Open a menu at a point. `onClose` runs when the menu closes for any reason. */
   openMenu(x: number, y: number, items: readonly MenuItem[], onClose?: () => void): void;
   askText(prompt: TextPrompt): void;
   askChoice(prompt: ChoicePrompt): void;
   confirm(prompt: ConfirmPrompt): void;
+  search(prompt: SearchPrompt): void;
 }
 
 const OverlayContext = createContext<Overlays | null>(null);
@@ -184,6 +202,7 @@ function Dialog({
   close,
   acceptText = "OK",
   cancelText = "Cancel",
+  wide = false,
 }: {
   title: string;
   children: ReactNode;
@@ -191,13 +210,14 @@ function Dialog({
   close: () => void;
   acceptText?: string;
   cancelText?: string;
+  wide?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
   return (
-    <dialog className="dialog" ref={dialog} onClose={close}>
+    <dialog className={wide ? "dialog dialog-wide" : "dialog"} ref={dialog} onClose={close}>
       <form
         method="dialog"
         onSubmit={(event) => {
@@ -232,7 +252,7 @@ function TextDialog({ prompt, close }: { prompt: TextPrompt; close: () => void }
     if (text.trim() !== "") prompt.accept(text.trim());
   };
   return (
-    <Dialog title={prompt.title} accept={accept} close={close}>
+    <Dialog title={prompt.title} accept={accept} close={close} wide={prompt.wide}>
       <label>
         {prompt.label}
         <input ref={input} value={text} placeholder={prompt.placeholder} onChange={(event) => setText(event.target.value)} />
@@ -289,6 +309,7 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
   const [text, setText] = useState<TextPrompt | null>(null);
   const [choice, setChoice] = useState<ChoicePrompt | null>(null);
   const [confirm, setConfirm] = useState<ConfirmPrompt | null>(null);
+  const [search, setSearch] = useState<SearchPrompt | null>(null);
   // The open menu's close callback runs once, whether the menu closes or a new one replaces it.
   const closing = useRef<(() => void) | undefined>(undefined);
   const finishMenu = () => {
@@ -311,6 +332,7 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
       askText: setText,
       askChoice: setChoice,
       confirm: setConfirm,
+      search: setSearch,
     }),
     [],
   );
@@ -321,6 +343,7 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
       {text !== null && <TextDialog prompt={text} close={() => setText(null)} />}
       {choice !== null && <ChoiceDialog prompt={choice} close={() => setChoice(null)} />}
       {confirm !== null && <ConfirmDialog prompt={confirm} close={() => setConfirm(null)} />}
+      {search !== null && <CommandPalette entries={search.entries} label={search.label} placeholder={search.placeholder} limit={Infinity} onClose={() => setSearch(null)} />}
     </OverlayContext.Provider>
   );
 }

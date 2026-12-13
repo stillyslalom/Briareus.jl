@@ -199,7 +199,10 @@ end
              for b in beams] for part in (:shield, :stalk)]
     c = [hardware_clearance(k, beams) for k in ks]
     w = [[r.worst for r in rs] for rs in rows]
-    @test all(all(isfinite.(c[j]) .== isfinite.(w[j])) for j in 1:2)
+    # talis_check skips hardware that beam light reaches only through the wall, and the
+    # keep-out counts it: one beam reaches the stalk only through the wall.
+    @test all(all(isfinite.(c[j]) .>= isfinite.(w[j])) for j in 1:2)
+    @test sum(j -> count(isfinite.(c[j]) .& .!isfinite.(w[j])), 1:2) == 1
     @test sum(j -> count(<(0.5), c[j]), 1:2) >= 20 && sum(j -> count(x -> 0.5 < x < Inf, c[j]), 1:2) >= 10
     # Some worst points of talis_check lie inside the envelope next to the major axis.
     # Before 2026-11-18 the point–ellipse distance of talis_check lost digits at these
@@ -329,46 +332,73 @@ end
 end
 
 @testset "design rules: TaLIS 3ω incidence as a quantity" begin
-    # The closed form has a part of two plates. One is normal to a round beam down −z, where
-    # the beam is deposited, and one is tilted 60° beside it with the near edge at x = 1.2
-    # on the focal plane. The tilted plate counts in full once the footprint reaches it and
-    # fades at `sharpness` degrees per mm of clearance outside it.
+    # The closed form has a part of two plates. One plate is normal to a round beam down
+    # −z and spans |x| ≤ 1. The other plate is tilted 60° beside it, with the near edge at
+    # x = 1.2 on the focal plane. The tilted plate counts in full once the error disk
+    # about the beam axis reaches it, and it fades at `sharpness` degrees per mm of
+    # distance outside the disk. The aims are on the tilted plate for d < 0 and on the
+    # normal plate for d > 0.
     pa = foil(:pa, (0.0, 0.0, 0.0), (0.0, 0.0, 1.0); width = 2.0, n = 4)
     pb = foil(:pb, (1.2 + 0.5cosd(60), 0.0, 0.5sind(60)), (-sind(60), 0.0, cosd(60)); width = 1.0, height = 2.0, n = 2)
     tp = Target([Component(c.name, c.mesh, c.material; part = :p) for c in (pa, pb)])
     k = IncidenceRule(tp, :p; max_incidence = 70.0, minimum = 5.0)
     b0 = Beam("b"; theta = 0, phi = 0, spot = SuperGaussianSpot(0.2), aim = (0.0, 0.0, 0.0))
-    R = envelope_radius(b0.spot, b0.power; peak_fraction = 0.1) * b0.spot.a
-    cone = 1 / (2b0.fnumber)
-    hc = atand(cone)
-    ds = -0.1:0.01:0.7                        # the tilted plate's clearance from the footprint
-    bs = [remake(b0; aim = (1.2 - R - 0.075 - cone - d, 0.0, 0.0)) for d in ds]
+    ds = vcat(-0.3:0.05:-0.1, 0.13:0.01:0.7)      # the tilted plate's distance from the error disk
+    bs = [remake(b0; aim = (1.2 - 0.075 - d, 0.0, 0.0)) for d in ds]
     θ = incidence_angle(k, bs)
-    @test θ ≈ [max(0.0, 60 - 100 * max(0.0, d)) + hc for d in ds] rtol = 1e-12
+    @test θ ≈ [max(0.0, 60 - 100 * max(0.0, d)) for d in ds] rtol = 1e-12
     @test keepout_clearance(k, bs) == 70 .- θ
     @test keepout_penalty(k, bs) ≈ 100 * sum(max(0, 5 - (70 - x))^2 for x in θ) rtol = 1e-12
-    # talis_check steps where the footprint reaches the plate; the quantity lies at or
-    # above it, equal outside the fading band
+    # talis_check steps where the error disk reaches the plate. The quantity lies at or
+    # above the talis_check angle, and the two are equal outside the fading band.
     w = [only(r.worst for r in talis_check(tp, [b]; capture = (:p,), hardware = (), omega1 = false).rows
               if r.rule === :incidence_3w) for b in bs]
     @test all(θ .>= w .- 1e-9) && all(isapprox.(θ[ds .<= 0], w[ds .<= 0]; rtol = 1e-12)) &&
-          all(isapprox.(θ[ds .>= 0.61], w[ds .>= 0.61]; rtol = 1e-12))
+          all(isapprox.(θ[ds .>= 0.61], w[ds .>= 0.61]; atol = 1e-12))
     # the derivative in the aim where the plate fades in: 100°/mm
     f(x) = only(incidence_angle(k, [remake(b0; aim = (x[1], 0.0, 0.0))]))
-    @test ForwardDiff.gradient(f, [1.2 - R - 0.075 - cone - 0.3])[1] ≈ 100 rtol = 1e-9
+    @test ForwardDiff.gradient(f, [1.2 - 0.075 - 0.3])[1] ≈ 100 rtol = 1e-9
     # no landing, no incidence
     @test only(incidence_angle(k, [remake(b0; aim = (5.0, 0.0, 0.0))])) == -Inf
 
+    # On a sphere the axis-ray incidence has a closed form. A beam down −z whose axis is
+    # displaced by x from the center of a sphere of radius r intersects the sphere at an
+    # incidence asin(x/r), whatever the mesh. The talis_check worst case over the error
+    # disk lies between that angle and asin((x + 0.075)/r), with 2° added for the normal
+    # spread over a sub-triangle.
+    ts = Target([Component(:ball, sphere_mesh(1.0; ntheta = 48, nphi = 96), gold(); surface = SphereSurface(1.0))])
+    xs = 0.1:0.1:0.8
+    ws = [only(r for r in talis_check(ts, [remake(b0; aim = (x, 0.0, 0.0))]; capture = (:ball,), hardware = (),
+                                      omega1 = false).rows if r.rule === :incidence_3w) for x in xs]
+    @test [r.nominal for r in ws] ≈ asind.(xs) rtol = 1e-10
+    @test all(asind.(xs) .- 1e-9 .<= [r.worst for r in ws] .<= asind.(xs .+ 0.075) .+ 2.0)
+    # The quantity lies at or above the talis_check angle. With no error radius and a
+    # fading band of 1 µm per 10°, it is the axis-ray angle, to the normal spread of the
+    # sub-triangle under the axis.
+    θb = incidence_angle(IncidenceRule(ts, :ball), [remake(b0; aim = (x, 0.0, 0.0)) for x in xs])
+    @test all(θb .>= [r.worst for r in ws] .- 1e-9)
+    k0 = IncidenceRule(ts, :ball; pointing = 0.0, target_offset = 0.0, sharpness = 1e4)
+    θ0 = incidence_angle(k0, [remake(b0; aim = (x, 0.0, 0.0)) for x in xs])
+    @test all(asind.(xs) .- 1e-9 .<= θ0 .<= asind.(xs) .+ 2.0)
+    # The axis-ray term and its derivative in the aim follow the closed form, d asin(x/r)/dx.
+    function ax(x)
+        bx = remake(b0; aim = (x[1], 0.0, 0.0))
+        ef, _, aim = Briareus._envelope_frame(k0, bx)
+        return Briareus._axis_incidence(ts, bx, Briareus._axis_envelope(ef, aim), k0.comps)
+    end
+    @test ax([0.5]) ≈ asind(0.5) rtol = 1e-10
+    @test ForwardDiff.gradient(ax, [0.5])[1] ≈ rad2deg(1 / sqrt(1 - 0.5^2)) rtol = 1e-8
+
     # The angles are checked against the :incidence_3w rows of talis_check on the mock-up
     # hohlraum, for the wall and the capsule with their exact normals and for every quad.
-    # The largest angle on each lies inside the footprint, so there is no fading.
+    # No sub-triangle fades in, and the steep faces exceed the size thresholds.
     t = DR_TARGET
     beams = apply(GroupPointing(nif_quads(); fields = (:z, :r)), DR_X)
     rep = talis_check(t, beams; capture = (:wall, :capsule), hardware = (), omega1 = false)
     w = [only(r.worst for r in rep.rows if r.beam == b.name && r.rule === :incidence_3w) for b in beams]
     θ = incidence_angle(IncidenceRule(t, (:wall, :capsule)), beams)
     @test θ ≈ w rtol = 1e-12
-    @test count(>(70), θ) >= 4
+    @test count(>(66), θ) >= 4
 end
 
 @testset "design rules: TaLIS 1ω clearance as a quantity" begin

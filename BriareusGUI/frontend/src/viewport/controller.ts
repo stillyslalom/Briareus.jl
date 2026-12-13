@@ -8,6 +8,7 @@ import { fetchLayer } from "../session/layers";
 import type { Session } from "../session/session";
 import { tweenPose, type Button, type Pixel, type Pose, type Vec3 } from "./camera";
 import { handleShift, segmentDistance } from "./cut";
+import { measureClick } from "./measure";
 import type { SceneView } from "./scene";
 import { TriadMode } from "./triadMode";
 import { quarterTurn, type Turn } from "./ViewCube";
@@ -61,6 +62,10 @@ export class ViewportController {
   private hoverPixel: Pixel | null = null;
   private hoverTimer: ReturnType<typeof setTimeout> | null = null;
   private describing = false;
+  // Whether the measure tool is active (the presenter's `measuring`), and whether the
+  // point under the resting pointer snaps to a feature (Ctrl turns snapping off).
+  private measuring = false;
+  private hoverSnap = true;
   /** The placement triad, which takes a press on one of its handles before the camera does. */
   readonly triad: TriadMode;
 
@@ -79,8 +84,10 @@ export class ViewportController {
     };
 
     this.cleanup.push(session.store.subscribe((state) => this.syncLayers(state.layers)));
+    this.cleanup.push(session.store.subscribe((state) => this.setMeasuring(state.properties.measuring === true)));
     this.cleanup.push(session.onView((message) => this.runViewCommand(message)));
     this.syncLayers(session.store.getState().layers);
+    this.setMeasuring(session.store.getState().properties.measuring === true);
 
     const listen = <K extends keyof HTMLElementEventMap>(type: K, handler: (event: HTMLElementEventMap[K]) => void, options?: AddEventListenerOptions) => {
       canvas.addEventListener(type, handler, options);
@@ -113,9 +120,10 @@ export class ViewportController {
       // A pointer that moves with no button pressed requests the readout under it.
       if (event.buttons === 0) {
         const onTriad = this.triad.hover(this.pixel(event));
+        this.hoverSnap = !(event.ctrlKey || event.metaKey);
         if (onTriad) this.clearHover();
         else this.hover(this.pixel(event));
-        canvas.style.cursor = onTriad || this.overHandle(this.pixel(event)) ? "grab" : "";
+        canvas.style.cursor = onTriad || this.overHandle(this.pixel(event)) ? "grab" : this.measuring ? "crosshair" : "";
       } else {
         this.clearHover();
       }
@@ -133,7 +141,10 @@ export class ViewportController {
         return;
       }
       const release = camera.release(this.pixel(event), event.timeStamp / 1000);
-      if (release.kind === "click") void this.pick(release.pixel, release.ctrl);
+      // In the measure tool, a click places a point and leaves the selection unchanged.
+      const point = this.measuring ? measureClick(release) : null;
+      if (point !== null) void this.measureAt(point.pixel, point.snap);
+      else if (release.kind === "click") void this.pick(release.pixel, release.ctrl);
       else if (release.kind === "double") void this.pick(release.pixel, false).then(() => this.fitSelection());
       else if (release.kind === "menu") void this.openMenu(release.pixel, event.clientX, event.clientY);
     });
@@ -312,12 +323,11 @@ export class ViewportController {
     try {
       const { origin, direction } = this.view.camera.pixelRay(pixel);
       const camera = this.view.camera;
-      const result = await this.session.client.pick(origin, direction, {
-        describe: true,
-        pixel,
-        matrix: this.view.viewProjection(),
-        viewport: [camera.width, camera.height],
-      });
+      const options = { pixel, matrix: this.view.viewProjection(), viewport: [camera.width, camera.height] as [number, number] };
+      // In the measure tool, the server moves the measurement's pointer and returns the distance to it.
+      const result = this.measuring
+        ? await this.session.client.measure(origin, direction, { ...options, snap: this.hoverSnap })
+        : await this.session.client.pick(origin, direction, { ...options, describe: true });
       if (this.disposed || this.hoverPixel === null) return;
       if (this.hoverPixel === pixel) this.onHover(result.text ?? "");
     } catch {
@@ -333,6 +343,34 @@ export class ViewportController {
     this.hoverTimer = null;
     if (this.hoverPixel !== null) this.onHover("");
     this.hoverPixel = null;
+  }
+
+  // The presenter starts and ends the measure tool. The readout under the pointer changes
+  // its meaning with the tool, so the old readout is removed.
+  private setMeasuring(on: boolean): void {
+    if (on === this.measuring) return;
+    this.measuring = on;
+    this.clearHover();
+    this.canvas.style.cursor = on ? "crosshair" : "";
+  }
+
+  // Place a point of the measurement at a clicked pixel. The server returns the status line
+  // for the click, which the readout shows until the pointer moves.
+  private async measureAt(pixel: Pixel, snap: boolean): Promise<void> {
+    const { origin, direction } = this.view.camera.pixelRay(pixel);
+    const camera = this.view.camera;
+    try {
+      const result = await this.session.client.measure(origin, direction, {
+        click: true,
+        snap,
+        pixel,
+        matrix: this.view.viewProjection(),
+        viewport: [camera.width, camera.height],
+      });
+      if (!this.disposed && result.text !== "") this.onHover(result.text);
+    } catch {
+      // A closed connection places no point.
+    }
   }
 
   // A right click requests the menu of the node under the pointer, or of the empty view.

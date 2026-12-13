@@ -6,8 +6,11 @@ import { Fragment, useState } from "react";
 import { useStore } from "zustand";
 import type { FieldRow, StepRow } from "../protocol";
 import { EditBox } from "../panels/EditBox";
-import { useProperty, useRows } from "../session/session";
+import { useProperty, useRows, useSession } from "../session/session";
 import { CAD_FILES, useOpenFile } from "../shell/files";
+import { PairSection } from "./PairSection";
+import { useOverlays } from "../shell/overlays";
+import { parsePorts, portListPrompt } from "../viewport/ports";
 import { startTriad, stopTriad, triadStore } from "../viewport/triadStore";
 import { Button, Buttons, CheckRow, Choice, ChoiceRow, ErrorText, Info, MIXED, Note, Row, Section, TextRow, indexOptions, useCall, type Call } from "./controls";
 
@@ -245,9 +248,30 @@ function CadFile({ file, call }: { file: string; call: Call }) {
 }
 
 /**
- * A free part, or several. The sections are ordered by use: placement, dimensions,
- * material, role, mesh, display, and the source file. With several parts selected, the
- * page shows the settings that every part has, and a setting that differs is marked.
+ * The read-only geometry of the selected part, measured on its built mesh in chamber
+ * coordinates: the bounding box, and the parameters of an exact curved surface. The
+ * presenter sends no rows for several parts.
+ */
+function GeometryRows() {
+  const labels = useProperty("partGeometryLabels") ?? [];
+  const values = useProperty("partGeometryValues") ?? [];
+  if (labels.length === 0) return null;
+  return (
+    <Section id="part.geometry" title="Geometry" help="part.geometry">
+      {labels.map((label, k) => (
+        <Row key={label} label={label}>
+          <span className="readout">{values[k] ?? ""}</span>
+        </Row>
+      ))}
+    </Section>
+  );
+}
+
+/**
+ * A free part, or several. The sections are ordered by use: placement, geometry,
+ * dimensions, material, role, mesh, display, and the source file. With several parts
+ * selected, the page shows the settings that every part has, and a setting that differs
+ * is marked.
  */
 export function PartPage() {
   const call = useCall();
@@ -259,6 +283,8 @@ export function PartPage() {
   const file = useProperty("partFile") ?? "";
   const role = useProperty("partRole") ?? 0;
   const roles = useProperty("roleLabels") ?? [];
+  const roleAllowed = useProperty("partRoleAllowed") ?? [];
+  const includeError = useProperty("partIncludeError") ?? "";
   const foils = useProperty("foilNames") ?? [];
   const activeFoil = useProperty("activeFoil") ?? 0;
   const film = useProperty("partFilm") ?? false;
@@ -295,6 +321,8 @@ export function PartPage() {
         </Buttons>
       </Section>
       {one && <PlacementSteps call={call} />}
+      <GeometryRows />
+      <PairSection />
       {(hohlraum || hasFields(fields, "size")) && (
         <Section id="part.size" title="Dimensions" help={hohlraum ? "part.profile" : undefined}>
           {hohlraum && <ChoiceRow label="Profile" tip="The shape of the wall" options={PROFILES} value={pick(profile, mixed("partProfile"))} placeholder={MIXED} onPick={(value) => call("br_edit_part", "profile", value)} />}
@@ -324,13 +352,28 @@ export function PartPage() {
         </Section>
       )}
       <Section id="part.role" title="Role and inclusion" help="part.include">
-        {surface && <ChoiceRow label="Role" help="part.role" tip="How the analyses treat the part" options={indexOptions(roles)} value={pick(role, mixed("partRole"))} placeholder={MIXED} onPick={(_, index) => call("br_part_role", index)} />}
+        {surface && (
+          <ChoiceRow
+            label="Role"
+            help="part.role"
+            tip={one ? "How the analyses treat the part; only one part at a time can be Observed" : "How the analyses treat the parts; select one part to make it Observed"}
+            options={indexOptions(roles, roleAllowed)}
+            value={pick(role, mixed("partRole"))}
+            placeholder={MIXED}
+            onPick={(_, index) => call("br_part_role", index)}
+          />
+        )}
         {one && role === 2 && foils.length > 1 && (
           <CheckRow label="Active foil" tip="The drive and optimization results refer to this foil" checked={foils[activeFoil] === name} onToggle={(on) => on && call("br_active_foil", foils.indexOf(name))} />
         )}
         {surface && <CheckRow label="Translucent film" tip="A capsule tent or LEH window; the drive cavity excludes it" checked={film} mixed={mixed("partFilm")} onToggle={(on) => call("br_part_film", on)} />}
         <CheckRow label="Include in laser and x-ray drive" tip="The laser deposition and the x-ray drive use the part" checked={inDrive} mixed={mixed("partInDrive")} onToggle={(on) => call("br_part_include", "drive", on)} />
         <CheckRow label="Include in clearance and TaLIS checks" tip={aperture && !mixed("partAperture") ? "The checks use surfaces only, not apertures" : "The beam clearance check and the TaLIS rules use the part"} checked={inChecks} mixed={mixed("partInChecks")} disabled={aperture && !mixed("partAperture")} onToggle={(on) => call("br_part_include", "checks", on)} />
+        {includeError !== "" && (
+          <p className="note error-text" role="alert">
+            {includeError}
+          </p>
+        )}
       </Section>
       {(sphere || hasFields(fields, "mesh")) && (
         <Section id="part.mesh" title="Mesh">
@@ -431,6 +474,15 @@ export function FramesPage() {
   const error = useProperty("targetError") ?? "";
   const [port, setPort] = useState(0);
   const chosen = Math.min(port, Math.max(0, ports.length - 1));
+  // "Other port…" opens the searchable list of beam ports and diagnostic ports that
+  // Insert ▸ Port frame… also opens.
+  const { client } = useSession();
+  const overlays = useOverlays();
+  const otherPort = () =>
+    void client
+      .call("br_port_list", "all")
+      .then((value) => overlays.search(portListPrompt(parsePorts(value), "Add a port frame", (name) => call("br_add_named_port_frame", name))))
+      .catch(() => undefined);
   return (
     <>
       <Note text={count === 0 ? "No user frames" : count === 1 ? "1 user frame" : `${count} user frames`} help="frames.intro" />
@@ -442,6 +494,7 @@ export function FramesPage() {
         <ChoiceRow label="Port" tip="A port of the beam set" options={indexOptions(ports)} value={String(chosen)} disabled={ports.length === 0} onPick={(_, index) => setPort(index)} />
         <Buttons>
           <Button text="Add port frame" disabled={ports.length === 0} onClick={() => call("br_add_port_frame", chosen)} />
+          <Button text="Other port…" tip="Search the beam ports and diagnostic ports by name or angle" onClick={otherPort} />
         </Buttons>
       </Section>
       <ErrorText text={error} />

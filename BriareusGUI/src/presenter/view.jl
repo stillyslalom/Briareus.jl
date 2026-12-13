@@ -46,8 +46,18 @@ without a view accepts every command.
 | `:clear_sight` | | Remove the diagnostic's view |
 | `:show_comparison` | `comparison` | Draw the differences from another design |
 | `:clear_comparison` | | Remove the comparison |
+| `:measure` | `on::Bool` | Start or end the measure tool, and clear its measurement |
+| `:measure_parts` | | Draw the distance between the two selected parts after it was computed on request |
 """
 view_command!(view, name::Symbol, args...; kwargs...) = nothing
+
+"""
+    view_measuring(view) -> Bool
+
+Return whether the measure tool of the consumer's 3D view is active. The fallback method
+returns `false` for a presenter without a view.
+"""
+view_measuring(view) = false
 
 """
     view_camera(view) -> Union{Nothing,NamedTuple}

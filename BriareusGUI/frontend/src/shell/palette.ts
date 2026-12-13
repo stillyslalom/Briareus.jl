@@ -1,7 +1,7 @@
 // The command palette's entries and search. The palette lists every enabled menu line and
 // every model tree row, including rows of collapsed nodes. It also lists the views from
 // each beam's port and from each diagnostic. A query matches an entry when each word of the query occurs in
-// the entry's text in order, with gaps allowed, and the best matches come first.
+// the entry's text, menu path, or search keywords in order, with gaps allowed, and the best matches come first.
 
 import type { MenuItem } from "./overlays";
 
@@ -11,6 +11,8 @@ export interface PaletteEntry {
   text: string;
   /** Where the entry comes from, such as a menu path or the tree row's kind. */
   where: string;
+  /** Other words that the search matches, such as "intensity" for the absorbed laser coloring. The palette does not show them. */
+  keywords?: string;
   run: () => void;
 }
 
@@ -27,7 +29,7 @@ export function menuEntries(menus: readonly Menu[]): PaletteEntry[] {
     for (const item of items) {
       if (item === null || item.enabled === false) continue;
       if (item.items !== undefined) walk(item.items, `${path} ▸ ${item.text}`);
-      else if (item.run !== undefined) out.push({ text: item.text, where: path, run: item.run });
+      else if (item.run !== undefined) out.push({ text: item.text, where: path, keywords: item.keywords, run: item.run });
     }
   };
   for (const menu of menus) walk(menu.items, menu.title);
@@ -130,13 +132,13 @@ function scoreFrom(word: string, text: string, start: number): number | null {
 export function matchScore(query: string, entry: PaletteEntry): number | null {
   const words = query.toLowerCase().split(/\s+/).filter((w) => w !== "");
   const text = entry.text.toLowerCase();
-  const full = `${text} ${entry.where.toLowerCase()}`;
+  const full = `${text} ${entry.where.toLowerCase()} ${(entry.keywords ?? "").toLowerCase()}`;
   let total = 0;
   for (const word of words) {
     const inText = wordScore(word, text);
     const inFull = inText === null ? wordScore(word, full) : null;
     if (inText === null && inFull === null) return null;
-    // A match in the entry's text counts more than one that needs its menu path or kind.
+    // A match in the entry's text counts more than one that needs its menu path, kind, or keywords.
     total += inText !== null ? inText + 2 : (inFull ?? 0);
   }
   // Among equal matches, the shorter text is the closer one.

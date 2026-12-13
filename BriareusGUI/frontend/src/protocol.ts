@@ -7,13 +7,13 @@ export const LAYER_MAGIC = "BRL1";
 export const DIRTY_DOMAINS = ["tree", "selection", "beams", "drive", "time", "optimize", "review", "talis", "sweep", "view"] as const;
 export type Domain = (typeof DIRTY_DOMAINS)[number] | "shell";
 
-export const SCENE_LAYERS = ["frames", "ghost", "body", "cut", "coloring", "beams", "unconverted", "selected_beams", "windows", "highlight", "sweep", "focus", "corridor", "comparison", "sight"] as const;
+export const SCENE_LAYERS = ["frames", "ghost", "body", "cut", "coloring", "beams", "unconverted", "selected_beams", "windows", "highlight", "sweep", "focus", "corridor", "comparison", "sight", "measure"] as const;
 export type SceneLayerName = (typeof SCENE_LAYERS)[number];
 
 export const PLOT_FORMATS = { flux_map: "csv", foil_map: "csv", xray_image: "csv", time_chart: "csv", sweep_chart: "csv", diagnostic_image: "csv", slice: "svg", corridor: "svg", roe_ports: "svg" } as const;
 export type PlotName = keyof typeof PLOT_FORMATS;
 
-export const SERVER_METHODS = ["plot", "pick", "camera", "bounds", "shutdown"] as const;
+export const SERVER_METHODS = ["plot", "pick", "measure", "camera", "bounds", "shutdown"] as const;
 export type ServerMethod = (typeof SERVER_METHODS)[number];
 
 // The placement triad's snap increments: a ring's step and fine step in degrees, and the
@@ -84,6 +84,7 @@ export interface BeamRow {
   on: number;
   frame: string;
   frameTip: string;
+  spread: string[];
 }
 
 export interface ModeRow {
@@ -123,6 +124,22 @@ export interface ClearRow {
   nominal: string;
   power: string;
   intensity: string;
+  group: number;
+}
+
+export interface ClearGroupRow {
+  key: string;
+  status: string;
+  component: string;
+  pairs: number;
+  beams: string;
+  beamsTip: string;
+  beam: string;
+  worst: string;
+  nominal: string;
+  power: string;
+  intensity: string;
+  reason: string;
 }
 
 export interface RuleRow {
@@ -130,10 +147,30 @@ export interface RuleRow {
   requirement: string;
   pass: number;
   review: number;
+  deferred: number;
   fail: number;
   worst: string;
   where_: string;
   status: string;
+}
+
+export interface FindingRow {
+  key: string;
+  level: number;
+  status: string;
+  label: string;
+  scope: string;
+  onePart: boolean;
+  leaf: boolean;
+  checks: number;
+  beams: string;
+  beamsTip: string;
+  margin: string;
+  where_: string;
+  worst: string;
+  required: string;
+  reason: string;
+  requirement: string;
 }
 
 export interface TalisRow {
@@ -146,6 +183,7 @@ export interface TalisRow {
   nominal: string;
   required: string;
   note: string;
+  finding: number;
 }
 
 export interface NoteRow {
@@ -220,9 +258,10 @@ export interface RowModels {
   paramModel: ParamRow;
   compModel: CompRow;
   clearModel: ClearRow;
-  worstModel: ClearRow;
+  clearGroupModel: ClearGroupRow;
   talisCompModel: CompRow;
   ruleModel: RuleRow;
+  findingModel: FindingRow;
   talisModel: TalisRow;
   noteModel: NoteRow;
   sweepModel: SweepRowItem;
@@ -263,6 +302,7 @@ export interface Properties {
   bnOn: number;
   bnPowerUnit: string;
   bnSplit: number;
+  bnSpread: string[];
   bn_aim_x: string;
   bn_aim_y: string;
   bn_aim_z: string;
@@ -328,21 +368,25 @@ export interface Properties {
   diagKinds: string[];
   diagTitle: string;
   displayLabels: string[];
+  driveBlocked: string;
   driveBuilding: boolean;
   driveCavity: boolean;
   driveCurrent: boolean;
-  driveElapsed: string;
   driveEvaluating: boolean;
   driveFace: boolean;
   driveHasResult: boolean;
   driveMean: string;
+  driveNotes: string[];
+  drivePending: string;
   driveStale: boolean;
   driveStatus: string;
   driveSummary: string;
+  driveSurfaceMean: string;
   driveView: string;
   facility: string;
   facilityKeys: string[];
   facilityLabels: string[];
+  fluxMapEmpty: string;
   foilNames: string[];
   frameCount: number;
   frameInfo: string;
@@ -358,6 +402,7 @@ export interface Properties {
   irrTexts: string[];
   irrThreshold: string;
   irrTips: string[];
+  measuring: boolean;
   mesh_capsule_h: string;
   mesh_h: string;
   moveAxis: number;
@@ -407,6 +452,9 @@ export interface Properties {
   optW3: string;
   optW4: string;
   ortho: boolean;
+  pairLabels: string[];
+  pairPending: boolean;
+  pairValues: string[];
   partAperture: boolean;
   partBottomEnd: number;
   partCapsuleMesh: boolean;
@@ -416,9 +464,12 @@ export interface Properties {
   partFile: string;
   partFilm: boolean;
   partFrame: number;
+  partGeometryLabels: string[];
+  partGeometryValues: string[];
   partHohlraum: boolean;
   partInChecks: boolean;
   partInDrive: boolean;
+  partIncludeError: string;
   partInward: boolean;
   partKind: string;
   partLehClosure: boolean;
@@ -426,6 +477,7 @@ export interface Properties {
   partName: string;
   partProfile: number;
   partRole: number;
+  partRoleAllowed: boolean[];
   partSectionR: string[];
   partSectionZ: string[];
   partSourceExists: boolean;
@@ -450,6 +502,7 @@ export interface Properties {
   pulseShapeLabels: string[];
   pulseUnit: string;
   pulsesLabel: string;
+  redoLabel: string;
   resultsRequest: string;
   retuneKinds: string[];
   retuneLabels: string[];
@@ -462,6 +515,7 @@ export interface Properties {
   roePorts: string;
   roeText: string;
   roleLabels: string[];
+  rvBlocked: string;
   rvBrief: string;
   rvDone: number;
   rvError: string;
@@ -551,13 +605,14 @@ export interface Properties {
   timeValue: string;
   title: string;
   tlBrief: string;
-  tlElapsed: string;
   tlError: string;
   tlFocus: number;
   tlFocusApproach: boolean;
   tlFocusText: string;
   tlHasReport: boolean;
   tlHideCurved: boolean;
+  tlIncidenceArea: string;
+  tlIncidencePower: string;
   tlOmega1: boolean;
   tlPinch: boolean;
   tlPivot: string;
@@ -578,6 +633,7 @@ export interface Properties {
   ucRatio1: string;
   ucRatio2: string;
   unconvertedText: string;
+  undoLabel: string;
   visradRows: string;
   visradSource: string;
   windowNumber: number;
@@ -609,6 +665,7 @@ export interface Commands {
   br_clear_sight: [];
   br_cad_prep: [step: CommandArg];
   br_cad_prep_act: [step: CommandArg];
+  br_cad_assign: [names: CommandArg, roles: CommandArg];
   br_compare_design: [url: CommandArg];
   br_clear_comparison: [];
   br_set_cluster: [name: CommandArg];
@@ -681,6 +738,7 @@ export interface Commands {
   br_rename_node: [text: CommandArg];
   br_add_frame: [];
   br_add_port_frame: [index: CommandArg];
+  br_add_named_port_frame: [name: CommandArg];
   br_set_triad: [id: CommandArg, on: CommandArg];
   br_tf_set: [field: CommandArg, value: CommandArg];
   br_tf_open: [];
@@ -767,6 +825,8 @@ export interface Commands {
   br_tl_focus: [i: CommandArg];
   br_tl_view: [kind: CommandArg];
   br_tl_pinch: [on: CommandArg];
+  br_tl_select: [i: CommandArg, what: CommandArg];
+  br_rv_select: [i: CommandArg, what: CommandArg];
   br_color_limits: [lo: CommandArg, hi: CommandArg];
   br_color_log: [on: CommandArg];
   br_set_color: [mode: CommandArg];
@@ -794,13 +854,19 @@ export interface Commands {
   br_cut_rotation: [a: CommandArg];
   br_open_cut_settings: [];
   br_set_display: [id: CommandArg, mode: CommandArg];
+  br_show_all_parts: [];
   br_beam_dot: [id: CommandArg, row: CommandArg, h: CommandArg, on: CommandArg];
+  br_show_only_beams: [id: CommandArg];
   br_standard_view: [name: CommandArg];
   br_fit_all: [];
   br_fit_selection: [];
   br_look_along_beam: [];
+  br_measure: [on: CommandArg];
+  br_measure_parts: [];
   br_look_from_port: [theta: CommandArg, phi: CommandArg];
   br_port_angles: [i: CommandArg];
+  br_port_list: [which: CommandArg];
+  br_find_port: [text: CommandArg];
   br_projection: [ortho: CommandArg];
   br_turntable: [on: CommandArg];
 }

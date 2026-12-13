@@ -85,6 +85,7 @@ const STATUS_COLORS = Dict(:fail => _rgba(0.85, 0.15, 0.15), :review => _rgba(0.
 const FIELD_COLORMAP = :inferno
 const MARGIN_COLORMAP = :RdBu
 const HIGHLIGHT = scene_color(SELECTION_COLOR, 0.8)
+const HIDDEN_HIGHLIGHT = scene_color(SELECTION_COLOR, 0.2)  # a selected part that is hidden
 const GHOST = _rgba(0.6, 0.6, 0.65, 0.18)              # components left out of the calculations
 const SWEEP_GHOST = _rgba(0.9, 0.6, 0.0, 0.35)         # the moved parts at the selected sweep step
 const COMPARE_GHOST = _rgba(0.55, 0.3, 0.75, 0.3)      # the differing parts of a reference design
@@ -121,7 +122,7 @@ const PICK_PIXELS = 7.0
 Names of the scene layers, in the order [`scene_layers`](@ref) first builds them.
 """
 const SCENE_LAYERS = (:frames, :ghost, :body, :cut, :coloring, :beams, :unconverted, :selected_beams, :windows,
-                      :highlight, :sweep, :focus, :corridor, :comparison, :sight)
+                      :highlight, :sweep, :focus, :corridor, :comparison, :sight, :measure)
 
 mutable struct SceneLayer
     revision::Int
@@ -143,6 +144,36 @@ _layer_reach(name::Symbol, data) =
     name === :body ? Float64(data.target.scale) : maximum(_reach, values(data); init = 0.0)
 
 """
+    MeasurePoint(position, feature, snapped)
+
+An end of a measurement in the 3D view: `position` in chamber coordinates (mm), and the
+words for the point. A point snapped to a feature (`snapped`) has the feature's name as
+`feature`, such as `"TCC"`, `"the aim point of Q31T"`, or `"the center of capsule"`. A
+point on a drawn surface has the component's name.
+"""
+struct MeasurePoint
+    position::Vec3
+    feature::String
+    snapped::Bool
+end
+
+# The state of the measure tool. It is stored beside the scene layers and outside the
+# session, so a measurement is neither an undo step nor saved with the session. `start`
+# is the first point, and `stop` is the second point, which follows the pointer until a
+# click fixes it (`fixed`). `pointer` is the point under the pointer, and `snaps` caches
+# the snap points for the scene in `snaps_key`.
+mutable struct MeasureState
+    active::Bool
+    start::Union{Nothing,MeasurePoint}
+    stop::Union{Nothing,MeasurePoint}
+    fixed::Bool
+    pointer::Union{Nothing,MeasurePoint}
+    snaps::Vector{MeasurePoint}
+    snaps_key::Any
+end
+MeasureState() = MeasureState(false, nothing, nothing, false, nothing, MeasurePoint[], nothing)
+
+"""
     SceneLayers
 
 The 3D scene of a session as data, built by [`scene_layers`](@ref). [`scene_layer`](@ref)
@@ -155,6 +186,7 @@ struct SceneLayers
     listeners::Vector{Any}
     sight::Base.RefValue{Union{Nothing,String}}      # the diagnostic whose view is shown
     comparison::Base.RefValue{Any}                   # the reference comparison that is shown
+    measure::MeasureState                            # the measure tool (`set_measuring!`)
 end
 
 """
@@ -206,14 +238,15 @@ are [`SceneTriangles`](@ref), [`SceneSegments`](@ref), [`ScenePoints`](@ref), or
 | `:focus` | `triangles`, `lines` (the TaLIS row under inspection) |
 | `:corridor` | `triangles` (the keep-out map), `surface`, `origin`, `radius` |
 | `:sight` | `id`, `image`, `frame` (the outline of the line of sight), `pixels` (two triangles per image pixel), `values` (one per pixel, or empty when `pixels` has colors), `limits`, `colormap`, `opacity` |
+| `:measure` | `active`, `segment` and `points` (the measure tool's measurement and the point under the pointer), `pair` and `pair_points` (the nearest points of two selected parts), `labels` (their distances) |
 
 In the `:body` layer, the source fields give the target triangle of every drawn piece, and
 `component` gives the component index of each target triangle. The body pieces take
 their colors from the `:coloring` layer through their source triangles, so a change of
 the displayed field rebuilds only that layer. A renderer draws the `rays` of the
 `:beams` layer in the `:rays` style and its `volumes` in the `:volumes` style.
-[`show_sight!`](@ref) and [`show_comparison!`](@ref) set the two overlays that are not
-stored in session observables.
+[`show_sight!`](@ref), [`show_comparison!`](@ref), and [`set_measuring!`](@ref) set the
+three overlays that are not stored in session observables.
 
 The `:coloring` fields are the following.
 
@@ -244,25 +277,28 @@ toward `toward`, and within `range` along the axis. For a plane, a point is remo
 """
 function scene_layers(sess::DesignSession)
     s = SceneLayers(sess, Dict(n => SceneLayer(0, 0.0, nothing) for n in SCENE_LAYERS), Any[],
-                    Ref{Union{Nothing,String}}(nothing), Ref{Any}(nothing))
+                    Ref{Union{Nothing,String}}(nothing), Ref{Any}(nothing), MeasureState())
     foreach(n -> _set_layer!(s, n), SCENE_LAYERS)
     dr, v, tl = sess.drive, sess.view, sess.talis
     sight() = s.sight[] === nothing ? () : (:sight,)
     cuts = (v.cutaway, v.cut_azimuth, v.cut_width, v.cut_components, v.cut_kind, v.cut_axis, v.cut_range,
             v.cut_point, v.cut_normal, v.cut_shift)
-    # No session observable stores the sight and comparison overlays, so they are cleared
-    # here on a new design.
+    # No session observable stores the sight, comparison, and measurement overlays, so they
+    # are cleared here on a new design. The measure tool stays active.
     on(sess.designs) do _
         s.sight[] = nothing
         s.comparison[] = nothing
-        _rebuild!(s, :sight, :comparison)
+        _clear_measurement!(s.measure)
+        _rebuild!(s, :sight, :comparison, :measure)
     end
+    # The nearest points of two selected parts follow the selection and the parts.
+    onany((_...) -> _rebuild!(s, :measure), v.selection, v.extra, sess.target.target, sess.target.ghost)
     on(_ -> _rebuild!(s, :focus), tl.focus)
     onany((_...) -> _rebuild!(s, :corridor), sess.corridor.map, tl.tight)
     onany((_...) -> v.color[] in DISPOSITION_MODES && _rebuild!(s, :coloring), tl.disposition, tl.tight,
           tl.hide_curved)
     on(_ -> _rebuild!(s, :body, :cut, :coloring, sight()...), sess.target.target)
-    on(_ -> _rebuild!(s, :body, :cut, :coloring), v.display)
+    on(_ -> _rebuild!(s, :body, :cut, :coloring, :highlight), v.display)
     onany((_...) -> _rebuild!(s, :cut), cuts...)
     onany((_...) -> _rebuild!(s, :coloring, sight()...), dr.result, v.color)
     onany((_...) -> _rebuild!(s, :coloring), dr.field, sess.time.cursor, sess.time.history, v.color_limits,
@@ -292,17 +328,20 @@ end
 """
     scene_bounds(s::SceneLayers) -> (; target, overlay)
 
-Return two bounding spheres about target chamber center, each as `(center, radius)` in mm.
-The `target` sphere bounds the target, and a 3D view fits its home view to this sphere.
-The `overlay` sphere bounds every point in every layer, including the target, the beams
+Return two bounding spheres, each as `(center, radius)` in mm. The `target` sphere bounds
+the drawn parts of the target, and a 3D view fits its home view (Fit, the standard views,
+and the view from a port) to this sphere. Hidden parts and parts outside the calculations
+do not enlarge it. The sphere is centered on the drawn parts' bounding box, or on target
+chamber center when that gives a smaller sphere. The `overlay` sphere, about target
+chamber center, bounds every point in every layer, including the whole target, the beams
 at their drawn length, 1ω and 2ω light, excluded parts, keep-out map, and other
 overlays. A 3D view that sets its clip planes from the `overlay` sphere clips no layer
 content.
 """
 function scene_bounds(s::SceneLayers)
-    center = Vec3(0.0, 0.0, 0.0)
-    return (; target = (center, s.layers[:body].reach),
-            overlay = (center, maximum(l -> l.reach, values(s.layers))))
+    body = s.layers[:body]
+    return (; target = body.data.home,
+            overlay = (Vec3(0.0, 0.0, 0.0), maximum(l -> l.reach, values(s.layers))))
 end
 
 # Rebuild the named layers in order and report them. The coloring and the cut read the body
@@ -334,6 +373,7 @@ function _build_layer(s::SceneLayers, name::Symbol)
     name === :focus && return _focus_layer(sess)
     name === :corridor && return _corridor_layer(sess)
     name === :sight && return _sight_layer(s)
+    name === :measure && return _measure_layer(s)
     throw(ArgumentError("no scene layer $name; the layers are $(join(SCENE_LAYERS, ", "))"))
 end
 
@@ -417,7 +457,35 @@ function _body_layer(sess::DesignSession)
     return (; target = t, drawn, components = Symbol[c.name for c in t.components],
             component = t.tri_comp, opaque = SceneTriangles(opaque), opaque_source = otri,
             translucent = SceneTriangles(clear), translucent_source = ctri,
-            wire = SceneSegments(wire, SceneColor[]), wire_source = wtri)
+            wire = SceneSegments(wire, SceneColor[]), wire_source = wtri, home = _drawn_sphere(t, drawn))
+end
+
+# Return the sphere `(center, radius)` that a 3D view fits (`scene_bounds`): a sphere
+# about the drawn triangles of `t`, so that hidden parts do not enlarge it. The sphere is
+# centered on the triangles' bounding box, or on TCC when that gives the smaller radius.
+# Without a drawn triangle, it is the target's bounding sphere about TCC.
+function _drawn_sphere(t::Target, drawn::AbstractVector{UInt8})
+    lo, hi = fill(Inf, 3), fill(-Inf, 3)
+    corners(k) = (t.tri_v0[k], t.tri_v0[k] + t.tri_e1[k], t.tri_v0[k] + t.tri_e2[k])
+    for k in eachindex(drawn)
+        drawn[k] == 0 && continue
+        for p in corners(k)
+            lo .= min.(lo, p)
+            hi .= max.(hi, p)
+        end
+    end
+    origin = Vec3(0.0, 0.0, 0.0)
+    all(isfinite, lo) || return (origin, Float64(t.scale))
+    c = Vec3((lo .+ hi) ./ 2)
+    rc, r0 = 0.0, 0.0
+    for k in eachindex(drawn)
+        drawn[k] == 0 && continue
+        for p in corners(k)
+            rc = max(rc, norm(p - c))
+            r0 = max(r0, norm(p))
+        end
+    end
+    return rc < r0 ? (c, rc) : (origin, r0)
 end
 
 # Return the cutaway layer. It contains the region for picking, the region that a
@@ -589,8 +657,11 @@ function _disposition_coloring(sess::DesignSession, used)
         pal = Dict(k => scene_color(h) for (k, h) in DISPOSITION_COLORS)
         colors = fill(unchecked, n)
         if st !== nothing
+            # MOCK-UP: a flat face under review is red, and 2 added to its opacity marks the
+            # triangle for the renderer's hatch.
+            flat = scene_color("#C8102E", 3)
             for k in used
-                colors[k] = pal[st[k]]
+                colors[k] = (st[k] === :review && d.R1[k] == Inf) ? flat : pal[st[k]]
             end
         end
         return _coloring(:colors; mode = sess.view.color[], colors)
@@ -606,14 +677,17 @@ function _disposition_coloring(sess::DesignSession, used)
 end
 
 # Every selected component, part, and window, with the components of an assembly's parts.
-# Apertures and invisible parts are not drawn, and they are highlighted anyway. The
-# triangles are whole, and `source` names the target triangle of each, whose component the
-# `:cut` layer may cut.
+# Apertures and hidden parts are not drawn, and they are highlighted anyway. The
+# `triangles` are whole, and `source` contains the target triangle index of each, so
+# that the `:cut` layer can cut its component. The triangles of a hidden part are in
+# `hidden` and are drawn faintly, so that they do not cover the drawn parts around them.
 function _highlight_layer(sess::DesignSession, body)
     t = sess.target.target[]
+    v = sess.view
     names = Set{Symbol}(selected_components(sess))
     pts = ScenePoint[]
     source = Int32[]
+    faint = ScenePoint[]
     if !isempty(names) && length(body.drawn) == length(t.tri_area)
         lipped = Set{Symbol}(with_lips(names))        # an entrance hole with its closing lip
         # in the calculations, or left out of them (highlighted on the ghost, drawn whole:
@@ -622,15 +696,22 @@ function _highlight_layer(sess::DesignSession, body)
             tt === nothing && continue
             cis = findall(x -> x.name in lipped || x.part in names, tt.components)
             isempty(cis) && continue
+            hidden = Set(i for i in cis if display_mode(v, shown_component(tt.components[i].name)) === :invisible &&
+                                           tt.components[i].kind !== :aperture)
             for k in eachindex(tt.tri_area)
                 tt.tri_comp[k] in cis || continue
                 v0, e1, e2 = tt.tri_v0[k], tt.tri_e1[k], tt.tri_e2[k]
-                push!(pts, _point(v0), _point(v0 + e1), _point(v0 + e2))
-                push!(source, tt === t ? k : 0)
+                if tt.tri_comp[k] in hidden
+                    push!(faint, _point(v0), _point(v0 + e1), _point(v0 + e2))
+                else
+                    push!(pts, _point(v0), _point(v0 + e1), _point(v0 + e2))
+                    push!(source, tt === t ? k : 0)
+                end
             end
         end
     end
-    return (; triangles = SceneTriangles(pts, [HIGHLIGHT]), source)
+    return (; triangles = SceneTriangles(pts, [HIGHLIGHT]), source,
+            hidden = SceneTriangles(faint, [HIDDEN_HIGHLIGHT]))
 end
 
 # Components left out of the calculations, drawn faint and whole. An invisible one is not
@@ -681,6 +762,8 @@ _beam_length(sess::DesignSession) =
 The worst status (`:pass`, `:review`, or `:fail`) of each beam in the report that colors
 the beams (`sess.view.beam_color[]`), or `nothing` when the beams are colored by group or
 the report is missing. The TaLIS stay-in rows are per hemisphere, so they are skipped.
+A 1ω clearance row that does not clear is also skipped, because the 1ω management row of
+the same beam and part gives its outcome.
 """
 function beam_status(sess::DesignSession)
     mode = sess.view.beam_color[]
@@ -696,6 +779,7 @@ function beam_status(sess::DesignSession)
     out = Dict{String,Symbol}()
     for row in r.rows
         row isa TaLISRow && row.rule === :tas_stay_in && continue
+        row isa TaLISRow && row.rule === :clearance_1w && row.status === :review && continue
         s = get(out, row.beam, :pass)
         out[row.beam] = rank[row.status] < rank[s] ? row.status : s
     end
@@ -783,11 +867,13 @@ function _unconverted_layer(sess::DesignSession)
     return (; lines = SceneSegments(segs, scols), volumes = SceneTriangles(verts, faces, vcols))
 end
 
+# Return the highlighted axes of the selected beams whose 3ω light is drawn.
 function _selected_beams_layer(sess::DesignSession, paths)
     segs = ScenePoint[]
+    bs = sess.beams.beams[]
     if sess.view.beams[] !== :off
         for i in selected_beams(sess)
-            i <= length(paths) || continue
+            (i <= length(paths) && beam_drawn(sess.view, bs[i].name, 3)) || continue
             push!(segs, _point(paths[i].start), _point(paths[i].stop))
         end
     end
@@ -1070,25 +1156,52 @@ end
 """
     pick_scene(s::SceneLayers, origin, direction; pixel = nothing, project = nothing) -> NamedTuple
 
-Return the pick result for a pointer ray as `(; kind, id, triangle, beam, distance)`.
+Return the pick result for a pointer ray as `(; kind, id, triangle, beam, distance, point)`.
 `kind` is `:beam`, `:ghost`, `:surface`, or `:none`, and `id` is the model-tree node to
 select. A beam near `pixel` takes precedence over surfaces ([`pick_beam`](@ref)), and the
-beam check runs when both `pixel` and `project` are given. An excluded component is picked
-when it lies in front of the first target surface. `triangle` is the target triangle of a
-`:surface` pick, and `distance` is measured along the ray.
+beam check runs when both `pixel` and `project` are given. A drawn surface in the
+calculations ([`pick_surface`](@ref)) takes precedence over a component excluded from
+them, even when the excluded component's faint drawing lies in front of it. An excluded
+component ([`pick_ghost`](@ref)) is picked only when the pick ray misses every drawn
+surface. `triangle` is the target triangle of a `:surface` pick, and `distance` is
+measured along the ray. `point` is the picked point on the drawn facet in chamber
+coordinates (mm). It is `nothing` for a picked beam and when the pick is empty.
 """
 function pick_scene(s::SceneLayers, o, d; pixel = nothing, project = nothing)
     sess = s.sess
     bi = pixel === nothing || project === nothing ? nothing : pick_beam(s, pixel, project)
-    bi === nothing || return (; kind = :beam, id = picked_beam_id(sess, bi), triangle = 0, beam = bi, distance = NaN)
+    bi === nothing ||
+        return (; kind = :beam, id = picked_beam_id(sess, bi), triangle = 0, beam = bi, distance = NaN, point = nothing)
+    o, d = Vec3(o...), Vec3(d...)
     τ, tri = pick_surface(s, o, d)
-    τg, ghost = pick_ghost(sess, o, d)
-    τg < τ && return (; kind = :ghost, id = component_id(sess.target, ghost), triangle = 0, beam = 0, distance = τg)
-    tri == 0 && return (; kind = :none, id = "", triangle = 0, beam = 0, distance = Inf)
+    if tri == 0
+        τg, ghost = pick_ghost(sess, o, d)
+        isfinite(τg) && return (; kind = :ghost, id = component_id(sess.target, ghost), triangle = 0, beam = 0,
+                                distance = τg, point = o + τg * d)
+        return (; kind = :none, id = "", triangle = 0, beam = 0, distance = Inf, point = nothing)
+    end
     t = sess.target.target[]
     return (; kind = :surface, id = component_id(sess.target, t.components[t.tri_comp[tri]].name), triangle = tri,
-            beam = 0, distance = τ)
+            beam = 0, distance = τ, point = o + τ * d)
 end
+
+# Format a coordinate in mm with `d` decimals (three by default, a micrometer) and a minus
+# sign, without the sign of a value that rounds to zero. Positions, lengths, and sizes in
+# mm all use this format.
+function _coordinate_text(x::Real, d::Integer = 3)
+    isfinite(x) || return "–"
+    y = round(Float64(x); digits = d)
+    text = @sprintf("%.*f", d, abs(y))
+    return y < 0 ? "−" * text : text
+end
+
+"""
+    point_text(p) -> String
+
+Format a point in chamber coordinates as `(x, y, z) mm`, with three decimals, such as
+`(1.204, −0.310, 3.050) mm`.
+"""
+point_text(p) = "(" * join((_coordinate_text(x) for x in p), ", ") * ") mm"
 
 """
     pick_text(s::SceneLayers, pick) -> String
@@ -1096,28 +1209,33 @@ end
 Describe what [`pick_scene`](@ref) returned in one line, for a readout under the pointer.
 A beam is named with its group and port angles. A surface is named by its component,
 followed by the value that colors the picked triangle (with the unit from the scale's
-label) or, in a 1ω color mode, by the facet's verdict. The text is empty for a pick of
-nothing.
+label) or, in a 1ω color mode, by the facet's verdict. A surface pick ends with the picked
+point in chamber coordinates ([`point_text`](@ref)), as in `hohlraum, 2.3×10¹⁴ W/cm², at
+(1.204, −0.310, 3.050) mm`. The point lies on the drawn facet, which deviates from a
+curved part's exact surface by the facet sag. The text is empty when the pick is empty.
 """
 function pick_text(s::SceneLayers, pick)
     sess = s.sess
+    at = get(pick, :point, nothing) === nothing ? "" : ", at " * point_text(pick.point)
     if pick.kind === :beam
         b = sess.beams.beams[][pick.beam]
         θ, φ = port_angles(b)
         group = sess.beams.cluster[][pick.beam]
         return @sprintf("%s, group %s, port θ %.4g°, φ %.4g°", b.name, group, θ, mod(φ, 360))
     elseif pick.kind === :ghost
-        return component_label(Symbol(split(pick.id, ':'; limit = 2)[end])) * ", excluded from calculations"
+        name = Symbol(split(pick.id, ':'; limit = 2)[end])
+        g = sess.target.ghost[]
+        return (g === nothing ? component_label(name) : component_text(g, name)) * ", excluded from calculations" * at
     elseif pick.kind === :surface
         t = sess.target.target[]
         c = t.components[t.tri_comp[pick.triangle]]
         name = component_text(t, c.name)
         verdict = _disposition_text(sess, pick.triangle)
-        isempty(verdict) || return name * ": " * verdict
+        isempty(verdict) || return name * ": " * verdict * at
         col = scene_layer(s, :coloring)
-        (col.kind === :values && isfinite(col.values[pick.triangle])) || return name
+        (col.kind === :values && isfinite(col.values[pick.triangle])) || return name * at
         unit = match(r"\(([^)]*)\)", col.label)
-        return name * ", " * scale_text(col.values[pick.triangle]) * (unit === nothing ? "" : " " * unit[1])
+        return name * ", " * scale_text(col.values[pick.triangle]) * (unit === nothing ? "" : " " * unit[1]) * at
     end
     return ""
 end

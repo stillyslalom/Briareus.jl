@@ -7,8 +7,8 @@ const _MODEL_ROWS = (treeModel = TreeItem, partFieldModel = FieldRow,
                      stepModel = StepRow,
                      windowModel = WindowRow, beamModel = BeamRow, modeModel = ModeRow,
                      powerModel = PowerRow, optModeModel = ModeRow, paramModel = ParamRow,
-                     compModel = CompRow, clearModel = ClearRow, worstModel = ClearRow,
-                     talisCompModel = CompRow, ruleModel = RuleRow, talisModel = TalisRow,
+                     compModel = CompRow, clearModel = ClearRow, clearGroupModel = ClearGroupRow,
+                     talisCompModel = CompRow, ruleModel = RuleRow, findingModel = FindingRow, talisModel = TalisRow,
                      noteModel = NoteRow, sweepModel = SweepRowItem, diagModel = DiagRow,
                      folderModel = FolderRow,
                      issueModel = IssueRow, diagImageModel = ImageRow, busyModel = BusyRow)
@@ -67,6 +67,7 @@ function Presenter(sess::DesignSession; queue::Channel{Any} = Channel{Any}(Inf))
         _set!(sh, k, "")
     end
     _set!(sh, "bnMirrored", false)
+    _set!(sh, "bnSpread", fill("", length(SET_FIELDS)))
     _set!(sh, "bnSplit", 0)
     _set!(sh, "bnMerge", 0)
     _set!(sh, "bnPowerUnit", "beam")
@@ -91,6 +92,11 @@ function Presenter(sess::DesignSession; queue::Channel{Any} = Channel{Any}(Inf))
     _set!(sh, "partProfile", 0)
     _set!(sh, "partSectionZ", String[])
     _set!(sh, "partSectionR", String[])
+    _set!(sh, "partGeometryLabels", String[])
+    _set!(sh, "partGeometryValues", String[])
+    _set!(sh, "pairLabels", String[])
+    _set!(sh, "pairValues", String[])
+    _set!(sh, "pairPending", false)
     _set!(sh, "partFrame", 0)
     _set!(sh, "moveFrames", String[])
     _set!(sh, "moveFrame", 0)
@@ -99,10 +105,12 @@ function Presenter(sess::DesignSession; queue::Channel{Any} = Channel{Any}(Inf))
     _set!(sh, "triadAxes", 0)
     _set!(sh, "triadAxesLabels", collect(String, TRIAD_AXES_LABELS))
     _set!(sh, "partRole", 0)
+    _set!(sh, "partRoleAllowed", fill(true, length(PART_ROLES)))
     _set!(sh, "partFilm", false)
     _set!(sh, "cavitySummary", "")
     _set!(sh, "partInDrive", true)
     _set!(sh, "partInChecks", true)
+    _set!(sh, "partIncludeError", "")
     _set!(sh, "roleLabels", [PART_ROLE_LABELS[r] for r in PART_ROLES])
     _set!(sh, "pieceRoleLabels", [PIECE_ROLE_LABELS[r] for r in PIECE_ROLES])
     _set!(sh, "pieceRoleable", false)
@@ -166,6 +174,7 @@ function _dirty_sources(sess::DesignSession)
               rv.running, rv.status, rv.error, rv.report, cm.radius, cm.shown, cm.map, cm.status,
               cm.surface, cm.point, cm.normal, cm.extent, cm.error,
               tl.capture, tl.hardware, tl.diagnostics, tl.tolerance, tl.pivot, tl.pivot_point, tl.omega1,
+              tl.incidence_power, tl.incidence_area,
               tl.running, tl.status, tl.error, tl.report, tl.tight, tl.hide_curved, tl.focus, tl.pinch,
               v.display, v.selection, v.hidden_beams, v.shown_1w, v.shown_2w, bt.unconverted,
               v.triads, tm.pulses, tm.history, tm.retune, tm.diagnostics,
@@ -298,7 +307,13 @@ function _camera_frame(pose)
 end
 
 _num(x::Real) = isfinite(x) ? Controllers.display_number(x) : ""
-_fix(x::Real, d::Integer = 3) = isfinite(x) ? @sprintf("%.*f", d, x) : "–"
+# Format `x` to `d` decimals. A value that rounds to zero prints without a sign ("0.000",
+# not "-0.000").
+function _fix(x::Real, d::Integer = 3)
+    isfinite(x) || return "–"
+    t = @sprintf("%.*f", d, x)
+    return startswith(t, "-") && all(c -> c in "0.", t[2:end]) ? t[2:end] : t
+end
 # A fraction as a percentage; one that rounds to zero prints without a sign ("-0.00%").
 function _pct(x::Real, d::Integer = 2)
     isfinite(x) || return "–"
@@ -330,17 +345,28 @@ function _refresh_panels!(sh::Presenter, mask::UInt16)
     _set!(sh, "sessionPath", sh.session_path)
     _set!(sh, "canUndo", can_undo(sess))
     _set!(sh, "canRedo", can_redo(sess))
+    # The Edit menu's Undo and Redo lines describe the edit that they reverse or repeat,
+    # such as "Undo view change (cutaway)". The lines are updated only when the history
+    # steps change.
+    h = sess.history
+    key = (length(h.undo), length(h.redo), objectid(h.current), h.changes[] == h.seen)
+    if !isequal(get(sh.shown, "_stepLabels", nothing), key)
+        sh.shown["_stepLabels"] = key
+        _set!(sh, "undoLabel", _step_label("Undo", undo_text(sess)))
+        _set!(sh, "redoLabel", _step_label("Redo", redo_text(sess)))
+    end
     _set!(sh, "visradSource", basename(cad_source(sess, sess.visrad_source[])))
     changed = sess.cad_changed[]
     _set!(sh, "cadPrompt", isempty(changed) ? "" :
                            "These CAD files changed on disk since the session was saved:\n\n" *
                            join(cad_source.(Ref(sess), changed), "\n") *
-                           "\n\nThe design reads the copies saved in the session. Reload the changed files instead?")
+                           "\n\nThe session currently uses the saved copies. Reload the changed files from disk?")
     _set!(sh, "status", sess.status[])
     # the projection and the orbit mode follow the camera, which a session file also sets
     pose = something(view_camera(sh.view), sess.view.camera[], (; ortho = false, turntable = true))
     _set!(sh, "ortho", pose.ortho)
     _set!(sh, "turntable", pose.turntable)
+    _set!(sh, "measuring", view_measuring(sh.view))
     refresh(f, d) = dirty(d) && _refresh_domain!(f, sh, d)
     refresh(_refresh_view!, :view)
     refresh(_refresh_target!, :tree)
@@ -361,6 +387,11 @@ function _refresh_panels!(sh::Presenter, mask::UInt16)
     end
     return
 end
+
+# Return an Edit menu line for an undo or redo of the edit `text` (`undo_text`), without
+# the article: "Undo change to the beams", or the bare verb without a text.
+_step_label(verb::AbstractString, text::AbstractString) =
+    isempty(text) ? String(verb) : verb * " " * replace(text, r"^an? " => "")
 
 function _refresh_view!(sh::Presenter)
     v = sh.sess.view
@@ -432,6 +463,8 @@ function _busy_rows(sh::Presenter)
         add("drive", "drive"; started = dr.started[], cancel = true)
     elseif sess.build_queued[]
         add("drive", "drive, waiting for the target"; cancel = true)
+    elseif dr.evaluating[]
+        add("drive", "drive evaluation")
     end
     dr.retune_running[] && add("retune", "retune")
     st.running[] && add("optimize", "optimization"; started = st.started[], cancel = true)
@@ -440,7 +473,8 @@ function _busy_rows(sh::Presenter)
     sw.running[] && add("sweep", "placement sweep"; progress = count(sw.progress[]), started = sw.started[],
                         cancel = true)
     tl.running[] && add("talis", "TaLIS checks"; started = tl.started[], cancel = true)
-    tm.running[] && add("history", "drive history"; progress = count(tm.progress[]), cancel = true)
+    tm.running[] && add("history", "drive history"; progress = count(tm.progress[]), started = tm.started[],
+                        cancel = true)
     tm.checking[] && add("checks", "irradiance checks")
     filter!(kv -> any(r -> r.id == first(kv), rows), since)
     return rows
@@ -522,17 +556,65 @@ function _refresh_beams!(sh::Presenter)
     col, desc = sh.sess.view.beam_sort[]
     _set!(sh, "beamSort", String(col))
     _set!(sh, "beamSortDesc", desc)
-    rows = [(r = br[i]; f = r.aim_frame;
-             BeamRow(i, r.key, r.count, @sprintf("%.2f", r.theta), isnan(r.phi) ? "–" : @sprintf("%.2f", r.phi),
-                     _fix(r.z), _fix(r.r), _fix(r.phi_offset), _fix(r.defocus), _num(r.power),
-                     r.enabled === missing ? 2 : r.enabled ? 1 : 0,
-                     f === nothing ? "mixed" : _frame_column_label(f),
-                     f === nothing ? "The row's beams aim in different frames" :
-                     "Aims are given in " * (f === :tcc ? "the chamber frame (TCC)" : _frame_label(f))))
-            for i in beam_row_order(br, col, desc)]
+    # A quad or beam row is one unit; a cone row whose units differ in a field shows an
+    # empty cell, and its tooltip gives the range.
+    by = bt.by[]
+    rows = map(beam_row_order(br, col, desc)) do i
+        r, f = br[i], br[i].aim_frame
+        vals = (r.z, r.r, r.phi_offset, r.defocus, r.power)
+        tips = by === :group && r.count > 1 ?
+               _spread_tips(Controllers.unit_values(bt, r.members; mirror = r.mirrored), _ROW_FIELDS) :
+               fill("", length(_ROW_FIELDS))
+        texts = [isempty(t) ? _beam_text(k, v) : "" for (k, v, t) in zip(_ROW_FIELDS, vals, tips)]
+        frame, tip = f === nothing ? _mixed_frame_text(unique(bt.aim_frame[][r.members])) :
+                     (_frame_column_label(f), "Aim frame: " * (f === :tcc ? "Chamber (TCC)" : _frame_column_label(f)))
+        BeamRow(i, r.key, r.count, @sprintf("%.2f", r.theta), isnan(r.phi) ? "–" : @sprintf("%.2f", r.phi),
+                texts..., r.enabled === missing ? 2 : r.enabled ? 1 : 0, frame, tip, tips)
+    end
     _sync_rows!(sh, :beamModel, rows)
     return
 end
+
+# Return the Frame cell and its tooltip for a row whose beams aim in the frames `fs`. A
+# cone of a hohlraum design spans both hemispheres, and each beam aims in the frame of the
+# entrance hole that faces it (`facing_lehs`). The cell then shows the part with "facing
+# LEH", and other combinations of frames show "mixed".
+function _mixed_frame_text(fs)
+    parts = unique(first(split(String(f), '.')) for f in fs)
+    if length(parts) == 1 && Set(fs) == Set(Symbol.(parts[1], (".leh_top", ".leh_bottom")))
+        p = parts[1]
+        return (p * " ▸ facing LEH",
+                "Upper-hemisphere beams aim in the $p ▸ top LEH and cap frame, and lower-hemisphere beams aim in " *
+                "the $p ▸ bottom LEH and cap frame")
+    end
+    return ("mixed", "The row's beams aim in different frames")
+end
+
+# These are the `unit_values` fields of the edited beam-table columns, in column order.
+const _ROW_FIELDS = (:z, :r, :phi, :defocus, :power)
+
+# Return a beam field's value as the beam table and the beam pages show it: power as
+# text-field text, and the other fields in mm to three decimals.
+_beam_text(field::Symbol, v::Real) = field === :power ? _num(v) : _fix(v)
+
+# Aim coordinates that span at most this length (mm) count as one value. Offsets computed
+# from imported aim points differ by a few micrometers of round-off between quads. The
+# value is an engineering default, about a tenth of the 50 µm NIF pointing accuracy.
+const _SPREAD_TOLERANCE = 0.005
+
+# Return the tooltip of a grouped field whose units show different values, such as
+# "3 values from 0.000 to 5.905 mm among 8 quads". The text is "" when every unit shows
+# the same value, so the field shows that value. Lengths within `_SPREAD_TOLERANCE` count
+# as one value, and the field then shows their mean.
+function _spread_tip(field::Symbol, vals::AbstractVector, unit::Symbol)
+    n = length(unique(_beam_text(field, v) for v in vals))
+    n <= 1 && return ""
+    lo, hi = extrema(vals)
+    field === :power || hi - lo > _SPREAD_TOLERANCE || return ""
+    return "$n values from $(_beam_text(field, lo)) to $(_beam_text(field, hi)) " *
+           (field === :power ? "TW" : "mm") * " among $(length(vals)) $(unit)s"
+end
+_spread_tips(uv, fields) = String[_spread_tip(f, getfield(uv, f), uv.unit) for f in fields]
 
 # The inspector shows what is selected and its editable values.
 function _refresh_selection!(sh::Presenter)
@@ -596,7 +678,10 @@ function _refresh_component_props!(sh::Presenter)
         _set!(sh, "compInfo", @sprintf("%s, %s, %.4g mm², %s%s%s", what, Controllers.counted(length(es), "element"), A,
                                        surf, mat, tc === t ? "" : ", excluded from calculations"))
         _set!(sh, "compDisplay", findfirst(==(display_mode(sess.view, name)), DISPLAY_MODES) - 1)
-        _set!(sh, "selTitle", String(name))
+        # The title uses the model tree's label for a component, with a piece's part
+        # before the piece, as in "hohlraum ▸ Bottom cap".
+        _set!(sh, "selTitle", Controllers._is_piece(c) ? String(c.part) * " ▸ " * piece_label(c.name, c.part) :
+                              component_label(c.name))
     end
     # a hohlraum part's piece: its role, and those it can take (indices into PIECE_ROLES)
     pr = name === nothing ? nothing : piece_roles(sess.target, name)
@@ -654,7 +739,7 @@ function _part_field_rows(p)
 end
 
 # The text that Properties shows in place of a value that differs among the selected parts.
-const _MIXED = "—"
+const _MIXED = "mixed"
 
 # Return the fields that every part of `ps` has, in the order of the first part's fields.
 # Two fields are the same when their keys, labels, and units match. A field whose value
@@ -725,6 +810,93 @@ function _parts_summary(sess, ps)
     return join(out, ", ")
 end
 
+# Format a length (mm) for the Geometry section with three decimals, as the hover readout
+# prints positions, and a point as `(x, y, z) mm` (`point_text`). A direction's components
+# have four decimals.
+_mm(x::Real) = Controllers._coordinate_text(x)
+_point_text(p) = Controllers.point_text(p)
+_direction_text(u) = join((Controllers._coordinate_text(x, 4) for x in u), ", ")
+
+# Return the read-only Geometry section of one selected part as label => value pairs. The
+# section gives the center and size of the part's bounding box in chamber coordinates
+# (TCC), and the parameters of the exact surface of a part built from one curved
+# component. A selection of several parts, a frame, an assembly, or a part that is not
+# built has no section.
+function _part_geometry(sess, ps)
+    out = Pair{String,String}[]
+    (length(ps) == 1 && !(ps[1].kind in (:frame, :assembly))) || return out
+    comps, _, _ = _built_parts(sess, ps)
+    vs = [v for c in comps for v in c.mesh.vertices]
+    isempty(vs) && return out
+    lo = reduce((a, b) -> min.(a, b), vs)
+    hi = reduce((a, b) -> max.(a, b), vs)
+    push!(out, "Center (TCC)" => _point_text((lo + hi) / 2),
+          "Size (x, y, z)" => join(_mm.(hi - lo), " × ") * " mm")
+    length(comps) == 1 && append!(out, _surface_geometry(only(comps)))
+    return out
+end
+
+# Return the parameters of component `c`'s exact surface as label => value pairs, with
+# the extent of the component's mesh along the surface where the surface is unbounded:
+# a cylinder's length and a disk's radii.
+function _surface_geometry(c)
+    s, vs = c.surface, c.mesh.vertices
+    if s isa Briareus.SphereSurface
+        return ["Sphere radius" => _mm(s.radius) * " mm", "Sphere center" => _point_text(s.center)]
+    elseif s isa Briareus.CylinderSurface
+        a, b = extrema(dot(v - s.origin, s.axis) for v in vs)
+        return ["Cylinder radius" => _mm(s.radius) * " mm", "Cylinder length" => _mm(b - a) * " mm",
+                "Axis direction" => _direction_text(s.axis),
+                "Axis midpoint" => _point_text(s.origin + (a + b) / 2 * s.axis)]
+    elseif s isa Briareus.DiskSurface
+        rin, rout = extrema(norm((v - s.center) - dot(v - s.center, s.normal) * s.normal) for v in vs)
+        out = ["Disk radius" => _mm(rout) * " mm", "Disk center" => _point_text(s.center),
+               "Disk normal" => _direction_text(s.normal)]
+        rin > 1e-6 * rout && insert!(out, 2, "Inner radius" => _mm(rin) * " mm")
+        return out
+    elseif s isa Briareus.ConeSurface
+        return ["Cone half-angle" => _num(round(s.half_angle; sigdigits = 5)) * "°", "Cone apex" => _point_text(s.apex),
+                "Axis direction" => _direction_text(s.axis)]
+    elseif s isa Briareus.TorusSurface
+        return ["Major radius" => _mm(s.major_radius) * " mm", "Minor radius" => _mm(s.minor_radius) * " mm",
+                "Torus center" => _point_text(s.center), "Axis direction" => _direction_text(s.axis)]
+    end
+    return Pair{String,String}[]
+end
+
+# Return the read-only section for two selected parts as label => value pairs, and whether
+# the minimum distance waits for a request because the parts are too large to measure on
+# selection (`part_distance`). The section gives the minimum distance between the parts'
+# surfaces with the nearest point on each, the distance between their bounding-box
+# centers, and the angle between their axes when both parts have an exact surface with an
+# axis or a normal. A selection other than two built parts has no section.
+function _pair_geometry(sess)
+    out = Pair{String,String}[]
+    pair = selected_part_pair(sess)
+    pair === nothing && return out, false
+    a, b = pair
+    ca, cb = built_components(sess, a), built_components(sess, b)
+    (isempty(ca) || isempty(cb)) && return out, false
+    r = part_distance(sess, a, b)
+    if r === nothing
+        push!(out, "Minimum distance" => "")
+    elseif r.distance <= TOUCH_DISTANCE
+        push!(out, "Minimum distance" => "0 mm, the parts touch or intersect", "Contact point" => _point_text(r.a))
+    else
+        push!(out, "Minimum distance" => _mm(r.distance) * " mm", "Nearest point on $a" => _point_text(r.a),
+              "Nearest point on $b" => _point_text(r.b))
+    end
+    center(cs) = (vs = [v for c in cs for v in c.mesh.vertices];
+                  (reduce((x, y) -> min.(x, y), vs) + reduce((x, y) -> max.(x, y), vs)) / 2)
+    push!(out, "Distance between box centers" => _mm(norm(center(ca) - center(cb))) * " mm")
+    u, w = built_axis(ca), built_axis(cb)
+    if u !== nothing && w !== nothing
+        # Axes are lines, so the angle lies between 0° and 90°.
+        push!(out, "Angle between axes" => _num(round(acosd(clamp(abs(dot(u, w)), 0.0, 1.0)); digits = 3)) * "°")
+    end
+    return out, r === nothing
+end
+
 # Refresh the properties of the selected part, frame, or assembly `key`: kind, name, and
 # file, parent frame and move-row frames, flags and role, fields, and placement steps.
 # With several parts selected, the page shows the properties that the parts share.
@@ -743,6 +915,13 @@ function _refresh_part_props!(sh::Presenter, key)
     _set!(sh, "partKind", length(kinds) == 1 ? kinds[1] : "")
     _set!(sh, "partHohlraum", any(q -> q.kind === :hohlraum, ps))
     _set!(sh, "partSummary", _parts_summary(sess, ps))
+    geometry = _part_geometry(sess, ps)
+    _set!(sh, "partGeometryLabels", first.(geometry))
+    _set!(sh, "partGeometryValues", last.(geometry))
+    pair, pending = _pair_geometry(sess)
+    _set!(sh, "pairLabels", first.(pair))
+    _set!(sh, "pairValues", last.(pair))
+    _set!(sh, "pairPending", pending)
     if p.kind === :frame
         _set!(sh, "selTitle", String(p.name))
         _set!(sh, "framePort", p.object)
@@ -777,6 +956,10 @@ function _refresh_part_props!(sh::Presenter, key)
     _set!(sh, "partInward", shared("partInward", q -> q.inward))
     _set!(sh, "partAperture", shared("partAperture", q -> q.aperture))
     _set!(sh, "partRole", findfirst(==(shared("partRole", part_role)), PART_ROLES) - 1)
+    # One part at a time has the observed role, so a selection of several parts cannot.
+    _set!(sh, "partRoleAllowed", [length(ps) == 1 || r !== :observed for r in PART_ROLES])
+    # A rejected inclusion change is shown beside its check boxes until the selection changes.
+    get(sh.shown, "_includeErrorAt", nothing) == selected_ids(sess.view) || _set!(sh, "partIncludeError", "")
     films = sess.drive.films[]
     _set!(sh, "partFilm", shared("partFilm", q -> q.name in films))
     # The two groups of calculations that use the parts (`set_part_included!`).
@@ -848,11 +1031,15 @@ function _refresh_beam_props!(sh::Presenter, kind::Symbol, key)
                           kind === :group ? "Group " * key :
                           kind === :quad ? "Quad " * gname[1] * (length(gname) > 1 ? " (" * gname[2] * ")" : "") :
                           "Beam " * key)
-    for (f, v) in ((:z, n.z), (:r, n.r), (:phi, n.phi), (:defocus, n.defocus),
-                   (:aim_x, n.aim_local[1]), (:aim_y, n.aim_local[2]), (:aim_z, n.aim_local[3]))
-        _set!(sh, "bn_" * String(f), _fix(v))
+    # A field whose quads (or beams, for a set of partial quads) differ is empty, and
+    # `bnSpread` gives its range, one entry per field of `SET_FIELDS`.
+    tips = n.count > 1 ? _spread_tips(Controllers.unit_values(bt, idx; mirror = n.mirrored), SET_FIELDS) :
+           fill("", length(SET_FIELDS))
+    vals = (n.z, n.r, n.phi, n.defocus, n.power, n.aim_local...)
+    for (f, v, tip) in zip(SET_FIELDS, vals, tips)
+        _set!(sh, "bn_" * String(f), isempty(tip) ? _beam_text(f, v) : "")
     end
-    _set!(sh, "bn_power", _num(n.power))
+    _set!(sh, "bnSpread", tips)
     _set!(sh, "bnPowerUnit", String(n.power_unit))
     _set!(sh, "bnMirrored", n.mirrored)
     _set!(sh, "bnOn", n.enabled === missing ? 2 : n.enabled ? 1 : 0)
@@ -865,8 +1052,8 @@ function _refresh_beam_props!(sh::Presenter, kind::Symbol, key)
     _set!(sh, "aimChoices", [_frame_label(c) for c in choices])
     f = n.aim_frame
     _set!(sh, "bnAimFrame", f === nothing ? -1 : something(findfirst(==(f), choices), 1) - 1)
-    _set!(sh, "bnAimFrameLabel", f === nothing ? "the chamber (the beams aim in different frames)" :
-                                 f === :tcc ? "the chamber" : _frame_label(f))
+    _set!(sh, "bnAimFrameLabel", f === nothing ? "chamber frame; beams use different aim frames" :
+                                 f === :tcc ? "chamber, TCC" : _frame_column_label(f))
     # NIF quads listed as one beam can be split, and quads listed as four beams can be merged.
     _set!(sh, "bnSplit", length(Controllers.quads_to_split(bt, idx)))
     _set!(sh, "bnMerge", length(Controllers.quads_to_merge(bt, idx)))
@@ -888,7 +1075,6 @@ function _refresh_drive!(sh::Presenter)
     dr = sess.drive
     res = dr.result[]
     _set!(sh, "driveBuilding", dr.building[])
-    _set!(sh, "driveElapsed", dr.building[] ? Controllers._seconds(time() - dr.started[]) : "")
     _set!(sh, "driveEvaluating", dr.evaluating[])
     _set!(sh, "driveStale", drive_stale(sess))
     _set!(sh, "driveCurrent", Controllers._drive_current(sess))
@@ -923,8 +1109,8 @@ function _refresh_drive!(sh::Presenter)
                           @sprintf("%.3g W/cm², Tr %.1f eV", to_Wcm2(cavs[k].flux), cavs[k].Tr))
     s = res === nothing ? nothing : res.spot
     _set!(sh, "spotText", s === nothing ? "" :
-                          @sprintf("in r ≤ %.3g mm: mean %.2e W/cm², peak %.2e W/cm², RMS nonuniformity %.1f%%, %.1f%% of the delivered power",
-                                   s.radius, s.mean, s.peak, 100 * s.rms, 100 * s.fraction))
+                          @sprintf("in r ≤ %.3g mm: mean %.2e W/cm², peak %.2e W/cm², RMS nonuniformity %s, %s of the delivered power",
+                                   s.radius, s.mean, s.peak, _pct(s.rms, 1), _pct(s.fraction, 1)))
     modes = res === nothing ? ModeRow[] :
             [ModeRow(m.l, _pct(m.epsilon), _pct(m.legendre), "", "") for m in res.modes]
     _sync_rows!(sh, :modeModel, modes)
@@ -932,8 +1118,21 @@ function _refresh_drive!(sh::Presenter)
             [PowerRow(p.name, _power_text(p.power), _power_pct(p.fraction))
              for p in res.power]
     _sync_rows!(sh, :powerModel, power)
-    _set!(sh, "delivered", res === nothing ? "" :
-                           @sprintf("%.4g TW delivered", res.evaluation.deposition.delivered))
+    _set!(sh, "delivered", res === nothing ? "" : delivered_text(res))
+    # The notes and the flux map's reason change with the result and the part roles only.
+    obs = observed_name(sess.target)
+    roled = roled_parts(sess.target)
+    if !isequal(get(sh.shown, "_driveNotes", nothing), (res, obs, roled))
+        sh.shown["_driveNotes"] = (res, obs, roled)
+        _set!(sh, "driveNotes", res === nothing ? String[] :
+                                String[n.text for n in drive_notes(res; observed = obs, roled)])
+        _set!(sh, "fluxMapEmpty", flux_map_reason(res; observed = obs))
+        _set!(sh, "driveSurfaceMean", res === nothing ? "" : surface_mean_text(res))
+    end
+    _set!(sh, "driveBlocked", drive_problem(sess))
+    _set!(sh, "drivePending", dr.building[] ? "Computing the view factors…" :
+                              sess.build_queued[] ? "Waiting for the target to finish before computing the drive…" :
+                              dr.evaluating[] ? "Evaluating the drive for the changed beams…" : "")
     _set!(sh, "driveCavity", dr.cavity[])
     _set!(sh, "beamModel", String(dr.beam_model[]))
     _set!(sh, "cavityPoint", join((_num(x) for x in dr.cavity_point[]), ", "))
@@ -994,8 +1193,7 @@ function _refresh_time!(sh::Presenter)
     _set!(sh, "timeChart", String(ch.chart))
     _set!(sh, "timeRunning", tm.running[])
     k, n = tm.progress[]
-    _set!(sh, "timeProgress", tm.running[] ? @sprintf("Step %d of %d, %s", k, n,
-                                                       Controllers._seconds(time() - tm.started[])) : "")
+    _set!(sh, "timeProgress", tm.running[] ? "Step $k of $n" : "")
     _set!(sh, "timeFraction", n > 0 ? k / n : 0.0)
     _set!(sh, "timeStatus", tm.status[])
     _set!(sh, "timeHasPulses", tm.pulses[] !== nothing)
@@ -1085,12 +1283,11 @@ function _refresh_optimize!(sh::Presenter)
                                       r.before.capsule_clearance, r.after.capsule_clearance) : ""))
     _set!(sh, "optSpot", r === nothing ? "" :
                          r.after.spot !== nothing ?
-                         @sprintf("spot RMS nonuniformity %.1f%% → %.1f%%", 100 * r.before.spot.rms,
-                                  100 * r.after.spot.rms) :
+                         "spot RMS nonuniformity " * _pct(r.before.spot.rms, 1) * " → " * _pct(r.after.spot.rms, 1) :
                          get(r.after, :face, nothing) !== nothing ?
-                         @sprintf("face RMS nonuniformity %.2f%% → %.2f%%, mean flux %.3g → %.3g W/cm²",
-                                  100 * r.before.face.rms, 100 * r.after.face.rms,
-                                  to_Wcm2(r.before.face.mean), to_Wcm2(r.after.face.mean)) : "")
+                         "face RMS nonuniformity " * _pct(r.before.face.rms) * " → " * _pct(r.after.face.rms) *
+                         ", mean flux " * Controllers._wcm2(r.before.face.mean) * " → " *
+                         Controllers._wcm2(r.after.face.mean) * " W/cm²" : "")
     modes = r === nothing || isempty(r.after.modes) ? ModeRow[] :
             [ModeRow(a.l, _pct(a.epsilon), _pct(a.legendre), _pct(b.epsilon), _pct(a.epsilon))
              for (b, a) in zip(r.before.modes, r.after.modes)]
@@ -1106,9 +1303,36 @@ end
 # lowercased, and a user's part name is unchanged.
 _in_text(t, n::Symbol) = (l = component_text(t, n); l == String(n) || occursin('▸', l) ? l : lowercasefirst(l))
 
-function _clear_row(x, t)
+function _clear_row(x, t, group::Integer)
     return ClearRow(x.beam, component_text(t, x.component), String(x.status), _fix(x.clearance),
-                    _fix(x.nominal), @sprintf("%.3g", x.power), @sprintf("%.3g", x.peak_intensity))
+                    _fix(x.nominal), @sprintf("%.3g", x.power), @sprintf("%.3g", x.peak_intensity), group)
+end
+
+# The beam table as `name => group` pairs in table order, for `beam_summary`.
+_beam_groups(sess) = [b.name => c for (b, c) in zip(sess.beams.beams[], sess.beams.cluster[])]
+
+# The rows of the clearance table and of its groups. `sh.shown["_clearGroups"]` lists the
+# beams and the component of each group for `br_rv_select`.
+function _sync_clearance_rows!(sh::Presenter, rv, t)
+    rows = clearance_rows(rv)
+    fs = clearance_findings(rv)
+    groups = _beam_groups(sh.sess)
+    of = zeros(Int, length(rows))
+    for (j, f) in enumerate(fs)
+        of[f.members] .= j - 1
+    end
+    _sync_rows!(sh, :clearModel, ClearRow[_clear_row(x, t, of[i]) for (i, x) in enumerate(rows)])
+    refs = [(; beams = String[rows[i].beam for i in f.members], component = f.component) for f in fs]
+    grows = map(fs, refs) do f, ref
+        b = beam_summary(ref.beams, groups)
+        w = f.worst
+        ClearGroupRow(f.key, String(f.status), component_text(t, f.component), length(f.members), b.text, b.detail,
+                      w.beam, _fix(w.clearance), _fix(w.nominal), @sprintf("%.3g", w.power),
+                      @sprintf("%.3g", w.peak_intensity), clearance_reason(rv, f))
+    end
+    _sync_rows!(sh, :clearGroupModel, ClearGroupRow[grows...])
+    sh.shown["_clearGroups"] = refs
+    return
 end
 
 function _refresh_review!(sh::Presenter)
@@ -1128,6 +1352,7 @@ function _refresh_review!(sh::Presenter)
     _set_error!(sh, "rvError", rv.error[])
     _set!(sh, "rvHasReport", rv.report[] !== nothing)
     _set!(sh, "rvBrief", review_brief(rv))
+    _set!(sh, "rvBlocked", clearance_problem(rv, active_beams(sess.beams)))
     _set!(sh, "rvStale", review_stale(rv, sess.target.target[], active_beams(sess.beams)))
     cm = sess.corridor
     _set!(sh, "cmShown", cm.shown[])
@@ -1147,8 +1372,7 @@ function _refresh_review!(sh::Presenter)
     comps = [CompRow(String(n), component_text(t, n), n in rv.targets[] ? "target" : n in rv.hardware[] ? "hardware" : "none")
              for n in surface_names(t)]
     _sync_rows!(sh, :compModel, comps)
-    _sync_rows!(sh, :clearModel, ClearRow[_clear_row(x, t) for x in clearance_rows(rv)])
-    _sync_rows!(sh, :worstModel, ClearRow[_clear_row(x, t) for x in worst_rows(rv)])
+    _sync_clearance_rows!(sh, rv, t)
     return
 end
 
@@ -1218,10 +1442,58 @@ _unit(u::Symbol) = u === :deg ? "°" : String(u)
 _val(x::Real, u::Symbol) = isfinite(x) ? @sprintf("%+.3f %s", x, _unit(u)) : x > 0 ? "n/a" : "–"
 _val0(x::Real, u::Symbol) = isfinite(x) ? @sprintf("%.3f %s", x, _unit(u)) : x > 0 ? "n/a" : "–"
 
-function _talis_row(x::TaLISRow, t)
+function _talis_row(x::TaLISRow, t, finding::Integer)
     return TalisRow(x.beam, get(TALIS_RULE_LABELS, x.rule, String(x.rule)), component_text(t, x.component),
                     String(x.status), _val(x.margin, x.unit), _val0(x.worst, x.unit),
-                    _val0(x.nominal, x.unit), _val0(x.required, x.unit), x.note)
+                    _val0(x.nominal, x.unit), _val0(x.required, x.unit), x.note, finding)
+end
+
+# The rows of the TaLIS checks and of their findings. A finding on several components is
+# followed by one row per component, and a finding on one component lists its checks
+# directly. `sh.shown["_talisFindings"]` lists the beams and the component of each finding
+# row for `br_tl_select`.
+function _sync_talis_rows!(sh::Presenter, tl, t)
+    rows = talis_rows(tl)
+    groups = _beam_groups(sh.sess)
+    frows = FindingRow[]
+    refs = NamedTuple[]
+    of = fill(-1, length(rows))
+    function add!(key, level, status, label, scope, leaf, members, w, place, reason, requirement, component)
+        beams = String[rows[i].beam for i in members]
+        b = beam_summary(beams, groups)
+        push!(frows, FindingRow(key, level, String(status), label, scope, component !== nothing, leaf, length(members),
+                                b.text, b.detail, _val(w.margin, w.unit), place, _val0(w.worst, w.unit),
+                                _val0(w.required, w.unit), uppercasefirst(reason), requirement))
+        push!(refs, (; beams, component))
+        leaf && (of[members] .= length(frows) - 1)
+        return
+    end
+    for f in talis_findings(tl)
+        w = f.worst
+        if length(f.parts) == 1
+            # A capture check of a beam that intersects no capture component has no component.
+            none = w.component === :none
+            add!(f.key, 0, f.status, f.label, none ? "" : component_text(t, w.component), true, f.members, w, w.beam,
+                 f.reason, f.requirement, none ? nothing : w.component)
+        else
+            add!(f.key, 0, f.status, f.label, Controllers.counted(length(f.parts), "component"), false, f.members, w,
+                 w.beam * " / " * component_text(t, w.component), f.reason, f.requirement, nothing)
+            # The components of a management finding are ranked by the light that they reflect.
+            reflects = f.rule === :management_1w && f.status in (:fail, :review)
+            for p in f.parts
+                share = reflects ? 100 * reflected_share(tl, p.members) : 0.0
+                note = !reflects ? "" :
+                       share < 0.05 ? "Less than 0.1% of a beam's 1ω light reflects toward an open quad." :
+                       @sprintf("Up to %.1f%% of a beam's 1ω light reflects toward an open quad.", share)
+                add!(p.key, 1, f.status, component_text(t, p.component), "", true, p.members, p.worst, p.worst.beam, note,
+                     f.requirement, p.component)
+            end
+        end
+    end
+    _sync_rows!(sh, :findingModel, frows)
+    _sync_rows!(sh, :talisModel, TalisRow[_talis_row(x, t, of[i]) for (i, x) in enumerate(rows)])
+    sh.shown["_talisFindings"] = refs
+    return
 end
 
 function _refresh_talis!(sh::Presenter)
@@ -1230,6 +1502,8 @@ function _refresh_talis!(sh::Presenter)
     _set!(sh, "tlTolerance", _num(tl.tolerance[]))
     _set!(sh, "tlPivot", String(tl.pivot[]))
     _set!(sh, "tlPivotPoint", join((_num(v) for v in tl.pivot_point[]), ", "))
+    _set!(sh, "tlIncidencePower", _num(100 * tl.incidence_power[]))
+    _set!(sh, "tlIncidenceArea", _num(tl.incidence_area[]))
     _set!(sh, "tlOmega1", tl.omega1[])
     _set!(sh, "tlTight", _num(tl.tight[]))
     _set!(sh, "tlHideCurved", tl.hide_curved[])
@@ -1241,7 +1515,6 @@ function _refresh_talis!(sh::Presenter)
     _set!(sh, "tlSlice", _plot_json(sess, :slice))
     _set!(sh, "tlSliceText", sl === nothing ? "" : slice_text(sl, sess.target.target[]))
     _set!(sh, "tlRunning", tl.running[])
-    _set!(sh, "tlElapsed", tl.running[] ? Controllers._seconds(time() - tl.started[]) : "")
     _set!(sh, "tlStatus", tl.status[])
     _set_error!(sh, "tlError", tl.error[])
     _set!(sh, "tlHasReport", tl.report[] !== nothing)
@@ -1254,13 +1527,12 @@ function _refresh_talis!(sh::Presenter)
     # every refresh.
     if get(sh.shown, "_talisReport", missing) !== tl.report[]
         sh.shown["_talisReport"] = tl.report[]
-        rules = [RuleRow(r.label, r.requirement, r.pass, r.review, r.fail,
+        rules = [RuleRow(r.label, r.requirement, r.pass, r.review, r.deferred, r.fail,
                          _val(r.worst.margin, r.worst.unit), r.worst.beam * " / " * component_text(t, r.worst.component),
                          r.fail > 0 ? "fail" : r.review > 0 ? "review" : "pass")
                  for r in talis_rule_rows(tl)]
         _sync_rows!(sh, :ruleModel, rules)
-        _sync_rows!(sh, :talisModel,
-                    TalisRow[_talis_row(x, t) for x in talis_rows(tl)])
+        _sync_talis_rows!(sh, tl, t)
     end
     _sync_rows!(sh, :noteModel,
                 NoteRow[NoteRow(String(n.kind), n.text) for n in talis_notes(tl)])

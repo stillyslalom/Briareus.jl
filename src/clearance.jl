@@ -224,7 +224,8 @@ PowerLawWing(fraction; rh = :r95, rmax = 1.5) = PowerLawWing(fraction, rh isa Sy
 
 A far-angle scatter floor, with `fraction` of the beam power spread uniformly over a disk
 of `radius` mm at the target plane. The default covers NIF final-optics scatter up to
-≈3 mrad × 7.7 m.
+≈3 mrad × 7.7 m. In [`clearance`](@ref) the floor adds to the power and the peak intensity
+on a component, and it is left out of the intercepted fraction.
 """
 struct UniformScatter <: SpotWing
     fraction::Float64
@@ -274,9 +275,17 @@ _wing_cdf(w::UniformScatter, _, r) = min(r, w.radius)^2 / w.radius^2
 _wing_rmax(w::PowerLawWing) = w.rmax
 _wing_rmax(w::UniformScatter) = w.radius
 
+# Checks whether a wing is part of the focused light, whose share on a component is the
+# intercepted fraction of `clearance`. A scatter floor is not: its power on a component
+# grows with the component's area and does not depend on the distance to the beam.
+_focused(::SpotWing) = true
+_focused(::UniformScatter) = false
+
 # Ray traces a circular wing on a polar grid of equal-power annuli into per-component
-# power.
-function _raytrace_wing!(L, t::Target, b::Beam, w::SpotWing, rh; nr = 48, nθ = 64, ncone = 7)
+# power. A ray for which `closed(tri, origin, direction, distance)` holds stops before the
+# first triangle along it, and the ray's power is excluded from every component's total.
+function _raytrace_wing!(L, t::Target, b::Beam, w::SpotWing, rh; nr = 48, nθ = 64, ncone = 7,
+                         closed = nothing)
     val = ForwardDiff.value
     e1, e2 = spot_axes(b)
     k = direction(b)
@@ -300,8 +309,9 @@ function _raytrace_wing!(L, t::Target, b::Beam, w::SpotWing, rh; nr = 48, nθ = 
             ϕ = 2π * (j - 0.5) / nθ
             pf = focus + r * (cos(ϕ) * e1 + sin(ϕ) * e2)
             for (d, wd) in zip(dirs, dw)
-                _, tri = closest_hit(t.bvh, pf - far * d, d)
+                τ, tri = closest_hit(t.bvh, pf - far * d, d)
                 tri == 0 && continue
+                closed === nothing || !closed(tri, pf - far * d, d, τ) || continue
                 L[t.tri_comp[tri]] += P * wd / (nr * nθ)
             end
         end
@@ -320,8 +330,9 @@ of pointing, target offset, hardware tolerance, and focus:
 - `nominal` — the same at nominal pointing and focus
 - `point`, `s` — hardware point of minimum clearance and its axial position from best
   focus (mm)
-- `power`, `intercepted` — worst-case power (TW) on the component (core + wings) and
-  its fraction of the beam power
+- `power` — worst-case power (TW) on the component from the core and all wings
+- `intercepted` — worst-case fraction of the beam power that the focused light deposits on
+  the component: the core and the wings other than a [`UniformScatter`](@ref) floor
 - `peak_intensity` — worst-case beam intensity (W/cm², normal to the beam, core +
   wings) at the upstream surface points of the component, ignoring shadowing
 - `status` — `:fail`, `:review` or `:pass` against the thresholds of the report
@@ -346,7 +357,9 @@ The result of `clearance`. It contains one `ClearanceRow` per beam and hardware 
 and the envelope, error-set and threshold settings; see `violations` and
 `min_clearance`. `canceled` is true when a `clearance` callback stopped the check early.
 `rows` then hold only the beams completed before the cancel, which are the leading beams
-in input order.
+in input order. `leh` lists the entrance-hole edges, whose rows are at most `:review`,
+and `transparent` lists the components removed before the check. `gap` (mm) is the
+width below which openings in the `targets` count as closed.
 """
 struct ClearanceReport
     rows::Vector{ClearanceRow}
@@ -357,9 +370,13 @@ struct ClearanceReport
     targets::Vector{Symbol}
     thresholds::NamedTuple
     canceled::Bool
+    leh::Vector{Symbol}
+    transparent::Vector{Symbol}
+    gap::Float64
 end
-ClearanceReport(rows, contour, transverse, errors, margin, targets, thresholds) =
-    ClearanceReport(rows, contour, transverse, errors, margin, targets, thresholds, false)
+ClearanceReport(rows, contour, transverse, errors, margin, targets, thresholds, canceled = false) =
+    ClearanceReport(rows, contour, transverse, errors, margin, targets, thresholds, canceled,
+                    Symbol[], Symbol[], 0.0)
 
 """
     DEFAULT_CLEARANCE_THRESHOLDS
@@ -370,6 +387,12 @@ criterion sets them:
 - `:fail` above 1e12 W/cm², for plasma formation, or above 1e-3 of the beam power on a
   component;
 - `:review` above 1e9 W/cm², for the onset of ablation and debris, or above 1e-5.
+
+The intensity includes every wing. The power fraction counts the focused light only, which
+is the core and the halo. A [`UniformScatter`](@ref) floor is left out of the fraction,
+because its power on a component grows with the component's area and does not depend on the
+distance to the beam. The default floor deposits 1e-5 of a beam on 17 mm² of projected area
+anywhere within 23 mm of the beam axis.
 """
 const DEFAULT_CLEARANCE_THRESHOLDS = (fail_intensity = 1e12, fail_fraction = 1e-3,
                                       review_intensity = 1e9, review_fraction = 1e-5)
@@ -381,7 +404,8 @@ function _status(I, frac, th)
 end
 
 """
-    clearance(target, beams; targets, hardware = all other surfaces,
+    clearance(target, beams; targets, hardware = all other surfaces, leh = (),
+              transparent = (), gap = 0.1,
               intensity = nothing, peak_fraction = 1e-4, enclosed = nothing,
               wings = nif_wings(), pointing = 0.05, target_offset = 0.025,
               hardware_tolerance = 0.0, focus = 1.0, margin = 0.0, ssd = 0.0,
@@ -393,6 +417,16 @@ end
 Checks beam-to-hardware clearance, judged on the worst case over an error set. `targets`
 and `hardware` name parts or components (see `elements`). A part split for computation
 stands for all its pieces and gets one row per beam, the worst case over its pieces.
+
+**Pass-through parts and entrance holes.** `transparent` names the parts or components
+that the beams pass through, such as capsule tents and entrance-hole windows.
+`clearance` removes them from the target before the check, so they are neither hardware
+nor obstacles, and they cannot be combined with `op`. `leh` names the hardware that forms
+the edge of a laser entrance hole, such as hohlraum end caps, entrance-hole washers, and
+lips. These components are checked even when `hardware` does not list them, and a row on
+one of them is at most `:review`. Light that reaches an entrance-hole edge is LEH
+clipping, which the deposition computes, and `talis_check` reports the NIF clearance
+rule on these edges as a review item for the same reason.
 
 **Spot.** The spot is the `SuperGaussianSpot` core of each beam, with its optional
 super-Gaussian halo, plus clearance-only circular `wings`. The default wings,
@@ -423,7 +457,11 @@ nominal aim, at focus offsets `0, ±focus`.
 **Status.** `thresholds` are in W/cm² and in fractions of the beam power. A pair is
 `:fail` above `fail_intensity` (1e12, plasma formation) or `fail_fraction` (1e-3). It is
 `:review` above `review_intensity` (1e9, onset of ablation and debris) or
-`review_fraction` (1e-5). These are engineering defaults, and no facility review
+`review_fraction` (1e-5). The intensity includes every wing, and the fraction counts the
+core and the halo but not a `UniformScatter` floor (see
+[`DEFAULT_CLEARANCE_THRESHOLDS`](@ref)). The worst-case clearance does not set the status:
+a pair whose envelope overlaps a component passes when the light on it stays below both
+review thresholds. These are engineering defaults, and no facility review
 criterion sets them; `talis_check` applies the NIF rules.
 
 **Reach.** Only hardware upstream of the landing point of each beam is checked. The
@@ -431,21 +469,34 @@ landing point is where the beam axis first meets one of the `targets` components
 surfaces that the beam should hit, or the aim plane if the axis misses them. Hardware is
 split into `4^level` sub-triangles per triangle. A point counts only if beam light can
 reach it past the opaque surfaces of the target. Apertures are transparent, and the
-triangles of the component itself never block it. Beam light reaches a point in one of
-three cases:
+triangles of the component itself never block it. The point must be lit: some f-cone
+direction must reach it from upstream. A point behind a surface that blocks every such
+direction is dark for any transverse displacement of the beam. A lit point inside the
+envelope counts. A lit point outside the envelope counts in one of two cases:
 
 - the straight segment to the point from the beam axis at the same axial position is
   unobstructed;
-- the point is outside the envelope, and the segment to it from the nearest envelope
-  point along the same transverse ray is unobstructed, provided that envelope point is
-  lit. An envelope point is lit when some f-cone direction reaches it from upstream, so
-  envelope behind a surface that the beam edge already struck is dark.
-- the point is inside the envelope and is itself lit.
+- the segment to the point from the nearest envelope point along the same transverse ray
+  is unobstructed, and that envelope point is lit.
 
 Hardware outside a hohlraum wall is therefore not judged against a beam inside it, while
-hardware beside the beam path before an entrance hole still is. A sub-triangle counts
+hardware beside the beam path before an entrance hole still is. Hardware behind a hole in
+the wall counts only where the beam direction passes through the hole, so a fill-tube
+hole that the beam crosses at a steep angle exposes no hardware. A sub-triangle counts
 whole when any of its vertices or its centroid is reached. This choice is conservative,
-since a sub-triangle is dropped only when every path to each of those points is blocked.
+since a sub-triangle is dropped only when none of those points is reached.
+
+Openings in the `targets` narrower than about `gap` (mm) count as closed. Such openings
+are assembly gaps in CAD, such as the clearance around a window in its hole or the joint
+between hohlraum halves, and they are closed in the assembled target. A path is in such an
+opening when, for one of four directions normal to it, the two parallel paths offset by
+`gap/2` to either side both intersect a target surface at least `gap` before the path's
+end. A path that only passes a target edge has a target surface on one side, so it
+remains open. The test blocks the reach paths and the ray-traced core and wing rays on their way
+to hardware, but not the power from `op`. By the same offset-ray test, a beam axis that
+enters such an opening ends there, so the hardware behind the opening is downstream of
+the landing point. The value of 0.1 mm is an engineering default, and `gap = 0` disables
+the closure.
 
 **Minimum.** The clearance is minimized over the whole of each counted sub-triangle,
 and not only at its vertices. The envelope distance is Lipschitz in the point, with
@@ -469,7 +520,8 @@ task-local state; it must not block for long, since no work runs while it does. 
 do not depend on `callback` or `batch`.
 """
 function clearance(t::Target, beams::AbstractVector{<:Beam}; targets,
-                   hardware = nothing, intensity = nothing, peak_fraction = nothing,
+                   hardware = nothing, leh = (), transparent = (), gap = 0.1,
+                   intensity = nothing, peak_fraction = nothing,
                    enclosed = nothing, wings = nif_wings(), pointing = 0.05,
                    target_offset = 0.025, hardware_tolerance = 0.0, focus = 1.0,
                    margin = 0.0, ssd = 0.0, thresholds = DEFAULT_CLEARANCE_THRESHOLDS,
@@ -480,15 +532,29 @@ function clearance(t::Target, beams::AbstractVector{<:Beam}; targets,
     contour = intensity !== nothing ? @sprintf("%.3g W/cm²", intensity) :
               peak_fraction !== nothing ? @sprintf("%.3g of core peak", peak_fraction) :
               @sprintf("%.6g of core enclosed", enclosed)
+    gap >= 0 || throw(ArgumentError("gap must be ≥ 0"))
+    # Remove the parts that the beams pass through, together with their names.
+    clear = Symbol[Symbol(n) for n in transparent]
+    if !isempty(clear)
+        op === nothing ||
+            throw(ArgumentError("transparent components cannot be combined with a deposition operator `op`"))
+        gone = Set(ci for n in clear for ci in part_pieces(t, n))
+        kept = [c for (ci, c) in enumerate(t.components) if !(ci in gone)]
+        isempty(kept) && throw(ArgumentError("every component of the target is transparent"))
+        t = Target(kept)
+    end
+    passes(n) = Symbol(n) in clear
     R = pointing + target_offset + hardware_tolerance
-    tgt = Symbol[targets...]
+    tgt = Symbol[n for n in targets if !passes(n)]
     tgt_idx = Set(ci for n in tgt for ci in part_pieces(t, n))
+    edges = unique!(Symbol[n for n in leh if !passes(n)])
     # List the hardware as parts, with all their pieces, or components, one row each.
     hw = hardware === nothing ?
          unique!([c.part for (ci, c) in enumerate(t.components) if c.kind === :surface && !(ci in tgt_idx)]) :
-         Symbol[hardware...]
+         unique!(Symbol[[n for n in hardware if !passes(n)]; edges])
     hw_idx = [hardware === nothing ? setdiff(part_pieces(t, n), tgt_idx) : part_pieces(t, n)
               for n in hw]
+    isleh = [n in edges for n in hw]
     resolution > 0 || throw(ArgumentError("resolution must be > 0"))
     0 <= rtol < 1 || throw(ArgumentError("rtol must be in [0, 1)"))
     # Collect the sub-triangles of each hardware item, which are the roots of the distance
@@ -507,9 +573,10 @@ function clearance(t::Target, beams::AbstractVector{<:Beam}; targets,
             hardware_tolerance = Float64(hardware_tolerance), focus = Float64(focus),
             ssd = Float64(ssd))
     finish(rows, canceled) = ClearanceReport(rows, contour, R, errs, Float64(margin), tgt,
-                                             thresholds, canceled)
-    rowsof(bs) = _clearance_rows(t, bs, samples, hw, hw_idx, tgt_idx, wings, op, nspot, R,
-                                 focus, nangles, thresholds, (Float64(resolution), Float64(rtol));
+                                             thresholds, canceled, Symbol[n for n in hw if n in edges],
+                                             clear, Float64(gap))
+    rowsof(bs) = _clearance_rows(t, bs, samples, hw, hw_idx, isleh, tgt_idx, Float64(gap), wings, op,
+                                 nspot, R, focus, nangles, thresholds, (Float64(resolution), Float64(rtol));
                                  intensity, peak_fraction, enclosed, margin = margin + ssd)
     callback === nothing && return finish(rowsof(beams), false)
 
@@ -527,10 +594,10 @@ function clearance(t::Target, beams::AbstractVector{<:Beam}; targets,
 end
 
 # Returns the rows of the clearance check for `beams`, which are all the beams of a call
-# without batches.
-function _clearance_rows(t::Target, beams, samples, hw, hw_idx, tgt_idx, wings, op, nspot, R,
-                         focus, nangles, thresholds, acc; intensity, peak_fraction, enclosed,
-                         margin)
+# without batches. A failing row on an entrance-hole edge (`isleh`) is a review row.
+function _clearance_rows(t::Target, beams, samples, hw, hw_idx, isleh, tgt_idx, gap, wings, op,
+                         nspot, R, focus, nangles, thresholds, acc; intensity, peak_fraction,
+                         enclosed, margin)
     nc = length(t.components)
     # Build the beam variants over the error set, with the nominal variant first for each
     # beam.
@@ -548,16 +615,24 @@ function _clearance_rows(t::Target, beams, samples, hw, hw_idx, tgt_idx, wings, 
             push!(owner, bi)
         end
     end
-    Pc = op === nothing ? raytrace_component_power(t, variants; nspot) :
-         beam_component_power(op, variants)
+    gc = _gap_closure(t, tgt_idx, gap)
+    closed = gc === nothing ? nothing : _closed_ray(t, tgt_idx, gc...)
+    Pc = op !== nothing ? beam_component_power(op, variants) :
+         closed === nothing ? raytrace_component_power(t, variants; nspot) :
+         _closed_component_power(t, variants, nspot, closed)
+    # Far-angle scatter is tallied apart from the focused light, because the intercepted
+    # fraction leaves it out.
+    Ps = zeros(size(Pc))
     if !isempty(wings)
         Threads.@threads for v in eachindex(variants)
             b = variants[v]
             L = zeros(nc)
+            S = zeros(nc)
             for w in wings
-                _raytrace_wing!(L, t, b, w, w isa PowerLawWing ? _wing_rh(w, b) : nothing)
+                _raytrace_wing!(_focused(w) ? L : S, t, b, w, w isa PowerLawWing ? _wing_rh(w, b) : nothing; closed)
             end
             Pc[v, :] .+= L
+            Ps[v, :] .= S
         end
     end
 
@@ -568,6 +643,7 @@ function _clearance_rows(t::Target, beams, samples, hw, hw_idx, tgt_idx, wings, 
         b = variants[vids[1]]
         envs, wingc = _envelopes(b, wings; intensity, peak_fraction, enclosed, margin)
         s_stop = _landing(t, envs[1], tgt_idx)
+        gc === nothing || (s_stop = _gap_landing(t, envs[1], s_stop, gap, tgt_idx))
         frames = [BeamFrame(variants[v]) for v in vids]
         cone = cone_directions(b, _CLEARANCE_NCONE)[1]
         rhs = map(w -> w isa PowerLawWing ? _wing_rh(w, b) : 0.0, wt)
@@ -576,14 +652,16 @@ function _clearance_rows(t::Target, beams, samples, hw, hw_idx, tgt_idx, wings, 
         for (j, cis) in enumerate(hw_idx)
             # The worst clearance, best − shift, is judged against 0.
             best, bp, bs, Imax = _scan_hardware(t, cis, samples[j]..., envs[1], wingc, s_stop,
-                                                frames, cone, wt, rhs, P, (acc..., shift))
+                                                frames, cone, wt, rhs, P, (acc..., shift), gc)
             worst = best - shift
-            pw = maximum(sum(ci -> Pc[v, ci], cis; init = 0.0) for v in vids)
-            frac = P > 0 ? pw / P : 0.0
+            pw = maximum(sum(ci -> Pc[v, ci] + Ps[v, ci], cis; init = 0.0) for v in vids)
+            pf = maximum(sum(ci -> Pc[v, ci], cis; init = 0.0) for v in vids)
+            frac = P > 0 ? pf / P : 0.0
             Iw = to_Wcm2(Imax)
+            st = _status(Iw, frac, thresholds)
+            isleh[j] && st === :fail && (st = :review)
             rows[(bi-1)*length(hw_idx)+j] = ClearanceRow(b.name, hw[j], worst, best,
-                                                         bp, bs, pw, frac, Iw,
-                                                         _status(Iw, frac, thresholds))
+                                                         bp, bs, pw, frac, Iw, st)
         end
     end
     return rows
@@ -591,14 +669,108 @@ end
 
 const _CLEARANCE_NCONE = 37
 
+# Returns `(other, gap)` for closing the openings narrower than `gap` in the target
+# components `tgt` (see `clearance`). Returns `nothing` when `gap` is zero or `tgt` is
+# empty. `other(id)` is true for the triangles outside the targets.
+function _gap_closure(t::Target, tgt, gap)
+    (gap > 0 && !isempty(tgt)) || return nothing
+    comp = t.tri_comp
+    other = id -> !(comp[id] in tgt)
+    return (other, Float64(gap))
+end
+
+# Returns the test of `_raytrace_beam!` and `_raytrace_wing!` that stops a ray from
+# origin `o` along `d` before a hardware triangle at distance `τ` when the ray passes
+# through an opening of the targets narrower than `gap`.
+_closed_ray(t::Target, tgt, other, gap) =
+    (tri, o, d, τ) -> !(t.tri_comp[tri] in tgt) && _through_gap(t, o, d, 0.0, τ - gap, gap, other)
+
+# Checks whether the ray from `o` along the unit vector `d` passes through an opening of
+# the targets narrower than about `gap` between the distances `t0` and `t1`. That is the
+# case when, for one of four directions normal to `d`, the two parallel rays offset by
+# `gap/2` to either side both intersect a triangle that `other` does not skip. A ray that
+# only passes a target edge has a target on one side, so it is outside every opening.
+function _through_gap(t::Target, o, d, t0, t1, gap, other::F, bvh::BVH = t.bvh) where {F}
+    t1 > t0 || return false
+    u, v = _normal_pair(d)
+    h = gap / 2
+    for j in 0:3
+        s, c = sincospi(j / 4)
+        w = h * (c * u + s * v)
+        any_hit(bvh, o + w + t0 * d, d, t1 - t0, other) &&
+            any_hit(bvh, o - w + t0 * d, d, t1 - t0, other) && return true
+    end
+    return false
+end
+
+# Returns two unit vectors that are normal to the unit vector `d` and to each other.
+function _normal_pair(d)
+    u = normalize(cross(d, abs(d[1]) < 0.9 ? Vec3(1, 0, 0) : Vec3(0, 1, 0)))
+    return u, cross(d, u)
+end
+
+# Returns the axial position `s_stop` (see `_landing`) where the beam axis enters an
+# opening of the targets narrower than `gap`, such as the joint between two wall halves.
+# The axis is in such an opening when the rays parallel to it at `gap/2` on both sides
+# intersect a target more than `gap` before `s_stop`, and the axis then ends there.
+# Otherwise the function returns `s_stop`.
+function _gap_landing(t::Target, env::BeamEnvelope, s_stop, gap, tgt_idx)
+    far = 4 * (t.scale + norm(env.aim)) + 1
+    o = env.focus - far * env.k
+    u, v = _normal_pair(env.k)
+    h = gap / 2
+    best = s_stop
+    for j in 0:3
+        s, c = sincospi(j / 4)
+        w = h * (c * u + s * v)
+        sj = max(_target_distance(t, o + w, env.k, tgt_idx), _target_distance(t, o - w, env.k, tgt_idx)) - far
+        sj < s_stop - gap && (best = min(best, sj))
+    end
+    return best
+end
+
+# Returns the distance from `o` along the unit vector `d` to the first triangle of the
+# components `tgt`, or `Inf` when the ray misses every target triangle.
+function _target_distance(t::Target, o, d, tgt)
+    s = 0.0
+    for _ in 1:1024
+        τ, tri = closest_hit(t.bvh, o, d)
+        tri == 0 && return Inf
+        s += τ
+        t.tri_comp[tri] in tgt && return s
+        o += (τ + _ray_eps(t)) * d
+        s += _ray_eps(t)
+    end
+    return Inf
+end
+
+# Returns the power (TW) that each beam variant (rows) deposits on each component
+# (columns), from the ray trace of `raytrace_component_power`, excluding the rays that
+# `closed` stops.
+function _closed_component_power(t::Target, variants, nspot, closed)
+    nc = length(t.components)
+    M = zeros(length(variants), nc)
+    Threads.@threads for bi in eachindex(variants)
+        E = zeros(nelements(t))
+        L = zeros(nc)
+        _raytrace_beam!(E, L, t, variants[bi], nspot, 13, nothing; closed)
+        for e in eachindex(E)
+            M[bi, t.elem_comp[e]] += E[e]
+        end
+        M[bi, :] .+= L
+    end
+    return M
+end
+
 # Checks the hardware components `ci` against the envelope upstream of `s_stop`. Returns
 # the smallest distance over the reachable sub-triangles `leaves`, with its point and
 # axial position. The distance is a lower bound with accuracy `acc` (see
 # `_lipschitz_minimum`). Also returns the largest intensity over the error-set variants
 # `frames` at the reachable vertices `verts` and at that point. A sub-triangle is
-# reachable if one of its vertices or its centroid is reachable (`_reachable`).
+# reachable if one of its vertices or its centroid is reachable (`_reachable`), with the
+# narrow openings of the targets closed by `gc` (`_gap_closure`).
 function _scan_hardware(t::Target, ci, leaves, verts, env::BeamEnvelope, wingc, s_stop,
-                        frames, cone, wings::Tuple, rhs, P, acc)
+                        frames, cone, wings::Tuple, rhs, P, acc, gc)
     Imax = 0.0
     # Compute the transverse slopes of the cone directions, which all variants share
     # through the port.
@@ -609,7 +781,7 @@ function _scan_hardware(t::Target, ci, leaves, verts, env::BeamEnvelope, wingc, 
     for x in verts
         d, s = _envelope_union_distance((env,), wingc, x)
         s <= s_stop || continue
-        reach[x] = _reachable(t, ci, env, cone, x, d, s)
+        reach[x] = _reachable(t, ci, env, cone, x, d, s, gc)
         reach[x] && (Imax = max(Imax, _variant_intensity(frames, αmax, βmax, cone, wings, rhs, P, x)))
     end
     dist = x -> _envelope_union_distance((env,), wingc, x)[1]
@@ -618,7 +790,7 @@ function _scan_hardware(t::Target, ci, leaves, verts, env::BeamEnvelope, wingc, 
         any(x -> get(reach, x, false), leaf) && return true
         m = sum(leaf) / 3
         d, s = _envelope_union_distance((env,), wingc, m)
-        return s <= s_stop && _reachable(t, ci, env, cone, m, d, s)
+        return s <= s_stop && _reachable(t, ci, env, cone, m, d, s, gc)
     end
     best, bp = _lipschitz_minimum(dist, leaves, sqrt(1 + env.cone^2), acc, zero(Vec3), axial, s_stop;
                                   admit)
@@ -645,42 +817,60 @@ end
 
 # Checks whether beam light can reach the hardware sample `x` of components `ci` at axial
 # position `s` and signed envelope distance `d`. The triangles of that component are
-# ignored, and apertures are not in the BVH. The sample is reachable in these cases:
+# ignored, and apertures are not in the BVH. The sample must be lit: it must see upstream
+# along some f-cone direction, so a point behind a surface that blocks every such
+# direction is dark for any transverse displacement of the beam. A lit sample inside the
+# envelope (d ≤ 0) is reachable. A lit sample outside the envelope (d > 0) is reachable in
+# these cases:
 # - The segment to `x` from the beam axis at the same `s` is unobstructed.
-# - Outside the envelope (d > 0), the envelope point `p` nearest `x` along the transverse
-#   ray from the axis is lit, and the segment from `p` to `x` is unobstructed. A point is
-#   lit when it sees upstream along some f-cone direction, so envelope beyond a surface
-#   that the beam edge already struck is dark.
-# - Inside the envelope (d ≤ 0), `x` itself is lit.
-# A point is skipped only when every one of these paths is blocked.
-function _reachable(t::Target, ci, env::BeamEnvelope, cone, x, d, s)
+# - The envelope point `p` nearest `x` along the transverse ray from the axis is lit, and
+#   the segment from `p` to `x` is unobstructed.
+# With `gc` (`_gap_closure`), a path through an opening of the targets narrower than the
+# gap is blocked.
+#
+# The rays are cast in `bvh`. When only a few components can block the rays, the caller
+# passes a BVH of those components. A ray in the target BVH visits every skipped triangle
+# along its path, and those visits dominate the cost when the skipped hardware is finely
+# meshed.
+function _reachable(t::Target, ci, env::BeamEnvelope, cone, x, d, s, gc = nothing, bvh::BVH = t.bvh)
     skip = let comp = t.tri_comp, ci = ci
         id -> comp[id] in ci
     end
     ε = _ray_eps(t)
-    a = env.focus + s * env.k
-    _unblocked(t, a, x, skip, ε) && return true
-    d > 0 || return _lit(t, x, cone, skip, ε)
-    ρ = norm(x - a)
-    p = a + (clamp(ρ - d, 0.0, ρ) / ρ) * (x - a)
-    return _unblocked(t, p, x, skip, ε) && _lit(t, p, cone, skip, ε)
+    if d > 0
+        # The path tests cost fewer rays than the light test of the sample, so they run first.
+        a = env.focus + s * env.k
+        if !_unblocked(t, a, x, skip, ε, gc, bvh)
+            ρ = norm(x - a)
+            p = a + (clamp(ρ - d, 0.0, ρ) / ρ) * (x - a)
+            (_unblocked(t, p, x, skip, ε, gc, bvh) && _lit(t, p, cone, skip, ε, gc, bvh)) || return false
+        end
+    end
+    return _lit(t, x, cone, skip, ε, gc, bvh)
 end
 
 # Checks whether some f-cone direction reaches `x` from upstream without crossing an
-# opaque triangle.
-function _lit(t::Target, x, cone, skip, ε)
+# opaque triangle, and, with `gc`, without passing through a narrow opening of the
+# targets.
+function _lit(t::Target, x, cone, skip::S, ε, gc = nothing, bvh::BVH = t.bvh) where {S}
     for dj in cone
-        any_hit(t.bvh, x - ε * dj, -dj, Inf, skip) || return true
+        any_hit(bvh, x - ε * dj, -dj, Inf, skip) && continue
+        gc === nothing && return true
+        _through_gap(t, x, -dj, gc[2], Inf, gc[2], gc[1], bvh) || return true
     end
     return false
 end
 
 # Checks that no opaque triangle, apart from the `skip`ped ones, lies on the open segment
-# from `a` to `x`.
-function _unblocked(t::Target, a, x, skip, ε)
+# from `a` to `x`, and, with `gc`, that the segment does not pass through a narrow opening
+# of the targets.
+function _unblocked(t::Target, a, x, skip::S, ε, gc = nothing, bvh::BVH = t.bvh) where {S}
     L = norm(x - a)
     L <= 2ε && return true
-    return !any_hit(t.bvh, a, (x - a) / L, L - ε, skip)
+    u = (x - a) / L
+    any_hit(bvh, a, u, L - ε, skip) && return false
+    gc === nothing && return true
+    return !_through_gap(t, a, u, gc[2], L - gc[2], gc[2], gc[1], bvh)
 end
 
 _wing_sum(wings::Tuple, rhs::Tuple, P, r) =
@@ -784,8 +974,13 @@ end
 # a root counts only if `admit(root)` holds. The test is made when the root first comes
 # up, so only roots that could hold the minimum are tested. Values found on roots not yet
 # admitted are not used. The result is `(Inf, x0)` when no point counts.
+#
+# Every root enters the heap, at 96 bytes per triangle. A caller that runs many searches
+# over large meshes passes one `heap` vector to all of them. Allocating a vector per
+# search on CAD hardware costs more time in garbage collection than the searches cost.
 function _lipschitz_minimum(f, roots::AbstractVector{S}, lip, acc, x0, axial = nothing,
-                            s_stop = Inf; admit = nothing) where {S}
+                            s_stop = Inf; admit = nothing,
+                            heap::Union{Nothing,Vector{Tuple{Float64,Float64,S,Bool}}} = nothing) where {S}
     ε0, rtol, thr = acc
     inside = x -> axial === nothing || axial(x) <= s_stop
     ub, xb = Inf, x0
@@ -796,7 +991,8 @@ function _lipschitz_minimum(f, roots::AbstractVector{S}, lip, acc, x0, axial = n
             v < ub && ((ub, xb) = (v, x))
         end
     end
-    heap = Tuple{Float64,Float64,S,Bool}[]      # (bound, lip·ρ, simplex, admitted), a min-heap
+    # (bound, lip·ρ, simplex, admitted), a min-heap
+    heap = heap === nothing ? sizehint!(Tuple{Float64,Float64,S,Bool}[], length(roots)) : empty!(heap)
     for r in roots
         ub, xb = _simplex_bound!(heap, f, inside, lip, r, ub, xb, admit === nothing)
     end
@@ -918,6 +1114,9 @@ function Base.show(io::IO, ::MIME"text/plain", r::ClearanceReport)
     th = r.thresholds
     @printf(io, "  status: fail > %.0e W/cm² or %.0e of beam; review > %.0e W/cm² or %.0e\n",
             th.fail_intensity, th.fail_fraction, th.review_intensity, th.review_fraction)
+    isempty(r.leh) || println(io, "  entrance-hole edges, at most review: ", join(r.leh, ", "))
+    isempty(r.transparent) || println(io, "  passed through: ", join(r.transparent, ", "))
+    r.gap > 0 && @printf(io, "  target openings narrower than %.3g mm closed\n", r.gap)
     println(io, "  component        status  closest beam  worst (nominal) clearance mm  max power   max intensity")
     mc = min_clearance(r)
     for (c, row) in sort(collect(mc); by = x -> x[2].clearance)

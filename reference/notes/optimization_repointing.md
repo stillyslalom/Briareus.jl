@@ -269,26 +269,27 @@ facing away from the beams that pass it, and a closed 0.3 mm radius, 4 mm long s
   4.4e-16 mm (on 2 to 12 of 48 beams per mock-up keep-out) and the penalty gradients by
   at most 2.3e-13 absolute (1e-16 relative): rounding of the same arithmetic compiled in
   another function, measured against the commit before.
-- **TaLIS 3ω incidence as a quantity** (`IncidenceRule`, `incidence_angle`). As
-  `talis_check` judges it: the landing part cut into 4^level sub-triangles with their
-  normals (exact on analytic surfaces), the largest angle to the beam axis among those
-  visible from upstream that the worst-case 10% footprint reaches, plus the f-cone's
-  half-angle. The set reached steps as the beam moves; the quantity takes each
-  sub-triangle's angle less `sharpness × max(0, d)` (d its exact clearance from the
-  footprint, by the keep-out's search on the one sub-triangle), a continuous maximum that
-  counts a sub-triangle in full once reached and fades it over Δθ/sharpness mm outside.
-  `sharpness = 100°/mm` is an engineering default (a sub-triangle 0.01 mm outside the
-  footprint counts 1° less). Best first over the sub-triangles by an upper bound (their
-  angle less sharpness × a lower bound of d). Checks: closed form (a part of a plate normal
-  to a round beam and a 60° plate beside it, with the clearance of the second plate from
-  −0.1 to 0.7 mm): 1e-12 relative, the derivative in the aim 100°/mm to 1e-9; it lies at or
-  above `talis_check`'s step and equals it outside the 0.6 mm fading band. Against
-  `talis_check` on the design-rules hohlraum (wall and capsule, exact cylinder and sphere
-  normals, 48 quads, 8 of them above 70°) and on the capture foil (13 landed rows): equal on
-  every row (on each the largest angle lies inside the footprint, where no fading applies:
-  the quantity is locally constant in the pointing, as the rule is). Cost: 12 ms for the 48
-  quads on the hohlraum's 6976 sub-triangles, 0.63 ms for 24 beams on the foil's 640 (one
-  thread).
+- **TaLIS 3ω incidence as a quantity** (`IncidenceRule`, `incidence_angle`). The quantity
+  is the axis-ray incidence that `talis_check` judges since 2026-12-12 ("Axis-ray
+  incidence and lit hardware" in the facility notes). It is the larger of two terms. The
+  first is the exact angle where the beam axis intersects the parts, in the number type
+  of the beams, so it has a gradient on curved parts. The second is the largest angle
+  over the 4^level sub-triangles within the transverse error radius of the axis, among
+  those that pass the `talis_check` light test. The set within the radius steps as the
+  beam moves, so each sub-triangle enters with its angle less `sharpness × max(0, d)`,
+  where d is its exact transverse distance from the error disk. The maximum is continuous:
+  a sub-triangle counts in full once the disk reaches it and fades over Δθ/sharpness mm
+  outside. `sharpness = 100°/mm` is an engineering default (a sub-triangle 0.01 mm
+  outside the disk counts 1° less). The search runs best first by an upper bound, the
+  sub-triangle angle less sharpness × a lower bound of d. A steep face within
+  Δθ/sharpness of the disk raises the quantity above the `talis_check` angle, as does a
+  small steep face that `talis_check` excludes by its size thresholds. Checks: a closed
+  form (a plate normal to a round beam and a 60° plate beside it, with the second plate
+  from −0.3 to 0.7 mm from the error disk) to 1e-12 relative, with the aim derivative
+  100°/mm to 1e-9; the quantity lies at or above the `talis_check` step and equals it
+  outside the 0.6 mm fading band. On a sphere the axis-ray term is asin(x/r) to 1e-10
+  and its aim derivative matches the closed form to 1e-8. Against `talis_check` on the
+  design-rules hohlraum (wall and capsule, 48 quads): equal on every row.
 - **TaLIS 1ω clearance as a quantity** (`Omega1KeepOut`, `omega1_clearance`). The
   footprint of `talis_check` (per NIF beamlet a square, near edge 4.45 mm from the 3ω
   axis, tapering to the 1ω focus, the focus error as ±1 mm shifts), less the error

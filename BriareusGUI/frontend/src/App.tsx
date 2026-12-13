@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useStore } from "zustand";
 import logo from "../src-tauri/icons/briareus.svg";
 import { helpWindowRequest, onHelpTopic, openHelp, type HelpWindowRequest } from "./help/help";
@@ -11,6 +11,7 @@ import { Session, SessionContext, useProperty, useRows, useSession } from "./ses
 import { elapsedText, useNow } from "./shell/busy";
 import type { DockviewApi } from "dockview-react";
 import { MenuBar } from "./shell/MenuBar";
+import { addMessage, isErrorStatus, messageTime, type StatusMessage } from "./shell/messages";
 import { OverlayProvider } from "./shell/overlays";
 import { Shell } from "./shell/Shell";
 import { TimeBar } from "./timebar/TimeBar";
@@ -43,11 +44,62 @@ function BusyTasks() {
   );
 }
 
+/** The recent status lines in full, newest first, in a panel above the status bar. */
+function MessageList({ messages, onClose }: { messages: readonly StatusMessage[]; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="messages" role="log" aria-label="Messages">
+      <header>
+        <strong>Messages</strong>
+        <button type="button" title="Close the list (Esc)" onClick={onClose}>
+          Close
+        </button>
+      </header>
+      {messages.length === 0 ? (
+        <p className="muted">No messages in this session</p>
+      ) : (
+        <ol>
+          {messages.map((message, index) => (
+            <li key={index} className={message.error ? "error" : undefined}>
+              <span className="message-time">{messageTime(message.time)}</span>
+              {message.error && <span className="message-mark">Error</span>}
+              <span className="message-text">{message.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The status bar shows the newest status line, in red for an error. A click on the line
+ * opens the Messages list, which collects the session's status lines from the presenter's
+ * `status` property.
+ */
 function StatusBar() {
   const session = useSession();
   const status = useProperty("status") ?? "";
   const canUndo = useProperty("canUndo") ?? false;
   const canRedo = useProperty("canRedo") ?? false;
+  const [messages, setMessages] = useState<readonly StatusMessage[]>([]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const add = (text: string | undefined) => {
+      if (text !== undefined) setMessages((list) => addMessage(list, text, Date.now()));
+    };
+    add(session.store.getState().properties.status);
+    return session.store.subscribe((state, previous) => {
+      if (state.properties.status !== previous.properties.status) add(state.properties.status);
+    });
+  }, [session]);
+  const close = useCallback(() => setOpen(false), []);
   return (
     <footer className="status">
       <button disabled={!canUndo} onClick={() => void session.client.call("br_undo")}>
@@ -57,9 +109,10 @@ function StatusBar() {
         Redo
       </button>
       <BusyTasks />
-      <span className="status-text" title={status}>
+      <button type="button" className={isErrorStatus(status) ? "status-text error" : "status-text"} title="Show the recent messages in full" aria-expanded={open} onClick={() => setOpen(!open)}>
         {status}
-      </span>
+      </button>
+      {open && <MessageList messages={messages} onClose={close} />}
     </footer>
   );
 }

@@ -105,6 +105,25 @@ end
     @test merge_quads!(bt) == 47 && beams_label(bt) == "NIF quads (48)"
 end
 
+# A quad row shows the mean over beams that aim apart inside the quad. An edit of one field
+# sets that field on all four beams and keeps their other aim coordinates.
+@testset "a quad row over beams aimed apart (no GL)" begin
+    s = DesignSession(resolution = :coarse)
+    bt = s.beams
+    @test split_quads!(bt) == 48
+    set_grouping!(bt, :quad)
+    q = bt.beams[][1].quad
+    qi = findall(b -> b.quad == q, bt.beams[])
+    @test edit_beam_set!(bt, qi[1:1], :phi, "0.4") && edit_beam_set!(bt, qi[2:2], :z, "1.0")
+    k = findfirst(r -> r.key == q, beam_rows(bt))
+    uv = Controllers.unit_values(bt, qi)
+    @test uv.unit === :quad && uv.names == [q] && uv.z[1] ≈ beam_rows(bt)[k].z
+    zs = [bt.beams[][i].aim[3] for i in qi]
+    @test edit_beams!(bt, k, :phi, "0.1")
+    @test all(i -> isapprox(beam_set_values(bt, [i]).phi, 0.1; atol = 1e-12), qi)
+    @test [bt.beams[][i].aim[3] for i in qi] == zs && zs[2] == 1.0 && zs[1] != 1.0
+end
+
 @testset "pulse tables per quad (no GL)" begin
     s = DesignSession(resolution = :coarse)
     bt = s.beams

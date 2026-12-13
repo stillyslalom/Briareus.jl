@@ -89,13 +89,14 @@ end
 # The part cache key of a CAD capsule's fitted component.
 _capsule_key(p::PartSpec, h::Real, frame, hc::Real) = (:capsule, _part_key(p, h, frame, true), Float64(hc))
 
-function _part_key(p::PartSpec, h::Real, frame, raw::Bool, hc::Real = 0.0)
+function _part_key(p::PartSpec, h::Real, frame, raw::Bool, hc::Real = 0.0; facets::Bool = false)
     stamp = _file_exists(p.file) ? (mtime(p.file), filesize(p.file)) : nothing
     return (p.kind, p.name, sort!(collect(p.values)), p.two_sided, p.inward, p.aperture, p.file,
-            p.object, stamp, Float64(h), frame.R, frame.origin, raw, Float64(hc), p.windows, p.sections)
+            p.object, stamp, Float64(h), frame.R, frame.origin, raw, Float64(hc), p.windows, p.sections,
+            facets && p.kind in (:visrad, :mesh))
 end
 
-function _part_components(p::PartSpec, h::Real, frame::Frame, raw::Bool, hc::Real = 0.0)
+function _part_components(p::PartSpec, h::Real, frame::Frame, raw::Bool, hc::Real = 0.0; facets::Bool = false)
     _no_geometry(p) && return Component[]                 # a user frame, an assembly: no geometry
     R, center = frame.R, frame.origin
     v = p.values
@@ -135,15 +136,15 @@ function _part_components(p::PartSpec, h::Real, frame::Frame, raw::Bool, hc::Rea
         out || (m = transform(m, [1 0 0; 0 -1 0; 0 0 -1]))          # face −z
         surf = nothing
     elseif k === :visrad
-        cs = _visrad_components(p, hp, transpose(R) * (zero(Vec3) - center); raw)
+        cs = _visrad_components(p, hp, transpose(R) * (zero(Vec3) - center); raw, facets)
         return [transform(c, R, center) for c in cs]
     elseif k === :mesh
         v[:scale] > 0 || throw(ArgumentError("$(p.name): the scale must be positive"))
         # facing the target center, remeshed into elements of the part's size
         toward = transpose(R) * (zero(Vec3) - center)
-        m = _stl_mesh(p, hp, toward; raw)
+        m = _stl_mesh(p, hp, toward; raw, facets)
         # a part that is one cylinder or sphere (a tube, a shell) gets it for the view factors
-        surf = raw ? nothing : _whole_surface(m, _stl_mesh(p, hp, toward; raw = true))
+        surf = raw || facets ? nothing : _whole_surface(m, _stl_mesh(p, hp, toward; raw = true))
     elseif k === :cylinder
         r, L = v[:r1], v[:length]
         m = cylinder_mesh(r, -L / 2, L / 2; nz = _count(L, hp), nphi = _nphi(r, hp),
@@ -262,34 +263,38 @@ end
 
 # The cache key of a VisRad part's components, the element size a primitive takes
 # (`nothing`: VisRad's grid, which reproduces VisRad's element table) and whether the
-# part is drawn from its file's facets (`raw`, CAD only).
-function _visrad_key(p::PartSpec, o::VisRadObject, h, toward, raw::Bool)
+# part is drawn from its file's facets (`raw`, CAD only). With `facets`, a CAD part has
+# its file facets with repaired windings and no remeshing. That key has the element size
+# 0 of a raw part and the facing point of a remeshed part.
+function _visrad_key(p::PartSpec, o::VisRadObject, h, toward, raw::Bool, facets::Bool = false)
     v = p.values
     cad = o.kind === :mesh
     ph = cad || v[:h] <= 0 ? nothing : v[:h]
     raw &= cad
-    key = (abspath(p.file), mtime(p.file), p.object, raw ? 0.0 : cad ? Float64(h) : something(ph, 0.0),
+    facets &= cad && !raw
+    key = (abspath(p.file), mtime(p.file), p.object,
+           raw || facets ? 0.0 : cad ? Float64(h) : something(ph, 0.0),
            raw || !cad ? nothing : round.(Tuple(toward); digits = 9), p.two_sided, v[:albedo],
            v[:conversion], p.name, raw)
-    return key, ph, raw
+    return key, ph, raw, facets
 end
 
-function _visrad_components(p::PartSpec, h, toward; raw::Bool = false)
+function _visrad_components(p::PartSpec, h, toward; raw::Bool = false, facets::Bool = false)
     v = p.values
     o = _visrad_object(p.file, p.object)
     cad = o.kind === :mesh
-    key, ph, raw = _visrad_key(p, o, h, toward, raw)
+    key, ph, raw, facets = _visrad_key(p, o, h, toward, raw, facets)
     _cached(_VRW_PARTS, key) do
         mat = Material(p.name; albedo = v[:albedo], conversion = v[:conversion])
         # one component per CAD part (`fit = false`): the window shows and keys the parts;
         # the drive fits their curved faces in a separate target (`_fitted_target`)
         cs = raw ? visrad_component(o; material = mat, two_sided = p.two_sided) :
              visrad_component(o; material = mat, two_sided = p.two_sided, orient = !p.two_sided,
-                              toward, remesh = cad ? h : nothing, primitive_h = ph, fit = false)
+                              toward, remesh = cad && !facets ? h : nothing, primitive_h = ph, fit = false)
         isempty(cs) && throw(ArgumentError("$(p.name): VisRad object type $(o.type) is not supported"))
         # a CAD part that is one cylinder or sphere (a tube, a shell) gets it for the view
         # factors, fitted on its file's facets
-        if cad && !raw
+        if cad && !raw && !facets
             ref = visrad_component(o; material = mat, two_sided = p.two_sided)
             cs = [length(ref) == 1 ? _with_surface(c, _whole_surface(c.mesh, only(ref).mesh)) : c for c in cs]
         end
@@ -354,18 +359,20 @@ const _StlKey = Tuple{String,Float64,Int64,String,Float64,Float64,Union{Nothing,
 const _STL_CACHE = _LRU{_StlKey,Mesh}(_CAD_PARTS_KEPT)
 const _STL_LOCK = ReentrantLock()
 
-function _stl_key(p::PartSpec, h, toward, raw::Bool)
+function _stl_key(p::PartSpec, h, toward, raw::Bool, facets::Bool = false)
     _file_exists(p.file) || throw(ArgumentError("STL file not found: $(p.file)"))
     return (abspath(p.file), mtime(p.file), filesize(p.file), p.object, p.values[:scale],
-            raw ? 0.0 : Float64(h), raw ? nothing : round.(Tuple(toward); digits = 9),
+            raw || facets ? 0.0 : Float64(h), raw ? nothing : round.(Tuple(toward); digits = 9),
             !raw && p.inward)
 end
 
-function _stl_mesh(p::PartSpec, h, toward; raw::Bool = false)
-    _cached(_STL_CACHE, _stl_key(p, h, toward, raw)) do
+# With `facets`, the mesh has the oriented file facets and is not remeshed.
+function _stl_mesh(p::PartSpec, h, toward; raw::Bool = false, facets::Bool = false)
+    _cached(_STL_CACHE, _stl_key(p, h, toward, raw, facets)) do
         m0 = _stl_facets(p.file, p.object, p.values[:scale])
         raw && return m0
-        m = remesh_mesh(orient_mesh(m0; toward); size = h)
+        m = orient_mesh(m0; toward)
+        facets || (m = remesh_mesh(m; size = h))
         p.inward ? Mesh(m.vertices, [(a, c, b) for (a, b, c) in m.triangles], m.patches) : m
     end
 end
@@ -487,11 +494,11 @@ end
 # already meshed. CAD parts (VisRad CAD, STL) take seconds to minutes to remesh and are
 # cached, and the other kinds mesh immediately. A part that the geometry rejects counts
 # as ready, and the build reports the error.
-function _part_ready(p::PartSpec, h::Real, frame::Frame, capsule_h::Real = h)
+function _part_ready(p::PartSpec, h::Real, frame::Frame, capsule_h::Real = h; facets::Bool = false)
     p.kind in (:visrad, :mesh) || return true
     # A CAD capsule is ready when its sphere is fitted.
     _fitted_capsule(p) && return _iscached(_PART_MEMO, _capsule_key(p, h, frame, capsule_h))
-    _iscached(_PART_MEMO, _part_key(p, h, frame, false)) && return true
+    _iscached(_PART_MEMO, _part_key(p, h, frame, false; facets)) && return true
     try
         R, center = frame.R, frame.origin
         hp = p.values[:h] > 0 ? p.values[:h] : Float64(h)
@@ -499,17 +506,18 @@ function _part_ready(p::PartSpec, h::Real, frame::Frame, capsule_h::Real = h)
         if p.kind === :visrad
             o = _visrad_object(p.file, p.object)
             o.kind === :mesh || return true
-            return _iscached(_VRW_PARTS, first(_visrad_key(p, o, hp, toward, false)))
+            return _iscached(_VRW_PARTS, first(_visrad_key(p, o, hp, toward, false, facets)))
         end
-        return _iscached(_STL_CACHE, _stl_key(p, hp, toward, false))
+        return _iscached(_STL_CACHE, _stl_key(p, hp, toward, false, facets))
     catch err
         err isa ArgumentError || rethrow()
         return true
     end
 end
 
-# Names of the CAD parts of a design that are in the calculations and not meshed yet.
-function _unmeshed_parts(mesh::MeshSpec, parts, excluded)
+# Names of the CAD parts of a design that are in the calculations and not meshed yet. The
+# parts in `facets` are built from their file facets.
+function _unmeshed_parts(mesh::MeshSpec, parts, excluded, facets = ())
     out = Symbol[]
     any(p -> p.kind in (:visrad, :mesh) && !(p.name in excluded), parts) || return out
     frames = try
@@ -520,15 +528,16 @@ function _unmeshed_parts(mesh::MeshSpec, parts, excluded)
     end
     for p in parts
         (p.kind in (:visrad, :mesh) && !(p.name in excluded)) || continue
-        _part_ready(p, mesh.h, frames[p.name], mesh.capsule_h) || push!(out, p.name)
+        _part_ready(p, mesh.h, frames[p.name], mesh.capsule_h; facets = p.name in facets) || push!(out, p.name)
     end
     return out
 end
 
 # Mesh `parts`, a subset of the design parts `all`, on worker threads, each part once.
 # The part caches then serve the target build, its commit, and later edits. Parts named
-# in `raw` keep their file facets. Progress is sent to `report`.
-function _mesh_parts(parts, mesh, raw, report, label; all = parts)
+# in `raw` keep their file facets, and parts named in `facets` get their oriented file
+# facets. Progress is sent to `report`.
+function _mesh_parts(parts, mesh, raw, report, label; all = parts, facets = ())
     n = length(parts)
     finished = Threads.Atomic{Int}(0)
     report("$label: meshing " * counted(n, "part") * "…")
@@ -536,7 +545,7 @@ function _mesh_parts(parts, mesh, raw, report, label; all = parts)
     tasks = map(parts) do p
         Threads.@spawn begin
             part_components(p, mesh.h; frame = frames[p.name], raw = p.name in raw,
-                            capsule_h = mesh.capsule_h)
+                            facets = p.name in facets, capsule_h = mesh.capsule_h)
             k = Threads.atomic_add!(finished, 1) + 1
             k < n && report("$label: meshed $k of $n parts…")
         end

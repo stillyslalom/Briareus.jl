@@ -48,6 +48,9 @@ State of the TaLIS checks. The error stack and hardware sampling come from the
 - `tolerance`: the rule tolerance (degrees).
 - `pivot`, `pivot_point`: one of [`TALIS_PIVOTS`](@ref), and the pivot point (mm) for
   `:point`.
+- `incidence_power`, `incidence_area`: the size thresholds of the steep faces in the 3ω
+  incidence rule, as a fraction of the beam power and in mm² of beam cross-section (the
+  `talis_check` keywords with the same names).
 - `omega1`: whether to run the 1ω rules.
 - Job fields: `running`, `started`, `status`, `error`, `report` (a core `TaLISReport`),
   and `inputs` (the checked target, beams, and `talis_check` keywords).
@@ -68,6 +71,8 @@ struct TaLISState
     tolerance::Observable{Float64}
     pivot::Observable{Symbol}
     pivot_point::Observable{NTuple{3,Float64}}
+    incidence_power::Observable{Float64}
+    incidence_area::Observable{Float64}
     omega1::Observable{Bool}
     running::Observable{Bool}
     started::Observable{Float64}
@@ -81,18 +86,21 @@ struct TaLISState
     pinch::Observable{Bool}
     inputs::Base.RefValue{Any}
     known::Base.RefValue{Vector{Symbol}}
+    guess::Base.RefValue{Vector{Symbol}}         # fallback capture component, used when no roles have been assigned
     generation::Base.RefValue{Int}
+    findings::Base.RefValue{Any}                 # the report and its findings (`talis_findings`), or `nothing`
 end
 
 TaLISState() = TaLISState(Observable(Symbol[]), Observable(Symbol[]), Observable(Symbol[]),
                           Observable(0.5),
-                          Observable(:tcc), Observable((0.0, 0.0, 0.0)), Observable(true),
+                          Observable(:tcc), Observable((0.0, 0.0, 0.0)), Observable(0.05), Observable(0.0),
+                          Observable(true),
                           Observable(false), Observable(0.0), Observable(""), Observable(""),
                           Observable{Union{Nothing,TaLISReport}}(nothing),
                           Observable{Union{Nothing,Omega1Disposition}}(nothing), Observable(1.0),
                           Observable(false), Observable{Any}(nothing), Observable(false),
                           Ref{Any}(nothing),
-                          Ref(Symbol[]), Ref(0))
+                          Ref(Symbol[]), Ref(Symbol[]), Ref(0), Ref{Any}(nothing))
 
 """
     default_selection!(tl::TaLISState, t::Target; capture = (), observed = ())
@@ -112,7 +120,7 @@ function default_selection!(tl::TaLISState, t::Target; capture = (), observed = 
     names = surface_names(t)
     fresh = !any(in(names), tl.capture[])
     _update_roles!(tl.capture, tl.hardware, tl.known, names,
-                   n -> n in capture ? 1 : n in observed ? 0 : 2)
+                   n -> n in capture ? 1 : n in observed ? 0 : 2; tl.guess)
     _assign!(tl.diagnostics,
              fresh ? Symbol[] : filter(n -> n in names && !(n in tl.capture[]) && !(n in tl.hardware[]),
                                        tl.diagnostics[]))
@@ -132,6 +140,7 @@ Make a component a `:capture` surface, checked `:hardware`, `:diagnostic` hardwa
 function set_talis_role!(tl::TaLISState, name::Symbol, role::Symbol)
     role in (:capture, :hardware, :diagnostic, :none) ||
         throw(ArgumentError("role must be :capture, :hardware, :diagnostic, or :none"))
+    tl.guess[] = filter(!=(name), tl.guess[])      # a role set by hand replaces the guess
     cp = filter(!=(name), tl.capture[])
     hw = filter(!=(name), tl.hardware[])
     dg = filter(!=(name), tl.diagnostics[])
@@ -167,8 +176,9 @@ end
 """
     edit_talis!(tl::TaLISState, key::Symbol, text) -> Bool
 
-Edit `:tolerance` (degrees, ≥ 0) or `:pivot_point` (`"x, y, z"` in mm) from text. A
-rejected value sets `error` and returns `false`.
+Edit a TaLIS setting from text. The settings are `:tolerance` (degrees, ≥ 0),
+`:pivot_point` (`"x, y, z"` in mm), `:incidence_power` (percent of the beam power, 0 to
+100), and `:incidence_area` (mm², ≥ 0). A rejected value sets `error` and returns `false`.
 """
 function edit_talis!(tl::TaLISState, key::Symbol, text)
     try
@@ -176,6 +186,12 @@ function edit_talis!(tl::TaLISState, key::Symbol, text)
             v = _parse_number(text, "the rule tolerance"; nonnegative = true)
             v < 90 || throw(ArgumentError("the rule tolerance is an angle below 90°"))
             _assign!(tl.tolerance, v)
+        elseif key === :incidence_power
+            v = _parse_number(text, "the steep-face power threshold"; nonnegative = true)
+            v <= 100 || throw(ArgumentError("the steep-face power threshold is a percentage of the beam power, at most 100"))
+            _assign!(tl.incidence_power, v / 100)
+        elseif key === :incidence_area
+            _assign!(tl.incidence_area, _parse_number(text, "the steep-face area threshold"; nonnegative = true))
         elseif key === :pivot_point
             parts = split(strip(string(text)), r"[\s,;]+"; keepempty = false)
             length(parts) == 3 ||
@@ -197,39 +213,47 @@ end
     talis_kwargs(tl::TaLISState, rv::ReviewState) -> NamedTuple
 
 The keyword arguments of the `talis_check` call: capture and hardware components, the
-checked LEH caps and lips (`leh`), the diagnostics (3ω-checked as hardware, and kept
-from 1ω light by the diagnostic rule instead of the 0.2 mm 1ω clearance), the rule
-tolerance and its pivot, the clearance check's error stack (pointing, positioning,
-hardware tolerance, focus) and hardware sampling level.
+checked LEH caps and lips (`leh`), the parts with the *Translucent film* setting
+(`transparent`, as in [`clearance_kwargs`](@ref)), the diagnostics
+(3ω-checked as hardware, and kept from 1ω light by the diagnostic rule instead of the
+0.2 mm 1ω clearance), the rule tolerance and its pivot, the steep-face thresholds of the
+incidence rule, the clearance check's error stack (pointing, positioning, hardware
+tolerance, focus) and hardware sampling level.
+[`start_talis!`](@ref) adds the entrance-hole edges that it finds on the cavity walls.
 """
 function talis_kwargs(tl::TaLISState, rv::ReviewState)
     e = rv.errors[]
     checked = Tuple(unique([tl.capture[]; tl.hardware[]]))
     pivot = tl.pivot[] === :point ? tl.pivot_point[] : tl.pivot[]
     return (; capture = Tuple(tl.capture[]), hardware = Tuple(unique([checked...; tl.diagnostics[]])),
-            leh = Tuple(n for n in tl.hardware[] if _leh_edge(n)), omega1_components = checked,
+            leh = Tuple(n for n in tl.hardware[] if _leh_edge(n)), transparent = Tuple(rv.transparent[]),
+            omega1_components = checked,
             diagnostics = Tuple(tl.diagnostics[]),
             omega1 = tl.omega1[], tolerance = tl.tolerance[], pivot,
+            incidence_power = tl.incidence_power[], incidence_area = tl.incidence_area[],
             pointing = e[:pointing], target_offset = e[:target_offset],
             hardware_tolerance = e[:hardware_tolerance], focus = e[:focus],
             level = REVIEW_QUALITY[rv.quality[]].level)
 end
 
 """
-    start_talis!(tl::TaLISState, rv::ReviewState, target, beams; deliver = f -> f(),
-                 spawn = true)
+    start_talis!(tl::TaLISState, rv::ReviewState, target, beams; references = Dict(),
+                 deliver = f -> f(), spawn = true)
 
 Run `talis_check` on `beams` (on a worker with `spawn`), with the settings of `tl`
-and the error stack of `rv` (see [`talis_kwargs`](@ref)). The result arrives through
-`deliver`. [`cancel_talis!`](@ref) drops it.
+and the error stack of `rv` (see [`talis_kwargs`](@ref)). `references` maps the names of
+remeshed CAD parts to their file facets ([`talis_references`](@ref)), on which the check
+fits the surfaces of each part. The result arrives through `deliver`.
+[`cancel_talis!`](@ref) drops it.
 """
 function start_talis!(tl::TaLISState, rv::ReviewState, t::Target, beams::AbstractVector;
-                      deliver = f -> f(), spawn::Bool = true)
+                      references::AbstractDict = Dict{Symbol,Mesh}(), deliver = f -> f(), spawn::Bool = true)
     tl.running[] && return tl
     msg = isempty(beams) ? "no beams are enabled" :
           isempty(tl.capture[]) ? "choose the capture components that intercept the beams" : nothing
     msg === nothing || (tl.status[] = uppercasefirst(msg); return tl)
     kw = talis_kwargs(tl, rv)
+    walls = copy(rv.walls[])
     bs = collect(beams)
     g = (tl.generation[] += 1)
     tl.inputs[] = (t, bs, kw)
@@ -237,8 +261,8 @@ function start_talis!(tl::TaLISState, rv::ReviewState, t::Target, beams::Abstrac
     tl.status[] = "Checking…"
     tl.running[] = true
     job = function ()
-        out = _try_job(() -> (talis_check(t, bs; kw...),
-                              kw.omega1 ? omega1_disposition(t, bs; disposition_kwargs(t, kw)...) : nothing))
+        out = _try_job(() -> (talis_check(t, bs; _with_entrance_edges(t, kw, walls)..., references),
+                              kw.omega1 ? omega1_disposition(t, bs; disposition_kwargs(t, kw)..., references) : nothing))
         deliver(() -> _finish_talis!(tl, out, g))
     end
     _run_job(job, spawn)
@@ -269,19 +293,20 @@ const DISPOSITION_MODES = (:omega1_disposition, :omega1_margin)
 """
 Hex colors of the 1ω verdicts.
 
-- Gray: hardware that clears.
+- Gray: hardware that clears, and hardware in the footprint that surfaces upstream shadow.
 - Bluish green: hardware in the footprint that scatters by its curvature.
 - Amber: hardware that is tight, clears only by its reflection, or needs review.
 - Vermilion: hardware that fails.
 - Light gray: hardware that the check did not cover.
 """
 const DISPOSITION_COLORS = Dict(:unchecked => "#D9D9D9", :clear => "#9E9E9E", :tight => "#E69F00",
-                                :curved_safe => "#009E73", :specular_clear => "#E69F00",
+                                :shadowed => "#9E9E9E", :curved_safe => "#009E73", :specular_clear => "#E69F00",
                                 :review => "#E69F00", :fail => "#D55E00")
 
 # Labels of the 1ω verdicts in the status line and the 3D view's labels.
-const _DISPOSITION_LABELS = Dict(:clear => "clear", :tight => "tight", :curved_safe => "safe by curvature",
-                                 :specular_clear => "clear by reflection", :review => "review", :fail => "fail")
+const _DISPOSITION_LABELS = Dict(:clear => "clear", :tight => "tight", :shadowed => "shadowed by surfaces upstream",
+                                 :curved_safe => "safe by curvature", :specular_clear => "clear by reflection",
+                                 :review => "review", :fail => "fail")
 
 "Largest margin (mm) that the disposition tracks, which is also the largest tight threshold."
 const DISPOSITION_RANGE = 5.0
@@ -291,15 +316,15 @@ const DISPOSITION_RANGE = 5.0
 
 Return the keyword arguments for the `omega1_disposition` call that accompanies a
 `talis_check` call with the keywords `kw` ([`talis_kwargs`](@ref)). The call uses the
-same components, diagnostics, tolerance, and error stack, tracks margins up to
-[`DISPOSITION_RANGE`](@ref), and sets the shadow flag. A target with more than 20,000
+same components, diagnostics, tolerance, and error stack, and it tracks margins up to
+[`DISPOSITION_RANGE`](@ref). A target with more than 20,000
 triangles gets one verdict per facet, because CAD facets are already fine.
 """
 disposition_kwargs(t::Target, kw) =
     (; components = kw.omega1_components, diagnostics = kw.diagnostics, tolerance = kw.tolerance,
      pivot = kw.pivot, pointing = kw.pointing, target_offset = kw.target_offset,
      hardware_tolerance = kw.hardware_tolerance, focus = kw.focus, margin_range = DISPOSITION_RANGE,
-     shadows = true, level = length(t.tri_area) > 20_000 ? 0 : kw.level)
+     level = length(t.tri_area) > 20_000 ? 0 : kw.level)
 
 """
     set_disposition_filter!(tl::TaLISState; tight = tl.tight[], hide_curved = tl.hide_curved[]) -> tl
@@ -354,8 +379,7 @@ end
 Return the 1ω check result at mesh triangle `triangle` of `target`. The text states the
 verdict and the worst-case margin, with the beam and beamlet that set the margin, and it
 lists the radii of curvature used for the verdict. It also gives the open port nearest to the reflection,
-with its angle, and whether other hardware shadows the triangle. The text is empty
-without a disposition for `target`.
+with its angle. The text is empty without a disposition for `target`.
 """
 function disposition_info(tl::TaLISState, t::Target, beams::AbstractVector, k::Integer)
     d = disposition_of(tl, t)
@@ -376,7 +400,6 @@ function disposition_info(tl::TaLISState, t::Target, beams::AbstractVector, k::I
     d.port[k] == 0 ||
         @printf(io, "; reflection %.1f° from open port %d (%.0f° required)", d.port_angle[k], d.port[k],
                 d.settings.reflection_angle)
-    d.shadowed[k] && print(io, "; shadowed by hardware upstream")
     return String(take!(io))
 end
 
@@ -557,10 +580,12 @@ function talis_focus_text(tl::TaLISState)
         push!(lines, "also within the tight threshold: " *
                      join((@sprintf("%s %+.3f mm", p.approach.beam, p.approach.margin) for p in f.pinch), ", "))
     x === nothing ||
-        push!(lines, @sprintf("reflection %.1f° from open port %d (θ %.1f°, φ %.1f°, circled in the 3D view), minus %.1f° normal spread; %.3g of %.3g mm² within the required angle, carrying %.3g%% of the beam's 1ω power",
+        push!(lines, @sprintf("reflection %.1f° from open port %d (θ %.1f°, φ %.1f°, circled in the 3D view), minus %.1f° normal spread; %.3g of the %.3g mm² of lit specular surface in the footprint reflect within the required angle, with %.3g%% of the beam's 1ω power",
                               x.angle, x.port_index, acosd(clamp(x.port[3] / norm(x.port), -1, 1)),
                               mod(atand(x.port[2], x.port[1]), 360), x.spread, x.offending_area, x.exposed_area,
                               100 * x.reflected_fraction))
+    (f.cone === nothing || !isempty(f.cone.faces)) ||
+        push!(lines, @sprintf("the cone is not drawn, because its half-angle with the normal spread is %.1f°", f.cone.half_angle))
     return join(lines, "\n")
 end
 
@@ -610,8 +635,9 @@ talis_rows(tl::TaLISState) =
 """
     talis_rule_rows(tl::TaLISState) -> Vector{NamedTuple}
 
-One row per rule in the report: `(; rule, label, requirement, pass, review, fail,
-worst)` with `worst` the row of smallest margin.
+One row per rule in the report: `(; rule, label, requirement, pass, review, deferred,
+fail, worst)` with `worst` the row of smallest margin. `deferred` counts the 1ω clearance
+checks that do not clear ([`FINDING_STATUSES`](@ref)), and `review` leaves them out.
 """
 function talis_rule_rows(tl::TaLISState)
     r = tl.report[]
@@ -620,15 +646,122 @@ function talis_rule_rows(tl::TaLISState)
     for rule in keys(TALIS_RULE_LABELS)
         rs = [x for x in r.rows if x.rule === rule]
         isempty(rs) && continue
+        nr = count(x -> x.status === :review, rs)
+        deferred = rule === :clearance_1w ? nr : 0
         push!(out, (; rule, label = TALIS_RULE_LABELS[rule],
                     requirement = talis_requirement(rule, r.settings),
                     pass = count(x -> x.status === :pass, rs),
-                    review = count(x -> x.status === :review, rs),
+                    review = nr - deferred, deferred,
                     fail = count(x -> x.status === :fail, rs),
                     worst = rs[argmin([x.margin for x in rs])]))
     end
     return out
 end
+
+"""
+The statuses of a finding ([`talis_findings`](@ref)), in list order. A 1ω clearance check
+that does not clear is `:deferred`: the 1ω management check of the same beam and part
+determines the outcome, so the clearance check needs no separate review.
+"""
+const FINDING_STATUSES = (:fail, :review, :deferred, :pass)
+
+"The reason shown for the deferred 1ω clearance checks ([`FINDING_STATUSES`](@ref))."
+const TALIS_DEFERRED_NOTE = "The 1ω footprint does not clear the part. The 1ω management check of the same " *
+                            "beam and part determines the outcome."
+
+# A number in a check's note. Notes that differ only in their numbers state one reason.
+const _NOTE_NUMBER = r"[-+]?\d+(\.\d+)?(e[-+]?\d+)?"
+
+"""
+    talis_findings(tl::TaLISState) -> Vector{NamedTuple}
+
+Group the checks of the report into findings, so that a report with thousands of checks
+is shown as a short list. A finding contains the checks that share the same status, rule,
+and reason, on any part and beam. Two checks have the same reason when their notes differ
+only in the numbers. The passing checks of a rule form one finding.
+
+Each finding is `(; key, status, rule, label, requirement, reason, worst, members, parts)`.
+
+- `status` is one of [`FINDING_STATUSES`](@ref).
+- `label` and `requirement` are the rule's short name and its requirement.
+- `reason` is the note of the worst check, [`TALIS_DEFERRED_NOTE`](@ref) for a deferred
+  finding, or `""` for a passing one.
+- `worst` is the check with the smallest margin.
+- `members` are the indices of the checks in [`talis_rows`](@ref), by increasing margin.
+- `parts` splits the finding by component as `(; key, component, worst, members)`, with
+  the component of the worst check first.
+
+The findings are sorted by status, then by rule in report order, then by worst margin.
+`key` identifies a finding or a part across reports. The result is cached for the report.
+"""
+function talis_findings(tl::TaLISState)
+    r = tl.report[]
+    r === nothing && (tl.findings[] = nothing; return NamedTuple[])
+    cached = tl.findings[]
+    cached !== nothing && first(cached) === r && return last(cached)
+    rows = talis_rows(tl)
+    status(x) = x.rule === :clearance_1w && x.status === :review ? :deferred : x.status
+    index = Dict{Tuple{Symbol,Symbol,String},Int}()
+    groups = Tuple{Tuple{Symbol,Symbol,String},Vector{Int}}[]
+    for (i, x) in enumerate(rows)
+        k = (status(x), x.rule, x.status === :pass ? "" : replace(x.note, _NOTE_NUMBER => "#"))
+        j = get!(index, k) do
+            push!(groups, (k, Int[]))
+            length(groups)
+        end
+        push!(groups[j][2], i)
+    end
+    rules = collect(keys(TALIS_RULE_LABELS))
+    place(rule) = something(findfirst(==(rule), rules), length(rules) + 1)
+    rank(st) = findfirst(==(st), FINDING_STATUSES)
+    sort!(groups; by = g -> (rank(g[1][1]), place(g[1][2]), rows[g[2][1]].margin), alg = MergeSort)
+    out = NamedTuple[]
+    for ((st, rule, cause), members) in groups
+        key = string(st, "/", rule, "/", cause)
+        parts = NamedTuple[]
+        at = Dict{Symbol,Int}()
+        for i in members
+            c = rows[i].component
+            j = get!(at, c) do
+                push!(parts, (; key = string(key, "/", c), component = c, worst = rows[i], members = Int[]))
+                length(parts)
+            end
+            push!(parts[j].members, i)
+        end
+        worst = rows[members[1]]
+        push!(out, (; key, status = st, rule, label = get(TALIS_RULE_LABELS, rule, String(rule)),
+                    requirement = talis_requirement(rule, r.settings),
+                    reason = st === :deferred ? TALIS_DEFERRED_NOTE : st === :pass ? "" : worst.note,
+                    worst, members, parts))
+    end
+    tl.findings[] = (r, out)
+    return out
+end
+
+"""
+    reflected_share(tl::TaLISState, members) -> Float64
+
+Return the largest share of a beam's 1ω light that one check reflects within the required
+angle of an open quad, over the checks `members` (indices in [`talis_rows`](@ref)). The
+share is `Omega1Reflection.reflected_fraction`. Checks that were not decided on reflection
+count as zero.
+"""
+function reflected_share(tl::TaLISState, members)
+    r = tl.report[]
+    r === nothing && return 0.0
+    rows = talis_rows(tl)
+    share = Dict((x.beam, x.component) => x.reflected_fraction for x in r.reflections)
+    return maximum(i -> rows[i].rule === :management_1w ? get(share, (rows[i].beam, rows[i].component), 0.0) : 0.0,
+                   members; init = 0.0)
+end
+
+"""
+    open_findings(tl::TaLISState) -> Vector{NamedTuple}
+
+Return the findings that fail or need review ([`talis_findings`](@ref)). These are the
+items that a designer acts on. The deferred and passing findings are left out.
+"""
+open_findings(tl::TaLISState) = [f for f in talis_findings(tl) if f.status in (:fail, :review)]
 
 """
 The requirements the TaLIS checks leave out, in a line for the report's notes
@@ -645,7 +778,7 @@ line.
 
 - `:tolerance`: the rule tolerance as applied, always first and also present before a
   check.
-- `:settings`: the error set.
+- `:settings`: the error set, then the incidence ray and its steep-face thresholds.
 - `:skipped`: each check that the report did not evaluate.
 - `:scope`: the out-of-scope requirements in one line ([`TALIS_SCOPE_NOTE`](@ref)).
 - `:source`: the rule source.
@@ -672,6 +805,9 @@ function talis_notes(tl::TaLISState)
                       text = @sprintf("Errors, added linearly: transverse %g mm (pointing %g + positioning %g + hardware %g), focus ±%g mm.",
                                       s.transverse, s.pointing, s.target_offset,
                                       s.hardware_tolerance, s.focus)))
+        push!(notes, (; kind = :settings,
+                      text = @sprintf("Incidence on the beam axis; steep faces count from %g%% of the beam power and %g mm² of beam cross-section.",
+                                      100 * s.incidence_power, s.incidence_area)))
         for n in r.notes
             push!(notes, (; kind = :skipped, text = "Not evaluated: " * n))
         end
@@ -684,16 +820,24 @@ end
 """
     talis_brief(tl::TaLISState) -> String
 
-Fail/review counts and the number of checks, in a line.
+Return the outcome of the checks in a line: the beams and checks, then the findings that
+fail or need review ([`open_findings`](@ref)) with their checks in parentheses, such as
+`"48 beams, 340 checks; 2 findings: 2 review (56 checks)"`.
 """
 function talis_brief(tl::TaLISState)
     r = tl.report[]
     r === nothing && return "not run"
     isempty(r.rows) && return "no checks"
-    nf = count(x -> x.status === :fail, r.rows)
-    nr = count(x -> x.status === :review, r.rows)
     nb = length(unique(x.beam for x in r.rows if x.rule !== :tas_stay_in))
-    return string(counted(nb, "beam"), ", ", counted(length(r.rows), "check"), ": ", nf, " fail, ", nr, " review")
+    head = string(counted(nb, "beam"), ", ", counted(length(r.rows), "check"), "; ")
+    fs = open_findings(tl)
+    isempty(fs) && return head * "all pass"
+    tallies = String[]
+    for status in (:fail, :review)
+        g = [f for f in fs if f.status === status]
+        isempty(g) || push!(tallies, string(length(g), " ", status, " (", counted(sum(f -> length(f.members), g), "check"), ")"))
+    end
+    return string(head, counted(length(fs), "finding"), ": ", join(tallies, ", "))
 end
 
 """

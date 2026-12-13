@@ -414,9 +414,9 @@ function _finish_optimize!(st::OptimizeState, out)
               v.reason === :iterations ? "Reached the iteration limit" :
               v.reason === :evaluations ? "Reached the evaluation limit; kept the best design" :
               "Canceled; kept the best design found"
-        st.status[] = how * @sprintf(": objective %.4g → %.4g in %s, %s, %s", v.initial_value, v.value,
-                                     counted(v.iterations, "iteration"), counted(v.evaluations, "evaluation"),
-                                     _seconds(v.seconds))
+        st.status[] = how * @sprintf(": objective %s → %s in %s, %s, %s", _sig_or_dash(v.initial_value),
+                                     _sig_or_dash(v.value), counted(v.iterations, "iteration"),
+                                     counted(v.evaluations, "evaluation"), _seconds(v.seconds))
     else
         st.status[] = "Failed: " * _errmsg(out.err)
     end
@@ -454,16 +454,17 @@ end
 """
     optimize_progress(st::OptimizeState) -> String
 
-Evaluations, the latest and best objective values, and elapsed time while running.
+Return the progress text of a running optimization: the iteration, evaluation count, and
+latest and best objective values. Return the status text when no optimization is running.
+The status bar shows the elapsed time.
 """
 function optimize_progress(st::OptimizeState)
     st.running[] || return st.status[]
     n = st.evaluations[]
-    el = _seconds(time() - st.started[])
-    n == 0 && return "Setting up… $el"
-    return @sprintf("Iteration %d of %d, %d of %d evaluations, objective %.4g (best %.4g), %s",
-                    st.iteration[], st.iterations[], n, st.max_evaluations[], st.current[],
-                    st.best[], el)
+    n == 0 && return "Setting up…"
+    return @sprintf("Iteration %d of %d, %d of %d evaluations, objective %s (best %s)",
+                    st.iteration[], st.iterations[], n, st.max_evaluations[], _sig_or_dash(st.current[]),
+                    _sig_or_dash(st.best[]))
 end
 
 """

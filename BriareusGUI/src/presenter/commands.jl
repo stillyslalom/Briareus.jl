@@ -65,9 +65,12 @@ function request_cut_settings()
     return nothing
 end
 
-# Convert a file URL from a file dialog to a local path. A plain path is returned unchanged.
+# Convert a file URL from a file dialog to a local path. A plain path is returned without
+# surrounding whitespace and without one pair of surrounding double or single quotes, as
+# Windows' "Copy as path" adds.
 function _url_to_path(url::AbstractString)
-    s = String(url)
+    s = String(strip(url))
+    length(s) >= 2 && s[1] in ('"', '\'') && s[end] == s[1] && (s = String(strip(s[2:prevind(s, end)])))
     startswith(s, "file://") || return s
     s = s[8:end]                                   # drop "file://"
     Sys.iswindows() && startswith(s, "/") && occursin(r"^/[A-Za-z]:", s) && (s = s[2:end])
@@ -258,6 +261,14 @@ function br_set_display(id, mode)
         isempty(cs) || set_display!(sh.sess.view, cs, m)
     end
 end
+# Draw every hidden component opaque, in the calculations or excluded from them. The
+# components in another display mode keep it.
+function br_show_all_parts()
+    _with_shell() do sh
+        v = sh.sess.view
+        set_display!(v, [n for (n, m) in v.display[] if m === :invisible], :opaque)
+    end
+end
 # Set a dot in the beam matrix for the beams under the nodes acted on, or for every beam
 # on the "beams" node. `row` is "use" (participation in the calculations) or "draw", and
 # `h` is the harmonic 1, 2, or 3.
@@ -324,6 +335,7 @@ function br_new_target(starter)
     _with_shell() do sh
         s = _sym(starter)
         new_target!(sh.sess, s === :empty ? :none : s) || return
+        sh.session_path = ""                  # a new design, which no session file contains yet
         select!(sh.sess.view, "target")
         sh.sess.status[] = s === :empty ? "New target: empty (Insert adds parts)" :
                            "New target: " * STARTER_LABELS[s] * ", " * Controllers.beams_label(sh.sess.beams)
@@ -442,11 +454,25 @@ function br_edit_part(key, text)
             return
         end
         ok = true
+        current = Controllers._drive_current(sh.sess)
+        changed = Symbol[]
         for i in idx
-            haskey(ts.parts[][i].values, k) || continue  # a field of other kinds
+            p = ts.parts[][i]
+            haskey(p.values, k) || continue  # a field of other kinds
+            old = copy(p.values)
             ok &= edit_part!(ts, i, k, string(text))
+            ts.parts[][i].values != old && push!(changed, p.name)
         end
         ok || _resend_part_fields!(sh)
+        # An edit that makes the drive out of date clears the drive results, so the status
+        # line reports the edit and the out-of-date drive.
+        if !isempty(changed) && current && !Controllers._drive_current(sh.sess)
+            rows = _part_field_rows(ts.parts[][part_index(ts, changed[1])])
+            r = findfirst(r -> r.key == String(k), rows)
+            what = r === nothing ? String(k) * " " * strip(string(text)) :
+                   rows[r].label * " " * rows[r].value * (isempty(rows[r].unit) ? "" : " " * rows[r].unit)
+            sh.sess.status[] = _part_edit_text(sh.sess, changed, what, current)
+        end
     end
 end
 # A hohlraum part's section list: break k's height or radius, a break added in the longest
@@ -468,10 +494,32 @@ br_section_remove(k) = _section_edit((ts, i) -> remove_hohlraum_break!(ts, i, In
 function br_part_flag(flag, on)
     _with_shell() do sh
         ts = sh.sess.target
+        f = _sym(flag)
+        current = Controllers._drive_current(sh.sess)
+        changed = Symbol[]
         for i in _selected_parts(sh)
-            set_part_flag!(ts, i, _sym(flag), Bool(on))
+            p = ts.parts[][i]
+            getproperty(p, f) == Bool(on) && continue
+            set_part_flag!(ts, i, f, Bool(on)) && push!(changed, p.name)      # a refusal sets `ts.error`
         end
+        isempty(changed) || (sh.sess.status[] = _part_edit_text(sh.sess, changed, _PART_FLAG_TEXT[f][Bool(on) ? 1 : 2], current))
     end
+end
+# The words for a part check box in Properties when it is checked and when it is not, for
+# the status line of the edit.
+const _PART_FLAG_TEXT = Dict(:two_sided => ("two-sided", "one-sided"),
+                             :inward => ("radiating side flipped (inside or back)", "radiating side outside or front"),
+                             :aperture => ("aperture", "not an aperture"),
+                             :film => ("translucent film, which the drive cavity excludes", "not a translucent film"))
+# Return the status line for an edit of the parts `names` to the setting `what`, in the
+# form of a role change's line (`Controllers._role_change_text`): the parts and the new
+# setting. When the drive was current before the edit (`current`) and is not after it, the
+# line adds that the drive is out of date.
+function _part_edit_text(sess, names, what::AbstractString, current::Bool)
+    who = length(names) > 3 ? Controllers.counted(length(names), "part") : Controllers._and_list(String.(names))
+    text = who * ": " * what
+    current && !Controllers._drive_current(sess) && (text *= "; the drive is out of date, so compute it again")
+    return text
 end
 # Return a frame's name in the menus: the TCC label, or the name of a user frame, part, or
 # piece frame (part ▸ piece). `ts` is the design that contains the frames, which is
@@ -511,7 +559,7 @@ function _frame_info(sess, p)
     nu = length(frame_users(sess.target, p.name))
     use = join(filter(!isempty, [nb == 0 ? "" : nb == 1 ? "1 beam aims in it" : "$nb beams aim in it",
                                  nu == 0 ? "" : nu == 1 ? "1 part or frame placed in it" : "$nu parts or frames placed in it"]), "; ")
-    return @sprintf("origin (%.4g, %.4g, %.4g) mm; z at θ %.4g°, φ %.4g°", F.origin..., θ, φ) *
+    return "origin " * Controllers.point_text(F.origin) * @sprintf("; z at θ %.4g°, φ %.4g°", θ, φ) *
            (isempty(use) ? "" : "; " * use)
 end
 # An assembly's line under its name: its members, where its frame is, the beams aimed in it.
@@ -523,7 +571,7 @@ function _assembly_info(sess, p)
     what = join(filter(!isempty, [nk == 1 ? "1 part" : "$nk parts",
                                   na == 0 ? "" : na == 1 ? "1 assembly" : "$na assemblies",
                                   nb == 0 ? "" : nb == 1 ? "1 beam aims in it" : "$nb beams aim in it"]), ", ")
-    return what * @sprintf(", origin (%.4g, %.4g, %.4g) mm", F.origin...)
+    return what * ", origin " * Controllers.point_text(F.origin)
 end
 # The model tree's assembly commands. New assembly: of the selected parts and assemblies
 # (an empty one with none), selected and open.
@@ -821,28 +869,30 @@ function br_sweep_part()
         request_tab("sweep")
     end
 end
-# The selected part's role in the analyses (index into `roleLabels`); a refused role
-# shows the current role of the part again.
+# Set the role in the analyses (an index into `roleLabels`) of every selected part as a
+# single undoable edit, and keep the selection. A rejected role shows the parts' current
+# role again, and the status line gives the reason.
 function br_part_role(index)
     _with_shell() do sh
         idx = _selected_parts(sh)
         isempty(idx) && return
         ts = sh.sess.target
         role = PART_ROLES[Int(index)+1]
-        name = ts.parts[][idx[1]].name
-        # A CAD capsule's sphere may be fitted on a worker first. Once the role is set,
-        # select the part with the role.
+        old = ts.parts[]
+        names = [old[i].name for i in idx]
+        _set!(sh, "partIncludeError", "")
+        # A CAD capsule's sphere may be fitted on a worker first, and the status line
+        # reports the change after the role is set.
         done = function ()
-            o = observed_name(ts)
-            i = role === :observed && o !== nothing ? part_index(ts, o) : nothing
-            p = i === nothing ? ts.parts[][something(part_index(ts, name), idx[1])] : ts.parts[][i]
-            select!(sh.sess.view, "part:" * String(p.name))
-            sh.sess.status[] = "$(p.name): " * lowercase(PART_ROLE_LABELS[part_role(p)])
+            sh.sess.status[] = Controllers._role_change_text(ts, old, names, PART_ROLE_LABELS[role])
             _mark!(sh.dirty)
         end
-        if set_part_role!(ts, idx[1], role; done)
-            name in ts.fitting[] && (sh.sess.status[] = "$name: fitting the capsule's sphere…")
+        ok = length(idx) == 1 ? set_part_role!(ts, idx[1], role; done) :
+             set_part_roles!(ts, idx, role) && (done(); true)
+        if ok
+            length(idx) == 1 && names[1] in ts.fitting[] && (sh.sess.status[] = "$(names[1]): fitting the capsule's sphere…")
         else
+            sh.sess.status[] = user_error(ts.error[])
             delete!(sh.shown, "partRole")
         end
     end
@@ -854,8 +904,9 @@ function br_piece_role(index)
         name = selected_component(sh.sess)
         name === nothing && return
         role = PIECE_ROLES[Int(index)+1]
+        old = sh.sess.target.parts[]
         if set_piece_role!(sh.sess.target, name, role)
-            sh.sess.status[] = "$name: " * lowercase(PIECE_ROLE_LABELS[role])
+            sh.sess.status[] = Controllers._role_change_text(sh.sess.target, old, [name], PIECE_ROLE_LABELS[role])
             _mark!(sh.dirty)
         else
             sh.sess.status[] = uppercasefirst(sh.sess.target.error[])
@@ -920,19 +971,26 @@ function br_add_frame()
 end
 function br_add_port_frame(index)
     _with_shell() do sh
-        sess = sh.sess
-        ports = port_choices(sess.beams)
+        ports = port_choices(sh.sess.beams)
         k = Int(index) + 1
-        1 <= k <= length(ports) || return
-        q = ports[k]
-        add_port_frame!(sess.target, q.name, q.theta, q.phi) || return
-        p = sess.target.parts[][end]
-        "frames" in sess.view.expanded[] || toggle_expanded!(sess.view, "frames")
-        select!(sess.view, part_node_id(p))
-        sess.status[] = @sprintf("Added port frame %s: z toward port %s (θ %.4g°, φ %.4g°), origin at TCC",
-                                 p.name, q.name, q.theta, q.phi)
+        1 <= k <= length(ports) && _add_port_frame!(sh, ports[k])
     end
 end
+# A port frame on the port called `name` (`find_port`): a diagnostic port, a quad, or a
+# beam port of the session's facility.
+br_add_named_port_frame(name) = _with_shell(sh -> _add_port_frame!(sh, find_port(sh.sess.beams, String(name))))
+function _add_port_frame!(sh, q)
+    sess = sh.sess
+    add_port_frame!(sess.target, q.name, q.theta, q.phi) || return
+    p = sess.target.parts[][end]
+    "frames" in sess.view.expanded[] || toggle_expanded!(sess.view, "frames")
+    select!(sess.view, part_node_id(p))
+    sess.status[] = "Added port frame $(p.name): z toward port $(q.name) ($(_port_status_text(q))), origin at TCC"
+end
+_port_angles_text(q) = @sprintf("θ %g°, φ %g°", q.theta, q.phi)
+# The angles of port `q`, after its label when users know the port by another name, such
+# as "TANDM 90-124; θ 90°, φ 123.75°" for P90-123.
+_port_status_text(q) = hasproperty(q, :alias) && !isempty(q.alias) ? q.label * "; " * _port_angles_text(q) : _port_angles_text(q)
 # Draw the frame axes for node `id`, a user frame, or for the selection when `id` is "".
 function br_set_triad(id, on)
     _with_shell() do sh
@@ -1033,25 +1091,92 @@ function br_remove_selected()
     end
 end
 # Beams
-br_load_preset(name) = _with_shell(sh -> load_preset!(sh.sess, _sym(name)))
+# Load a preset. Loading one over imported beams replaces them as a single undoable edit,
+# and the status line reports the replacement.
+function br_load_preset(name)
+    _with_shell() do sh
+        sess, p = sh.sess, _sym(name)
+        n, imported = length(sess.beams.beams[]), sess.beams.preset[] === :custom
+        load_preset!(sess, p)
+        label = get(PRESET_LABELS, p, String(p))
+        sess.status[] = imported && n > 0 ? "Replaced the $n imported beams with $label; undo restores them" :
+                        "Loaded $label"
+    end
+end
 br_set_grouping(by) = _with_shell(sh -> set_grouping!(sh.sess.beams, _sym(by)))
+
+# These labels identify the edited beam field in status lines.
+const _EDIT_LABELS = Dict(:z => "aim z", :r => "aim r", :phi => "tangential offset", :defocus => "defocus",
+                          :power => "power", :aim_x => "aim point x", :aim_y => "aim point y",
+                          :aim_z => "aim point z")
+
+# Return the status line for an edit that set `field` of the units `uv` (`unit_values`,
+# read before the edit) to `text`. `place` is the units' group, such as " in group
+# outer44", or "". For several units, the line contains their number and, when their
+# values differed, the previous range.
+function _beam_edit_status(field::Symbol, text, uv, place::AbstractString)
+    v = tryparse(Float64, strip(string(text)))
+    v === nothing && return ""
+    unit = field === :power ? (uv.unit === :quad ? " TW per quad" : " TW per beam") : " mm"
+    new = _beam_text(field, v) * unit
+    n = length(uv.names)
+    n == 1 && return "Set $(_EDIT_LABELS[field]) of $(uv.names[1]) to $new"
+    s = "Set $(_EDIT_LABELS[field]) of $n $(uv.unit)s$place to $new"
+    vals = getfield(uv, field)
+    isempty(_spread_tip(field, vals, uv.unit)) && return s
+    lo, hi = extrema(vals)
+    return s * " (previously $(_beam_text(field, lo)) to $(_beam_text(field, hi))$unit)"
+end
+
 function br_edit_beam(row, field, text)
     _with_shell() do sh
-        k = round(Int, row)
+        k, f = round(Int, row), _sym(field)
+        bt = sh.sess.beams
+        rows = beam_rows(bt)
+        uv = 1 <= k <= length(rows) ? Controllers.unit_values(bt, rows[k].members; mirror = rows[k].mirrored) : nothing
+        before = bt.beams[]
         # A rejected edit leaves the beams unchanged, so re-send the row for the field
         # to show the unchanged value again.
-        edit_beams!(sh.sess.beams, k, _sym(field), string(text)) ||
-            _resend_row!(sh, :beamModel, k)
+        edit_beams!(bt, k, f, string(text)) || return _resend_row!(sh, :beamModel, k)
+        (uv === nothing || bt.beams[] === before) && return
+        place = bt.by[] === :group ? " in group " * rows[k].key : ""
+        sh.sess.status[] = _beam_edit_status(f, text, uv, place)
     end
 end
 br_set_beam_on(row, on) = _with_shell(sh -> set_enabled!(sh.sess.beams, round(Int, row), Bool(on)))
 # Edit all selected beams together: a group, quad, beam, or Ctrl-selected set.
 function br_edit_node(field, text)
     _with_shell() do sh
-        idx = selected_beams(sh.sess)
+        sess = sh.sess
+        bt = sess.beams
+        idx = selected_beams(sess)
         isempty(idx) && return
-        edit_beam_set!(sh.sess.beams, idx, _sym(field), string(text)) ||
-            (delete!(sh.shown, "bn_" * String(field)))       # re-send the kept value
+        f = _sym(field)
+        uv = Controllers.unit_values(bt, idx; mirror = beam_set_values(bt, idx).mirrored)
+        before = bt.beams[]
+        edit_beam_set!(bt, idx, f, string(text)) ||
+            return delete!(sh.shown, "bn_" * String(field))       # re-send the kept value
+        bt.beams[] === before && return
+        ids = selected_ids(sess.view)
+        kind, key = selection_kind(sess.view.selection[])
+        place = length(ids) == 1 && kind === :group ? " in group " * key : ""
+        sess.status[] = _beam_edit_status(f, text, uv, place)
+    end
+end
+
+# Draw the 3ω light of the beams under the nodes that a tree command on `id` acts on, and
+# hide it for every other beam, as a single undoable edit. On the "beams" node, the
+# command draws every beam. Drawing never changes a calculation.
+function br_show_only_beams(id)
+    _with_shell() do sh
+        sess = sh.sess
+        idx = _command_beams(sh, id)
+        isempty(idx) && return
+        bs = sess.beams.beams[]
+        Controllers.show_only_beams!(sess.view, [b.name for b in bs], [bs[i].name for i in idx])
+        n, m = length(idx), length(bs) - length(idx)
+        sess.status[] = m == 0 ? "Drawing all $n beams" :
+                        "Drawing $(Controllers.counted(n, "beam")) and hiding the other $m; the calculations are unchanged"
     end
 end
 function br_set_cluster(name)
@@ -1250,11 +1375,13 @@ function br_part_film(on)
     _with_shell() do sh
         dr = sh.sess.drive
         f = copy(dr.films[])
-        for i in _selected_parts(sh)
-            n = sh.sess.target.parts[][i].name
-            Bool(on) ? push!(f, n) : delete!(f, n)
-        end
+        names = [sh.sess.target.parts[][i].name for i in _selected_parts(sh)]
+        changed = filter(n -> (n in f) != Bool(on), names)
+        isempty(changed) && return
+        current = Controllers._drive_current(sh.sess)
+        Bool(on) ? union!(f, changed) : setdiff!(f, changed)
         set_cavity!(dr, dr.cavity[]; films = f)
+        sh.sess.status[] = _part_edit_text(sh.sess, changed, _PART_FLAG_TEXT[:film][Bool(on) ? 1 : 2], current)
     end
 end
 # Include the selected parts in a group of calculations, or exclude them from it. `which`
@@ -1264,7 +1391,15 @@ function br_part_include(which, on)
     _with_shell() do sh
         ts = sh.sess.target
         names = [ts.parts[][i].name for i in _selected_parts(sh) if !Controllers._no_geometry(ts.parts[][i])]
-        isempty(names) || set_part_included!(sh.sess, names, _sym(which), Bool(on))
+        isempty(names) && return
+        if set_part_included!(sh.sess, names, _sym(which), Bool(on))
+            _set!(sh, "partIncludeError", "")
+        else
+            # The page shows a rejected change beside the check boxes, not at its bottom.
+            _set!(sh, "partIncludeError", user_error(ts.error[]))
+            sh.shown["_includeErrorAt"] = copy(selected_ids(sh.sess.view))
+            ts.error[] = ""
+        end
     end
 end
 br_beam_model(model) = _with_shell(sh -> set_beam_model!(sh.sess.drive, _sym(model)))
@@ -1300,9 +1435,12 @@ br_set_spot_radius(text) = _with_shell(sh -> (sh.sess.drive.spot_radius[] =
                                                   Controllers._parse_number(string(text), "the spot radius"; positive = true)))
 function br_import_visrad_workspace(url)
     _with_shell() do sh
-        # read and meshed on a worker (seconds for CAD); the design changes when it is ready
+        # The workspace is read and meshed on a worker (seconds for CAD), and the design
+        # changes when it is ready. The imported design replaces the saved session's design,
+        # so it has no session file until it is saved, and Save session prompts for one.
         import_visrad_workspace!(sh.sess, _url_to_path(String(url));
-                                 done = () -> (select!(sh.sess.view, "target"); view_command!(sh.view, :fit_target)))
+                                 done = () -> (sh.session_path = ""; select!(sh.sess.view, "target");
+                                               view_command!(sh.view, :fit_target)))
     end
 end
 br_export_visrad_workspace(url) = _with_shell(sh -> export_visrad_workspace(sh.sess, _url_to_path(String(url))))
@@ -1424,7 +1562,11 @@ br_rv_quality(q) = _with_shell(sh -> (q = _sym(q); haskey(REVIEW_QUALITY, q) &&
                                                    Controllers._assign!(sh.sess.review.quality, q)))
 br_rv_start() = br_run_task("clearance")
 br_rv_cancel() = _with_shell(sh -> cancel_clearance!(sh.sess))
-br_rv_export(url) = _with_shell(sh -> export_clearance(sh.sess.review, _url_to_path(String(url))))
+# The exports of the check reports also report the written file in the status line.
+br_rv_export(url) = _with_shell() do sh
+    path = export_clearance(sh.sess.review, _url_to_path(String(url)))
+    sh.sess.status[] = "Wrote the clearance report to " * basename(path)
+end
 # Sweep
 br_sw_subject(i) = _with_shell(sh -> set_sweep!(sh.sess.sweep; subject = sweep_subjects(sh.sess)[Int(i)+1]))
 br_sw_frame(i) = _with_shell(sh -> set_sweep!(sh.sess.sweep; frame = _move_frame_choices(sh.sess)[Int(i)+1]))
@@ -1487,11 +1629,40 @@ br_tl_hide_curved(on) = _with_shell(sh -> set_disposition_filter!(sh.sess.talis;
 br_tl_focus(i) = _with_shell(sh -> (tl = sh.sess.talis; f = tl.focus[];
                                     f !== nothing && f.index == Int(i) + 1 ? clear_talis_focus!(tl) :
                                     focus_talis_row!(tl, Int(i) + 1)))
+# Select in the model tree and the 3D view the beams (`what` is "beams") or the component
+# ("component") of row `i` (from 0) of the TaLIS findings or of the clearance groups.
+br_tl_select(i, what) = _with_shell(sh -> _select_group!(sh, get(sh.shown, "_talisFindings", ()), Int(i), String(what)))
+br_rv_select(i, what) = _with_shell(sh -> _select_group!(sh, get(sh.shown, "_clearGroups", ()), Int(i), String(what)))
+function _select_group!(sh, refs, i::Int, what::String)
+    checkbounds(Bool, refs, i + 1) || return
+    ref = refs[i+1]
+    sess = sh.sess
+    if what == "beams"
+        bs = sess.beams.beams[]
+        ids = String[]
+        for name in unique(ref.beams)
+            k = findfirst(b -> b.name == name, bs)
+            k === nothing && continue
+            id = picked_beam_id(sess, k)
+            id in ids || push!(ids, id)
+        end
+        isempty(ids) && return
+        select!(sess.view, ids[1])
+        sess.view.extra[] = ids[2:end]
+        sess.status[] = "Selected " * Controllers.counted(length(unique(ref.beams)), "beam")
+    elseif ref.component !== nothing
+        select!(sess.view, component_id(sess.target, ref.component))
+    end
+    return
+end
 br_tl_pinch(on) = _with_shell(sh -> set_talis_pinch!(sh.sess.talis, Bool(on)))
 br_tl_view(kind) = _with_shell(sh -> talis_view!(sh.sess, _sym(kind)))
 br_tl_start() = br_run_task("talis")
 br_tl_cancel() = _with_shell(sh -> cancel_talis!(sh.sess))
-br_tl_export(url) = _with_shell(sh -> export_talis(sh.sess.talis, _url_to_path(String(url))))
+br_tl_export(url) = _with_shell() do sh
+    path = export_talis(sh.sess.talis, _url_to_path(String(url)))
+    sh.sess.status[] = "Wrote the TaLIS report to " * basename(path)
+end
 # File ▸ Export writes the 1ω review report as `briareus review-1w` does: an HTML page, a
 # CSV table, and one SVG slice per approach.
 function br_tl_review(url)
@@ -1660,13 +1831,63 @@ _show_scene!(sh) = sh.sess.drive.side[] || set_view!(sh.sess.drive, :scene)
 br_standard_view(name) = _with_shell(sh -> (_show_scene!(sh); view_command!(sh.view, :standard_view, _sym(name))))
 br_fit_all() = _with_shell(sh -> view_command!(sh.view, :fit_all))
 br_fit_selection() = _with_shell(sh -> view_command!(sh.view, :fit_selection))
+# Start or end the 3D view's measure tool. The tool's state is stored in the view and not
+# in the session, so the command makes no undo step.
+function br_measure(on)
+    _with_shell() do sh
+        view_command!(sh.view, :measure, Bool(on))
+        Bool(on) && (sh.sess.status[] = "Measure distance: click two points; hold Ctrl to place a point without snapping")
+    end
+end
+# Compute the distance between the two selected parts, for parts too large to measure when
+# the selection changes (`PAIR_AUTO_TRIANGLES`).
+function br_measure_parts()
+    _with_shell() do sh
+        pair = selected_part_pair(sh.sess)
+        pair === nothing && return
+        part_distance(sh.sess, pair...; force = true)
+        view_command!(sh.view, :measure_parts)
+    end
+end
+# The view from a port at angles θ, φ, or from the port called `theta` when `phi` is empty
+# (`find_port`).
 function br_look_from_port(theta, phi)
     _with_shell() do sh
-        θ, φ = _parse(theta, "the polar angle θ"), _parse(phi, "the azimuth φ")
+        if isempty(strip(string(phi)))
+            q = find_port(sh.sess.beams, string(theta))
+            θ, φ = q.theta, q.phi
+            status = "Looking from port $(q.name) ($(_port_status_text(q)))"
+        else
+            θ, φ = _parse(theta, "the polar angle θ"), _parse(phi, "the azimuth φ")
+            status = @sprintf("Looking from the port at θ = %g°, φ = %g°", θ, φ)
+        end
         _show_scene!(sh)
         view_command!(sh.view, :look_from_port, θ, φ)
-        sh.sess.status[] = @sprintf("Looking from the port at θ = %g°, φ = %g°", θ, φ)
+        sh.sess.status[] = status
     end
+end
+# The named ports for the Look from menu, the port lists, and the command palette: the
+# diagnostic ports of the session's facility, after the beam ports when `which` is "all".
+# Each port is a dictionary with its table `name`, the manipulator `role` or "", the other
+# name `alias` (such as "P90-124") or "", the menu `label` of a port with a role (such as
+# "DIM 90-78" or "TANDM 90-124") or "", the angles as `detail`, and the port `kind`.
+function br_port_list(which)
+    sh = current_presenter()
+    sh === nothing && return Dict{String,Any}[]
+    bt = sh.sess.beams
+    entry(q, role, alias, label, kind) = Dict{String,Any}("name" => q.name, "role" => role, "alias" => alias, "label" => label,
+                                                          "detail" => _port_angles_text(q), "kind" => kind)
+    out = [entry(q, q.role, q.alias, q.label, "Diagnostic port") for q in facility_ports(bt)]
+    String(which) == "all" && prepend!(out, [entry(q, "", "", "", "Beam port") for q in port_choices(bt)])
+    return out
+end
+# The port called `text` (`find_port`) as its name and angles, for the cut panel's line of
+# sight; three empty strings, with the reason in the status line, for an unknown name.
+function br_find_port(text)
+    found = Ref(["", "", ""])
+    _with_shell(sh -> (q = find_port(sh.sess.beams, String(text));
+                       found[] = [q.name, @sprintf("%g", q.theta), @sprintf("%g", q.phi)]), _DIRTY_OBSERVED)
+    return found[]
 end
 # The diagnostics the view can look from, as "id<TAB>name" (the dialog's list).
 function br_diagnostic_sights()
@@ -1701,38 +1922,60 @@ function br_look_from_diagnostic(id)
         sess.status[] = v.text * "; " * (im.field === :visible ? seen : "image of the " * lowercasefirst(replace(im.label, r" \([^)]*\)$" => "")) * ", " * seen)
     end
 end
-# The guided preparation of a CAD target (Target ▸ Prepare CAD target): the text of step
-# `step` (0, the STL parts and their pieces; 1, the suggested roles; 2, the curvature
-# fits of the parts with a role), and its action (split every part of several pieces;
-# detect again; assign the suggested roles), which returns the new text of the step.
+# Return step `step` of the guided preparation of a CAD target (Target ▸ Prepare CAD
+# target) as a dictionary with a `text` entry and a `rows` entry. Step 0 lists the CAD mesh
+# parts and their pieces, step 1 lists the cavities and gives one row per part with the
+# suggested role, and step 2 lists the curvature fits of the parts with a role. Each row
+# of step 1 has the part's `name`, its model-tree `id`, the shape `kind`, the suggested
+# `role` and the `current` role (indices into `roleLabels`), whether it is `checked`, and
+# a one-line `tip`.
 function br_cad_prep(step)
+    # A reply has the step's text, the role rows of step 1, and the part list of steps 0
+    # and 2, whose items select their part.
+    reply(text, rows = Dict{String,Any}[], items = Dict{String,Any}[]) =
+        Dict{String,Any}("text" => text, "rows" => rows, "items" => items)
+    item(ts, name, detail) = (i = part_index(ts, Symbol(name));
+                              Dict{String,Any}("name" => String(name), "detail" => detail,
+                                               "id" => i === nothing ? "" : part_node_id(ts.parts[][i])))
     sh = current_presenter()
-    sh === nothing && return ""
+    sh === nothing && return reply("")
     sess = sh.sess
     k = Int(step)
     try
         if k == 0
             rows = cad_prep_rows(sess.target)
-            isempty(rows) && return "No STL part yet. Choose Insert ▸ Mesh from STL file… to add one."
-            return join((@sprintf("%-24s %-24s %7d facets  %s", r.name, r.file, r.facets,
-                                  Controllers.counted(r.pieces, "piece")) for r in rows), "\n")
+            isempty(rows) && return reply("No CAD mesh parts loaded. Choose Insert ▸ Mesh from STL file… or " *
+                                          "File ▸ Import VisRad workspace… to add one.")
+            detail(r) = r.file * ", " * Controllers.counted(r.facets, "facet") * ", " *
+                        (r.source === :visrad ? "VisRad object" : Controllers.counted(r.pieces, "piece"))
+            return reply("", Dict{String,Any}[], [item(sess.target, r.name, detail(r)) for r in rows])
         elseif k == 1
-            return suggest_cad_roles(sess).text
+            s = suggest_cad_roles(sess)
+            index(r) = findfirst(==(r), PART_ROLES) - 1
+            rows = [Dict{String,Any}("name" => String(r.name), "id" => part_node_id(sess.target.parts[][r.index]),
+                                     "kind" => r.kind === :leh ? "LEH edge" : String(r.kind),
+                                     "role" => index(r.role), "current" => index(r.current),
+                                     "checked" => r.checked, "tip" => r.tip) for r in s.rows]
+            return reply(s.text, rows)
         else
             pv = curvature_preview(sess)
-            isempty(pv) && return "No part has a role yet. Click Assign suggested roles."
+            isempty(pv) && return reply("No parts have assigned roles yet. Assign roles in step 2.")
             role(n) = (i = part_index(sess.target, n); i === nothing ? "" : String(part_role(sess.target.parts[][i])))
-            return join((@sprintf("%-20s %-9s cylinders %d, cones %d, spheres %d, tori %d, %.0f%% flat", r.part,
-                                  role(r.part), r.cylinders, r.cones, r.spheres, r.tori, 100 * r.flat) for r in pv), "\n")
+            fits(r) = @sprintf("%s: cylinders %d, cones %d, spheres %d, tori %d, %.0f%% flat", role(r.part),
+                               r.cylinders, r.cones, r.spheres, r.tori, 100 * r.flat)
+            return reply("", Dict{String,Any}[], [item(sess.target, r.part, fits(r)) for r in pv])
         end
     catch err
         err isa ArgumentError || rethrow()
-        return "Not available: " * Controllers._errmsg(err)
+        return reply("Not available: " * Controllers._errmsg(err))
     end
 end
+# Run the action of step `step` of the CAD preparation and return the step again
+# (`br_cad_prep`). Step 0 splits every STL part of several pieces, and step 1 detects the
+# roles again.
 function br_cad_prep_act(step)
     sh = current_presenter()
-    sh === nothing && return ""
+    sh === nothing && return br_cad_prep(step)
     sess = sh.sess
     k = Int(step)
     if k == 0
@@ -1740,14 +1983,60 @@ function br_cad_prep_act(step)
         for r in reverse(cad_prep_rows(sess.target))          # from the last, so the indices hold
             r.pieces > 1 || continue
             split_cad_part!(sess.target, r.index) ? (n += 1) :
-                (sess.status[] = "Not split: " * sess.target.error[])
+                (sess.status[] = "Could not split part: " * sess.target.error[])
         end
         n > 0 && (sess.status[] = "Split " * Controllers.counted(n, "STL part") * " into pieces")
-    elseif k == 2
-        failed = apply_cad_roles!(sess)
-        sess.status[] = isempty(failed) ? "Assigned the suggested roles" : "Roles not assigned: " * join(failed, "; ")
+        _mark!(sh.dirty)
     end
     return br_cad_prep(k)
+end
+# Give the parts `names` the roles `roles` (indices into `roleLabels`) as a single undoable
+# edit, and return step 1 of the CAD preparation again (`br_cad_prep`).
+function br_cad_assign(names, roles)
+    sh = current_presenter()
+    sh === nothing && return br_cad_prep(1)
+    sess = sh.sess
+    rows = [(; name = _sym(n), role = PART_ROLES[Int(r)+1]) for (n, r) in zip(names, roles)]
+    if !isempty(rows)
+        ts = sess.target
+        old = ts.parts[]
+        failed = apply_cad_roles!(sess, rows)
+        # Several observed rows produce a single failure line for all of them.
+        nobs = count(x -> x.role === :observed, rows)
+        skipped = nobs > 1 ? nobs + length(failed) - 1 : length(failed)
+        n = length(rows) - skipped
+        base = (n == 0 ? "No roles assigned" :
+                "Assigned " * (n == 1 ? "role to 1 part" : "roles to $n parts")) *
+               join(("; " * f for f in failed))
+        # A CAD part given the observed role is replaced by a fitted sphere in the
+        # calculations, and the line reports the sphere once it is fitted (on a worker in
+        # a window).
+        obs = [x.name for x in rows if x.role === :observed && part_index(ts, x.name) !== nothing]
+        sphere() = base * _sphere_note(ts, old, obs)
+        if any(in(ts.fitting[]), obs)
+            sess.status[] = base * "; fitting capsule sphere…"
+            handle = Ref{Any}(nothing)
+            handle[] = on(ts.fitting) do f
+                any(in(f), obs) && return
+                Controllers.Observables.off(handle[])
+                sess.status[] = sphere()
+            end
+        else
+            sess.status[] = sphere()
+        end
+        _mark!(sh.dirty)
+    end
+    return br_cad_prep(1)
+end
+# Return the role-change notes (`Controllers._role_change_text`) for the parts `obs` given
+# the observed role since the part list `old`. The notes report the sphere that replaces
+# a CAD part's surface and a part that lost the observed role. The first phrase of the
+# line, with the parts and the role, is omitted. Each note starts with "; ", and the text
+# is empty without notes.
+function _sphere_note(ts, old, obs)
+    isempty(obs) && return ""
+    notes = split(Controllers._role_change_text(ts, old, obs, PART_ROLE_LABELS[:observed]), "; ")[2:end]
+    return join(("; " * n for n in notes))
 end
 # Compare the design with a saved design or VisRad workspace (File ▸ Compare with design):
 # the parts that differ as ghosts and the aim shifts in the 3D view, and the counts in the
@@ -1782,7 +2071,7 @@ begin
     @commands br_select_range br_node_menu br_node_show br_node_include
     @commands br_undo br_redo br_open_session br_save_session br_reload_cad_sources br_keep_cad_copies
     @commands br_relink_part br_part_from_source
-    @commands br_diagnostic_sights br_palette_rows br_look_from_diagnostic br_clear_sight br_cad_prep br_cad_prep_act br_compare_design br_clear_comparison
+    @commands br_diagnostic_sights br_palette_rows br_look_from_diagnostic br_clear_sight br_cad_prep br_cad_prep_act br_cad_assign br_compare_design br_clear_comparison
     @commands br_set_cluster br_rename_cluster br_split_quads br_merge_quads br_window_round
     @commands br_set_facility br_aim_frame br_aim_at_frame
     @commands br_new_target br_set_resolution br_edit_mesh
@@ -1797,7 +2086,7 @@ begin
     @commands br_part_role br_piece_role br_active_foil br_drive_cavity br_export_stl br_export_script br_cavity br_cavity_point br_part_film br_part_include
     @commands br_remove_selected br_docs_url
     @commands br_new_assembly br_move_into_assembly br_ungroup_assembly br_rename_node
-    @commands br_add_frame br_add_port_frame br_set_triad br_tf_set br_tf_open br_tf_create br_open_transform
+    @commands br_add_frame br_add_port_frame br_add_named_port_frame br_set_triad br_tf_set br_tf_open br_tf_create br_open_transform
     @commands br_sort_beams
     @commands br_load_preset br_set_grouping br_edit_beam br_set_beam_on br_edit_node
     @commands br_import_beams br_export_beams br_import_sst br_import_summary br_export_sst
@@ -1813,14 +2102,16 @@ begin
     @commands br_rv_role br_rv_edit br_rv_wings br_rv_quality br_rv_start br_rv_cancel br_cm_show br_cm_radius br_roe_pick br_roe_clear br_cm_surface br_cm_shadows br_cm_edit
     @commands br_rv_export br_export_plot br_tl_role br_tl_edit br_tl_pivot br_tl_omega1 br_tl_start
     @commands br_tl_cancel br_tl_export br_tl_review br_cancel_all br_cancel_task br_tl_tight br_tl_hide_curved br_tl_focus br_tl_view br_tl_pinch
+    @commands br_tl_select br_rv_select
     @commands br_color_limits br_color_log
     @commands br_set_color br_beam_style br_beam_color br_roe_start br_beam_length br_set_cutaway br_show_off br_omega1_contour
     @commands br_cut_width br_cut_azimuth br_cut_toward_view br_cut_component
     @commands br_cut_kind br_cut_axis br_cut_range br_cut_plane br_cut_offset
     @commands br_cut_angles br_cut_normal br_cut_point br_cut_through_selected br_cut_line
     @commands br_cut_rotation br_open_cut_settings
-    @commands br_set_display br_beam_dot
+    @commands br_set_display br_show_all_parts br_beam_dot br_show_only_beams
     @commands br_standard_view br_fit_all br_fit_selection br_look_along_beam
-    @commands br_look_from_port br_port_angles
+    @commands br_measure br_measure_parts
+    @commands br_look_from_port br_port_angles br_port_list br_find_port
     @commands br_projection br_turntable
 end

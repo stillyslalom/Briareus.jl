@@ -199,6 +199,11 @@ end
     row = only(sh.rows[:busyModel])
     @test (row.id, row.label, row.progress, row.cancel) == ("drive", "Drive", "", true)
     @test row.started == s.drive.started[] && t0 <= row.started <= time()
+    # The status bar counts the elapsed time from the row's start time, so the pane text and
+    # the tree detail contain no time.
+    @test sh.shown["drivePending"] == "Computing the view factors…" && !haskey(sh.shown, "driveElapsed") &&
+          !haskey(sh.shown, "tlElapsed")
+    @test task_status(s, :drive) == (:busy, "Computing view factors…")
     # The cancel command discards the build: the worker's scenario does not arrive.
     P.with_presenter(() -> P.br_cancel_task("drive"), sh)
     @test !s.drive.building[] && s.drive.status[] == "Canceled"
@@ -211,6 +216,10 @@ end
     build_scenario!(s)
     drain_until(() -> s.drive.result[] !== nothing, q)
     @test s.drive.scenario[] !== nothing
+    # The drive of the starter needs no note, and the flux map has no reason to be empty.
+    P._refresh!(sh)
+    @test sh.shown["driveNotes"] == String[] && sh.shown["fluxMapEmpty"] == "" && sh.shown["driveBlocked"] == "" &&
+          sh.shown["driveSurfaceMean"] == "" && occursin("TW delivered at 3ω", sh.shown["delivered"])
     build_scenario!(s)
     P.with_presenter(P.br_cancel_all, sh)
     @test !s.drive.building[] && s.drive.status[] == "Canceled"
@@ -225,6 +234,14 @@ end
     s.drive.retune_running[] = false
     P._refresh!(sh)
     @test isempty(sh.rows[:busyModel])
+    # The Drive pane and the status bar also show a drive evaluation.
+    s.drive.evaluating[] = true
+    P._refresh!(sh)
+    @test only(sh.rows[:busyModel]).label == "Drive evaluation" &&
+          sh.shown["drivePending"] == "Evaluating the drive for the changed beams…"
+    s.drive.evaluating[] = false
+    P._refresh!(sh)
+    @test isempty(sh.rows[:busyModel]) && sh.shown["drivePending"] == ""
     # The command reports an unknown calculation, and one that cannot be canceled, as errors.
     @test_logs (:error,) match_mode = :any P.with_presenter(() -> P.br_cancel_task("retune"), sh)
 end
@@ -260,7 +277,7 @@ end
     # Two parts of one kind: a field with different values is empty and marked, and the
     # other fields show the shared value.
     cmd(() -> P.br_select_add("part:rectangle_2"))
-    @test shown("partMixed") == ["x"] && (field("x").value, field("x").placeholder) == ("", "—")
+    @test shown("partMixed") == ["x"] && (field("x").value, field("x").placeholder) == ("", "mixed")
     @test (field("y").value, field("y").placeholder) == ("0", "") && shown("partKind") == "Rectangle"
     # The pane's title is the selection size, and the first line sums the two parts.
     @test shown("selTitle") == "2 parts" && shown("partSummary") == "$(2n) elements, 2 mm²" && !shown("partHohlraum")
@@ -309,10 +326,16 @@ end
     cmd(() -> P.br_select("part:hohlraum"))
     @test shown("partKind") == "Hohlraum" && shown("partHohlraum") && isempty(shown("partMixed")) &&
           shown("selTitle") == "hohlraum"
-    # A hohlraum needs the drive, so the page shows the refused request as its error.
+    # A hohlraum needs the drive, so the page shows the rejected request beside the check
+    # boxes instead of at its bottom, and the status line repeats it.
     cmd(() -> P.br_part_include("drive", false))
-    @test shown("targetError") == "A hohlraum or a part with a role needs the laser and x-ray drive, so it cannot be in the checks only." &&
+    refusal = "The hohlraum part hohlraum cannot be in the clearance and TaLIS checks without the laser and " *
+              "x-ray drive. Exclude it from the checks before the drive."
+    @test shown("partIncludeError") == refusal && s.status[] == refusal && shown("targetError") == "" &&
           shown("partInDrive") && shown("partInChecks")
+    # A change of the selection clears the message.
+    cmd(() -> P.br_select("part:sphere_1"))
+    @test shown("partIncludeError") == ""
 
     # An imported mesh with the element size 0 has an empty box, and the placeholder is
     # the square root of the mean element area of the built mesh.
@@ -334,6 +357,142 @@ end
     end
 end
 
+@testset "presenter: roles of several selected parts, and undo text (no window)" begin
+    P = BriareusGUI
+    s = DesignSession(resolution = :coarse)
+    sh = P.Presenter(s)
+    cmd(f) = (P.with_presenter(f, sh); P._refresh!(sh); record!(s))
+    shown(k) = sh.shown[k]
+    ts = s.target
+    role(n) = part_role(ts.parts[][part_index(ts, n)])
+    index(r) = findfirst(==(r), PART_ROLES) - 1
+    three = (:rectangle_1, :rectangle_2, :sphere_1)
+    cmd(() -> P.br_add_part("rectangle"))
+    cmd(() -> P.br_add_part("rectangle"))
+    cmd(() -> P.br_add_part("sphere"))
+    cmd(() -> P.br_select("part:rectangle_1"))
+    cmd(() -> P.br_select_add("part:rectangle_2"))
+    cmd(() -> P.br_select_add("part:sphere_1"))
+    ids = selected_ids(s.view)
+    # The Role list offers every role except Observed, which one part at a time has.
+    @test shown("partRoleAllowed") == [r !== :observed for r in PART_ROLES]
+    # A role applies to every selected part as a single undoable edit, and the selection stays.
+    cmd(() -> P.br_part_role(index(:wall)))
+    @test all(n -> role(n) === :wall, three) && selected_ids(s.view) == ids &&
+          s.status[] == "rectangle_1, rectangle_2, and sphere_1: wall (re-emitting cavity surface)"
+    # The model tree shows each part's role.
+    detail(n) = only(r.detail for r in model_tree(s; all_rows = true) if r.id == "part:$n")
+    @test all(n -> detail(n) == "wall", three)
+    @test undo!(s) && all(n -> role(n) === :none, three) && s.status[] == "Undid a change to the parts"
+    @test all(n -> detail(n) == "", three)
+    @test redo!(s) && all(n -> role(n) === :wall, three) && s.status[] == "Redid a change to the parts"
+    # Different roles show the mixed placeholder.
+    cmd(() -> P.br_select("part:rectangle_1"))
+    cmd(() -> P.br_part_role(index(:foil)))
+    @test shown("partRoleAllowed") == fill(true, length(PART_ROLES))
+    foreach(id -> cmd(() -> P.br_select_add(id)), ids[2:end])
+    @test "partRole" in shown("partMixed")
+    # Observed is rejected for several parts, and so is a role that one part cannot take.
+    cmd(() -> P.br_part_role(index(:observed)))
+    @test role(:rectangle_1) === :foil && role(:sphere_1) === :wall && startswith(s.status[], "Only one part can be observed")
+    cmd(() -> P.br_part_role(index(:foil)))
+    @test role(:sphere_1) === :wall && role(:rectangle_2) === :wall &&
+          s.status[] == "No role changed, since sphere_1 cannot take the role: the backlighter foil is a rectangle, disk, cylinder, or mesh."
+    # The status line reports the part that loses the observed role.
+    cmd(() -> P.br_select("part:sphere_1"))
+    cmd(() -> P.br_part_role(index(:observed)))
+    @test observed_name(ts) === :sphere_1 &&
+          s.status[] == "sphere_1: observed (x-ray drive on a capsule or face); capsule lost the observed role"
+    @test detail(:sphere_1) == "observed" && detail(:capsule) == ""
+    # A view setting undone is reported as a view change.
+    cmd(() -> P.br_set_grouping("quad"))
+    # The Edit menu describes the step after the edit is recorded, as a window records
+    # each edit.
+    record!(s)
+    P._refresh!(sh)
+    @test sh.shown["undoLabel"] == "Undo view change (beam table rows)" && sh.shown["redoLabel"] == "Redo"
+    @test undo!(s) && s.status[] == "Undid a view change (beam table rows)"
+    record!(s)
+    P._refresh!(sh)
+    @test sh.shown["redoLabel"] == "Redo view change (beam table rows)"
+end
+
+@testset "presenter: the measured geometry of a part (no window)" begin
+    P = BriareusGUI
+    s = DesignSession(resolution = :coarse)
+    sh = P.Presenter(s)
+    cmd(f) = (P.with_presenter(f, sh); P._refresh!(sh))
+    geometry() = Dict(zip(sh.shown["partGeometryLabels"], sh.shown["partGeometryValues"]))
+    numbers(text, sep) = parse.(Float64, split(replace(chopsuffix(text, " mm"), "(" => "", ")" => "", "−" => "-"), sep))
+    # A disk: the bounding box of its built mesh in chamber coordinates, and the radius,
+    # center, and normal of its exact surface.
+    cmd(() -> P.br_add_part("disk"))
+    cmd(() -> P.br_edit_part("z", "5"))
+    cmd(() -> P.br_edit_part("r1", "2"))
+    c = only(c for c in s.target.target[].components if c.part === :disk_1)
+    lo = reduce((a, b) -> min.(a, b), c.mesh.vertices)
+    hi = reduce((a, b) -> max.(a, b), c.mesh.vertices)
+    g = geometry()
+    @test sh.shown["partGeometryLabels"] == ["Center (TCC)", "Size (x, y, z)", "Disk radius", "Disk center", "Disk normal"]
+    @test isapprox(numbers(g["Center (TCC)"], ", "), (lo + hi) / 2; atol = 1e-4) &&
+          isapprox(numbers(g["Size (x, y, z)"], " × "), hi - lo; atol = 1e-4)
+    # Positions and sizes print with three decimals in mm, as the hover readout does.
+    @test g["Disk radius"] == "2.000 mm" && g["Disk center"] == "(0.000, 0.000, 5.000) mm"
+    @test occursin(r"^\(−?\d+\.\d{3}, −?\d+\.\d{3}, −?\d+\.\d{3}\) mm$", g["Center (TCC)"]) &&
+          occursin(r"^\d+\.\d{3} × \d+\.\d{3} × \d+\.\d{3} mm$", g["Size (x, y, z)"])
+    @test isapprox(sum(abs2, numbers(g["Disk normal"], ", ")), 1; atol = 1e-3)
+    # A cylinder: its radius and its length along the axis.
+    cmd(() -> P.br_add_part("cylinder"))
+    p = s.target.parts[][part_index(s.target, :cylinder_1)]
+    g = geometry()
+    @test g["Cylinder radius"] == P._mm(p.values[:r1]) * " mm" && g["Cylinder length"] == P._mm(p.values[:length]) * " mm"
+    # Several selected parts have no Geometry section.
+    cmd(() -> P.br_select_add("part:disk_1"))
+    @test isempty(sh.shown["partGeometryLabels"]) && isempty(sh.shown["partGeometryValues"])
+end
+
+@testset "presenter: status lines for part edits that affect the drive (no window)" begin
+    P = BriareusGUI
+    s = DesignSession(resolution = :coarse)
+    sh = P.Presenter(s)
+    cmd(f) = (P.with_presenter(f, sh); P._refresh!(sh))
+    build_scenario!(s)
+    # The laser power table sums its small rows (parts, pieces, and outside faces) as
+    # surfaces.
+    rows = power_rows(s.drive.result[].evaluation; minor = 0.2)
+    @test count(r -> occursin(r"^\d+ surfaces < 20\.0%$", r.name), rows) == 1
+    cap = first(p.name for p in s.target.parts[] if p.kind === :sphere)
+    cmd(() -> P.br_select("part:$cap"))
+    # Without the drive's cavity, a film does not change the drive, so the status line
+    # reports only the part and the setting.
+    cmd(() -> P.br_part_film(true))
+    @test s.status[] == "$cap: translucent film, which the drive cavity excludes" && !drive_stale(s)
+    # A flag that rebuilds the target makes the drive out of date, and the status line
+    # reports that state.
+    cmd(() -> P.br_part_flag("inward", true))
+    @test s.status[] == "$cap: radiating side flipped (inside or back); the drive is out of date, so compute it again" &&
+          drive_stale(s)
+    # A field edit that changes the geometry of a computed drive reports the new value.
+    build_scenario!(s)
+    cmd(() -> P.br_edit_part("r1", "0.8"))
+    @test s.status[] == "$cap: Radius 0.8 mm; the drive is out of date, so compute it again"
+end
+
+@testset "presenter: titles and frames in the default design (no window)" begin
+    P = BriareusGUI
+    s = DesignSession(resolution = :coarse)
+    sh = P.Presenter(s)
+    cmd(f) = (P.with_presenter(f, sh); P._refresh!(sh))
+    # Each cone spans both hemispheres, and its beams aim in the frames of the entrance holes
+    # that face them. The Frame column shows those frames as "facing LEH".
+    cmd(() -> P.br_set_grouping("group"))
+    @test all(r -> r.frame == "hohlraum ▸ facing LEH" && startswith(r.frameTip, "Upper-hemisphere beams"),
+              sh.rows[:beamModel])
+    # A hohlraum piece's title uses the model tree's label, after the part's name.
+    cmd(() -> P.br_select(component_id(s.target, :hohlraum_cap_bottom)))
+    @test sh.shown["selTitle"] == "hohlraum ▸ Bottom cap"
+end
+
 @testset "presenter: a new target on another facility clears every previous result (no window)" begin
     P = BriareusGUI
     C = BriareusGUI.Controllers
@@ -344,8 +503,51 @@ end
     build_scenario!(s)
     set_color!(s, :laser)
     @test scene_layer(layers, :coloring).mode === :laser
+    s.status[] = "an older message"
     start_clearance!(s; spawn = false)
+    # The finished check and the exported report appear in the status line.
+    @test s.status[] == "Clearance check done: " * review_brief(s.review)
+    csv = joinpath(mktempdir(), "clearance.csv")
+    P.with_presenter(() -> P.br_rv_export(csv), sh)
+    @test isfile(csv) && s.status[] == "Wrote the clearance report to clearance.csv"
     start_talis!(s; spawn = false)
+    # The tabs list the results in groups. Every TaLIS check is under one finding row, a
+    # finding on several components is followed by one row per component, and every
+    # clearance row is under one component group.
+    P.tick!(sh)
+    frows, crows = sh.rows[:findingModel], sh.rows[:talisModel]
+    @test !isempty(frows) && all(r -> 0 <= r.finding < length(frows) && frows[r.finding+1].leaf, crows)
+    @test all(k -> !frows[k].leaf || frows[k].checks == count(r -> r.finding == k - 1, crows), eachindex(frows))
+    below(k) = (n = findnext(j -> frows[j].level == 0, eachindex(frows), k + 1);
+                (k+1):(something(n, length(frows) + 1)-1))
+    @test all(k -> frows[k].leaf ? isempty(below(k)) : sum(j -> frows[j].checks, below(k)) == frows[k].checks,
+              [k for k in eachindex(frows) if frows[k].level == 0])
+    @test sh.shown["tlBrief"] == talis_brief(s.talis) && allunique([r.key for r in frows])
+    grows, prows = sh.rows[:clearGroupModel], sh.rows[:clearModel]
+    @test sum(g -> g.pairs, grows) == length(prows) &&
+          all(r -> grows[r.group+1].status == r.status && grows[r.group+1].component == r.component, prows)
+    # A group that fails or needs review gives the threshold that set its status. The
+    # component rows of a 1ω management finding give the reflected share of the 1ω light.
+    @test [g.reason for g in grows] == [clearance_reason(s.review, f) for f in C.clearance_findings(s.review)]
+    @test all(g -> g.status == "pass" || occursin(" threshold of ", g.reason), grows)
+    fs = [f for f in talis_findings(s.talis) for _ in (length(f.parts) == 1 ? (1:1) : (0:length(f.parts)))]
+    noted = [k for k in eachindex(frows) if frows[k].level == 1 && fs[k].rule === :management_1w && fs[k].status !== :pass]
+    @test all(k -> occursin(r"^(Up to \d+\.\d|Less than 0\.1)% of a beam's 1ω light reflects toward an open quad\.$", frows[k].reason) &&
+                   !startswith(frows[k].reason, "Up to 0.0%"), noted)
+    @test all(k -> frows[k].reason == "", [k for k in eachindex(frows) if frows[k].level == 1 && !(k in noted)])
+    # A link in a group selects its beams or its component in the model tree.
+    P.with_presenter(() -> P.br_rv_select(0, "beams"), sh)
+    @test all(startswith("beam:"), selected_ids(s.view)) &&
+          length(selected_ids(s.view)) == length(unique(r.beam for r in prows if r.group == 0))
+    P.with_presenter(() -> P.br_rv_select(0, "component"), sh)
+    @test selected_ids(s.view) == [component_id(s.target, C.clearance_findings(s.review)[1].component)]
+    wide = findfirst(r -> !r.onePart, frows)
+    one = findfirst(r -> r.onePart, frows)
+    P.with_presenter(() -> (P.br_tl_select(one - 1, "component"); P.br_tl_select(wide - 1, "component")), sh)
+    @test first(selection_kind(s.view.selection[])) in (:comp, :part, :window)     # the second call selects nothing
+    P.with_presenter(() -> P.br_tl_select(wide - 1, "beams"), sh)
+    @test all(startswith("beam:"), selected_ids(s.view)) &&
+          length(selected_ids(s.view)) == length(unique(r.beam for r in crows if r.finding + 1 in below(wide)))
     use_pulse_shape!(s; step = 3.0)
     start_history!(s)
     show_corridor!(s, true)
@@ -367,7 +569,8 @@ end
     kept = Dict(DriveState => (:field, :spot_radius, :side, :beam_model, :profile, :unconverted_ratio),
                 OptimizeState => (:by, :fields, :deltas, :objective, :weights, :hold_drive, :keepout, :keepout_min,
                                   :capsule_keepout, :capsule_min, :spill, :uniformity, :iterations, :max_evaluations),
-                ReviewState => (:targets, :hardware, :peak_fraction, :wings, :errors, :quality, :known),
+                ReviewState => (:targets, :hardware, :transparent, :walls, :peak_fraction, :wings, :errors, :quality,
+                                :known),
                 TaLISState => (:capture, :hardware, :diagnostics, :tolerance, :pivot, :pivot_point, :omega1, :tight,
                                :hide_curved, :known),
                 SweepState => (:axis, :start, :stop, :step, :clearance, :los, :los_theta, :los_phi, :capture, :optimize,
@@ -393,6 +596,95 @@ end
     @test scene_layer(layers, :coloring).mode === :incident
     @test edit_mesh!(s.target, :h, "0.71")
     @test s.view.color[] === :incident && scene_layer(layers, :coloring).mode === :component
+end
+
+# A grouped cell whose quads differ shows no number, and its tooltip gives the range. An
+# edit still sets every quad, and the status line gives the count and the previous range.
+@testset "presenter: grouped beam values that differ (no window)" begin
+    P = BriareusGUI
+    C = BriareusGUI.Controllers
+    @test P._fix(-1e-9) == "0.000" && P._fix(-0.0004) == "0.000" && P._fix(-0.0006) == "-0.001" && P._fix(2.5) == "2.500"
+    # Lengths that differ by a few micrometers count as one value, and powers do not.
+    @test P._spread_tip(:phi, [-0.001, 0.002, 0.0], :quad) == ""
+    @test P._spread_tip(:phi, [-0.004, 0.004], :quad) == "2 values from -0.004 to 0.004 mm among 2 quads"
+    @test P._spread_tip(:power, [1.0, 1.001], :quad) != ""
+    s = DesignSession(resolution = :coarse)
+    sh = P.Presenter(s)
+    bt = s.beams
+    P.use_presenter!(sh)
+    try
+        k = findfirst(r -> r.key == "outer44", beam_rows(bt))
+        mem = beam_rows(bt)[k].members
+        row() = only(r for r in sh.rows[:beamModel] if r.key == "outer44")
+        @test all(isempty, row().spread) && row().z != ""
+        @test !any(r -> any(==("-0.000"), (r.z, r.r, r.phiOffset, r.defocus)), sh.rows[:beamModel])
+        # One quad aimed at z = 0 makes the cone's aim z mixed.
+        @test edit_beam_set!(bt, mem[1:1], :z, "0")
+        P.tick!(sh)
+        hi = maximum(C.unit_values(bt, mem; mirror = true).z)
+        n = length(mem)
+        @test row().z == "" && row().spread[1] == "2 values from 0.000 to $(P._fix(hi)) mm among $n quads"
+        @test row().spread[2:end] == fill("", 4)
+        P.br_edit_beam(k, "z", "5.2")
+        P.tick!(sh)
+        @test s.status[] == "Set aim z of $n quads in group outer44 to 5.200 mm (previously 0.000 to $(P._fix(hi)) mm)"
+        @test all(i -> abs(bt.beams[][i].aim[3]) ≈ 5.2, mem) && row().z == "5.200" && all(isempty, row().spread)
+        P.br_edit_beam(k, "defocus", "0.5")
+        P.tick!(sh)
+        @test s.status[] == "Set defocus of $n quads in group outer44 to 0.500 mm"
+        # The group's page follows the same rule, for the aim point as well.
+        P.br_select("group:outer44")
+        @test edit_beam_set!(bt, mem[1:1], :defocus, "-2")
+        P.tick!(sh)
+        @test sh.shown["bn_defocus"] == "" && sh.shown["bnSpread"][4] == "2 values from -2.000 to 0.500 mm among $n quads"
+        # The cone aims on the axis, so the chamber aim x is shared and the aim z differs
+        # between the hemispheres.
+        @test sh.shown["bn_z"] == "5.200" && sh.shown["bn_aim_x"] == "0.000" && isempty(sh.shown["bnSpread"][6])
+        @test sh.shown["bn_aim_z"] == "" && sh.shown["bnSpread"][8] == "2 values from -5.200 to 5.200 mm among $n quads"
+        P.br_edit_node("defocus", "0")
+        P.tick!(sh)
+        @test s.status[] == "Set defocus of $n quads in group outer44 to 0.000 mm (previously -2.000 to 0.500 mm)"
+        @test sh.shown["bn_defocus"] == "0.000" && isempty(sh.shown["bnSpread"][4])
+        # A quad row is one unit, whatever its beams' aims.
+        P.br_set_grouping("quad")
+        P.tick!(sh)
+        @test all(r -> all(isempty, r.spread), sh.rows[:beamModel])
+        P.br_edit_beam(1, "power", "6")
+        P.tick!(sh)
+        @test s.status[] == "Set power of $(bt.beams[][1].quad) to 6 TW per quad"
+    finally
+        P.use_presenter!(nothing)
+    end
+end
+
+# The status line reports a preset that replaced imported beams, and the beam node menu
+# shows one group's beams and then every beam.
+@testset "presenter: a preset over imported beams (no window)" begin
+    P = BriareusGUI
+    s = DesignSession(resolution = :coarse)
+    sh = P.Presenter(s)
+    P.use_presenter!(sh)
+    try
+        set_beams!(s.beams, preset_beams(:nif_beams))
+        P.tick!(sh)
+        @test sh.shown["preset"] == "custom" && !("custom" in sh.shown["presetKeys"])
+        P.br_load_preset("nif_quads")
+        P.tick!(sh)
+        @test s.status[] == "Replaced the 192 imported beams with NIF quads (48); undo restores them"
+        @test sh.shown["preset"] == "nif_quads" && length(s.beams.beams[]) == 48
+        P.br_load_preset("nif_beams")
+        @test s.status[] == "Loaded NIF beams (192)"
+        # Show only one group's beams, then every beam again.
+        P.br_show_only_beams("group:inner23")
+        P.tick!(sh)
+        drawn = [beam_drawn(s.view, b.name, 3) for b in s.beams.beams[]]
+        @test drawn == [b.group === :inner23 for b in s.beams.beams[]]
+        @test startswith(s.status[], "Drawing $(count(drawn)) beams and hiding the other $(192 - count(drawn))")
+        P.br_show_only_beams("beams")
+        @test all(b -> beam_drawn(s.view, b.name, 3), s.beams.beams[]) && s.status[] == "Drawing all 192 beams"
+    finally
+        P.use_presenter!(nothing)
+    end
 end
 
 @testset "presenter: edit errors are plain sentences (no window)" begin
@@ -429,5 +721,25 @@ end
         @test sh.shown["targetError"] == "The radius must be positive."
     finally
         P.use_presenter!(nothing)
+    end
+end
+
+@testset "presenter: the part lists of the CAD steps (no window)" begin
+    P = BriareusGUI
+    s = DesignSession(starter = :none, resolution = :coarse)
+    sh = P.Presenter(s)
+    mktempdir() do dir
+        stl = joinpath(dir, "plate.stl")
+        write_stl(stl, rectangle_mesh(2.0, 1.0; nu = 1, nv = 1))
+        P.with_presenter(() -> P.br_add_stl(stl), sh)
+        # Step 1 lists the CAD parts as items that select their part, without a text table.
+        r = P.with_presenter(() -> P.br_cad_prep(0), sh)
+        item = only(r["items"])
+        @test r["text"] == "" && isempty(r["rows"]) &&
+              item["name"] == "mesh_1" && item["id"] == "part:mesh_1" && item["detail"] == "plate.stl, 2 facets, 1 piece"
+        # Step 3 lists the parts with a role and the surfaces fitted to each.
+        @test set_part_role!(s.target, part_index(s.target, :mesh_1), :foil)
+        r = P.with_presenter(() -> P.br_cad_prep(2), sh)
+        @test r["text"] == "" && startswith(only(r["items"])["detail"], "foil: cylinders 0, cones 0, spheres 0, tori 0")
     end
 end

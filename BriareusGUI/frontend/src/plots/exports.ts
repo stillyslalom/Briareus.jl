@@ -37,17 +37,17 @@ export async function svgToPng(text: string, scale = 2): Promise<Blob> {
     const image = new Image();
     await new Promise<void>((resolve, reject) => {
       image.onload = () => resolve();
-      image.onerror = () => reject(new Error("the drawing did not render"));
+      image.onerror = () => reject(new Error("Failed to render drawing"));
       image.src = address;
     });
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(image.width * scale));
     canvas.height = Math.max(1, Math.round(image.height * scale));
     const context = canvas.getContext("2d");
-    if (context === null) throw new Error("the browser gave no canvas for the picture");
+    if (context === null) throw new Error("Failed to create 2D canvas context for PNG export");
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((blob) => (blob === null ? reject(new Error("the picture did not encode")) : resolve(blob)), "image/png"),
+      canvas.toBlob((blob) => (blob === null ? reject(new Error("Failed to encode PNG image")) : resolve(blob)), "image/png"),
     );
   } finally {
     URL.revokeObjectURL(address);

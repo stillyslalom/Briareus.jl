@@ -316,6 +316,23 @@ csv(dir, name, E, v) = (open(joinpath(dir, name), "w") do io
         @test port_angles(:nif, "Q31B") == port_angles(:nif, nif_port("Q31B"))   # quads as before
         @test_throws KeyError port_angles(:nif, "P1-2")
         @test port_frame(:nif, "P143-274").R[:, 3] ≈ port_vector(143.25, 274.0) rtol = 1e-12
+        # The port list repeats the table, and every port with a role is a table port.
+        D = diagnostic_ports(:nif)
+        @test [(p.name, p.theta, p.phi, p.diameter) for p in D] == collect(P)
+        @test !any(a -> any(r -> r[1] == a.first, P), NIF_PORT_ALIASES)   # an alias is never a table name
+        @test all(r -> any(p -> p.name == r.first && p.role == r.second, D), NIF_PORT_ROLES)
+        @test sort!([p.name for p in D if p.role != ""]) == sort!(first.(collect(NIF_PORT_ROLES)))
+        @test diagnostic_port(:nif, "090-078") == diagnostic_port(:nif, "p 90-78") == D[findfirst(p -> p.name == "P90-78", D)]
+        @test diagnostic_port(:nif, "P90-78").role == "DIM" && diagnostic_port(:nif, "90-348").role == "TANDM"
+        # The User Guide's text name 90-124 is the table's P90-123 in each name form.
+        T = diagnostic_port(:nif, "P90-123")
+        @test (T.role, T.alias) == ("TANDM", "P90-124") && T.phi == 123.75
+        @test diagnostic_port(:nif, "90-124") == diagnostic_port(:nif, "P90-124") == diagnostic_port(:nif, "090-124") == T
+        @test port_angles(:nif, "90-124") == port_angles(:nif, "P90-123") == (90.0, 123.75)
+        @test all(a -> diagnostic_port(:nif, a.second) !== nothing && diagnostic_port(:nif, a.first).name == a.second, NIF_PORT_ALIASES)
+        @test count(p -> p.alias != "", D) == length(NIF_PORT_ALIASES)
+        @test diagnostic_port(:nif, "P1-2") === diagnostic_port(:nif, "Q31B") === diagnostic_port(:omega, "P90-78") === nothing
+        @test isempty(diagnostic_ports(:omega)) && isempty(diagnostic_ports(:custom))
         # The built-in definitions name their ports. Dante 1 moves from the 143° of the
         # papers to the 143.25° of the table, and the angles of the rest are unchanged.
         builtin = diagnostic_paths()[1:1]

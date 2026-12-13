@@ -93,8 +93,19 @@ sight")` returns "2 lines of sight".
 counted(n::Integer, word::AbstractString, plural::AbstractString = word * "s") =
     string(n, " ", n == 1 ? word : plural)
 
-# Flux in TW/mm² as W/cm² text.
-_wcm2(x::Real) = @sprintf("%.3g", to_Wcm2(x))
+# Flux in TW/mm² as W/cm² text, or an en dash for an undefined flux.
+_wcm2(x::Real) = _or_dash(v -> @sprintf("%.3g", to_Wcm2(v)), x)
+
+# Return `f(x)` when `x` is finite, and an en dash otherwise. Every quantity that the
+# window shows and that can be undefined, such as a nonuniformity of zero flux, goes
+# through this function, so that no "NaN" or "Inf" reaches the window.
+_or_dash(f, x::Real) = isfinite(x) ? f(x) : "–"
+
+# Return a fraction as a percentage with `d` decimals, or an en dash when it is undefined.
+_pct_or_dash(x::Real, d::Integer = 1) = _or_dash(v -> @sprintf("%.*f%%", d, 100v), x)
+
+# Return a number with `d` significant digits, or an en dash when it is undefined.
+_sig_or_dash(x::Real, d::Integer = 4) = _or_dash(v -> @sprintf("%.*g", d, v), x)
 
 # Seconds as elapsed-time text.
 _seconds(t::Real) = t < 90 ? @sprintf("%.0f s", t) : @sprintf("%.1f min", t / 60)

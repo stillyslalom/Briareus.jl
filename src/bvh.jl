@@ -1,5 +1,5 @@
 # This file builds a bounding-volume hierarchy over triangles for ray casting (closest
-# hit and any hit).
+# hit and any hit) and for nearest-point queries (a point to a mesh, and a mesh to a mesh).
 
 struct BVHNode
     lo::Vec3
@@ -395,4 +395,217 @@ function _sah_build!(nodes, items, lo, hi, cen, first, last, leaf, bins, depth)
     r = _sah_build!(nodes, items, lo, hi, cen, mid + 1, last, leaf, bins, depth + 1)
     nodes[idx] = BVHNode(blo, bhi, Int32(l), Int32(r))
     return idx
+end
+
+# ---------------------------------------------------------------- nearest points
+
+# Return the point of segment [a, b] nearest to p. A segment of zero length returns a.
+@inline function _closest_on_segment(p::Vec3, a::Vec3, b::Vec3)
+    ab = b - a
+    L2 = dot(ab, ab)
+    L2 > 0 || return a
+    return a + clamp(dot(p - a, ab) / L2, 0.0, 1.0) * ab
+end
+
+# Return the point of triangle (a, b, c) nearest to p, by the Voronoi regions of the
+# vertices, edges, and face (Ericson, Real-Time Collision Detection, §5.1.5). A triangle of
+# zero area has no face region, so its nearest point is the nearest point on its edges.
+function _closest_on_triangle(p::Vec3, a::Vec3, b::Vec3, c::Vec3)
+    ab, ac = b - a, c - a
+    n = cross(ab, ac)
+    if !(dot(n, n) > 1e-24 * dot(ab, ab) * dot(ac, ac))
+        x1, x2, x3 = _closest_on_segment(p, a, b), _closest_on_segment(p, b, c), _closest_on_segment(p, c, a)
+        d1, d2, d3 = sum(abs2, p - x1), sum(abs2, p - x2), sum(abs2, p - x3)
+        return d1 <= d2 && d1 <= d3 ? x1 : d2 <= d3 ? x2 : x3
+    end
+    ap = p - a
+    d1, d2 = dot(ab, ap), dot(ac, ap)
+    (d1 <= 0 && d2 <= 0) && return a
+    bp = p - b
+    d3, d4 = dot(ab, bp), dot(ac, bp)
+    (d3 >= 0 && d4 <= d3) && return b
+    vc = d1 * d4 - d3 * d2
+    (vc <= 0 && d1 >= 0 && d3 <= 0) && return a + d1 / (d1 - d3) * ab
+    cp = p - c
+    d5, d6 = dot(ab, cp), dot(ac, cp)
+    (d6 >= 0 && d5 <= d6) && return c
+    vb = d5 * d2 - d1 * d6
+    (vb <= 0 && d2 >= 0 && d6 <= 0) && return a + d2 / (d2 - d6) * ac
+    va = d3 * d6 - d5 * d4
+    (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) && return b + (d4 - d3) / ((d4 - d3) + (d5 - d6)) * (c - b)
+    s = 1 / (va + vb + vc)
+    return a + (vb * s) * ab + (vc * s) * ac
+end
+
+# Return the nearest points of segments [p1, q1] and [p2, q2] (Ericson, §5.1.9). Parallel
+# segments return one of their nearest pairs, and a segment of zero length is a point.
+function _closest_on_segments(p1::Vec3, q1::Vec3, p2::Vec3, q2::Vec3)
+    d1, d2, r = q1 - p1, q2 - p2, p1 - p2
+    a, e, f = dot(d1, d1), dot(d2, d2), dot(d2, r)
+    a == 0 && e == 0 && return p1, p2
+    if a == 0
+        return p1, p2 + clamp(f / e, 0.0, 1.0) * d2
+    end
+    c = dot(d1, r)
+    if e == 0
+        return p1 + clamp(-c / a, 0.0, 1.0) * d1, p2
+    end
+    b = dot(d1, d2)
+    denom = a * e - b * b
+    s = denom > 0 ? clamp((b * f - c * e) / denom, 0.0, 1.0) : 0.0
+    t = (b * s + f) / e
+    if t < 0
+        t, s = 0.0, clamp(-c / a, 0.0, 1.0)
+    elseif t > 1
+        t, s = 1.0, clamp((b - c) / a, 0.0, 1.0)
+    end
+    return p1 + s * d1, p2 + t * d2
+end
+
+# Return the point where segment [p, q] crosses triangle (a, b, c), or `nothing` when it
+# does not. A segment in the triangle's plane returns `nothing`: the edge distances of
+# `triangle_distance` find a contact in the plane.
+function _segment_crossing(p::Vec3, q::Vec3, a::Vec3, b::Vec3, c::Vec3)
+    d, e1, e2 = q - p, b - a, c - a
+    h = cross(d, e2)
+    det = dot(e1, h)
+    det == 0 && return nothing
+    inv = 1 / det
+    s = p - a
+    u = dot(s, h) * inv
+    (u < 0 || u > 1) && return nothing
+    g = cross(s, e1)
+    v = dot(d, g) * inv
+    (v < 0 || u + v > 1) && return nothing
+    t = dot(e2, g) * inv
+    (t < 0 || t > 1) && return nothing
+    return p + t * d
+end
+
+"""
+    triangle_distance(p1, p2, p3, q1, q2, q3) -> (distance, x, y)
+
+Return the distance between triangles (p1, p2, p3) and (q1, q2, q3), a nearest point `x`
+on the first and `y` on the second. Triangles that touch or intersect have distance 0,
+with `x == y` at a common point.
+
+Two disjoint triangles are nearest at a vertex of one and a point of the other, or at a
+point on an edge of each. The function therefore computes the minimum of the six
+vertex–triangle and nine edge–edge distances. When that minimum is positive, it tests the
+six edges for a crossing of the other triangle, which detects triangles that intersect
+without touching at a vertex or an edge. A triangle of zero area is treated as its edges.
+"""
+function triangle_distance(p1::Vec3, p2::Vec3, p3::Vec3, q1::Vec3, q2::Vec3, q3::Vec3)
+    best, x, y = Inf, p1, q1
+    for v in (p1, p2, p3)
+        w = _closest_on_triangle(v, q1, q2, q3)
+        d = sum(abs2, v - w)
+        d < best && ((best, x, y) = (d, v, w))
+    end
+    for v in (q1, q2, q3)
+        w = _closest_on_triangle(v, p1, p2, p3)
+        d = sum(abs2, v - w)
+        d < best && ((best, x, y) = (d, w, v))
+    end
+    P, Q = (p1, p2, p3), (q1, q2, q3)
+    for i in 1:3, j in 1:3
+        u, w = _closest_on_segments(P[i], P[mod1(i + 1, 3)], Q[j], Q[mod1(j + 1, 3)])
+        d = sum(abs2, u - w)
+        d < best && ((best, x, y) = (d, u, w))
+    end
+    if best > 0
+        for i in 1:3
+            z = _segment_crossing(P[i], P[mod1(i + 1, 3)], q1, q2, q3)
+            z === nothing || return (0.0, z, z)
+            z = _segment_crossing(Q[i], Q[mod1(i + 1, 3)], p1, p2, p3)
+            z === nothing || return (0.0, z, z)
+        end
+    end
+    return (sqrt(best), x, y)
+end
+
+# The corners of triangle slot `it` of a hierarchy.
+@inline _corners(b::BVH, it) = (v = b.v0[it]; (v, v + b.e1[it], v + b.e2[it]))
+
+# The squared distance from point p to the box of a node (0 inside the box).
+@inline _box_distance2(node::BVHNode, p::Vec3) = sum(abs2, max.(node.lo - p, 0.0, p - node.hi))
+
+# The squared distance between the boxes of two nodes (0 where they overlap).
+@inline _box_distance2(a::BVHNode, b::BVHNode) = sum(abs2, max.(b.lo - a.hi, 0.0, a.lo - b.hi))
+
+"""
+    nearest_point(bvh, p) -> (; distance, point, id)
+
+Return the triangle of `bvh` nearest to the point `p`: the distance, the nearest point on
+the triangle, and the triangle's identifier (the `ids` entry given to `BVH`). The traversal skips
+each box that lies farther from `p` than the nearest triangle found so far, so the result
+equals the minimum over every triangle. An empty hierarchy returns distance `Inf` and
+`id = 0`.
+"""
+function nearest_point(b::BVH, p::Vec3)
+    isempty(b.nodes) && return (; distance = Inf, point = p, id = Int32(0))
+    best, point, id = Inf, p, Int32(0)
+    stack = Int32[1]
+    @inbounds while !isempty(stack)
+        node = b.nodes[pop!(stack)]
+        _box_distance2(node, p) < best || continue
+        if node.b < 0
+            for k in node.a:(node.a - node.b - 1)
+                it = b.items[k]
+                x = _closest_on_triangle(p, _corners(b, it)...)
+                d = sum(abs2, p - x)
+                d < best && ((best, point, id) = (d, x, b.ids[it]))
+            end
+        else
+            l, r = b.nodes[node.a], b.nodes[node.b]
+            # the nearer child is popped first
+            if _box_distance2(l, p) <= _box_distance2(r, p)
+                push!(stack, node.b, node.a)
+            else
+                push!(stack, node.a, node.b)
+            end
+        end
+    end
+    return (; distance = sqrt(best), point, id)
+end
+
+"""
+    mesh_distance(a::BVH, b::BVH) -> (; distance, a, b, ida, idb)
+
+Return the minimum distance between the triangles of two hierarchies, a nearest point on
+each (`a` and `b`), and the identifiers of the two triangles. Meshes that touch or
+intersect have distance 0. The traversal descends both trees together and skips each
+pair of boxes that lies farther apart than the nearest triangle pair found so far, so the
+result equals the minimum of `triangle_distance` over every pair of triangles.
+Either hierarchy empty gives distance `Inf`.
+"""
+function mesh_distance(A::BVH, B::BVH)
+    none = (; distance = Inf, a = Vec3(NaN, NaN, NaN), b = Vec3(NaN, NaN, NaN), ida = Int32(0), idb = Int32(0))
+    (isempty(A.nodes) || isempty(B.nodes)) && return none
+    best, xa, xb, ia, ib = Inf, none.a, none.b, Int32(0), Int32(0)
+    stack = Tuple{Int32,Int32}[(Int32(1), Int32(1))]
+    @inbounds while !isempty(stack)
+        i, j = pop!(stack)
+        na, nb = A.nodes[i], B.nodes[j]
+        _box_distance2(na, nb) < best || continue
+        if na.b < 0 && nb.b < 0
+            for k in na.a:(na.a - na.b - 1), m in nb.a:(nb.a - nb.b - 1)
+                s, t = A.items[k], B.items[m]
+                d, x, y = triangle_distance(_corners(A, s)..., _corners(B, t)...)
+                if d * d < best
+                    best, xa, xb, ia, ib = d * d, x, y, A.ids[s], B.ids[t]
+                    best == 0 && return (; distance = 0.0, a = xa, b = xb, ida = ia, idb = ib)
+                end
+            end
+            continue
+        end
+        # Split the node with the larger box, or the one that is not a leaf.
+        split_a = nb.b < 0 || (na.b >= 0 && sum(abs2, na.hi - na.lo) >= sum(abs2, nb.hi - nb.lo))
+        c1, c2 = split_a ? ((na.a, j), (na.b, j)) : ((i, nb.a), (i, nb.b))
+        d1 = _box_distance2(A.nodes[c1[1]], B.nodes[c1[2]])
+        d2 = _box_distance2(A.nodes[c2[1]], B.nodes[c2[2]])
+        # the nearer pair is popped first
+        d1 <= d2 ? push!(stack, c2, c1) : push!(stack, c1, c2)
+    end
+    return (; distance = sqrt(best), a = xa, b = xb, ida = ia, idb = ib)
 end

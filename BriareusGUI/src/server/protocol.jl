@@ -12,20 +12,32 @@ The requests that a client can send besides the `br_*` commands in `COMMANDS`.
 |---|---|---|
 | `plot` | `name`, `options` | The payload of plot `name` (`Controllers.plot_payload`), or `null` |
 | `pick` | `origin`, `direction`, `options` | The scene pick along a ray (`Controllers.pick_scene`) |
+| `measure` | `origin`, `direction`, `options` | The measure tool's point along a ray (`Controllers.measure_point`) |
 | `camera` | `pose` | `null`. Stores the client's camera for the commands that read it |
 | `bounds` | | The target, overlay, and selection spheres |
 | `shutdown` | | `null`. Stops the server |
 
 The `options` of `plot` are `chart`, `id`, and `frame`. The `options` of `pick` are
-`select` and `add`, which select the picked node, and `pixel`, `matrix`, and `viewport`,
-which add the beams to the pick. `matrix` is the client's view-projection matrix as 16
-numbers by column, `viewport` is the view's width and height in pixels, and `pixel` is the
-pointer position from the view's top left corner. The pick result has `kind`, `id`,
-`triangle`, `beam`, and `distance`. `triangle` and `beam` count from 1, and 0 means no
-item. The `pose` of `camera` has `eye`, `lookat`, `up`, `ortho`, `turntable`, and `fov` in
+`select` and `add`, which select the picked node, `describe`, which adds the readout
+`text`, and `pixel`, `matrix`, and `viewport`, which add the beams to the pick. `matrix`
+is the client's view-projection matrix as 16 numbers by column, `viewport` is the view's
+width and height in pixels, and `pixel` is the pointer position from the view's top left
+corner. The pick result has `kind`, `id`, `triangle`, `beam`, `distance`, and `point`.
+`triangle` and `beam` count from 1, and 0 means no item. `point` is the picked point in
+chamber coordinates (mm), or `null`.
+
+The `options` of `measure` are `pixel`, `matrix`, and `viewport`, as for `pick`, which
+let the point snap to a feature, `snap` (default `true`), and `click`. Without `click`,
+the point moves the measure tool's pointer (`Controllers.measure_move!`). With `click`,
+it places a point of the measurement (`Controllers.measure_click!`) and sets the status
+line. The result has the readout `text` and the `point`, or `null` when the pick ray
+misses every drawn surface. An inactive measure tool returns an empty text and leaves the
+measurement unchanged.
+
+The `pose` of `camera` has `eye`, `lookat`, `up`, `ortho`, `turntable`, and `fov` in
 degrees.
 """
-const SERVER_METHODS = ("plot", "pick", "camera", "bounds", "shutdown")
+const SERVER_METHODS = ("plot", "pick", "measure", "camera", "bounds", "shutdown")
 
 # A value as JSON data. A struct becomes an object with one member per field, and any
 # other value that JSON cannot hold becomes its text.
@@ -92,7 +104,8 @@ end
     ServerView(layers::SceneLayers)
 
 The 3D view that a session server gives to its presenter. `view_command!` sets the sight
-and comparison overlays in `layers`, because no session observable holds them. Every other
+and comparison overlays and the measure tool in `layers`, because no session observable
+stores them, and `view_measuring` returns whether the measure tool is active. Every other
 view command becomes a `view` message for the clients, which own the cameras. The
 `look_along_beam` and `look_from_sight` messages carry the view as the options `direction`
 (view direction), `center` (look-at point), and `radius` (radius of the sphere that the
@@ -111,6 +124,9 @@ function view_command!(v::ServerView, name::Symbol, args...; kwargs...)
     name === :clear_sight && return (clear_sight!(v.layers); nothing)
     name === :show_comparison && return (show_comparison!(v.layers, args...); nothing)
     name === :clear_comparison && return (clear_comparison!(v.layers); nothing)
+    name === :measure && return (set_measuring!(v.layers, Bool(args[1])); nothing)
+    # The distance between two selected parts was computed on request, so the layer draws it.
+    name === :measure_parts && return (Controllers._rebuild!(v.layers, :measure); nothing)
     options = Dict{String,Any}(String(k) => _wire(x) for (k, x) in pairs(kwargs))
     if name === :look_along_beam
         # A client owns the camera but not the beams, so the message carries the first
@@ -136,6 +152,7 @@ function view_command!(v::ServerView, name::Symbol, args...; kwargs...)
 end
 
 view_camera(v::ServerView) = v.camera[]
+view_measuring(v::ServerView) = measuring(v.layers)
 
 _vec3(x) = (Float64(x[1]), Float64(x[2]), Float64(x[3]))
 
@@ -159,19 +176,47 @@ function _projection(matrix, viewport)
     end
 end
 
-function _pick_request(sh::Presenter, layers::SceneLayers, origin, direction, options)
+# The pointer pixel and the client's projection of a `pick` or `measure` request, or
+# `nothing` for each that the options do not give.
+function _pointer_options(options)
     pixel = haskey(options, "pixel") ? (Float64(options["pixel"][1]), Float64(options["pixel"][2])) : nothing
     project = haskey(options, "matrix") ? _projection(options["matrix"], options["viewport"]) : nothing
+    return pixel, project
+end
+
+_wire_point(p) = p === nothing ? nothing : collect(Float64, p)
+
+function _pick_request(sh::Presenter, layers::SceneLayers, origin, direction, options)
+    pixel, project = _pointer_options(options)
     pick = pick_scene(layers, _vec3(origin), _vec3(direction); pixel, project)
     if get(options, "select", false)
         select_pick!(sh.sess, pick; add = Bool(get(options, "add", false)))
         _mark!(sh.dirty, _DIRTY_OBSERVED)
     end
     reply = Dict{String,Any}("kind" => String(pick.kind), "id" => pick.id, "triangle" => pick.triangle,
-                             "beam" => pick.beam, "distance" => json_ready(pick.distance))
+                             "beam" => pick.beam, "distance" => json_ready(pick.distance),
+                             "point" => _wire_point(pick.point))
     # the readout under the pointer, formatted here so that a client shows the text as is
     get(options, "describe", false) && (reply["text"] = pick_text(layers, pick))
     return reply
+end
+
+function _measure_request(sh::Presenter, layers::SceneLayers, origin, direction, options)
+    measuring(layers) || return Dict{String,Any}("text" => "", "point" => nothing)
+    pixel, project = _pointer_options(options)
+    p = measure_point(layers, _vec3(origin), _vec3(direction); pixel, project,
+                      snap = Bool(get(options, "snap", true)))
+    text = if get(options, "click", false)
+        status = measure_click!(layers, p)
+        if !isempty(status)
+            sh.sess.status[] = status
+            _mark!(sh.dirty, _DIRTY_OBSERVED)
+        end
+        status
+    else
+        measure_move!(layers, p)
+    end
+    return Dict{String,Any}("text" => text, "point" => p === nothing ? nothing : _wire_point(p.position))
 end
 
 _wire_sphere(b) = b === nothing ? nothing : Dict{String,Any}("center" => collect(Float64, b[1]), "radius" => Float64(b[2]))
@@ -209,6 +254,8 @@ function handle_request(sh::Presenter, view::ServerView, request)
         return _plot_request(sh, arg(1, ""), arg(2, Dict{String,Any}()))
     elseif name == "pick"
         return _pick_request(sh, view.layers, args[1], args[2], arg(3, Dict{String,Any}()))
+    elseif name == "measure"
+        return _measure_request(sh, view.layers, args[1], args[2], arg(3, Dict{String,Any}()))
     elseif name == "camera"
         view.camera[] = _camera_pose(args[1])
         return nothing

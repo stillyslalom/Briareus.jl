@@ -4,15 +4,33 @@
 // run buttons are on the Properties pages, and the charts are in the plot panes.
 
 import type { DockviewApi } from "dockview-react";
-import type { ReactNode } from "react";
-import { Button, Info, Note, useCall } from "../inspector/controls";
+import { useMemo, type ReactNode } from "react";
+import { Button, ErrorText, Info, Note, useCall } from "../inspector/controls";
+import { useFlag } from "../prefs";
 import { useProperty, useRows } from "../session/session";
 import { openPlot } from "../shell/layout";
 import { CSV_FILES, useSaveFile } from "../shell/files";
+import { GroupTable, SelectLink } from "./GroupTable";
+import { isSettled, settledCount } from "./groups";
 
-/** The class that colors a check's status: pass, review, or fail. */
+/** The class that colors a check's status: pass, review, or fail. A deferred check is muted. */
 function statusClass(status: string): string {
-  return status === "fail" ? "status-fail" : status === "review" ? "status-review" : "status-pass";
+  return status === "fail" ? "status-fail" : status === "review" ? "status-review" : status === "deferred" ? "muted" : "status-pass";
+}
+
+/** The tooltip of a link that selects a group's beams: the count per beam group, when the presenter gives it. */
+function beamsTip(detail: string): string {
+  return detail === "" ? "Select these beams in the model tree and the 3D view" : `${detail}; click to select these beams`;
+}
+
+/** The checkbox that also lists the groups that pass, with their number. */
+function PassingToggle({ count, checked, tip, onToggle }: { count: number; checked: boolean; tip: string; onToggle: (on: boolean) => void }) {
+  return (
+    <label className="results-toggle" title={tip}>
+      <input type="checkbox" checked={checked} disabled={count === 0} onChange={(event) => onToggle(event.target.checked)} />
+      Show passing ({count})
+    </label>
+  );
 }
 
 interface Column<R> {
@@ -70,12 +88,13 @@ function Table<R>({
   );
 }
 
-/** The bar at the top of a pane with a result, which shows the summary, Help link, stale warning, and pane buttons. */
-function ResultBar({ summary, help, stale, children }: { summary: string; help: string; stale: boolean; children?: ReactNode }) {
+/** The bar at the top of a pane with a result, which shows the summary, Help link, progress of a new run, stale warning, and pane buttons. */
+function ResultBar({ summary, help, stale, progress = "", children }: { summary: string; help: string; stale: boolean; progress?: string; children?: ReactNode }) {
   return (
     <div className="results-bar">
       <strong>{summary}</strong>
       <Info topic={help} />
+      {progress !== "" && <span className="muted">{progress}</span>}
       <span className="results-bar-fill" />
       {stale && <span className="warning-text" title="The design or the settings changed since this result">Out of date</span>}
       {children}
@@ -93,6 +112,26 @@ function Block({ title, help, children }: { title: string; help?: string; childr
       </h3>
       {children}
     </section>
+  );
+}
+
+/**
+ * The body of a pane without a result: the running state while the analysis runs, and
+ * otherwise a note and the analysis's run button. A blocked analysis disables the button and
+ * shows the reason beside it.
+ */
+function EmptyResult({ text, help, running, action, blocked = "", error = "", onRun }: { text: string; help: string; running: boolean; action: string; blocked?: string; error?: string; onRun: () => void }) {
+  return (
+    <div className="results">
+      <Note text={text} help={help} />
+      {!running && (
+        <div className="results-run">
+          <Button text={action} primary disabled={blocked !== ""} tip={blocked === "" ? `${action} with the settings in Properties` : blocked} onClick={onRun} />
+          {blocked !== "" && <span className="muted">{blocked}</span>}
+        </div>
+      )}
+      <ErrorText text={error} />
+    </div>
   );
 }
 
@@ -137,8 +176,11 @@ const VISRAD_COLUMNS: Column<VisradRow>[] = [
 export function DriveResults({ dock }: { dock: DockviewApi }) {
   const call = useCall();
   const hasResult = useProperty("driveHasResult") ?? false;
-  const building = useProperty("driveBuilding") ?? false;
-  const elapsed = useProperty("driveElapsed") ?? "";
+  const pending = useProperty("drivePending") ?? "";
+  const blocked = useProperty("driveBlocked") ?? "";
+  const status = useProperty("driveStatus") ?? "";
+  const notes = useProperty("driveNotes") ?? [];
+  const surfaceMean = useProperty("driveSurfaceMean") ?? "";
   const mean = useProperty("driveMean") ?? "";
   const face = useProperty("driveFace") ?? false;
   const cavityNames = useProperty("cavityNames") ?? [];
@@ -152,19 +194,33 @@ export function DriveResults({ dock }: { dock: DockviewApi }) {
   const powers = useRows("powerModel");
   if (!hasResult) {
     return (
-      <div className="results">
-        <Note text={building ? `Computing the view factors… ${elapsed}` : "No drive yet. Select Drive under Analyses in the Model Tree to compute it."} help="drive.intro" />
-      </div>
+      <EmptyResult
+        text={pending !== "" ? pending : status !== "" && status !== blocked ? status : "No drive yet."}
+        help="drive.intro"
+        running={pending !== ""}
+        action="Compute drive"
+        blocked={blocked}
+        onRun={() => call("br_build")}
+      />
     );
   }
   return (
     <div className="results">
       <div className="results-bar">
+        {pending !== "" && <span className="muted">{pending}</span>}
         <span className="results-bar-fill" />
         <Button text="Flux map" tip="Open the map of the incident x-ray flux as a plot tab" onClick={() => openPlot(dock, "flux_map")} />
         {hasFoil && <Button text="Foil map" tip="Open the map of the laser irradiance on the active foil as a plot tab" onClick={() => openPlot(dock, "foil_map")} />}
       </div>
+      {notes.map((note) => (
+        <Note key={note} text={note} tone="warning" />
+      ))}
       <div className="results-blocks">
+        {surfaceMean !== "" && (
+          <Block title="All surfaces">
+            <p>Mean incident flux {surfaceMean}</p>
+          </Block>
+        )}
         {mean !== "" && (
           <Block title={face ? "Observed face" : "Capsule drive"} help={face ? undefined : "drive.modes"}>
             <p>Mean incident flux {mean}</p>
@@ -198,6 +254,11 @@ export function DriveResults({ dock }: { dock: DockviewApi }) {
         {spot !== "" && (
           <Block title="Foil spot">
             <p className="results-text">{spot}</p>
+          </Block>
+        )}
+        {status !== "" && (
+          <Block title="Model">
+            <p className="results-text results-lines muted">{status}</p>
           </Block>
         )}
         <Block title="Laser power">
@@ -234,18 +295,26 @@ export function OptimizeResults() {
   const clipped = useProperty("optClipped") ?? "";
   const spot = useProperty("optSpot") ?? "";
   const applied = useProperty("optApplied") ?? false;
+  const driveCurrent = useProperty("driveCurrent") ?? false;
+  const error = useProperty("optError") ?? "";
   const modes = useRows("optModeModel");
   const params = useRows("paramModel");
   if (!hasResult) {
     return (
-      <div className="results">
-        <Note text={running ? progress : "No result yet. Select Optimization under Analyses in the Model Tree to run it."} help="optimize.results" />
-      </div>
+      <EmptyResult
+        text={running ? progress : "No optimization yet."}
+        help="optimize.results"
+        running={running}
+        action="Optimize"
+        blocked={driveCurrent ? "" : "Compute the drive first."}
+        error={error}
+        onRun={() => call("br_opt_start")}
+      />
     );
   }
   return (
     <div className="results">
-      <ResultBar summary={values} help="optimize.results" stale={stale}>
+      <ResultBar summary={values} help="optimize.results" stale={stale} progress={running ? progress : ""}>
         <Button text={applied ? "Applied to the beam table" : "Apply to the beam table"} disabled={applied || running} tip="Write the optimized pointing into the beam table" onClick={() => call("br_opt_accept")} />
       </ResultBar>
       <Note text={clipped} />
@@ -282,7 +351,7 @@ export function OptimizeResults() {
   );
 }
 
-/** The clearance report: the closest beam to each component, and every beam and component pair. */
+/** This pane shows the clearance report with one line per component and status, and below it the thresholds that set the status. A click on a line lists its beams. */
 export function ClearanceResults({ dock }: { dock: DockviewApi }) {
   const hasReport = useProperty("rvHasReport") ?? false;
   const running = useProperty("rvRunning") ?? false;
@@ -290,42 +359,66 @@ export function ClearanceResults({ dock }: { dock: DockviewApi }) {
   const total = useProperty("rvTotal") ?? 0;
   const brief = useProperty("rvBrief") ?? "";
   const stale = useProperty("rvStale") ?? false;
-  const worst = useRows("worstModel");
+  const groupRows = useRows("clearGroupModel");
   const rows = useRows("clearModel");
+  const blocked = useProperty("rvBlocked") ?? "";
+  const error = useProperty("rvError") ?? "";
+  const call = useCall();
   const exportCsv = useCsvExport("br_rv_export", "Export the clearance report", "briareus-clearance.csv");
+  const [showPassing, setShowPassing] = useFlag("results.clearance.passing", false);
+  const groups = useMemo(() => groupRows.map((group) => ({ ...group, level: 0, leaf: true })), [groupRows]);
+  const owner = useMemo(() => rows.map((row) => row.group), [rows]);
+  const open = groups.some((group) => !isSettled(group.status));
   if (!hasReport) {
     return (
-      <div className="results">
-        <Note text={running ? `Checked ${done} of ${total} beams` : "No report yet. Select Clearance under Analyses in the Model Tree to run the check."} help="clearance.results" />
-      </div>
+      <EmptyResult
+        text={running ? `Checked ${done} of ${total} beams` : "No clearance report yet."}
+        help="clearance.results"
+        running={running}
+        action="Check clearance"
+        blocked={blocked === "" ? "" : `${blocked}.`}
+        error={error}
+        onRun={() => call("br_rv_start")}
+      />
     );
   }
   return (
     <div className="results">
-      <ResultBar summary={brief} help="clearance.results" stale={stale}>
+      <ResultBar summary={brief} help="clearance.results" stale={stale} progress={running ? `Checked ${done} of ${total} beams` : ""}>
+        <PassingToggle count={settledCount(groups)} checked={showPassing} tip="Also list the components that every beam clears" onToggle={setShowPassing} />
         <Button text="Keep-out map" tip="Open the keep-out map as a plot tab" onClick={() => openPlot(dock, "corridor")} />
         <Button text="Export CSV…" disabled={running} tip="Write every beam and component row to a CSV file" onClick={exportCsv} />
       </ResultBar>
-      <ul className="results-list">
-        {worst.map((row) => (
-          <li key={row.component} className={statusClass(row.status)}>
-            {row.component}: {row.beam}; {row.worst === "–" ? "no hardware point before the intercept" : `clearance ${row.worst} mm (nominal ${row.nominal} mm)`}; {row.power} TW; {row.status}
-          </li>
-        ))}
-      </ul>
-      <Table
-        columns={[
-          { head: "Beam", cell: (row) => row.beam },
-          { head: "Component", cell: (row) => row.component },
-          { head: "Status", cell: (row) => row.status, className: (row) => statusClass(row.status) },
-          { head: "Worst (mm)", cell: (row) => row.worst },
-          { head: "Nominal (mm)", cell: (row) => row.nominal, className: () => "muted" },
-          { head: "Power (TW)", cell: (row) => row.power },
-          { head: "Peak (W/cm²)", cell: (row) => row.intensity },
-        ]}
-        rows={rows}
-        rowKey={(row, index) => `${row.beam} ${row.component} ${index}`}
-      />
+      {!open && <Note text="Every beam clears every checked component." />}
+      {(open || showPassing) && (
+        <GroupTable
+          head="Component"
+          groups={groups}
+          rows={rows}
+          owner={owner}
+          showSettled={showPassing}
+          groupName={(group, index) => <SelectLink text={group.component} tip="Select this component in the model tree and the 3D view" onSelect={() => call("br_rv_select", index, "component")} />}
+          rowName={(row) => row.beam}
+          groupTip={(group) => (group.worst === "–" ? "No hardware point before the intercept" : undefined)}
+          columns={[
+            { head: "Beams", group: (group, index) => <SelectLink text={group.beams} tip={beamsTip(group.beamsTip)} onSelect={() => call("br_rv_select", index, "beams")} />, row: () => "" },
+            { head: "Status", group: (group) => group.status, row: (row) => row.status, groupClass: (group) => statusClass(group.status), rowClass: (row) => statusClass(row.status) },
+            {
+              head: "Worst (mm)",
+              group: (group) => (
+                <>
+                  {group.worst} <span className="muted">{group.beam}</span>
+                </>
+              ),
+              row: (row) => row.worst,
+            },
+            { head: "Nominal (mm)", group: (group) => group.nominal, row: (row) => row.nominal, groupClass: () => "muted", rowClass: () => "muted" },
+            { head: "Power (TW)", group: (group) => group.power, row: (row) => row.power },
+            { head: "Peak (W/cm²)", group: (group) => group.intensity, row: (row) => row.intensity },
+          ]}
+          groupNote={(group) => group.reason}
+        />
+      )}
     </div>
   );
 }
@@ -340,15 +433,24 @@ export function SweepResults({ dock }: { dock: DockviewApi }) {
   const selected = useProperty("swSelected") ?? 0;
   const done = useProperty("swDone") ?? 0;
   const total = useProperty("swTotal") ?? 0;
+  const subjects = useProperty("swSubjects") ?? [];
+  const status = useProperty("swStatus") ?? "";
+  const error = useProperty("swError") ?? "";
   const rows = useRows("sweepModel");
   const applicable = hasResult && selected > 0 && !stale && !running;
   // The presenter writes "–" for a step without an objective value.
   const objective = rows.some((row) => row.objective !== "" && row.objective !== "–");
   if (!hasResult) {
     return (
-      <div className="results">
-        <Note text={running ? `Step ${done} of ${total}` : "No steps yet. Select Placement sweep under Analyses in the Model Tree to run the sweep."} help="sweep.results" />
-      </div>
+      <EmptyResult
+        text={running ? `Step ${done} of ${total}` : status !== "" ? status : "No placement sweep yet."}
+        help="sweep.results"
+        running={running}
+        action="Sweep"
+        blocked={subjects.length > 0 ? "" : "Insert a part to move first."}
+        error={error}
+        onRun={() => call("br_sw_start")}
+      />
     );
   }
   const ink = (row: (typeof rows)[number]) => (row.fails > 0 || row.los === "blocked" ? "status-fail" : row.reviews > 0 ? "status-review" : undefined);
@@ -381,12 +483,16 @@ export function SweepResults({ dock }: { dock: DockviewApi }) {
   );
 }
 
-/** The TaLIS report: the rule summary and the notes beside every check. A click on a check selects it for the slice and the views along its beamlet. */
+/**
+ * This pane shows the TaLIS report: the rule summary and the notes beside the findings. A
+ * finding groups the checks that share the same rule, status, and reason. A click on a
+ * finding lists its components or checks, and a click on a check selects it for the slice
+ * and the views along its beamlet.
+ */
 export function TalisResults({ dock }: { dock: DockviewApi }) {
   const call = useCall();
   const hasReport = useProperty("tlHasReport") ?? false;
   const running = useProperty("tlRunning") ?? false;
-  const elapsed = useProperty("tlElapsed") ?? "";
   const brief = useProperty("tlBrief") ?? "";
   const stale = useProperty("tlStale") ?? false;
   const pinch = useProperty("tlPinch") ?? false;
@@ -397,20 +503,38 @@ export function TalisResults({ dock }: { dock: DockviewApi }) {
   const sliceText = useProperty("tlSliceText") ?? "";
   const notes = useRows("noteModel");
   const rules = useRows("ruleModel");
+  const findings = useRows("findingModel");
   const checks = useRows("talisModel");
   const exportCsv = useCsvExport("br_tl_export", "Export the TaLIS report", "briareus-talis.csv");
+  const status = useProperty("tlStatus") ?? "";
+  const error = useProperty("tlError") ?? "";
+  const [showPassing, setShowPassing] = useFlag("results.talis.passing", false);
+  const owner = useMemo(() => checks.map((row) => row.finding), [checks]);
+  const open = findings.some((finding) => !isSettled(finding.status));
   const tolerance = notes.filter((note) => note.kind === "tolerance");
   const others = notes.filter((note) => note.kind !== "tolerance");
+  const selectComponent = "Select this component in the model tree and the 3D view";
   if (!hasReport) {
     return (
-      <div className="results">
-        <Note text={running ? `Checking… ${elapsed}` : "No report yet. Select TaLIS under Analyses in the Model Tree to run the checks."} help="talis.intro" />
-      </div>
+      <EmptyResult
+        text={running ? "Checking…" : status !== "" ? status : "No TaLIS report yet."}
+        help="talis.intro"
+        running={running}
+        action="Run TaLIS checks"
+        error={error}
+        onRun={() => call("br_tl_start")}
+      />
     );
   }
   return (
     <div className="results">
-      <ResultBar summary={brief} help="talis.report" stale={stale}>
+      <ResultBar summary={brief} help="talis.report" stale={stale} progress={running ? "Checking…" : ""}>
+        <PassingToggle
+          count={settledCount(findings)}
+          checked={showPassing}
+          tip="Also list the findings that pass and the deferred 1ω clearance checks"
+          onToggle={setShowPassing}
+        />
         <label className="results-toggle" title="With a 1ω row selected, also draw the nearest side of every other beam whose 1ω margin to the same part is below the tight threshold">
           <input type="checkbox" checked={pinch} onChange={(event) => call("br_tl_pinch", event.target.checked)} />
           Pinch
@@ -437,6 +561,11 @@ export function TalisResults({ dock }: { dock: DockviewApi }) {
               <strong className={statusClass(rule.status)}>{rule.label}</strong>{" "}
               {rule.fail > 0 && <span className="status-fail">{rule.fail} fail, </span>}
               {rule.review > 0 && <span className="status-review">{rule.review} review, </span>}
+              {rule.deferred > 0 && (
+                <span className="muted" title="The 1ω management check of the same beam and part determines the outcome of these checks">
+                  {rule.deferred} deferred,{" "}
+                </span>
+              )}
               <span>{rule.pass} pass</span>
               <div className="muted">
                 worst {rule.worst}; {rule.where_}
@@ -454,22 +583,51 @@ export function TalisResults({ dock }: { dock: DockviewApi }) {
           </ul>
         </div>
         <div className="results-main">
-          <Table
-            columns={[
-              { head: "Beam", cell: (row) => row.beam },
-              { head: "Rule", cell: (row) => row.rule },
-              { head: "Component", cell: (row) => row.component },
-              { head: "Status", cell: (row) => row.status, className: (row) => statusClass(row.status) },
-              { head: "Margin", cell: (row) => row.margin },
-              { head: "Worst", cell: (row) => row.worst, className: () => "muted" },
-              { head: "Required", cell: (row) => row.required, className: () => "muted" },
-            ]}
-            rows={checks}
-            rowKey={(_, index) => index}
-            rowClass={(_, index) => (index === focus ? "selected" : focus >= 0 ? "dimmed" : undefined)}
-            rowTip={(row, index) => (index === focus && focusText !== "" ? focusText : row.note || undefined)}
-            onClick={(_, index) => call("br_tl_focus", index)}
-          />
+          {!open && <Note text="Every check passes." />}
+          {(open || showPassing) && (
+            <GroupTable
+              head="Finding"
+              groups={findings}
+              rows={checks}
+              owner={owner}
+              showSettled={showPassing}
+              groupName={(finding, index) =>
+                finding.level === 0 ? <strong>{finding.label}</strong> : <SelectLink text={finding.label} tip={selectComponent} onSelect={() => call("br_tl_select", index, "component")} />
+              }
+              rowName={(row) => row.beam}
+              groupTip={(finding) => finding.requirement}
+              rowClass={(_, index) => (index === focus ? "selected" : focus >= 0 ? "dimmed" : undefined)}
+              rowTip={(row, index) => (index === focus && focusText !== "" ? focusText : row.note || undefined)}
+              onRowClick={(_, index) => call("br_tl_focus", index)}
+              columns={[
+                { head: "Checks", group: (finding) => finding.checks, row: () => "" },
+                {
+                  head: "Applies to",
+                  group: (finding, index) => (
+                    <>
+                      {finding.onePart && finding.level === 0 ? <SelectLink text={finding.scope} tip={selectComponent} onSelect={() => call("br_tl_select", index, "component")} /> : finding.scope}
+                      {finding.scope !== "" && "; "}
+                      <SelectLink text={finding.beams} tip={beamsTip(finding.beamsTip)} onSelect={() => call("br_tl_select", index, "beams")} />
+                    </>
+                  ),
+                  row: () => "",
+                },
+                { head: "Status", group: (finding) => finding.status, row: (row) => row.status, groupClass: (finding) => statusClass(finding.status), rowClass: (row) => statusClass(row.status) },
+                {
+                  head: "Margin",
+                  group: (finding) => (
+                    <>
+                      {finding.margin} <span className="muted">{finding.where_}</span>
+                    </>
+                  ),
+                  row: (row) => row.margin,
+                },
+                { head: "Worst", group: (finding) => finding.worst, row: (row) => row.worst, groupClass: () => "muted", rowClass: () => "muted" },
+                { head: "Required", group: (finding) => finding.required, row: (row) => row.required, groupClass: () => "muted", rowClass: () => "muted" },
+              ]}
+              groupNote={(finding) => finding.reason}
+            />
+          )}
         </div>
       </div>
     </div>

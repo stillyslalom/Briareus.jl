@@ -4,7 +4,7 @@
 # (HTML, CSV, SVG, JSON) for a reviewer without the package.
 
 const _OMEGA1_RULES = (:clearance_1w, :management_1w, :diagnostic_1w)
-const _DISPOSITION_ORDER = (:fail, :review, :specular_clear, :curved_safe, :tight, :clear)
+const _DISPOSITION_ORDER = (:fail, :review, :specular_clear, :curved_safe, :shadowed, :tight, :clear)
 
 """
     Omega1Review
@@ -16,7 +16,7 @@ The 1ω review of a target, as [`omega1_review`](@ref) returns it:
 - `components`, one row per checked component of the disposition: `component`,
   `triangles`, `worst` (the most severe status), `margin` (the smallest 1ω margin, mm)
   and the area (mm²) of its triangles under each status (`fail`, `review`,
-  `specular_clear`, `curved_safe`, `tight`, `clear`);
+  `specular_clear`, `curved_safe`, `shadowed`, `tight`, `clear`);
 - `threshold`, the margin (mm) below which a passing pair counts as tight;
 - `items`, one entry per failing or tight 1ω row, from the most severe: the `row`, its
   [`Omega1Approach`](@ref) as `approach`, and the `slice` across the beamlet
@@ -64,10 +64,10 @@ function omega1_review(t::Target, beams::AbstractVector{<:Beam}; threshold::Real
         shared = _kw_subset(kwargs, (:diagnostics, :tolerance, :pivot, :pointing, :target_offset, :hardware_tolerance,
                                      :focus, :omega1_margin, :omega1_edge, :omega1_size, :omega1_focus,
                                      :lens_distance, :offsets, :open_ports, :reflection_angle, :cylinder_radius,
-                                     :sphere_radius, :curvature, :resolution))
+                                     :sphere_radius, :curvature, :references, :resolution))
         level = length(t.tri_area) > 20_000 ? 0 : get(kwargs, :level, 2)
         disp = omega1_disposition(t, beams; components = get(kwargs, :omega1_components, nothing),
-                                  tight_threshold = threshold, margin_range = max(5.0, threshold), shadows = true,
+                                  tight_threshold = threshold, margin_range = max(5.0, threshold),
                                   level, shared...)
     end
     rows = [x for x in report.rows if x.rule in _OMEGA1_RULES &&

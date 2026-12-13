@@ -62,8 +62,14 @@ const LAYER_ORDER: Record<SceneLayerName, number> = {
   frames: 13,
   cut: 14,
   coloring: 15,
+  measure: 16,
 };
 const LINE_ORDER = 100;
+// The measurements are drawn over the scene without a depth test, after every other layer,
+// so no part hides a measured segment or its ends.
+const OVERLAY_ORDER = 1000;
+/** The layers whose text labels a saved picture of the view contains. */
+const PICTURE_LABELS: readonly SceneLayerName[] = ["measure"];
 // The triad's drag preview and the section plane's handle are drawn after every layer,
 // because their groups have a higher order than the layers' groups, whose order is 0.
 const PREVIEW_GROUP_ORDER = 1;
@@ -154,7 +160,8 @@ function sourceColors(coloring: Coloring, source: ArrayLike<number>, corners: nu
   for (let i = 0; i < source.length; i++) {
     const first = 4 * corners * i;
     coloring.write(source[i], out, first);
-    if (alpha !== undefined) out[first + 3] = alpha;
+    // MOCK-UP: an opacity above 1.5 marks a hatched triangle, and the mark survives the override.
+    if (alpha !== undefined) out[first + 3] = out[first + 3] > 1.5 ? alpha + 2 : alpha;
     for (let c = 1; c < corners; c++) out.copyWithin(first + 4 * c, first, first + 4);
   }
   return out;
@@ -212,6 +219,27 @@ function pointsOf(p: Points): THREE.Points | null {
   geometry.setAttribute("position", new THREE.BufferAttribute(p.positions, 3));
   const material = new THREE.PointsMaterial({ size: 6, sizeAttenuation: false, ...colorSetup(geometry, p.colors, p.positions.length / 3) });
   return new THREE.Points(geometry, material);
+}
+
+/**
+ * Draw text labels on a 2D canvas as the label host shows the measurement labels: each text
+ * on a white box, above and right of its point. `scale` is the number of canvas pixels per
+ * view pixel, and `font` is the label host's font.
+ */
+export function drawLabels(context: CanvasRenderingContext2D, labels: readonly { text: string; x: number; y: number }[], scale: number, font: string): void {
+  context.save();
+  context.scale(scale, scale);
+  context.font = font === "" ? "12px sans-serif" : font;
+  context.textBaseline = "bottom";
+  const height = 1.3 * Number(/([\d.]+)px/.exec(context.font)?.[1] ?? 12);
+  for (const { text, x, y } of labels) {
+    const width = context.measureText(text).width;
+    context.fillStyle = "rgba(255, 255, 255, 0.85)";
+    context.fillRect(x, y - height - 2, width + 8, height + 2);
+    context.fillStyle = "#0b4f94";
+    context.fillText(text, x + 4, y - 1);
+  }
+  context.restore();
 }
 
 function disposeGroup(group: THREE.Group): void {
@@ -337,6 +365,15 @@ export class SceneView {
       const rays = group.getObjectByName("rays");
       if (rays !== undefined) rays.visible = value<string>(layer, "style") === "rays";
     }
+    if (layer.name === "measure") {
+      for (const object of group.children) {
+        const material = (object as THREE.Mesh).material as THREE.Material;
+        material.depthTest = false;
+        material.depthWrite = false;
+        material.transparent = true;
+        object.renderOrder = OVERLAY_ORDER;
+      }
+    }
   }
 
   // The image that a diagnostic sees: one value per triangle on the layer's colormap.
@@ -358,10 +395,43 @@ export class SceneView {
       if (object !== null) this.cut.applyTo(object.material as THREE.Material);
       return object;
     };
+    // MOCK-UP: hatch the triangles whose color has 2 added to its opacity. The stripes lie
+    // on the surface, along one of the three diagonal directions chosen by the face normal.
+    // Their period is a power of two in mm, chosen so that a stripe pair covers 7 to 14
+    // pixels, so the stripes stay on the face while the view turns.
+    const hatch = (object: THREE.Mesh | THREE.LineSegments | null) => {
+      if (object === null) return object;
+      const material = object.material as THREE.Material;
+      const before = material.onBeforeCompile;
+      material.onBeforeCompile = (shader, renderer) => {
+        before.call(material, shader, renderer);
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+          #ifdef USE_COLOR_ALPHA
+          if (vColor.a > 1.5) {
+            vec3 hatchNormal = abs(normalize(cross(dFdx(vCutPosition), dFdy(vCutPosition))));
+            float hatchAt = hatchNormal.z >= hatchNormal.x && hatchNormal.z >= hatchNormal.y
+              ? vCutPosition.x + vCutPosition.y
+              : (hatchNormal.x >= hatchNormal.y ? vCutPosition.y + vCutPosition.z : vCutPosition.x + vCutPosition.z);
+            float hatchPixel = max(fwidth(hatchAt), 1e-9);
+            float hatchPeriod = exp2(ceil(log2(7.0 * hatchPixel)));
+            float hatchWave = abs(fract(hatchAt / hatchPeriod) - 0.5) * 2.0;
+            float hatchEdge = hatchPixel / hatchPeriod;
+            float band = smoothstep(0.5 - hatchEdge, 0.5 + hatchEdge, hatchWave);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.82, 0.78), band);
+            diffuseColor.a -= 2.0;
+          }
+          #endif`,
+        );
+      };
+      material.customProgramCacheKey = () => "briareus-cut-hatch";
+      return object;
+    };
     // The display mode sets each mesh's translucency, and the coloring's opacities do not change it.
-    if (opaque !== undefined) put("opaque", cut(meshOf(opaque, sourceColors(coloring, source("opaque_source"), 3), false)));
+    if (opaque !== undefined) put("opaque", hatch(cut(meshOf(opaque, sourceColors(coloring, source("opaque_source"), 3), false))));
     if (translucent !== undefined) {
-      put("translucent", cut(meshOf(translucent, sourceColors(coloring, source("translucent_source"), 3, TRANSLUCENT_ALPHA), true)));
+      put("translucent", hatch(cut(meshOf(translucent, sourceColors(coloring, source("translucent_source"), 3, TRANSLUCENT_ALPHA), true))));
     }
     if (wire !== undefined) put("wire", cut(linesOf(wire, sourceColors(coloring, source("wire_source"), 2))));
   }
@@ -559,37 +629,56 @@ export class SceneView {
   }
 
   /**
-   * Return the current view as a PNG image, without the page's overlays (the bar, cube,
-   * scale, and text labels). The scene is drawn first, because the browser clears the
-   * drawing buffer after each frame.
+   * Return the current view as a PNG image with the measurement labels, and without the
+   * page's other overlays (the bar, cube, scale, and frame names). The scene is drawn first,
+   * because the browser clears the drawing buffer after each frame, and the labels are
+   * then drawn over a copy of it.
    */
   picture(): Promise<Blob | null> {
     this.render(false);
-    return new Promise((resolve) => this.renderer.domElement.toBlob(resolve, "image/png"));
+    const source = this.renderer.domElement;
+    const labels = this.labels().filter((label) => label.ahead && PICTURE_LABELS.includes(label.layer));
+    const canvas = document.createElement("canvas");
+    const context = labels.length > 0 ? canvas.getContext("2d") : null;
+    if (context === null) return new Promise((resolve) => source.toBlob(resolve, "image/png"));
+    canvas.width = source.width;
+    canvas.height = source.height;
+    context.drawImage(source, 0, 0);
+    drawLabels(context, labels, source.width / this.camera.width, getComputedStyle(this.labelHost ?? source).font);
+    return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  }
+
+  // Return the layers' text labels at their projected pixels, with whether each point lies
+  // in front of the eye.
+  private labels(): { layer: SceneLayerName; text: string; x: number; y: number; ahead: boolean }[] {
+    const { forward } = this.camera.frame();
+    const out: { layer: SceneLayerName; text: string; x: number; y: number; ahead: boolean }[] = [];
+    for (const layer of this.layers.values()) {
+      for (const f of Object.values(layer.fields)) {
+        if (f.kind !== "labels") continue;
+        for (let i = 0; i < f.texts.length; i++) {
+          const p: Vec3 = [f.positions[3 * i], f.positions[3 * i + 1], f.positions[3 * i + 2]];
+          const [x, y] = this.camera.project(p);
+          out.push({ layer: layer.name, text: f.texts[i], x, y, ahead: this.camera.ortho || dot(sub(p, this.camera.eye), forward) > 0 });
+        }
+      }
+    }
+    return out;
   }
 
   // The text labels of the layers, as elements of the label host at the projected points.
   private placeLabels(): void {
     const host = this.labelHost;
     if (host === null) return;
-    const { forward } = this.camera.frame();
-    let used = 0;
-    for (const layer of this.layers.values()) {
-      for (const f of Object.values(layer.fields)) {
-        if (f.kind !== "labels") continue;
-        for (let i = 0; i < f.texts.length; i++) {
-          const p: Vec3 = [f.positions[3 * i], f.positions[3 * i + 1], f.positions[3 * i + 2]];
-          const ahead = this.camera.ortho || dot(sub(p, this.camera.eye), forward) > 0;
-          const node = (host.children[used] as HTMLElement | undefined) ?? host.appendChild(document.createElement("span"));
-          const [x, y] = this.camera.project(p);
-          node.textContent = f.texts[i];
-          node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-          node.style.display = ahead ? "" : "none";
-          used++;
-        }
-      }
-    }
-    while (host.children.length > used) host.lastElementChild?.remove();
+    const labels = this.labels();
+    labels.forEach((label, used) => {
+      const node = (host.children[used] as HTMLElement | undefined) ?? host.appendChild(document.createElement("span"));
+      node.textContent = label.text;
+      node.dataset.layer = label.layer;
+      node.style.transform = `translate(${label.x.toFixed(1)}px, ${label.y.toFixed(1)}px)`;
+      node.style.display = label.ahead ? "" : "none";
+    });
+    while (host.children.length > labels.length) host.lastElementChild?.remove();
   }
 
   /** The counts of the last drawn frame. */

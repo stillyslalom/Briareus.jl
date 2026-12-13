@@ -179,35 +179,77 @@ export function restoreLayout(api: DockviewApi, text: string | null): boolean {
   } catch {
     // An unreadable layout is discarded like an incomplete one.
   }
-  api.clear();
-  for (const pane of PANES) if (api.getEdgeGroup(pane) !== undefined) api.removeEdgeGroup(pane);
+  clearLayout(api);
   return false;
 }
 
-/** A panel that opens on request and floats over the panes: its id, title, and first size. */
+/** Close every panel and remove the edge groups, which leaves the dock empty. */
+function clearLayout(api: DockviewApi): void {
+  api.clear();
+  for (const pane of PANES) if (api.getEdgeGroup(pane) !== undefined) api.removeEdgeGroup(pane);
+}
+
+/**
+ * Replace the current pane arrangement with the default layout. The results panes are the
+ * ones that apply to `analyses` (see `addResultPanels`), and plot tabs and floating panels
+ * close. The session is unchanged.
+ */
+export function resetLayout(api: DockviewApi, analyses?: readonly string[]): void {
+  clearLayout(api);
+  buildDefaultLayout(api);
+  addResultPanels(api, analyses);
+}
+
+const resetListeners = new Set<() => void>();
+
+/** Request a layout reset from the window's dock. The menu and the palette call this function. */
+export function requestLayoutReset(): void {
+  for (const listener of [...resetListeners]) listener();
+}
+
+/** Run `listener` on each layout reset request. Returns the function that removes the listener. */
+export function onLayoutReset(listener: () => void): () => void {
+  resetListeners.add(listener);
+  return () => void resetListeners.delete(listener);
+}
+
+/**
+ * A panel that opens on request: its id, title, and first size. It floats over the panes,
+ * or with `beside` set, it opens as a tab beside that fixed panel, so that it does not
+ * cover the 3D view.
+ */
 export interface FloatingPanel {
   id: string;
   title: string;
   width: number;
   height: number;
+  beside?: "properties";
 }
 
 /** Help in the main window, for a host that cannot open the Help window. */
 export const HELP_PANEL: FloatingPanel = { id: "help", title: "Help", width: 620, height: 640 };
 export const TRANSFORM_PANEL: FloatingPanel = { id: "transform", title: "Coordinate transform", width: 400, height: 330 };
-export const RETUNE_PANEL: FloatingPanel = { id: "retune", title: "Retune to a reference drive", width: 520, height: 520 };
-export const CAD_PREP_PANEL: FloatingPanel = { id: "cadprep", title: "Prepare CAD target", width: 640, height: 460 };
+export const RETUNE_PANEL: FloatingPanel = { id: "retune", title: "Retune to reference drive", width: 520, height: 520 };
+// The CAD steps refer to the parts in the 3D view, so the panel opens beside Properties.
+export const CAD_PREP_PANEL: FloatingPanel = { id: "cadprep", title: "Prepare CAD target", width: 640, height: 460, beside: "properties" };
 export const CUT_PANEL: FloatingPanel = { id: "cut", title: "Cut settings", width: 440, height: 520 };
 
 /**
  * Show a floating panel. The first request opens it near the window's top right corner,
- * and the user can move, resize, dock, or close it. A later request brings the open panel
- * to the front where the user left it. The panel's component has the panel's id.
+ * or for a panel with `beside`, as a tab beside that panel in an expanded pane. The user
+ * can move, resize, dock, or close it. A later request brings the open panel to the front
+ * where the user left it. The panel's component has the panel's id.
  */
 export function showFloatingPanel(api: DockviewApi, panel: FloatingPanel): void {
   const open = api.getPanel(panel.id);
   if (open !== undefined) {
     open.api.setActive();
+    return;
+  }
+  const beside = panel.beside === undefined ? undefined : api.getPanel(panel.beside);
+  if (beside !== undefined) {
+    setCollapsed(api, "right", false);
+    api.addPanel({ id: panel.id, component: panel.id, title: panel.title, position: { referencePanel: beside.id, direction: "within" } });
     return;
   }
   const width = Math.min(panel.width, Math.max(320, api.width - 80));

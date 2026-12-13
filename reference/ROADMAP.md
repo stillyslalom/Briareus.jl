@@ -540,8 +540,7 @@ phases of a pulse (the public example is the pointing-design tutorial,
       minimums until the review passes (item 21);
     - capture fractions per beam (today's are totals over the beams);
     - the 1ω clearance by an exact search (branch and bound now: ~3.5 ms per beam, three
-      depositions' worth for 48 quads); an incidence with a gradient on curved parts
-      (the angle is constant per facet, so the gradient is zero away from facet edges);
+      depositions' worth for 48 quads);
     - 1ω management, the diagnostics-to-1ω rule, the TAS stay-in rule and the LEH review
       tier have no quantity;
     - `ApertureKeepOut`'s clearance is a smooth minimum over the rim since 2026-11-19
@@ -838,8 +837,13 @@ phases of a pulse (the public example is the pointing-design tutorial,
       quad-level display of their spread (the row shows the mean).
     - Time: no pulse editing; no Time node in the Analyses tree (its prepulse and
       threshold settings sit in Drive).
-    - Views: Look from port lists beam ports only; *Save view as image* grabs the main
-      canvas only; a beam within the pick distance wins over a nearer surface.
+    - Views: *Save view as image* draws the main canvas and the measurement labels, but not
+      the frame names; a beam within the pick distance wins over a nearer surface. The
+      measure tool and the pointer coordinates pick the drawn facets (a point on an exact
+      curved surface lies inside it by up to the facet sag), and they cannot pick a
+      cutaway's cut faces, because the cut is applied when drawing. (Look from lists the NIF manipulator ports
+      and searches every diagnostic port by name; OMEGA has no diagnostic-port table,
+      since its TIM port assignments are not public.)
 24. **GUI: Help, tooltips and layout** *(survey, and the user review of 2026-11-13; the
     rule: a tooltip is a one-line hint, an explanation belongs in Help, written as short
     structured entries (`BriareusGUI/frontend/src/help/topics.ts`), never page paragraphs)*.

@@ -285,3 +285,64 @@ end
     @test row(:shield).kind === :wall && row(:shield).role === :wall
     @test_throws ArgumentError cad_roles(t; rays = 0)
 end
+
+@testset "suggested roles: a capsule with a stalk, and foils at aim points" begin
+    au = gold()
+    # A capsule with a stalk is not round about its bounding box center. Inside a closed
+    # can it is a capsule, and the same shell with nothing around it is not. A closed
+    # holder around the capsule is a holder, not a second capsule.
+    shell = sphere_mesh(1.0; ntheta = 12, nphi = 20)
+    stalk = cylinder_mesh(0.1, 0.99, 4.0; nz = 6, nphi = 8, inward = false)
+    on_stalk = merge_meshes(shell, stalk)
+    can = merge_meshes(cylinder_mesh(3.0, -4.0, 6.0; nz = 8, nphi = 24, inward = true),
+                       disk_mesh(3.0, 6.0; nr = 2, nphi = 24), disk_mesh(3.0, -4.0; nr = 2, nphi = 24))
+    foil = translate(rectangle_mesh(2.0, 2.0; nu = 2, nv = 2), Vec3(-20.0, 0.0, 0.0))
+    t = Target([Component(:capsule, on_stalk, au), Component(:can, can, au; two_sided = true),
+                Component(:holder, sphere_mesh(1.3; ntheta = 12, nphi = 20), au),
+                Component(:lone, translate(on_stalk, Vec3(30.0, 0.0, 0.0)), au),
+                Component(:foil, foil, au; two_sided = true)])
+    r = cad_roles(t; points = [(0.0, 0.0, 0.0), (30.0, 0.0, 0.0)])
+    row(r, p) = r.parts[findfirst(x -> x.part === p, r.parts)]
+    @test row(r, :capsule).kind === :capsule && row(r, :capsule).role === :observed
+    @test row(r, :holder).kind === :holder && row(r, :holder).role === :none &&
+          count(x -> x.role === :observed, r.parts) == 1
+    @test row(r, :lone).kind !== :capsule && row(r, :lone).role !== :observed
+    @test row(r, :can).role === :wall && only(c for c in r.cavities if :can in c.walls).walls == [:can]
+    # Without aim points, a sheet is a foil; with them, only a sheet that one lies on is.
+    @test row(r, :foil).kind === :sheet && row(r, :foil).role === :foil && row(r, :foil).aims == 0
+    on = cad_roles(t; aims = [(-20.0, 0.5, 0.0), (0.0, 0.0, 0.0)])
+    off = cad_roles(t; aims = [(0.0, 0.0, 0.0)])
+    @test row(on, :foil).role === :foil && row(on, :foil).aims == 1
+    @test row(off, :foil).role === :none && row(off, :foil).aims == 0 && row(off, :capsule).role === :observed
+end
+
+@testset "suggested roles: wall patches, entrance-hole washers, and films" begin
+    au = gold()
+    # A hohlraum in two halves, each a cylinder with an end face, and a 0.2 mm band flush
+    # with the wall between them, as a window set into the wall. Washers 30 µm behind the
+    # end faces narrow the entrance holes from 2 mm to 1.5 mm radius. A capsule sits in a
+    # 10 µm tent, and a free-standing disk floats in front of the upper entrance hole.
+    half(s) = merge_meshes(cylinder_mesh(3.0, min(0.1s, 4.0s), max(0.1s, 4.0s); nz = 8, nphi = 48, inward = true),
+                           annulus_mesh(2.0, 3.0, 4.0s; nr = 2, nphi = 48, up = s < 0))
+    tent = merge_meshes(sphere_mesh(1.3; ntheta = 16, nphi = 24), sphere_mesh(1.31; ntheta = 16, nphi = 24))
+    t = Target([Component(:upper, half(1), au), Component(:lower, half(-1), au),
+                Component(:band, cylinder_mesh(3.0, -0.1, 0.1; nz = 1, nphi = 48, inward = true), au),
+                Component(:cap_a, annulus_mesh(1.5, 2.5, 4.03; nr = 2, nphi = 48, up = false), au),
+                Component(:cap_b, annulus_mesh(1.5, 2.5, -4.03; nr = 2, nphi = 48, up = true), au),
+                Component(:capsule, sphere_mesh(1.0; ntheta = 12, nphi = 20), au),
+                Component(:tent, tent, au),
+                Component(:disk, disk_mesh(0.4, 2.5; nr = 1, nphi = 16), au; two_sided = true)])
+    r = cad_roles(t; aims = [(0.0, 0.0, 0.0)])
+    row(p) = r.parts[findfirst(x -> x.part === p, r.parts)]
+    @test only(r.cavities).walls == [:lower, :upper]
+    @test row(:band).kind === :patch && row(:band).role === :wall && row(:band).cavity == 1
+    @test all(p -> row(p).kind === :leh && row(p).role === :none && row(p).cavity == 1, (:cap_a, :cap_b))
+    @test row(:tent).kind === :film && row(:tent).role === :none && row(:capsule).role === :observed
+    # The disk borders the entrance hole as seen from the center, but it is not in contact
+    # with the walls, so it stays hardware.
+    @test row(:disk).kind === :sheet && row(:disk).role === :none
+    hw = (:band, :cap_a, :cap_b, :disk)
+    @test entrance_edges(t, (:upper, :lower); hardware = hw, transparent = (:tent,)) == [:cap_a, :cap_b]
+    @test isempty(entrance_edges(t, (:upper, :lower); hardware = (:band, :disk)))
+    @test_throws ArgumentError entrance_edges(t, (:upper,); opening = 0)
+end

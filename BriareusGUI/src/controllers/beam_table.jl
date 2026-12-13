@@ -628,8 +628,9 @@ function _with_unit_power!(bs, bt::BeamTable, idx, v::Real)
     return bs
 end
 
-# Rows group by cluster with z mirrored top/bottom (one value describes a cone); per
-# quad or beam, z is the aim coordinate.
+# The optimizer's per-group parameterization mirrors z top/bottom in every group, so one
+# value describes a cone; per quad or beam, z is the aim coordinate. The beam table and
+# the beam pages mirror z only for beams that span both hemispheres (`_set_mirror`).
 _mirror(by::Symbol) = by === :group
 
 # The `GroupPointing` key of a grouping: `:group` rows follow the table's clusters.
@@ -641,9 +642,28 @@ end
 
 # With `unit = :quad`, the radial and tangential offsets are in the quad's port azimuth,
 # so a row value puts each quad's beams at one aim point, whether the quad is listed as
-# one beam or as four.
-_pointing(bt::BeamTable, fields; by::Symbol = bt.by[]) =
-    GroupPointing(bt.beams[]; by = _keyfun(bt, by), fields, mirror = _mirror(by), unit = :quad)
+# one beam or as four. With `mirror`, the lower beams aim at -z.
+_pointing(bt::BeamTable, fields; by::Symbol = bt.by[], mirror::Bool = false) =
+    GroupPointing(bt.beams[]; by = _keyfun(bt, by), fields, mirror, unit = :quad)
+
+# Return -1 for a beam from the lower hemisphere and 1 otherwise, the sign that mirrors
+# its aim z as `GroupPointing` does.
+_zsign(b::Beam) = b.port[3] < 0 ? -1.0 : 1.0
+
+"""
+    mean_port_angles(beams, idx) -> (θ, φ)
+
+Return the polar angle and azimuth (degrees, φ in [0, 360)) of the mean port direction of
+`beams[idx]`. For one beam, this is its port (`port_angles`). For the beams of
+a split quad, it is the quad's port, the mean of the beam port vectors, which
+`GroupPointing` also uses for the quad's azimuth. The beam table and the model tree both
+use this definition.
+"""
+function mean_port_angles(bs, idx)
+    length(idx) == 1 && return port_angles(bs[first(idx)])
+    p = sum(bs[i].port for i in idx)
+    return acosd(clamp(p[3] / norm(p), -1, 1)), mod(atand(p[2], p[1]), 360)
+end
 
 """
     beam_rows(bt::BeamTable; by = bt.by[]) -> Vector{NamedTuple}
@@ -654,8 +674,13 @@ Each row has these fields.
 - `key`: the cone, quad, or beam name.
 - `count`: the number of beams.
 - `members`: the beam indices.
-- `theta`, `phi`: the port angles in degrees. A cone row has the mean polar angle from
-  the nearer pole and a `NaN` azimuth, and a quad or beam row has the mean port angles.
+- `theta`, `phi`: the port angles in degrees. A cone row has the mean polar angle and a
+  `NaN` azimuth, and a quad or beam row has the angles of its mean port direction
+  (`Controllers.mean_port_angles`).
+- `mirrored`: whether the row's beams span both hemispheres. A mirrored row gives the
+  polar angle from the nearer pole and `z` mirrored below TCC, so one value describes a
+  top/bottom-symmetric cone. Any other row gives the true polar angle and the signed aim
+  z, as the beam pages do.
 - `z`, `r`, `phi_offset`: the mean aim coordinates. The radial and tangential offsets are
   in each quad's port azimuth (`GroupPointing`'s `unit = :quad`), so a quad's beams at
   one aim point have the same values whether the quad is listed as one beam or as four.
@@ -676,14 +701,19 @@ function beam_rows(bt::BeamTable; by::Symbol = bt.by[])
     en = bt.enabled[]
     return map(enumerate(p.keys)) do (g, k)
         mem = p.members[g]
-        angles = port_angles.(bs[mem])
         on = count(i -> en[i], mem)
-        cone = _mirror(by)
-        θ = sum(a -> cone ? min(a[1], 180 - a[1]) : a[1], angles) / length(mem)
-        φ = cone ? NaN : sum(last, angles) / length(mem)
+        mirrored = _set_mirror(bs, mem)
+        if by === :group
+            θs = (first(port_angles(bs[i])) for i in mem)
+            θ = sum(t -> mirrored ? min(t, 180 - t) : t, θs) / length(mem)
+            φ = NaN
+        else
+            θ, φ = mean_port_angles(bs, mem)
+        end
+        z = mirrored ? sum(i -> _zsign(bs[i]) * bs[i].aim[3], mem) / length(mem) : x[(g-1)*nf+1]
         fs = unique(bt.aim_frame[][mem])
-        (; key = string(k), count = length(mem), members = mem, theta = θ, phi = φ,
-         z = x[(g-1)*nf+1], r = x[(g-1)*nf+2], phi_offset = x[(g-1)*nf+3],
+        (; key = string(k), count = length(mem), members = mem, theta = θ, phi = φ, mirrored,
+         z, r = x[(g-1)*nf+2], phi_offset = x[(g-1)*nf+3],
          defocus = x[(g-1)*nf+4], power = _unit_power(bt, mem), power_unit = power_unit(bt, mem),
          aim_frame = length(fs) == 1 ? fs[1] : nothing,
          enabled = on == length(mem) ? true : on == 0 ? false : missing)
@@ -749,6 +779,9 @@ function edit_beams!(bt::BeamTable, row::Integer, field::Symbol, text; by::Symbo
             bt.error[] = ""
             return true
         end
+        # The row's z is mirrored below TCC when its beams span both hemispheres, as
+        # `beam_rows` shows it.
+        field === :z && _set_mirror(bt.beams[], p.members[row]) && (p = _pointing(bt, (field,); by, mirror = true))
         x = initial_parameters(p)
         x[row] == v && (bt.error[] = ""; return true)
         x[row] = v
@@ -1032,6 +1065,42 @@ function beam_set_values(bt::BeamTable, idx)
             power_unit = power_unit(bt, idx), aim,
             aim_frame, aim_local, count = length(idx), mirrored = _set_mirror(bs, idx),
             enabled = on == length(idx) ? true : on == 0 ? false : missing)
+end
+
+"""
+    unit_values(bt::BeamTable, idx; mirror = false) -> NamedTuple
+
+Return the values of each pointing unit among the beams `idx`. The unit is the quad when
+the beams form whole quads ([`power_unit`](@ref)), and the beam otherwise, so the four
+beams of a split quad count once. A unit's value is the mean over its beams, which is the
+value that its quad row or beam row shows. The fields are the following.
+
+- `unit`: `:quad` or `:beam`.
+- `names`: the quad or beam names, in table order.
+- `z`, `r`, `phi`, `defocus`: one value per unit, as [`beam_rows`](@ref) defines them.
+  With `mirror`, `z` is mirrored below TCC.
+- `power`: the power (TW) per unit.
+- `aim_x`, `aim_y`, `aim_z`: the aim point in the frame where every beam of `idx` aims,
+  or in the chamber when their frames differ, as [`edit_beam_set!`](@ref) sets it.
+"""
+function unit_values(bt::BeamTable, idx; mirror::Bool = false)
+    idx = _check_set(bt, idx)
+    bs = bt.beams[]
+    unit = power_unit(bt, idx)
+    key = Dict{String,String}(bs[i].name => (unit === :quad ? bs[i].quad : bs[i].name) for i in idx)
+    p = GroupPointing(bs; by = b -> get(key, b.name, nothing), fields = (:z, :r, :phi, :defocus), mirror,
+                      unit = :quad)
+    x = initial_parameters(p)
+    gs = [g for g in eachindex(p.keys) if p.keys[g] !== nothing]
+    fs = unique(bt.aim_frame[][idx])
+    local_aims = length(fs) == 1
+    aim(i) = local_aims ? bt.aim_local[][i] : bs[i].aim
+    mean_aim(g) = sum(aim, p.members[g]) / length(p.members[g])
+    aims = [mean_aim(g) for g in gs]
+    field(k) = [x[4(g-1)+k] for g in gs]
+    return (; unit, names = String[p.keys[g] for g in gs], z = field(1), r = field(2), phi = field(3),
+            defocus = field(4), power = [sum(i -> bs[i].power, p.members[g]) for g in gs],
+            aim_x = [a[1] for a in aims], aim_y = [a[2] for a in aims], aim_z = [a[3] for a in aims])
 end
 
 """

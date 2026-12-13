@@ -2,34 +2,51 @@ import type { BeamRow } from "../protocol";
 import { useProperty, useRows, useSession } from "../session/session";
 import { EditBox } from "./EditBox";
 
-// Each sortable column has a heading, the presenter's sort key, and the sort quantity
-// named in the tooltip.
+// Each sortable column has a heading, the presenter's sort key, and the column's meaning
+// for the tooltip.
 const LEADING = [
-  ["On", "enabled", "on or off"],
-  ["Name", "key", "name"],
-  ["n", "count", "number of beams"],
-  ["θ / φ (°)", "theta", "port polar angle"],
-  ["Frame", "aim_frame", "aim frame"],
+  ["On", "enabled", "Whether the row's beams are on"],
+  ["Name", "key", "The group, quad, or beam name"],
+  ["n", "count", "The number of beams in the row"],
+  ["θ / φ (°)", "theta", "Port polar angle and azimuth; a group in both hemispheres gives the angle from the nearer pole"],
+  ["Frame", "aim_frame", "The frame of the aim coordinates"],
 ] as const;
 
-// Each edited column has a heading, the field that an edit sets, its sort key, and a
-// function for the row text.
+// Each edited column has a heading, the field that an edit sets, its sort key, the
+// column's meaning, and its index into `BeamRow.spread` and `cellText`.
 const EDITED = [
-  ["Aim z", "z", "z", (row: BeamRow) => row.z],
-  ["Aim r", "r", "r", (row: BeamRow) => row.r],
-  ["Tangential", "phi", "phi_offset", (row: BeamRow) => row.phiOffset],
-  ["Defocus", "defocus", "defocus", (row: BeamRow) => row.defocus],
+  ["Aim z", "z", "z", "Aim along the hohlraum axis (mm); mirrored below TCC for a group in both hemispheres", 0],
+  ["Aim r", "r", "r", "Radial aim offset toward the quad's port azimuth (mm)", 1],
+  ["Tangential", "phi", "phi_offset", "Aim offset across the quad's port azimuth, counterclockwise about z (mm)", 2],
+  ["Defocus", "defocus", "defocus", "Distance from the aim point to best focus (mm); positive values place focus beyond the aim", 3],
 ] as const;
 
-function Heading({ label, sortKey, what }: { label: string; sortKey: string; what: string }) {
+// The text of edited column `k` (0 to 3, then 4 for the power).
+const cellText = (row: BeamRow, k: number) => [row.z, row.r, row.phiOffset, row.defocus, row.power][k] ?? "";
+
+function Heading({ label, sortKey, tip }: { label: string; sortKey: string; tip: string }) {
   const { client } = useSession();
   const sort = useProperty("beamSort") ?? "";
   const descending = useProperty("beamSortDesc") ?? false;
   const mark = sort === sortKey ? (descending ? " ▼" : " ▲") : "";
   return (
-    <th className={sort === sortKey ? "sorted" : undefined} title={`Sort by ${what} (display only)`} onClick={() => void client.call("br_sort_beams", sortKey)}>
+    <th className={sort === sortKey ? "sorted" : undefined} title={`${tip}; click to sort the rows (display only)`} onClick={() => void client.call("br_sort_beams", sortKey)}>
       {label + mark}
     </th>
+  );
+}
+
+/**
+ * An edited cell. A cone row whose quads differ in the value has an empty box with the
+ * placeholder "mixed", and its tooltip gives the range. An edit still sets every beam in
+ * the row.
+ */
+function EditedCell({ row, k, onCommit }: { row: BeamRow; k: number; onCommit: (text: string) => void }) {
+  const spread = row.spread[k] ?? "";
+  return (
+    <td title={spread === "" ? undefined : spread} onClick={(event) => event.stopPropagation()}>
+      <EditBox value={cellText(row, k)} placeholder={spread === "" ? undefined : "mixed"} onCommit={onCommit} />
+    </td>
   );
 }
 
@@ -69,13 +86,13 @@ export function BeamTable() {
         <table>
           <thead>
             <tr>
-              {LEADING.map(([label, sortKey, what]) => (
-                <Heading key={sortKey} label={label} sortKey={sortKey} what={what} />
+              {LEADING.map(([label, sortKey, tip]) => (
+                <Heading key={sortKey} label={label} sortKey={sortKey} tip={tip} />
               ))}
-              {EDITED.map(([label, , sortKey]) => (
-                <Heading key={sortKey} label={label} sortKey={sortKey} what={label.toLowerCase()} />
+              {EDITED.map(([label, , sortKey, tip]) => (
+                <Heading key={sortKey} label={label} sortKey={sortKey} tip={tip} />
               ))}
-              <Heading label={power} sortKey="power" what="power" />
+              <Heading label={power} sortKey="power" tip={powerUnit === "quad" ? "The 3ω power of each quad, shared by its beams" : powerUnit === "beam" ? "The 3ω power of each beam" : "The 3ω power per quad in rows of whole quads, and per beam otherwise"} />
             </tr>
           </thead>
           <tbody>
@@ -100,14 +117,10 @@ export function BeamTable() {
                 <td className="muted" title={row.frameTip}>
                   {row.frame}
                 </td>
-                {EDITED.map(([, field, , text]) => (
-                  <td key={field} onClick={(event) => event.stopPropagation()}>
-                    <EditBox value={text(row)} onCommit={(edit) => void client.call("br_edit_beam", row.number, field, edit)} />
-                  </td>
+                {EDITED.map(([, field, , , k]) => (
+                  <EditedCell key={field} row={row} k={k} onCommit={(edit) => void client.call("br_edit_beam", row.number, field, edit)} />
                 ))}
-                <td onClick={(event) => event.stopPropagation()}>
-                  <EditBox value={row.power} onCommit={(edit) => void client.call("br_edit_beam", row.number, "power", edit)} />
-                </td>
+                <EditedCell row={row} k={4} onCommit={(edit) => void client.call("br_edit_beam", row.number, "power", edit)} />
               </tr>
             ))}
           </tbody>

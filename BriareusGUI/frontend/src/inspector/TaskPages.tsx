@@ -108,7 +108,6 @@ export function DrivePage() {
   const evaluating = useProperty("driveEvaluating") ?? false;
   const stale = useProperty("driveStale") ?? false;
   const status = useProperty("driveStatus") ?? "";
-  const elapsed = useProperty("driveElapsed") ?? "";
   const hasResult = useProperty("driveHasResult") ?? false;
   const summary = useProperty("driveSummary") ?? "";
   const beamModel = useProperty("beamModel") ?? "fcone";
@@ -133,7 +132,7 @@ export function DrivePage() {
       <Buttons>
         <Button text={current ? "Compute again" : "Compute drive"} primary={!current} disabled={building} tip="Build the view factors and compute the drive (Ctrl+R)" onClick={() => call("br_build")} />
       </Buttons>
-      <Status running={building || evaluating} progress={`${status} ${elapsed}`} stale={stale} staleText="Out of date: compute again" staleTip="The target, ports, or settings changed" text={status} />
+      <Status running={building || evaluating} progress={status} stale={stale} staleText="Out of date: compute again" staleTip="The target, ports, or settings changed" text={status} />
       {hasResult && summary !== "" && <p className="task-summary">{summary}</p>}
       <Section id="drive.model" title="Beam model" help="drive.model">
         <ChoiceRow label="Deposition" tip="How each beam deposits its light" options={BEAM_MODELS} value={beamModel} onPick={(value) => call("br_beam_model", value)} />
@@ -365,6 +364,7 @@ export function ClearancePage() {
   const stale = useProperty("rvStale") ?? false;
   const brief = useProperty("rvBrief") ?? "";
   const status = useProperty("rvStatus") ?? "";
+  const blocked = useProperty("rvBlocked") ?? "";
   const mapShown = useProperty("cmShown") ?? false;
   const mapShadows = useProperty("cmShadows") ?? false;
   const mapSurface = useProperty("cmSurface") ?? "sphere";
@@ -379,23 +379,12 @@ export function ClearancePage() {
   const plane = mapSurface === "plane";
   return (
     <>
-      <Section id="clearance.components" title="Components">
-        <RoleRows rows={components} roles={CLEARANCE_ROLES} tip="Whether the component intercepts the beams, needs clearance from them, or is ignored" disabled={running} onPick={(name, role) => call("br_rv_role", name, role)} />
-      </Section>
-      <Section id="clearance.errors" title="Envelope and errors" help="clearance.errors">
-        <TextRow label="Contour" value={peak} unit="of each spot's peak" tip="The spot contour that bounds the beam, as a fraction of the peak" disabled={locked} onCommit={(text) => call("br_rv_edit", "peak_fraction", text)} />
-        <TextRow label="Pointing error" value={pointing} unit="mm" tip="The displacement of each aim point in any direction across the beam" disabled={locked} onCommit={(text) => call("br_rv_edit", "pointing", text)} />
-        <TextRow label="Target positioning" value={targetOffset} unit="mm" tip="The displacement of the whole target from its nominal position" disabled={locked} onCommit={(text) => call("br_rv_edit", "target_offset", text)} />
-        <TextRow label="Hardware tolerance" value={hardware} unit="mm" tip="The fabrication and assembly tolerance of the hardware" disabled={locked} onCommit={(text) => call("br_rv_edit", "hardware_tolerance", text)} />
-        <TextRow label="Focus error" value={focus} unit="± mm" tip="The shift of best focus along each beam, both ways" disabled={locked} onCommit={(text) => call("br_rv_edit", "focus", text)} />
-        <CheckRow label="Far-field wings" tip="Count the NIF far-field wings (1% halo, 10⁻³ scatter) in the envelope"checked={wings} disabled={locked} onToggle={(on) => call("br_rv_wings", on)} />
-        <ChoiceRow label="Sampling" tip="Quick: coarser, faster sampling; Standard: finer sampling" options={SAMPLING} value={quality} disabled={locked} onPick={(value) => call("br_rv_quality", value)} />
-      </Section>
       <ErrorText text={error} />
       <Buttons>
-        <Button text="Check clearance" primary disabled={running} tip="Check the clearance in the background" onClick={() => call("br_rv_start")} />
+        <Button text="Check clearance" primary disabled={running || blocked !== ""} tip={blocked === "" ? "Check the clearance in the background" : `${blocked}.`} onClick={() => call("br_rv_start")} />
         <Button text="Cancel" disabled={!running} tip="Stop the check and keep the results for the beams already checked" onClick={() => call("br_rv_cancel")} />
       </Buttons>
+      {!running && blocked !== "" && <Note text={`${blocked}.`} tone="warning" />}
       {running && <Progress done={done} total={total} />}
       <Status
         running={running}
@@ -405,6 +394,20 @@ export function ClearancePage() {
         staleTip="The beams, target, or settings changed since this check"
         text={status}
       />
+      <Section id="clearance.errors" title="Envelope and errors" help="clearance.errors">
+        <TextRow label="Contour" value={peak} unit="of each spot's peak" tip="The spot contour that bounds the beam, as a fraction of the peak" disabled={locked} onCommit={(text) => call("br_rv_edit", "peak_fraction", text)} />
+        <TextRow label="Pointing error" value={pointing} unit="mm" tip="The displacement of each aim point in any direction across the beam" disabled={locked} onCommit={(text) => call("br_rv_edit", "pointing", text)} />
+        <TextRow label="Target positioning" value={targetOffset} unit="mm" tip="The displacement of the whole target from its nominal position" disabled={locked} onCommit={(text) => call("br_rv_edit", "target_offset", text)} />
+        <TextRow label="Hardware tolerance" value={hardware} unit="mm" tip="The fabrication and assembly tolerance of the hardware" disabled={locked} onCommit={(text) => call("br_rv_edit", "hardware_tolerance", text)} />
+        <TextRow label="Focus error" value={focus} unit="± mm" tip="The shift of best focus along each beam, both ways" disabled={locked} onCommit={(text) => call("br_rv_edit", "focus", text)} />
+        <CheckRow label="Far-field wings" tip="Count the NIF far-field wings (1% halo, 10⁻³ scatter) in the envelope"checked={wings} disabled={locked} onToggle={(on) => call("br_rv_wings", on)} />
+        <ChoiceRow label="Sampling" tip="Quick: coarser, faster sampling; Standard: finer sampling" options={SAMPLING} value={quality} disabled={locked} onPick={(value) => call("br_rv_quality", value)} />
+      </Section>
+      <Section id="clearance.components" title={`Components (${components.length})`} collapsed>
+        <div className="bounded-list">
+          <RoleRows rows={components} roles={CLEARANCE_ROLES} tip="Whether the component intercepts the beams, needs clearance from them, or is ignored" disabled={running} onPick={(name, role) => call("br_rv_role", name, role)} />
+        </div>
+      </Section>
       <Section id="clearance.map" title="Keep-out map">
         <CheckRow
           label="Show the keep-out map"
@@ -590,11 +593,12 @@ export function TalisPage() {
   const tolerance = useProperty("tlTolerance") ?? "";
   const pivot = useProperty("tlPivot") ?? "tcc";
   const pivotPoint = useProperty("tlPivotPoint") ?? "";
+  const incidencePower = useProperty("tlIncidencePower") ?? "";
+  const incidenceArea = useProperty("tlIncidenceArea") ?? "";
   const omega1 = useProperty("tlOmega1") ?? false;
   const tight = useProperty("tlTight") ?? "";
   const hideCurved = useProperty("tlHideCurved") ?? false;
   const error = useProperty("tlError") ?? "";
-  const elapsed = useProperty("tlElapsed") ?? "";
   const stale = useProperty("tlStale") ?? false;
   const brief = useProperty("tlBrief") ?? "";
   const status = useProperty("tlStatus") ?? "";
@@ -635,12 +639,16 @@ export function TalisPage() {
           />
         )}
       </Section>
+      <Section id="talis.incidence" title="Incidence" help="talis.incidence">
+        <TextRow label="Steep-face power" value={incidencePower} unit="% of power (0 disables)" tip="Steep faces that intercept less of the beam power are excluded from the incidence rule" disabled={running} onCommit={(text) => call("br_tl_edit", "incidence_power", text)} />
+        <TextRow label="Steep-face area" value={incidenceArea} unit="mm² (0 disables)" tip="Steep faces that cover less of the beam cross-section are excluded from the incidence rule" disabled={running} onCommit={(text) => call("br_tl_edit", "incidence_area", text)} />
+      </Section>
       <ErrorText text={error} />
       <Buttons>
         <Button text="Run TaLIS checks" primary disabled={running} tip="Run the checks in the background" onClick={() => call("br_tl_start")} />
         <Button text="Cancel" disabled={!running} tip="Stop the checks" onClick={() => call("br_tl_cancel")} />
       </Buttons>
-      <Status running={running} progress={`Checking… ${elapsed}`} stale={stale} staleText={`Out of date. ${brief}`} staleTip="The beams, target, or settings changed since this check" text={status} />
+      <Status running={running} progress="Checking…" stale={stale} staleText={`Out of date. ${brief}`} staleTip="The beams, target, or settings changed since this check" text={status} />
     </>
   );
 }

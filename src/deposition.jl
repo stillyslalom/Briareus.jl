@@ -1172,7 +1172,10 @@ end
 
 # Each spot component (core, halo) is sampled on a separate nspot × nspot grid spanning
 # `extent` 1/e radii, by default out to where the component falls to 1e-12 of its peak.
-function _raytrace_beam!(E, L, t::Target, b::Beam, nspot, ncone, extent)
+# A ray for which `closed(tri, origin, direction, distance)` holds stops before the
+# first triangle along it, and the ray's power counts toward the total but not toward `E`
+# or `L`.
+function _raytrace_beam!(E, L, t::Target, b::Beam, nspot, ncone, extent; closed = nothing)
     val = ForwardDiff.value
     sp = b.spot
     a, bb = val(sp.a), val(sp.b)
@@ -1195,9 +1198,10 @@ function _raytrace_beam!(E, L, t::Target, b::Beam, nspot, ncone, extent)
             pf = focus + (sc * u * a) * e1 + (sc * w * bb) * e2
             for (d, wd) in zip(dirs, dw)
                 pw = P * wp * wd
-                _, tri = closest_hit(t.bvh, pf - far * d, d)
+                τ, tri = closest_hit(t.bvh, pf - far * d, d)
                 tri == 0 && continue
                 total += pw
+                closed === nothing || !closed(tri, pf - far * d, d, τ) || continue
                 e = dot(d, t.tri_normal[tri]) < 0 ? t.tri_front[tri] : t.tri_back[tri]
                 e > 0 ? (E[e] += pw) : (L[t.tri_comp[tri]] += pw)
             end

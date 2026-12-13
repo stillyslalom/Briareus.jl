@@ -373,7 +373,8 @@ Return the 3D-view drawing of the specular 1ω reflection behind a management ro
   the reflecting point, along the reflected axis, and toward the threatened open port.
 - `vertices`, `faces`: the cone about the reflected axis that an open port must stay
   outside. Its half-angle is `required` plus twice the rule `tolerance` plus the facet
-  normal spread.
+  normal spread. Both are empty when the half-angle is 90° or more, which the normal
+  spread of a coarse free-form mesh can cause.
 - `ring`: a circle of segments about the port direction at the end of the `port`
   segment, with an angular radius of [`PORT_MARK_ANGLE`](@ref) seen from the reflecting
   point. The ring lies inside the cone when the port is threatened.
@@ -382,17 +383,24 @@ function reflection_cone(x::Omega1Reflection; length::Real = 10.0, required::Rea
                          tolerance::Real = 0.5, n::Integer = 32)
     (length > 0 && n >= 3) || throw(ArgumentError("need a positive length and n ≥ 3"))
     half = required + 2 * tolerance + x.spread
-    0 < half < 90 || throw(ArgumentError("the cone half-angle must lie between 0 and 90 degrees"))
+    half > 0 || throw(ArgumentError("the cone half-angle must be positive"))
     p = x.point
     r = x.reflected
     u = normalize(cross(r, abs(r[3]) < 0.9 ? Vec3(0, 0, 1) : Vec3(1, 0, 0)))
     v = cross(r, u)
-    verts = Vec3[p]
-    for i in 0:n-1
-        φ = 2π * i / n
-        push!(verts, p + length * (cosd(half) * r + sind(half) * (cos(φ) * u + sin(φ) * v)))
+    verts = Vec3[]
+    faces = NTuple{3,Int}[]
+    # The normals of a coarse free-form mesh can spread by tens of degrees. A half-angle
+    # of 90° or more then covers the half-space ahead of the reflected axis, and no cone
+    # is drawn.
+    if half < 90
+        push!(verts, p)
+        for i in 0:n-1
+            φ = 2π * i / n
+            push!(verts, p + length * (cosd(half) * r + sind(half) * (cos(φ) * u + sin(φ) * v)))
+        end
+        append!(faces, ((1, 1 + i, 1 + mod1(i + 1, n)) for i in 1:n))
     end
-    faces = [(1, 1 + i, 1 + mod1(i + 1, n)) for i in 1:n]
     d = normalize(x.port)
     pu = normalize(cross(d, abs(d[3]) < 0.9 ? Vec3(0, 0, 1) : Vec3(1, 0, 0)))
     pv = cross(d, pu)

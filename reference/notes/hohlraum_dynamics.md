@@ -490,8 +490,10 @@ of one (design intent, not metrology). **M**
   core 1e-4 envelope clears both shields by ≥ 2.09 mm in the worst case (outer 50°;
   44° 2.50, 30° 2.41, 23° 3.25), and the ray trace deposits no core power on them. With
   the engineering `nif_wings()` the envelope clearance is ≥ 1.24 mm. The wings'
-  10⁻³ scatter floor puts ~1e-4 of each beam on a shield, so every beam is `:review`
-  (above 1e-5) at 1.2e8 W/cm². Drive beams
+  10⁻³ scatter floor puts ~1e-4 of each beam on a shield at 1.2e8 W/cm². Under the
+  status tiers of that date every beam was therefore `:review` (above 1e-5). Since
+  2026-12-12 the intercepted fraction leaves the floor out (`facility_visrad.md`), so the
+  floor no longer sets their status (not remeasured here). Drive beams
   reach the shield only past the hohlraum's outside, so it matters for beams aimed
   outside the hohlraum (backlighters), not for the drive.
 

@@ -189,6 +189,34 @@ end
     @test bt.beams[][others] == beams0[others]
 end
 
+# A group row mirrors z and folds the polar angle only when its beams span both
+# hemispheres, as the beam pages do, and the quad rows and the model tree give the same
+# port angles.
+@testset "beam table: hemispheres and port angles (no GL)" begin
+    sess = DesignSession(resolution = :coarse)
+    bt = sess.beams
+    low = findall(b -> b.group === :inner23 && b.port[3] < 0, bt.beams[])
+    @test set_cluster!(bt, low, "lower")
+    rows = beam_rows(bt)
+    k = findfirst(r -> r.key == "lower", rows)
+    r, v = rows[k], beam_set_values(bt, low)
+    @test !r.mirrored && !v.mirrored && r.theta > 90 && r.z < 0 && r.z ≈ v.z
+    cone = only(x for x in rows if x.key == "inner30")
+    @test cone.mirrored && cone.theta < 90 && cone.z > 0
+    @test edit_beams!(bt, k, :z, "-3.0") && all(i -> bt.beams[][i].aim[3] ≈ -3.0, low)
+    @test only(x for x in beam_rows(bt) if x.key == "lower").z ≈ -3.0
+    # A split quad's row and its tree row give the angles of the quad's mean port, which
+    # agree with the port of the quad listed as one beam to 0.004°.
+    θ0, φ0 = port_angles(bt.beams[][low[1]])
+    q = bt.beams[][low[1]].quad
+    @test split_quads!(bt, low) == length(low)
+    set_grouping!(bt, :quad)
+    qr = only(x for x in beam_rows(bt) if x.key == q)
+    @test abs(qr.theta - θ0) < 0.004 && abs(qr.phi - φ0) < 0.004
+    tr = only(x for x in model_tree(sess; all_rows = true) if x.id == "quad:$q@lower")
+    @test occursin(BriareusGUI.@sprintf("θ %.1f° φ %.1f°", qr.theta, qr.phi), tr.detail)
+end
+
 @testset "diagnostic windows (no GL)" begin
     ts = TargetSetup(resolution = :coarse)
     t0 = ts.target[]
@@ -518,6 +546,15 @@ end
     @test [r.label for r in model_tree(sess)] == ["Target", "hohlraum", "Top LEH"]
     set_tree_filter!(sess.view, "no such row")
     @test isempty(model_tree(sess))
+    # A matching group is listed closed, and expanding it lists its quads, which do not
+    # contain the search text.
+    set_tree_filter!(sess.view, "inner23")
+    rows = model_tree(sess)
+    @test [r.id for r in rows] == ["beams", "group:inner23"] && rows[1].expanded && !rows[2].expanded
+    toggle_expanded!(sess.view, "group:inner23")
+    rows = model_tree(sess)
+    @test rows[2].expanded && length(rows) == 10 && all(r -> r.depth == 2 && startswith(r.id, "beam:"), rows[3:end])
+    toggle_expanded!(sess.view, "group:inner23")
     # an empty text restores the tree with its expanded nodes
     set_tree_filter!(sess.view, "")
     @test model_tree(sess) == full

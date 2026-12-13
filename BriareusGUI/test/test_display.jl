@@ -249,6 +249,12 @@ end
     @test length(rc.vertices) == 17 && length(rc.faces) == 16 && rc.port == (x.point, x.point + 10 * bl.port)
     @test all(v -> isapprox(acosd(dot(normalize(v - x.point), -k)), 24; atol = 1e-9) && norm(v - x.point) ≈ 10,
               rc.vertices[2:end])
+    # A normal spread that brings the half-angle to 90° or more leaves the rays and the
+    # ring, without a cone.
+    wide = Omega1Reflection("b", :c, 1, k, Briareus.Vec3(1, 2, 3), -k, -k, bl.port, 1, 4.0, 72.0, 0.0, -20.0, 16.0, 16.0, 0.03)
+    rw = reflection_cone(wide; length = 10.0, n = 16)
+    @test rw.half_angle == 20 + 1 + 72 && isempty(rw.vertices) && isempty(rw.faces) &&
+          rw.incident == rc.incident && rw.reflected == rc.reflected && rw.ring == rc.ring
     # the ring that marks the port: a closed circle about the port direction, 3° in radius
     @test length(rc.ring) == 16 && all(rc.ring[i][2] ≈ rc.ring[mod1(i + 1, 16)][1] for i in 1:16)
     @test all(s -> isapprox(acosd(dot(normalize(s[1] - x.point), bl.port)), PORT_MARK_ANGLE; atol = 1e-6) &&

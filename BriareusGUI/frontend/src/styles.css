@@ -288,6 +288,12 @@ input {
   color: var(--muted);
 }
 
+/* A read-only value in a Properties row, such as a part's measured geometry. */
+.readout {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
 .error-text,
 .warning-text {
   margin: 0;
@@ -332,11 +338,80 @@ input {
   min-height: 24px;
 }
 
+/* The newest status line is a button that opens the Messages list. */
 .status-text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.status-text.error {
+  color: #b3261e;
+}
+
+/* The Messages list floats above the status bar, with each line wrapped in full. */
+.messages {
+  position: fixed;
+  z-index: 900;
+  bottom: 36px;
+  left: 8px;
+  width: min(720px, calc(100vw - 16px));
+  max-height: 50vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 6px 10px 8px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+
+.messages header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.messages ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.messages li {
+  display: flex;
+  gap: 8px;
+  padding: 3px 0;
+  border-top: 1px solid #eef0f3;
+}
+
+.messages li.error {
+  color: #b3261e;
+}
+
+.message-time {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.message-mark {
+  flex: none;
+  font-weight: 600;
+}
+
+.message-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Running calculations are orange in the status bar and as the frame of the 3D view. */
@@ -393,16 +468,72 @@ input {
   min-width: 0;
 }
 
+/* The CAD preparation's report and part lists wrap their lines and grow with their
+   content, so the panel is the only region that scrolls. */
 .tool-panel .report {
-  max-height: 260px;
-  overflow: auto;
   margin: 6px 0;
   padding: 6px 8px;
   border: 1px solid var(--border);
   border-radius: 4px;
   background: #fafbfc;
-  font-size: 11px;
-  white-space: pre;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* the parts of the CAD preparation's steps 1 and 3, each a name over a line of detail */
+.tool-panel .cad-items {
+  margin: 6px 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  list-style: none;
+}
+
+.tool-panel .cad-items li {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.tool-panel .cad-items li:hover {
+  background: #f0f4f8;
+}
+
+.tool-panel .cad-item-name {
+  overflow-wrap: anywhere;
+}
+
+/* the parts of the CAD preparation's step 2: a check box, name, and kind, over the role list */
+.tool-panel .cad-roles {
+  margin: 6px 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.tool-panel .cad-role-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-items: center;
+  padding: 3px 6px;
+  cursor: pointer;
+}
+
+.tool-panel .cad-role-row:hover {
+  background: #f0f4f8;
+}
+
+.tool-panel .cad-role-name {
+  overflow-wrap: anywhere;
+}
+
+.tool-panel .cad-role-row > :last-child {
+  grid-column: 2 / -1;
+}
+
+.tool-panel .cad-role-row select {
+  width: 100%;
 }
 
 /* the cut settings: sliders with their values, and rows of short fields or buttons */
@@ -630,6 +761,12 @@ input {
 
 .dialog::backdrop {
   background: rgba(20, 24, 30, 0.25);
+}
+
+/* A dialog for a file or folder path is wide enough for a full path. */
+.dialog-wide {
+  box-sizing: border-box;
+  width: min(720px, 90vw);
 }
 
 /* the command palette: a search box over a list, near the top of the window */
@@ -1319,6 +1456,21 @@ button.info:hover {
   flex: 1 1 0;
 }
 
+/* A long list on a Properties page, such as the clearance components, scrolls within a bounded height. */
+.bounded-list {
+  max-height: 16em;
+  overflow-y: auto;
+}
+
+/* The run button of a pane without a result, with the reason beside a disabled button. */
+.results-run {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 2px 0 6px;
+}
+
 .results-toggle {
   display: inline-flex;
   gap: 4px;
@@ -1346,6 +1498,16 @@ button.info:hover {
 
 .results-text {
   max-width: 420px;
+}
+
+/* A status of several sentences, such as the drive's build status, shows one per line. */
+.results-lines {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.results .note {
+  white-space: pre-line;
 }
 
 .results-list {
@@ -1480,6 +1642,58 @@ button.info:hover {
   opacity: 0.55;
 }
 
+/* A grouped result table: group lines open on a click, and the rows of a group are indented below it. */
+.group-table tbody tr.group-line,
+.group-table tbody tr.clickable-line {
+  cursor: pointer;
+}
+
+.group-table tbody tr.group-line:hover,
+.group-table tbody tr.clickable-line:hover {
+  background: #eef1f5;
+}
+
+.group-table tbody tr.group-line.top td {
+  padding-top: 3px;
+  padding-bottom: 3px;
+  border-top: 1px solid var(--border);
+}
+
+.group-table td {
+  vertical-align: top;
+}
+
+.group-table button.group-toggle {
+  width: 14px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* The note of a group is a sentence below the group line. It wraps within the table width. */
+.group-table tbody tr.group-note td {
+  max-width: 0;
+  padding-top: 0;
+  padding-bottom: 4px;
+  color: var(--muted);
+  white-space: normal;
+}
+
+/* A grouped table scrolls sideways in a narrow pane. A group's note wraps to the visible width and stays in view. */
+.results,
+.results-main {
+  container-type: inline-size;
+}
+
+.group-table .group-note-text {
+  position: sticky;
+  left: 22px;
+  width: fit-content;
+  max-width: calc(100cqw - 30px);
+}
+
 .status-pass {
   color: #2e7d32;
 }
@@ -1528,6 +1742,15 @@ button.info:hover {
   top: -1.2em;
   white-space: nowrap;
   text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+}
+
+/* A measured distance, as a saved picture of the view draws it (drawLabels in scene.ts). */
+.scene-labels span[data-layer="measure"] {
+  padding: 0 4px;
+  left: 0;
+  color: #0b4f94;
+  background: rgba(255, 255, 255, 0.85);
+  font-variant-numeric: tabular-nums;
 }
 
 /* The view bar is laid out left of the view cube, which is at most 141 px wide. */

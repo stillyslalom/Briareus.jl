@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { TreeItem } from "../protocol";
 import { useProperty, useRows, useSession } from "../session/session";
 import { canDrag, dropIndex } from "./treeDrop";
+import { shownLabels } from "./treeLabels";
 import { useNodeMenu } from "./useNodeMenu";
 
 const HARMONIC_COLORS = ["#d62728", "#2ca02c", "#1f5fd6"];
@@ -89,8 +90,9 @@ interface TreeDrag {
 
 // One row of the model tree. The presenter sends the visible rows depth first, so the
 // tree is a flat list with an indent per depth. A part row can be dragged onto an
-// assembly row or onto the target row.
-function TreeRow({ row, drag }: { row: TreeItem; drag: TreeDrag }) {
+// assembly row or onto the target row. `label` is the label shown (`shownLabels`), and
+// the tooltip gives the full name.
+function TreeRow({ row, label, drag }: { row: TreeItem; label: string; drag: TreeDrag }) {
   const { client } = useSession();
   const openMenu = useNodeMenu();
   const assemblies = useProperty("assemblyChoices") ?? [];
@@ -146,7 +148,7 @@ function TreeRow({ row, drag }: { row: TreeItem; drag: TreeDrag }) {
       {row.status !== "" && <span className={`status-dot ${row.status}`} />}
       {row.color !== "" && row.drawmode === "" && <span className="tree-swatch" style={{ background: row.color }} />}
       <span className={row.depth === 0 ? "tree-label heading" : "tree-label"} title={row.label}>
-        {row.label}
+        {label}
       </span>
       <span className="tree-detail" title={row.detail}>
         {row.detail}
@@ -208,6 +210,7 @@ export function ModelTree() {
   const rows = useRows("treeModel");
   const count = useProperty("selectionCount") ?? 0;
   const filter = useProperty("treeFilter") ?? "";
+  const labels = useMemo(() => shownLabels(rows), [rows]);
   const [dragged, setDragged] = useState<TreeItem | null>(null);
   const [over, setOver] = useState("");
   const drag: TreeDrag = {
@@ -239,7 +242,7 @@ export function ModelTree() {
       )}
       <div className="tree-rows">
         {rows.map((row) => (
-          <TreeRow key={row.id} row={row} drag={drag} />
+          <TreeRow key={row.id} row={row} label={labels.get(row.id) ?? row.label} drag={drag} />
         ))}
         {rows.length === 0 && filter !== "" && <p className="tree-empty">No row matches the search.</p>}
       </div>

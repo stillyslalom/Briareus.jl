@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useProperty, useSession } from "../session/session";
 import { useOverlays, type MenuItem } from "../shell/overlays";
-import { formatOffset, rangeBounds } from "./cut";
+import { cutComponentItems, formatOffset, rangeBounds } from "./cut";
+import { namedPortItems, parsePorts, portListPrompt } from "./ports";
 
 const BEAM_STYLES = [
   ["rays", "Rays"],
@@ -27,7 +28,7 @@ const BEAM_COLORINGS = [
 
 const OMEGA1_CONTOURS = [
   ["nominal", "1ω light: nominal footprint"],
-  ["talis_10pct", "1ω light: 10% contour of the TaLIS rules"],
+  ["talis_10pct", "1ω light: TaLIS 10% contour"],
   ["talis_worst", "1ω light: worst-case contour"],
 ] as const;
 
@@ -58,6 +59,7 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
   const overlays = useOverlays();
   const selKind = useProperty("selKind") ?? "";
   const cutaway = useProperty("cutaway") ?? false;
+  const measuring = useProperty("measuring") ?? false;
   const cutKind = useProperty("cutKind") ?? "sector";
   const cutWidth = useProperty("cutWidth") ?? 90;
   const cutAxis = useProperty("cutAxis") ?? "z";
@@ -83,25 +85,31 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
     overlays.openMenu(box.left, box.bottom + 2, items);
   };
 
-  // The views along a direction: the selected beam from its port, and each diagnostic
-  // that has a line of sight. The presenter lists those diagnostics as "id<TAB>name".
+  // The views along a direction: the selected beam from its port, each diagnostic that has
+  // a line of sight, and the facility's named ports. The presenter lists those diagnostics
+  // as "id<TAB>name". A port name goes to the presenter as the first bound with an empty
+  // second one, and the presenter looks the name up.
   const lookItems = async (): Promise<MenuItem[]> => {
-    const sights = ((await client.call("br_diagnostic_sights")) as string[] | null) ?? [];
+    const [sights, ports] = await Promise.all([client.call("br_diagnostic_sights"), client.call("br_port_list", "diagnostic")]);
+    const lookFrom = (name: string) => void client.call("br_look_from_port", name, "");
+    const portList = parsePorts(ports);
     return [
       { text: "The selected beam, from its port", enabled: ["group", "quad", "beam"].includes(selKind), run: () => void client.call("br_look_along_beam") },
       null,
-      ...sights.map((sight): MenuItem => {
+      ...((sights as string[] | null) ?? []).map((sight): MenuItem => {
         const [id, name] = sight.split("\t");
         return { text: name ?? id, run: () => void client.call("br_look_from_diagnostic", id) };
       }),
       null,
+      ...namedPortItems(portList, lookFrom, () => overlays.search(portListPrompt(portList, "Look from a port", lookFrom))),
+      null,
       {
-        text: "A port at θ, φ…",
+        text: "A port by name or θ, φ…",
         run: () =>
           overlays.askText({
             title: "Look from a port",
-            label: "Polar angle θ and azimuth φ (degrees), separated by a comma",
-            placeholder: "90, 78.75",
+            label: "Port name, or polar angle θ and azimuth φ in degrees separated by a comma",
+            placeholder: "P90-78 or 90, 78.75",
             accept: (text) => void client.call("br_look_from_port", ...rangeBounds(text)),
           }),
       },
@@ -179,11 +187,8 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
             { text: "Remove the other side", run: () => void client.call("br_cut_plane", "flip") },
           ]),
       null,
-      ...cutChoices.map((name, k): MenuItem => {
-        const cut = cutSet.includes(name);
-        return { text: `Cut ${cutLabels[k] ?? name}`, checked: cut, run: () => void client.call("br_cut_component", name, !cut) };
-      }),
-      null,
+      // One line per component would make the menu as long as the parts list, so the components are in a submenu.
+      { text: "Cut components", enabled: cutChoices.length > 0, items: cutComponentItems(cutChoices, cutLabels, cutSet, (name, on) => void client.call("br_cut_component", name, on)) },
       { text: "Cut settings…", run: () => void client.call("br_open_cut_settings") },
     ];
   };
@@ -239,11 +244,21 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
       key: "look",
       section: 0,
       buttons: (
-        <button title="Look along the selected beam or along a diagnostic's line of sight" onClick={(event) => void lookMenu(event.currentTarget)}>
+        <button title="Look along the selected beam, a diagnostic's line of sight, or a port axis" onClick={(event) => void lookMenu(event.currentTarget)}>
           Look from ▾
         </button>
       ),
       overflow: async () => [{ text: "Look from", items: await lookItems() }],
+    },
+    {
+      key: "measure",
+      section: 0,
+      buttons: (
+        <button className={measuring ? "pressed" : undefined} title={MEASURE_TIP} aria-pressed={measuring} onClick={() => void client.call("br_measure", !measuring)}>
+          Measure
+        </button>
+      ),
+      overflow: () => [{ text: "Measure distance", checked: measuring, run: () => void client.call("br_measure", !measuring) }],
     },
     {
       key: "cutaway",
@@ -366,8 +381,9 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
 }
 
 // Tools are moved to the overflow menu in this order as the bar narrows. Picture is moved
-// first, then Fit selection, Look from, Fit, Cutaway, Beams, and Color.
-const TOOL_DROP_ORDER = [6, 1, 2, 0, 3, 4, 5];
+// first, then Fit selection, Look from, Measure, Fit, Cutaway, Beams, and Color.
+const TOOL_DROP_ORDER = [7, 1, 2, 3, 0, 4, 5, 6];
+const MEASURE_TIP = "Measure the distance between two clicked points; hold Ctrl to place a point without snapping";
 // HUD_CHROME is the bar padding plus border width, and HUD_GAP is the gap between bar
 // items, both in pixels.
 const HUD_CHROME = 8;

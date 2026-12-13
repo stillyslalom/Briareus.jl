@@ -32,8 +32,9 @@ function start_optimize!(sess::DesignSession; spawn::Bool = true)
             (st.status[] = "The foil objective needs a foil: a foil target or a part with the role " *
                            "Backlighter foil (Properties ▸ Role)"; return sess)
     elseif s.model === nothing
-        st.status[] = (st.objective[] === :face ? "The face objective" : "Capsule symmetry") *
-                      " needs the x-ray drive, and this target's drive is laser only" * _radiation_note(s.target)
+        st.status[] = (st.objective[] === :face ? "Face uniformity" : "Capsule symmetry") *
+                      " requires an x-ray drive, but this target's drive is laser only" *
+                      _radiation_note(s.target; prefix = false)
         return sess
     elseif st.objective[] === :face
         _observed_flat(s) ||
@@ -100,12 +101,25 @@ cancel_clearance!(sess::DesignSession) = cancel_clearance!(sess.review)
     start_talis!(sess::DesignSession; spawn = true)
 
 Run the TaLIS checks on the enabled beams with the clearance check's error stack (see
-[`start_talis!(::TaLISState, …)`](@ref start_talis!)).
+[`start_talis!(::TaLISState, …)`](@ref start_talis!)). The check fits the surfaces of the
+design's CAD parts on their file facets ([`talis_references`](@ref)).
 """
 start_talis!(sess::DesignSession; spawn::Bool = true) =
     (await_target!(sess.target);
      start_talis!(sess.talis, sess.review, sess.target.target[], active_beams(sess.beams);
-                  deliver = sess.deliver[], spawn); sess)
+                  references = talis_references(sess), deliver = sess.deliver[], spawn); sess)
+
+"""
+    talis_references(sess::DesignSession) -> Dict{Symbol,Mesh}
+
+Return the file facets of the design's CAD parts by part name, in the chamber frame.
+These are the `references` of `Briareus.talis_check` and `Briareus.omega1_disposition`,
+which fit planes, cylinders, cones, spheres, and tori to the faces of each remeshed CAD
+part on its file facets. The 1ω management rule then judges a flat face as a mirror and a
+dimple or a stalk on its fitted radius.
+"""
+talis_references(sess::DesignSession) =
+    _fit_references(sess.target.target[], sess.target.mesh[], sess.target.parts[])
 
 cancel_talis!(sess::DesignSession) = (cancel_talis!(sess.talis); sess)
 

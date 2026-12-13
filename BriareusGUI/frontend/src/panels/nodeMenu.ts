@@ -47,6 +47,8 @@ export function nodeMenu({ id, flags, selectionCount, displayLabels, pieceRoleLa
   const lines: NodeMenuLine[] = [];
   if (beamRow) {
     lines.push({ text: "Show 3ω light in the 3D view", checked: shown === 1, action: call("br_node_show", id, shown !== 1) });
+    // Draw these beams and hide the others; on the Beams row, draw every beam.
+    lines.push({ text: kind === "beams" ? "Show all beams" : "Show only these beams", action: call("br_show_only_beams", id) });
     lines.push({ text: "Include in calculations", checked: included === 1, action: call("br_node_include", id, included !== 1) });
     lines.push(null);
     lines.push({ text: "Fit view", action: call("br_fit_selection") });

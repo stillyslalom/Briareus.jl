@@ -41,7 +41,9 @@ export const pages: HelpPage[] = [
             - **Properties** (right): the settings for the selection.
             - **Bottom tabs**: the **Beams** table, then one tab for each analysis's results.
 
-            Nothing has to be done in a fixed order. An analysis that no longer matches the design is marked out of date; run it again when needed.`) },
+            Nothing has to be done in a fixed order. An analysis that no longer matches the design is marked out of date; run it again when needed.
+
+            Drag a tab to rearrange the panes. **View ▸ Reset layout** restores the default arrangement and leaves the session unchanged.`) },
         { key: "start.select", title: "Selecting",
           tip: "Click to select; Ctrl or Shift + click for several; Esc clears",
           text: md(`
@@ -80,7 +82,9 @@ export const pages: HelpPage[] = [
             - Ctrl + R: compute the drive.
             - [ and ]: step the drive history back and forward.
             - Ctrl + B, Ctrl + I, Ctrl + J: collapse or expand the left, right, and bottom panes. Shift + Space: all of them.
-            - F1: open Help in a separate window.`) },
+            - F1: open Help in a separate window.
+
+            In the Ctrl + K search, physics terms such as *intensity*, *Tr*, or *P2* also find the matching commands.`) },
         { key: "start.turntable", title: "Turntable orbit",
           tip: "Keeps z up while orbiting",
           text: md(`
@@ -213,7 +217,10 @@ export const pages: HelpPage[] = [
         { key: "frames.port", title: "Port frames",
           tip: "Origin at TCC, z toward a port",
           text: md(`
-            A port frame has its origin at TCC and its z axis toward a beam port, so the port's beams travel along −z.
+            A port frame has its origin at TCC and its z axis toward a port. For a beam port, the port's beams travel along −z.
+
+            - **Port frame** on the Frames page lists the beam ports.
+            - **Other port…** on that page and **Insert ▸ Port frame…** search the beam ports and the facility's diagnostic ports, such as P90-78.
 
             Only its roll about z can be edited. To work at a distance along the port axis, place another frame in it.`) },
         { key: "frames.transform", title: "Coordinate transform",
@@ -292,6 +299,8 @@ export const pages: HelpPage[] = [
 
             A CAD capsule keeps its name, and the calculations use a sphere fitted to it. A foil is a flat part, cylinder, or mesh. A design can have an observed capsule and a foil together.
 
+            With several parts selected, a role applies to all of them as a single undoable edit, and **Observed** is not offered. The status line names the part that lost the observed role.
+
             A part excluded from the calculations loses its role until it is included again.`) },
         { key: "part.include", title: "Inclusion in the calculations",
           tip: "Which calculations use the part",
@@ -305,7 +314,7 @@ export const pages: HelpPage[] = [
 
             A part with both boxes cleared is drawn as a gray ghost. **Include in calculations** in the model tree's context menu sets both boxes together.
 
-            A hohlraum and a part with a role need the drive. Set the role to **None** before clearing the drive box for such a part. A part in the checks only returns to the drive when it gets a role.`) },
+            A hohlraum part or a part with a role cannot be in the checks without the drive. For such a part, set the role to **None** first, or clear the checks box before the drive box. A part in the checks only returns to the drive when it gets a role.`) },
         { key: "part.hohlraum", title: "Hohlraum parts",
           tip: "A hohlraum along its z axis, in pieces",
           text: md(`
@@ -352,13 +361,45 @@ export const pages: HelpPage[] = [
 
             A session saved with its CAD files loads the saved copies. In the **Source file** section of Properties, **Reload from file** loads the file on disk again, and **Relink…** points the part at another file.
 
-            With the element size 0, the part uses the target's element size, and the box shows the mesh's average element size in gray.`) },
+            With the element size 0, the part uses the target's element size, and the box shows the mesh's average element size in gray.
+
+            **Target ▸ Prepare CAD target** opens beside Properties and works on STL parts and VisRad CAD meshes in three steps:
+
+            1. **Orient and split**: lists the mesh parts and splits multi-body STL parts into connected pieces.
+            2. **Detect and assign**: suggests a role for each part and assigns the roles in the checked rows.
+            3. **Preview fits**: lists the curved surfaces fitted to parts with assigned roles.
+
+            In step 2, check the rows to assign, adjust any row's role if needed, and click **Assign checked roles**. In every step, clicking a part selects it. Only unambiguous suggestions start checked, and a sheet is suggested as a foil only when an enabled beam aims at it.
+
+            A window or plug set flush into the wall is suggested as a wall. A thin shell around the capsule, such as a tent, is suggested as a translucent film, and assigning its row selects **Translucent film**.`) },
         { key: "part.visrad", title: "VisRad objects",
           tip: "Objects imported from a VisRad workspace",
           text: md(`
-            Objects from an imported VisRad workspace keep VisRad's grid unless given an element size.
+            Objects from an imported VisRad workspace keep VisRad's grid unless given an element size. Each object is placed in chamber coordinates, so its position fields show 0. The **Geometry** section shows the object's location and size.
 
-            Mounting hardware far from the target is only drawn after an import. In Properties, select **Include in laser and x-ray drive** or **Include in clearance and TaLIS checks** to use such a part in those calculations.`) }
+            Mounting hardware far from the target is only drawn after an import. In Properties, select **Include in laser and x-ray drive** or **Include in clearance and TaLIS checks** to use such a part in those calculations.
+
+            An object that VisRad hides is hidden after the import. Hiding changes only the drawing, so a hidden object that VisRad includes in its calculations is still in the calculations. The status line gives the number of such objects, and **View ▸ Show all parts** draws them.`) },
+        { key: "part.geometry", title: "Geometry",
+          tip: "The part's center and size in chamber coordinates",
+          text: md(`
+            The **Geometry** section is read-only. It is measured on the part's mesh in chamber coordinates (TCC).
+
+            - **Center (TCC)** and **Size (x, y, z)**: the center and the edge lengths of the box around the part, along the chamber axes.
+            - A part with an exact curved surface also lists that surface: a sphere's radius and center, a cylinder's radius, length, and axis, or a disk's radius, center, and normal.
+
+            To move or resize a part, use the Placement and Dimensions sections.`) },
+        { key: "part.between", title: "Between the two parts",
+          tip: "The distance and angle between two selected parts",
+          text: md(`
+            Select exactly two parts to show this read-only section. Briareus measures the parts' meshes in chamber coordinates (TCC).
+
+            - **Minimum distance**: the shortest distance between the two parts' surfaces. The 3D view draws it as a segment between the nearest points. Parts that touch or intersect show 0 mm.
+            - **Nearest point** on each part, or the **Contact point** of parts that touch.
+            - **Distance between box centers**: the distance between the parts' bounding-box centers.
+            - **Angle between axes**: shown when both parts have an exact surface with an axis or a normal, such as a cylinder, cone, or disk.
+
+            The distance is computed on the meshes, so a curved surface is measured on its flat facets. For large parts, press **Measure** to compute the distance.`) }
     ] },
     { key: "beams", title: "Beams", items: [
         { key: "beams.intro", title: "The beam set",
@@ -385,6 +426,7 @@ export const pages: HelpPage[] = [
 
             - The **dots** stand for the 1ω, 2ω, and 3ω light. A dot in the top row is filled when that light is in the calculations, and a dot in the bottom row is filled when it is drawn. A pale dot means that only some of the beams are included.
             - Click a dot to switch it. To switch beams on or off, click the top-right dot (3ω, calculations) or select the **On** box in the **Beams** tab.
+            - **Show only these beams**, in the row's right-click menu, draws the row's beams and hides the others. **Show all beams**, on the Beams row, draws every beam again.
 
             Clicking a beam in the 3D view selects its quad while the quad's row is collapsed in the tree. Expand the quad's row to select single beams.`) },
         { key: "beams.table", title: "Beam table",
@@ -393,16 +435,21 @@ export const pages: HelpPage[] = [
             The **Beams** tab has one row per cone, quad, or beam; choose which with **Rows**. Edit a cell to set that value on every beam in the row.
 
             - **On**: whether the row's beams fire.
+            - **θ / φ**: the port angles. A quad row gives its quad's port, and a group row gives the mean polar angle.
             - **Frame**: the frame in which the aim points are given.
             - **Aim z**, **Aim r**, **Tangential**: the aim point in mm, with r and the tangential offset measured in the quad's port azimuth.
             - **Defocus**: the distance from the aim point to best focus (mm).
             - **TW/quad** or **TW/beam**: the power. NIF rows give the power per quad.
 
+            A group in both hemispheres gives the polar angle from the nearer pole and aim z mirrored below TCC. A group in one hemisphere gives its true polar angle and signed aim z.
+
+            A group cell whose quads differ is empty and shows **mixed**; its tooltip gives the range. An edit sets every beam in the row.
+
             Click a heading to sort. Sorting changes the display only.`) },
         { key: "beams.preset", title: "Presets",
           tip: "A facility's beams, aimed for this target",
           text: md(`
-            A preset replaces the beams with a facility's set, aimed for the current target.
+            A preset replaces the beams with a facility's set, aimed for the current target. While imported beams are loaded, the list shows **Imported beams** until a preset is chosen. Loading a preset replaces the imported beams, and Undo restores them.
 
             - Hohlraum presets aim into the entrance holes and move with the hohlraum.
             - The OMEGA backlighter set aims at the active foil.
@@ -419,7 +466,9 @@ export const pages: HelpPage[] = [
         { key: "beams.pointing", title: "Pointing",
           tip: "Aim offsets, defocus, and power of the selection",
           text: md(`
-            The fields show the mean over the selected beams. An edit sets that field on all of them and leaves the other fields unchanged.
+            Each field shows the value that the selected quads share. A field whose quads differ is empty and shows **mixed**; its tooltip gives the range. An edit sets that field on every selected beam and leaves the other fields unchanged, and the status bar reports the previous range.
+
+            **Aim z** is the signed aim z when the beams are in one hemisphere. For beams in both hemispheres, it is mirrored below TCC, so one value describes a symmetric cone.
 
             A beam's direction is fixed by its port; pointing moves its aim point.`) },
         { key: "beams.aim", title: "Aim point and aim frame",
@@ -461,7 +510,19 @@ export const pages: HelpPage[] = [
 
             After that, pointing and power edits update the drive immediately. Changing the target or the ports marks it out of date.
 
-            The **Drive** tab shows the capsule modes, wall temperature, and absorbed laser power on each part.`) },
+            The **Drive** tab shows the capsule modes, wall temperature, and absorbed laser power on each part.
+
+            The delivered power includes unconverted 1ω and 2ω light, so it can exceed the beam table's 3ω total.
+
+            Notes above the tables point out a likely setup error and its remedy:
+
+            - no part with the **Observed** role
+            - no x-ray flux on the observed surface
+            - an observed surface shielded from the walls, with less than 10% of their mean flux; the note lists the parts in between
+            - more than 20% of the laser power absorbed on outside faces or by parts without a role
+            - more than 20% of the laser power missing every surface
+
+            The **Model** section of the Drive tab shows the last build's element and beam counts, cavity, and view-factor balance, one statement per line.`) },
         { key: "drive.model", title: "Beam model",
           tip: "How a beam deposits its light",
           text: md(`
@@ -476,7 +537,7 @@ export const pages: HelpPage[] = [
 
             Thin films drawn as solids, such as a capsule tent or an LEH window, would enclose the point. Select **Translucent film** on those parts.
 
-            The clearance and TaLIS checks always use the whole target.`) },
+            The clearance and TaLIS checks exclude parts with the **Translucent film** setting, because the beams pass through them. The diagnostic windows of a hohlraum part remain in the checks as hardware.`) },
         { key: "drive.unconverted", title: "Unconverted light",
           tip: "1ω and 2ω light in the drive",
           text: md(`
@@ -497,10 +558,10 @@ export const pages: HelpPage[] = [
             **εₗ** is the mode-l amplitude of the capsule's x-ray flux, relative to the mean and taken over all azimuthal orders.
 
             **Pₗ/P₀** is the axisymmetric (Legendre) part. The two agree for an axisymmetric drive.`) },
-        { key: "drive.retune", title: "Retune to a reference drive",
+        { key: "drive.retune", title: "Retune to reference drive",
           tip: "Recover a reference shot's drive with fewer beams",
           text: md(`
-            **Compute ▸ Retune to a reference drive** adjusts the pulses of the enabled beams so that they reproduce a reference shot's drive.
+            **Compute ▸ Retune to reference drive** adjusts the enabled-beam pulses to reproduce a reference shot's drive.
 
             1. Disable the beams this shot loses.
             2. Choose the reference shot's pulse table, with all beams firing.
@@ -638,6 +699,10 @@ export const pages: HelpPage[] = [
 
             Give each component a role: **Target** for surfaces that intercept the beams, **Check clearance** for hardware that the beams must clear, or **Ignore**. Only hardware that a beam passes before it reaches a target is checked.
 
+            - Translucent films, such as a capsule tent, are removed from the check.
+            - Hardware at the edge of an entrance hole, such as caps and LEH washers, is at most a review item.
+            - Gaps under 0.1 mm between target surfaces, such as around a window, count as closed.
+
             The fail and review thresholds are engineering defaults.`) },
         { key: "clearance.errors", title: "Envelope and errors",
           tip: "The beam envelope and the error set",
@@ -646,11 +711,25 @@ export const pages: HelpPage[] = [
 
             The errors add linearly. The TaLIS checks use the same errors and sampling.`) },
         { key: "clearance.results", title: "Results",
-          tip: "The closest beam per component, and every pair",
+          tip: "The components to review, each with its closest beam",
           text: md(`
-            The **Clearance** tab lists the closest beam to each component, then every beam–component pair: status, worst-case and nominal clearance, power, and peak intensity.
+            The **Clearance** tab shows one line per component and status. The line lists the beams with that status and gives the clearance, power, and peak intensity of the closest beam.
 
-            **Export CSV…** writes the rows.`) }
+            The status depends on the light on the component, not on the clearance distance:
+
+            - **Fail**: the peak intensity exceeds 10¹² W/cm², or a beam deposits more than 0.1% of its power.
+            - **Review**: the peak intensity exceeds 10⁹ W/cm², or a beam deposits more than 0.001% of its power.
+            - **Pass**: the light stays below both review thresholds, even where the envelope overlaps the component.
+
+            The line below a component gives the threshold that set its status. The power share counts the beam core and halo. It leaves out the far-angle scatter floor of the wings, which adds to the power and peak intensity columns.
+
+            - Click a line to list its beams.
+            - Click a component name or a beam list to select those items in the model tree and the 3D view.
+            - Check **Show passing** to list the components that every beam clears.
+
+            The summary counts the components that fail or need review. The number of beam–component pairs follows in parentheses.
+
+            **Export CSV…** writes every pair.`) }
     ] },
     { key: "sweep", title: "Placement sweep", items: [
         { key: "sweep.intro", title: "The sweep",
@@ -677,6 +756,42 @@ export const pages: HelpPage[] = [
             The TaLIS checks apply NIF's target-configuration rules to each enabled beam: 3ω capture, incidence and clearance, 1ω clearance and unconverted light, and the TAS stay-in zone.
 
             Each check uses the worst case over the clearance check's errors plus the rule tolerance.`) },
+        { key: "talis.capture", title: "Capture surface",
+          tip: "The Target components form a single surface for each beam",
+          text: md(`
+            The components with the **Target** role form a single capture surface. A footprint that spans two of them, such as two wall halves or a wall and a flush window, is captured, and they are not checked for clearance against each other.
+
+            - **Capture margin**: the distance to the edges where beam light can leave the surface.
+            - **Incidence**: the angle between the beam axis and the surface normal, on faces that beam light reaches outside openings narrower than 0.1 mm.
+            - **3ω clearance**: the distance to hardware that beam light reaches outside the capture surface.`) },
+        { key: "talis.incidence", title: "Incidence",
+          tip: "The beam axis must be within 70° of the surface normal",
+          text: md(`
+            The incidence check fails when the beam axis is 70° or more from the surface normal, at the nominal aim or anywhere within the pointing error of it.
+
+            A check that passes is a review when the steepest ray of the beam cone exceeds 70°. That ray is at the axis angle plus the cone half-angle, 1.38° on NIF. The note lists the beam power and the beam cross-section on the steep faces.
+
+            Small steep faces, such as the wall of a recess or the bore of a fill-tube hole, are excluded. Steep faces count only when they reach both thresholds:
+
+            - **Steep-face power**: the share of the beam power that the faces intercept.
+            - **Steep-face area**: the beam cross-section that the faces cover.
+
+            Both thresholds are engineering defaults.`) },
+        { key: "talis.omega1", title: "Unconverted light",
+          tip: "The 1ω footprint and the reflections from hardware inside it",
+          text: md(`
+            Each beam also carries unconverted 1ω light in a square footprint beside the 3ω spot.
+
+            - **1ω clearance**: the footprint must clear each checked component by 0.2 mm.
+            - **1ω management**: a component inside the footprint must scatter the light or reflect it away from the beam ports.
+
+            A component scatters the light when its radius of curvature is at most 2 mm on a cylinder or at most 5 mm on a sphere. Otherwise its specular reflection must stay more than 20° from every open quad.
+
+            Only lit surfaces count. The far side of a solid and hardware behind a shield do not reflect.
+
+            Each face of a CAD part is judged on the surface fitted to it. A curved face, such as a dimple or a stalk, scatters when its fitted radius is within the limit. A flat face is checked as a mirror.
+
+            The reason of a management finding gives the lit area that reflects toward a quad and the reflected share of the beam's 1ω light. It also gives the reflecting area on flat faces. A reflection toward a quad from a CAD part is a review and not a failure.`) },
         { key: "talis.tolerance", title: "Rule tolerance",
           tip: "A rotation of the component, as a lateral allowance",
           text: md(`
@@ -686,12 +801,28 @@ export const pages: HelpPage[] = [
 
             It applies to the clearances and the capture margin. The 70° incidence limit does not include it.`) },
         { key: "talis.report", title: "The report",
-          tip: "Rules on the left, every check on the right",
+          tip: "Rules on the left, findings on the right",
           text: md(`
             - **Left**: each rule with its pass, review, and fail counts and its worst check, then the notes.
-            - **Right**: every check with its status and margin.
+            - **Right**: the findings that fail or need review.
 
-            **Export CSV…** writes the checks.`) },
+            A finding groups the checks that share the same rule, status, and reason. One finding can cover many beams and components.
+
+            Each finding has two lines:
+
+            - The first line counts the checks, lists the affected components and beams, and shows the margin of the worst check.
+            - The second line states the reason.
+
+            To inspect a finding:
+
+            - Click the finding to list its components, and click a component to list its checks.
+            - Click a check to select it for the 1ω slice and views.
+            - Click a component name or a beam list to select those items in the model tree and the 3D view.
+            - Check **Show passing** to list the findings that pass.
+
+            When 1ω light does not clear a component, the 1ω management check of the same beam and component determines the outcome. The 1ω clearance check is then *deferred*, and **Show passing** lists it.
+
+            **Export CSV…** writes every check.`) },
         { key: "talis.scope", title: "Out of scope",
           tip: "Requirements these checks do not cover",
           text: md(`
@@ -711,22 +842,54 @@ export const pages: HelpPage[] = [
             - A **sector** removes a slice about an axis: set its center azimuth and width.
             - A **plane** removes one side: set its normal, point, and offset.
 
-            Press **▾** beside the Cutaway button for common cuts, **Cut settings…**, and the list of components that are cut.`) },
+            Press **▾** beside the Cutaway button for common cuts and **Cut settings…**. Choose the components to cut in its **Cut components** submenu or in the **Components** section of **Cut settings…**.`) },
         { key: "view.cut", title: "Cutaway angles",
           tip: "Azimuth runs from +x toward +y about z",
           text: md(`
             The azimuth about z runs from +x toward +y. The azimuth about x runs from +y toward +z, and the azimuth about y runs from +z toward +x.`) },
+        { key: "view.ports", title: "Named ports",
+          tip: "Look from or cut along a port by its name",
+          text: md(`
+            A port name gives a direction with the port's exact angles. P90-78, for example, is at θ 90°, φ 78.75°.
+
+            - Diagnostic ports: P90-78, 90-78, or 090-078 (NIF only).
+            - The second TANDM port: 90-124, the User Guide's text name, or P90-123, its name in the port table. Briareus treats them as one port, an identification inferred from the angles.
+            - NIF quads: Q31B. Other beam ports: the beam's name.
+
+            **Look from ▾** lists the NIF manipulator ports (DIM and TANDM), and **Other port…** searches all 110 diagnostic ports by name or angle. **A port by name or θ, φ…** accepts a name or two angles. In **Cut settings…**, **Port name** sets the line of sight.`) },
         { key: "view.display", title: "Display modes",
           tip: "Opaque, semi-transparent, wireframe, or hidden",
           text: md(`
             A component is drawn opaque, semi-transparent, or as a wireframe, or it is hidden. Set the mode in the component's properties or its right-click menu.
 
-            The display mode changes only the drawing. **Include in calculations** sets whether the calculations use a component. For a part, Properties sets the drive and the checks separately.`) },
+            The display mode changes only the drawing. **Include in calculations** sets whether the calculations use a component. For a part, Properties sets the drive and the checks separately.
+
+            A hidden component that the calculations use shows **hidden** in the Model Tree; type *hidden* in the tree's search box to list them. **View ▸ Show all parts** draws every hidden component opaque.
+
+            **Fit** and the standard views frame the drawn parts only. A selected hidden part is highlighted faintly.`) },
         { key: "view.image", title: "Maps and images",
           tip: "Wheel zooms, drag zooms to a box, double-click restores",
           text: md(`
             The flux map, x-ray image, and diagnostic images open as plot tabs beside the 3D view. Each zooms with the wheel or a dragged box, and a double-click restores the view.
 
-            **Pop out** moves a plot to a separate window, and **Dock back** returns it.`) }
+            **Pop out** moves a plot to a separate window, and **Dock back** returns it.`) },
+        { key: "view.pointer", title: "Coordinates under the pointer",
+          tip: "The point under the pointer, in millimeters from TCC",
+          text: md(`
+            When the pointer rests on the target, the readout at the bottom of the 3D view shows the part's name and the point under the pointer in chamber coordinates (millimeters from TCC).
+
+            The point lies on the drawn mesh. A curved surface is drawn as flat facets, so a point on a sphere or cylinder can lie slightly inside the exact surface. The cut faces of a cutaway are not part of the mesh and cannot be picked.`) },
+        { key: "view.measure", title: "Measure distance",
+          tip: "Click two points to measure the distance between them",
+          text: md(`
+            Press **Measure** in the view bar, or choose **View ▸ Measure distance**, to start the tool. While it is active, a click places a point instead of selecting.
+
+            1. Click the first point. A segment follows the pointer and shows the distance to the point under it.
+            2. Click the second point. The distance and its x, y, and z components are shown at the segment's midpoint and in the status line. The result also stays in the Messages list.
+            3. Click again to start a new measurement.
+
+            A point snaps to the nearest feature within a few pixels of the pointer: TCC, beam aim points, or part centers. The readout then shows the feature's name. Hold **Ctrl** to place a point on the surface without snapping. Dragging still orbits, pans, and zooms the view. Press **Esc** or **Measure** again to end the tool and clear the measurement.
+
+            A measurement is not an undo step and is not saved with the session. **Save image** includes the distance label. Picked points lie on the mesh facets, and cutaway faces cannot be picked.`) }
     ] }
 ];

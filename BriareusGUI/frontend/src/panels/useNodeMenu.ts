@@ -29,8 +29,8 @@ export function useNodeMenu(): (id: string, x: number, y: number) => Promise<voi
           });
         } else if (action.ask === "group") {
           overlays.askText({
-            title: "Move the selected beams to a group",
-            label: "Group name (an existing group, or a new one such as \"backlighter\")",
+            title: "Move selected beams to group",
+            label: "Group name (existing or new, e.g., \"backlighter\")",
             placeholder: "backlighter",
             accept: (text) => void client.call("br_set_cluster", text),
           });
@@ -39,7 +39,7 @@ export function useNodeMenu(): (id: string, x: number, y: number) => Promise<voi
             title: "Move into assembly",
             label: "Target assembly",
             choices: store.getState().properties.assemblyChoices ?? [],
-            note: "The members keep their positions in space.",
+            note: "Member positions in space remain unchanged.",
             accept: (index) => void client.call("br_move_into_assembly", index),
           });
         }

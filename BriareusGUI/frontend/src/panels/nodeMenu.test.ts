@@ -15,16 +15,18 @@ const line = (lines: NodeMenuLine[], text: string) => lines.find((l) => l !== nu
 describe("node menu", () => {
   it("lists a cone's light, view, and split commands", () => {
     const lines = menu({ id: "group:inner23", flags: [1, 0, 8, 0, 0, 0, 0, 0, 0, -1, 1] });
-    expect(texts(lines)).toEqual(["Show 3ω light in the 3D view", "Include in calculations", "-", "Fit view", "Look along beam", "Move to group…", "-", "Split 8 quads into beams"]);
+    expect(texts(lines)).toEqual(["Show 3ω light in the 3D view", "Show only these beams", "Include in calculations", "-", "Fit view", "Look along beam", "Move to group…", "-", "Split 8 quads into beams"]);
     // a checked line switches the state off, and an unchecked line switches it on
     expect(line(lines, "Show 3ω light in the 3D view")).toMatchObject({ checked: true, action: { call: ["br_node_show", "group:inner23", false] } });
+    expect(line(lines, "Show only these beams").action).toEqual({ call: ["br_show_only_beams", "group:inner23"] });
     expect(line(lines, "Include in calculations")).toMatchObject({ checked: false, action: { call: ["br_node_include", "group:inner23", true] } });
     expect(line(lines, "Move to group…").action).toEqual({ ask: "group" });
   });
 
   it("ends the beams row without a trailing separator", () => {
     const lines = menu({ id: "beams", flags: [1, 1, 0, 0, 0, 0, 0, 0, 0, -1, 1] });
-    expect(texts(lines)).toEqual(["Show 3ω light in the 3D view", "Include in calculations", "-", "Fit view"]);
+    expect(texts(lines)).toEqual(["Show 3ω light in the 3D view", "Show all beams", "Include in calculations", "-", "Fit view"]);
+    expect(line(lines, "Show all beams").action).toEqual({ call: ["br_show_only_beams", "beams"] });
   });
 
   it("lists a piece's display modes and the roles it can take", () => {

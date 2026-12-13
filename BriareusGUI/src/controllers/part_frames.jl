@@ -430,7 +430,7 @@ function nudged_parts(parts::AbstractVector{PartSpec}, i::Integer, Δ::Real;
     # Placement steps that fix the position along the move leave nothing to move.
     if !isempty(p.steps) && Δ != 0 &&
        norm(part_frames(ps)[p.name].origin - fr[p.name].origin) < 1e-12 * abs(Δ)
-        throw(ArgumentError("its placement steps fix its position along this axis: edit or sweep a step instead"))
+        throw(ArgumentError("placement steps for $(p.name) fix its position along this axis; edit or sweep a step instead"))
     end
     return ps
 end
@@ -483,7 +483,7 @@ function turned_parts(parts::AbstractVector{PartSpec}, i::Integer, θ::Real;
     if !isempty(p.steps) && θ != 0
         G = part_frames(ps)[p.name]
         norm(G.R - fr[p.name].R) < 1e-12 && norm(G.origin - O) < 1e-12 * max(1.0, norm(O)) &&
-            throw(ArgumentError("its placement steps fix its orientation about this axis: edit or sweep a step instead"))
+            throw(ArgumentError("placement steps for $(p.name) fix its orientation about this axis; edit or sweep a step instead"))
     end
     return ps
 end

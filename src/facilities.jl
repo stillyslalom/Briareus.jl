@@ -90,15 +90,88 @@ const NIF_DIAGNOSTIC_PORTS = (
     ("P161-236", 161.0, 236.25, 254.0), ("P161-326", 161.0, 326.25, 254.0),
 )
 
+# Returns the table name of a diagnostic port written as "P143-274", "P 143-274",
+# "143-274", or "090-078", or `nothing` when the text has another form. An alias of
+# `NIF_PORT_ALIASES`, such as "90-124", returns the table name that it stands for.
+function _diagnostic_port_key(name::AbstractString)
+    m = match(r"^\s*[Pp]?\s*(\d{1,3})-(\d{1,3})\s*$", name)
+    m === nothing && return nothing
+    key = "P" * string(parse(Int, m.captures[1])) * "-" * string(parse(Int, m.captures[2]))
+    return get(Dict(NIF_PORT_ALIASES), key, key)
+end
+
 # Returns the row of a diagnostic port by name, such as "P143-274", "P 143-274",
 # "143-274" or "090-078", or `nothing` when the name is not of that form.
 function _nif_diagnostic_port(name::AbstractString)
-    m = match(r"^\s*P?\s*(\d+)-(\d+)\s*$", name)
-    m === nothing && return nothing
-    key = "P" * string(parse(Int, m.captures[1])) * "-" * string(parse(Int, m.captures[2]))
+    key = _diagnostic_port_key(name)
+    key === nothing && return nothing
     k = findfirst(r -> r[1] == key, NIF_DIAGNOSTIC_PORTS)
     k === nothing && throw(KeyError(name))
     return NIF_DIAGNOSTIC_PORTS[k]
+end
+
+"""
+    NIF_PORT_ROLES
+
+The NIF diagnostic ports that carry a manipulator, as `port => role` pairs. The NIF User
+Guide (nifuserguide.llnl.gov) places the three diagnostic instrument manipulators (DIMs)
+at ports 0-0, 90-78, and 90-315 (§5.3) and the two target and diagnostic manipulators
+(TANDMs) at 90-348 and 90-124 (§5.4.3). The second TANDM port, which the guide's text
+calls 90-124, is the port at φ 123.75° that Table 5-1 lists as P90-123
+([`NIF_PORT_ALIASES`](@ref)). The two target
+positioners (TARPOS, at 90-239 and 90-015, §5.4.1) are not diagnostic ports in Table 5-1,
+so they have no entry.
+"""
+const NIF_PORT_ROLES = ("P0-0" => "DIM", "P90-78" => "DIM", "P90-315" => "DIM",
+                        "P90-123" => "TANDM", "P90-348" => "TANDM")
+
+"""
+    NIF_PORT_ALIASES
+
+Other names of NIF diagnostic ports, as `alias => table name` pairs. The NIF User Guide's
+text (§5.4.3) and published diagnostic papers name the second TANDM port 90-124, while
+Table 5-1 lists it as P90-123 at φ 123.75°: the table's names truncate the azimuth, and
+the text rounds it. The identification is inferred from the angles, because P90-123 is
+the only equatorial port in Table 5-1 within 11° of φ 124°. [`port_angles`](@ref) and
+[`diagnostic_port`](@ref) accept an alias in each name form, such as `"90-124"`.
+"""
+const NIF_PORT_ALIASES = ("P90-124" => "P90-123",)
+
+const _PortRow = NamedTuple{(:name, :theta, :phi, :diameter, :role, :alias),
+                            Tuple{String,Float64,Float64,Float64,String,String}}
+
+"""
+    diagnostic_ports(facility::Symbol) -> Vector{NamedTuple}
+
+Returns the diagnostic ports of a facility as `(; name, theta, phi, diameter, role,
+alias)`, in the order of the facility table. The angles are in degrees and the diameter
+in mm. `role` is the manipulator on the port from [`NIF_PORT_ROLES`](@ref), such as
+`"DIM"`, or `""` for a port without one. `alias` is the port's other name from
+[`NIF_PORT_ALIASES`](@ref), such as `"P90-124"`, or `""`. Only `:nif` has a table
+([`NIF_DIAGNOSTIC_PORTS`](@ref)), and any other facility returns an empty vector.
+"""
+function diagnostic_ports(facility::Symbol)
+    facility === :nif || return _PortRow[]
+    roles = Dict(NIF_PORT_ROLES)
+    aliases = Dict(t => a for (a, t) in NIF_PORT_ALIASES)
+    return [_PortRow((r[1], r[2], r[3], r[4], get(roles, r[1], ""), get(aliases, r[1], "")))
+            for r in NIF_DIAGNOSTIC_PORTS]
+end
+
+"""
+    diagnostic_port(facility::Symbol, name) -> NamedTuple or nothing
+
+Returns the diagnostic port called `name` as a row of [`diagnostic_ports`](@ref), or
+`nothing` when the facility has no such port. The name may be written as `"P90-78"`,
+`"P 90-78"`, `"90-78"`, or `"090-078"`, and it may be an alias of
+[`NIF_PORT_ALIASES`](@ref), such as `"90-124"` for P90-123.
+"""
+function diagnostic_port(facility::Symbol, name::AbstractString)
+    key = _diagnostic_port_key(name)
+    key === nothing && return nothing
+    ports = diagnostic_ports(facility)
+    k = findfirst(p -> p.name == key, ports)
+    return k === nothing ? nothing : ports[k]
 end
 
 function _nif_cone(θ)

@@ -168,7 +168,7 @@ layer_array(data, d, T) = collect(reinterpret(T, data[d["offset"]+1:d["offset"]+
     hit = G.handle_request(sh, view, Dict("call" => "pick", "args" => [[0, -40, 0.3], [0, 1, 0], Dict("select" => true)]))
     @test hit["kind"] == "surface" && hit["triangle"] > 0 && hit["distance"] > 30 && sess.view.selection[] == hit["id"]
     miss = G.handle_request(sh, view, Dict("call" => "pick", "args" => [[0, -40, 30], [0, 1, 0]]))
-    @test miss == Dict("kind" => "none", "id" => "", "triangle" => 0, "beam" => 0, "distance" => nothing) &&
+    @test miss == Dict("kind" => "none", "id" => "", "triangle" => 0, "beam" => 0, "distance" => nothing, "point" => nothing) &&
           sess.view.selection[] == hit["id"]
     matrix = zeros(16)
     matrix[1] = matrix[10] = 1 / 20                # x to the right and z up, over a 40 mm wide view
@@ -184,7 +184,10 @@ layer_array(data, d, T) = collect(reinterpret(T, data[d["offset"]+1:d["offset"]+
     said(origin, more = Dict{String,Any}()) =
         G.handle_request(sh, view, Dict("call" => "pick", "args" => [origin, [0, 1, 0], merge(more, Dict("describe" => true))]))
     b0 = sess.beams.beams[][beam["beam"]]
-    @test !haskey(beam, "text") && said([0, -40, 0.3])["text"] == "Wall" && said([0, -40, 30])["text"] == "" &&
+    # the hit point in chamber coordinates, as numbers and in the readout
+    @test hit["point"] ≈ [0, -40, 0.3] + hit["distance"] * [0, 1, 0] rtol = 1e-14
+    @test said([0, -40, 0.3])["text"] == "Wall, at " * point_text(hit["point"])
+    @test !haskey(beam, "text") && said([0, -40, 30])["text"] == "" &&
           startswith(said([0, -40, 30], options)["text"], string(b0.name, ", group ", sess.beams.cluster[][beam["beam"]], ", port θ "))
 
     # view commands: the overlays in the layers, the others as messages

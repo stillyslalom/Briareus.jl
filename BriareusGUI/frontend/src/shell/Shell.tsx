@@ -19,6 +19,7 @@ import { ModelTree } from "../panels/ModelTree";
 import { useRequest, useSession } from "../session/session";
 import { stepHistory } from "../timebar/TimeBar";
 import { escapeTriad, stopTriad, toggleTriad } from "../viewport/triadStore";
+import { escapeMeasure } from "../viewport/measure";
 import { Viewport } from "../viewport/Viewport";
 import { TransformPanel } from "../inspector/TransformPanel";
 import { PLOTS, isPlotId, panelPlot, plotSpec, type PlotView } from "../plots/catalog";
@@ -40,9 +41,11 @@ import {
   TRANSFORM_PANEL,
   UNCLOSABLE_PANELS,
   buildDefaultLayout,
+  onLayoutReset,
   openPlot,
   openPlots,
   placeHeader,
+  resetLayout,
   restoreLayout,
   shortcutAction,
   showFloatingPanel,
@@ -80,9 +83,9 @@ const COMPONENTS = {
       <RetunePanel />
     </div>
   ),
-  cadprep: () => (
+  cadprep: ({ api }: IDockviewPanelProps) => (
     <div className="pane-scroll">
-      <CadPrepPanel />
+      <CadPrepPanel onClose={() => api.close()} />
     </div>
   ),
   cut: () => (
@@ -178,6 +181,19 @@ export function Shell({ onDock }: { onDock?: (api: DockviewApi) => void }) {
   // Panels opened while the start-up layout is restored are not announced to screen
   // readers. Only changes made by the user are announced.
   const quiet = useRef(true);
+  // The function that stores the layout shortly after a change.
+  const saveLayout = useRef<() => void>(() => undefined);
+  // Place each edge pane's header, and place it again and store the layout when the pane
+  // collapses or expands. A layout reset creates new edge groups, which need new listeners.
+  const watchPanes = (api: DockviewApi) => {
+    for (const pane of PANES) {
+      placeHeader(api, pane);
+      api.getEdgeGroup(pane)?.onDidCollapsedChange(() => {
+        placeHeader(api, pane);
+        saveLayout.current();
+      });
+    }
+  };
   const onReady = (event: DockviewReadyEvent) => {
     const api = event.api;
     dock.current = api;
@@ -188,6 +204,7 @@ export function Shell({ onDock }: { onDock?: (api: DockviewApi) => void }) {
       clearTimeout(timer);
       timer = setTimeout(() => store.save(JSON.stringify(api.toJSON())), 300);
     };
+    saveLayout.current = save;
     if (!restoreLayout(api, store.load())) {
       buildDefaultLayout(api);
       // The default replaces a stored layout that was discarded.
@@ -202,15 +219,23 @@ export function Shell({ onDock }: { onDock?: (api: DockviewApi) => void }) {
     // Add results panes for the analyses that apply to the current design.
     addResultPanels(api, session.store.getState().properties.analyses);
     api.onDidLayoutChange(save);
-    for (const pane of PANES) {
-      placeHeader(api, pane);
-      api.getEdgeGroup(pane)?.onDidCollapsedChange(() => {
-        placeHeader(api, pane);
-        save();
-      });
-    }
+    watchPanes(api);
     onDock?.(api);
   };
+  // View ▸ Reset layout restores the default panes without a page reload.
+  useEffect(
+    () =>
+      onLayoutReset(() => {
+        const api = dock.current;
+        if (api === null) return;
+        focus.current = null;
+        resetLayout(api, session.store.getState().properties.analyses);
+        watchPanes(api);
+        saveLayout.current();
+      }),
+    // `watchPanes` reads only refs, so the listener stays valid across renders.
+    [session],
+  );
 
   // An ⓘ and the presenter's Help command both raise the store's request number. Each
   // request opens the Help window, or focuses the open window and sends it the topic. The
@@ -296,7 +321,9 @@ export function Shell({ onDock }: { onDock?: (api: DockviewApi) => void }) {
       const editing = editingText(event.target);
       if (event.key === "Escape" && !editing && !event.defaultPrevented) {
         // Escape in the triad mode cancels a drag or ends the mode, and the selection stays.
-        if (!escapeTriad()) void session.client.call("br_select", "");
+        // In the measure tool, Escape ends the tool and clears the measurement.
+        const endMeasure = () => void session.client.call("br_measure", false);
+        if (!escapeTriad() && !escapeMeasure(session.store.getState().properties.measuring, endMeasure)) void session.client.call("br_select", "");
         return;
       }
       // G shows the placement triad on the selected part, or ends the mode on that part.

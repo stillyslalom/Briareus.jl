@@ -99,6 +99,95 @@ end
     @test all(c -> (c.theta, c.phi) == port_angles(bo[findfirst(x -> x.name == c.name, bo)]), port_choices(o.beams))
 end
 
+# A view that records the presenter's view commands.
+struct PortView
+    calls::Vector{Any}
+end
+BriareusGUI.view_command!(v::PortView, name::Symbol, args...; kwargs...) = (push!(v.calls, (name, args...)); nothing)
+
+@testset "named ports: lookup, lists, views, port frames (no GL)" begin
+    P = BriareusGUI
+    s = DesignSession(resolution = :coarse)
+    bt = s.beams
+    # the facility's diagnostic ports, with the manipulators of NIF_PORT_ROLES
+    fp = facility_ports(bt)
+    @test [p.name for p in fp] == [r[1] for r in NIF_DIAGNOSTIC_PORTS]
+    @test Dict(p.name => p.role for p in fp if p.role != "") == Dict(NIF_PORT_ROLES)
+    # one lookup for diagnostic ports, quads, and beam ports, in each name form
+    q = find_port(bt, "90-78")
+    @test q == (; name = "P90-78", theta = 90.0, phi = 78.75, role = "DIM", alias = "", label = "DIM 90-78", beam = false)
+    @test find_port(bt, " 090-078 ") == find_port(bt, "p90-78") == find_port(bt, "P 90-78") == q
+    @test find_port(bt, "q31b") == (; name = "Q31B", theta = 150.0, phi = 236.25, role = "", alias = "", label = "", beam = true)
+    # the second TANDM port by the User Guide's text name 90-124 and by its table name P90-123
+    t = find_port(bt, "90-124")
+    @test t == (; name = "P90-123", theta = 90.0, phi = 123.75, role = "TANDM", alias = "P90-124", label = "TANDM 90-124", beam = false)
+    @test find_port(bt, "P90-124") == find_port(bt, "090-124") == find_port(bt, "P90-123") == t
+    msg = try
+        find_port(bt, "P91-315")
+    catch err
+        err.msg
+    end
+    @test occursin("no port named \"P91-315\"", msg) && occursin("(P90-78, 90-78, or 090-078)", msg) && occursin("(Q31B)", msg)
+    # a facility without a diagnostic-port table: beam ports only
+    o = DesignSession(starter = :foil, resolution = :coarse)
+    b = first(port_choices(o.beams))
+    @test isempty(facility_ports(o.beams)) &&
+          find_port(o.beams, lowercase(b.name)) == (; b..., role = "", alias = "", label = "", beam = true)
+    msg = try
+        find_port(o.beams, "P90-78")
+    catch err
+        err.msg
+    end
+    @test !occursin("diagnostic", msg) && occursin("($(b.name))", msg)
+
+    # the commands, through a presenter without a window
+    sh = P.Presenter(s)
+    v = PortView(Any[])
+    sh.view = v
+    P.with_presenter(sh) do
+        P.br_look_from_port("P90-78", "")
+        @test v.calls[end] == (:look_from_port, 90.0, 78.75) && s.status[] == "Looking from port P90-78 (θ 90°, φ 78.75°)"
+        P.br_look_from_port("90", "78")
+        @test v.calls[end] == (:look_from_port, 90.0, 78.0)
+        P.br_look_from_port("90-124", "")
+        @test v.calls[end] == (:look_from_port, 90.0, 123.75) &&
+              s.status[] == "Looking from port P90-123 (TANDM 90-124; θ 90°, φ 123.75°)"
+        n = length(v.calls)
+        P.br_look_from_port("90-79", "")
+        @test length(v.calls) == n && startswith(s.status[], "Error: no port named \"90-79\"")
+        # the port lists: the diagnostic ports in table order, after the beam ports for "all"
+        L = P.br_port_list("diagnostic")
+        @test length(L) == length(NIF_DIAGNOSTIC_PORTS)
+        @test [d["label"] for d in L if d["label"] != ""] == ["DIM 0-0", "DIM 90-78", "TANDM 90-124", "DIM 90-315", "TANDM 90-348"]
+        @test L[findfirst(d -> d["name"] == "P90-78", L)] ==
+              Dict("name" => "P90-78", "role" => "DIM", "alias" => "", "label" => "DIM 90-78", "detail" => "θ 90°, φ 78.75°",
+                   "kind" => "Diagnostic port")
+        @test L[findfirst(d -> d["name"] == "P90-123", L)] ==
+              Dict("name" => "P90-123", "role" => "TANDM", "alias" => "P90-124", "label" => "TANDM 90-124",
+                   "detail" => "θ 90°, φ 123.75°", "kind" => "Diagnostic port")
+        A = P.br_port_list("all")
+        @test length(A) == 48 + length(L) && all(d -> d["kind"] == "Beam port", A[1:48]) && A[49:end] == L
+        # the cut panel's lookup: name and exact angles, or empty strings and the reason
+        @test P.br_find_port("090-078") == ["P90-78", "90", "78.75"]
+        @test P.br_find_port("nowhere") == ["", "", ""] && occursin("no port named \"nowhere\"", s.status[])
+        # a port frame on a diagnostic port: z toward the port, and the exact angles in the status line
+        P.br_add_named_port_frame("90-124")
+        p = s.target.parts[][end]
+        @test p.name === :port_P90_123 && is_port_frame(p) && p.object == "P90-123"
+        @test part_frames(s.target)[:port_P90_123] == port_frame(:nif, "P90-123")
+        @test s.status[] == "Added port frame port_P90_123: z toward port P90-123 (TANDM 90-124; θ 90°, φ 123.75°), origin at TCC"
+        P.br_add_named_port_frame("P0-0")
+        @test s.status[] == "Added port frame port_P0_0: z toward port P0-0 (θ 0°, φ 0°), origin at TCC"
+        @test P.br_find_port("90-124") == ["P90-123", "90", "123.75"]
+        P.br_add_named_port_frame("Q31B")
+        @test s.target.parts[][end].name === :port_Q31B && part_frames(s.target)[:port_Q31B] == port_frame(:nif, "Q31B")
+    end
+    # without a diagnostic-port table, the lists contain the beam ports only
+    P.with_presenter(P.Presenter(o)) do
+        @test isempty(P.br_port_list("diagnostic")) && length(P.br_port_list("all")) == length(port_choices(o.beams))
+    end
+end
+
 @testset "coordinate transform (no GL)" begin
     s = DesignSession(resolution = :coarse)
     ts = s.target

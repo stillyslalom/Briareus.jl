@@ -162,6 +162,9 @@ These are engineering defaults, not facility criteria:
 | fail | > 10¹² W/cm² | > 10⁻³ |
 | review | > 10⁹ W/cm² | > 10⁻⁵ |
 
+The intercepted fraction counts the core and the halo, and not the scatter floor ("Lit
+surfaces in 1ω management, and the clearance status tiers", 2026-12-12).
+
 ## Later search (2026-10-16): LMF Shot RI Resources and the VisRad manual
 
 The sources are the LMF Shot RI Resources page
@@ -268,12 +271,13 @@ figures. **H** Details beyond the summary above:
 - **Not on the summary slides.**
   - The 4.45 mm 1ω 10% offset sits 0.35 mm inside the User Guide's 4.8 mm nominal edge.
   - The User Guide (§5.6.2, 2024 rev.) words the curvature rule as "not larger than"
-    2 mm / 5 mm. TaLIS states "< 2 mm / < 5 mm"; Briareus uses the strict form.
+    2 mm / 5 mm. TaLIS states "< 2 mm / < 5 mm". Briareus uses the inclusive form (see
+    "Surface fits in 1ω management").
   - Cones and tori (*interpretation*, user's statement of the rule's purpose, 2026-11-25;
     confidence medium). The concern is specular 1ω reaching another beamline in the far
     field, so the limits apply to the unsigned radius, concave or convex. `talis_check`
     judges each sub-triangle in the footprint on its largest principal radii: it scatters
-    in one dimension if the smaller is < 2 mm and in two if the larger is < 5 mm. A cone
+    in one dimension if the smaller is ≤ 2 mm and in two if the larger is ≤ 5 mm. A cone
     has the radius ρ/cos α at distance ρ from its axis, a torus the minor radius r and
     |R/cos ψ + r|. The document names only cylinders and spheres.
   - Free-form meshes (*engineering default*, 2026-11-25; confidence medium). The radii
@@ -285,7 +289,9 @@ figures. **H** Details beyond the summary above:
     extremes at its poles; a flat plate and the flange of a stalk-on-flange solid flat.
     A facet is taken as scattering only with a quarter added to its radii, a fit residual
     ≤ 0.1 and a normal spread ≤ 25°; the quarter covers the 20% seen on spheres. These
-    three numbers are choices of this package and are not facility criteria.
+    three numbers are choices of this package and are not facility criteria. The estimate
+    applies only to the facets that no fitted surface covers (see "Surface fits in 1ω
+    management").
   - Keep-out map (*engineering default*, 2026-11-25; confidence medium). `corridor_map`
     samples a sphere about a point, or a plane, with the distances and defaults of the
     rules above: the 1% contour with 0.5 mm for 3ω light, the 10% square with 0.2 mm for 1ω
@@ -345,7 +351,9 @@ Implementation (`src/talis.jl`, `talis_check`):
   - Quad-level beams are expanded into their four LMF-table beamlets, so both sides
     are lit.
 - **Rule interpretations to confirm.**
-  - Substrate edge = free mesh edge.
+  - Substrate edge = an edge where beam light can leave the capture surface (since
+    2026-12-12; before, a free mesh edge of the landing part). See "Capture surface and
+    shadowed hardware" below.
   - "Diagnostics to 1ω": clearance 10 + 0.015 r mm from the 1ω footprint region, r from
     TCC.
   - Open quads default to all 48 FOAs.
@@ -423,6 +431,247 @@ the lateral allowance to capture as a conservative extension until 2026-10-27, w
 user confirmed that the tolerance (a component rotated off nominal) does not enter the
 70° incidence limit; the +0.5° was dropped, and the capture margin keeps the lateral
 allowance.
+
+#### Capture surface and shadowed hardware (2026-12-12)
+
+On CAD targets the capture parts are closed solids, and a part is often split into pieces,
+such as two wall halves joined at the waist or a wall with flush window plugs. Judged per
+part, the 3ω rules gave wrong results on a facility workspace (local validation only). Each piece failed 3ω clearance against its neighbor where a footprint crossed a
+joint, and a band outside the wall failed 3ω clearance although the wall intercepts the
+light first. The capture rule passed every beam, because a closed solid has no free edge.
+`talis_check` now treats the capture components as a single capture surface.
+
+- **Sources.** The TaLIS slides define capture on "the target substrate" and clearance
+  from "a target component", without saying how pieces combine. VisRad's capture report
+  (manual, `laser_capture_report.html`) counts the test rays "incident on the grid of
+  Target Components" and highlights a beam when the capture fraction "for the total mesh"
+  is below one, so the capture surface is the union of the target components there too.
+  **H** for VisRad; **assumption** for TaLIS.
+- **Substrate edges.** The candidates are the free edges of the capture surface and the
+  edges between two capture triangles that face opposite ways along the beam (the rim of
+  a closed solid). A candidate counts when one of three points on it (1/6, 1/2, 5/6)
+  passes three tests: the near side of the f-cone lights it, a ball of diameter `gap`
+  touches it without intersecting another triangle, and a probe ray along the beam,
+  started `gap` beyond the edge in the plane of the triangle, does not intersect a
+  capture triangle first. `gap = 0.1` mm is an engineering default, equal to the gap
+  closure of `clearance`.
+- **Shadowed hardware.** The TaLIS slides do not address hardware shadowed by the target.
+  VisRad counts it: its clearance report (`laser_clearance_report.html`) states that a
+  component "fails the clearance test even if it is not hit by the laser beam due to being
+  intercepted by another Target Component". Briareus already skipped hardware downstream
+  of the landing point, which VisRad does not. It now also skips hardware that beam light
+  reaches only through the capture surface, with only capture triangles blocking and
+  openings narrower than `gap` closed. **Assumption**, to confirm with the facility.
+  Hardware that the light reaches through a real opening, such as a hole in the wall,
+  still fails.
+- **Incidence.** The 70° limit is unchanged. A face counts when the near side of the
+  f-cone lights it and it lies outside openings narrower than `gap`. The opening test
+  places the ball along the facet normal on the lit side and allows 1% of its radius. With
+  exact cylinder normals instead, the ball failed next to the folds between chord facets
+  of the template wall, and the largest wall angle on the test mock-up dropped by up to
+  0.5°. A face parallel to the beam requires the lit side; otherwise the ball is placed
+  behind the slot wall. "Axis-ray incidence and lit hardware" below records which faces
+  enter the angle.
+- **Geometric incidence limit.** On a cylindrical wall the axis-ray incidence of a beam
+  at θ from the axis is at least 90° − θ, wherever the beam is aimed. For the NIF beams
+  at 21.2° (and 158.8°) that is 68.8°, and the steepest ray of the f-cone is at
+  68.8° + 1.4° ≈ 70.2°. These beams pass the 70° limit on the axis ray and are a
+  steepest-ray review on any cylindrical wall. **H** (geometry).
+- **Keep-outs.** `IncidenceRule` uses the same face test over the union of its parts.
+  `HardwareKeepOut` still counts shadowed hardware, so it is at most the `talis_check`
+  value and equal to it where light reaches the hardware outside the capture surface.
+  `CaptureKeepIn` still measures to the free edges of the landing part, so it returns
+  `Inf` for a closed part and counts the edges at a joint. **Open:** bring it to the
+  substrate edges of `talis_check`.
+
+#### Axis-ray incidence and lit hardware (2026-12-12)
+
+A facility pointing on facility CAD passes the facility's rules, so it is a reference for
+the status of each rule (local validation only). The checks failed it in two ways that the
+user traced to the rules as implemented, not to the target. The incidence rule failed
+beams whose axis is below 70°, and the clearance checks failed hardware behind a
+fill-tube hole that no light reaches.
+
+- **Incidence ray.** The facility applies the 70° limit to the beam axis, and the
+  steepest ray of the f-cone is at most a warning (user, 2026-12-12). The TaLIS slides
+  state "incident with an angle <70 degrees wrt the target normal" without specifying a
+  ray. VisRad reports the steepest ray (tilt + 1.384–1.390°, "Capture/clearance report").
+  **H** for the facility practice, by the user's statement.
+- **Axis-ray angle.** `:incidence_3w` fails when the axis-ray incidence is 70° or more.
+  The nominal angle is measured where the axis first intersects the capture surface. On an
+  analytic surface the axis point is moved from the mesh chord onto the surface by Newton
+  steps along the axis, so the angle does not depend on the mesh (a sphere at any
+  resolution gives asin(x/r) to 1e-10). The worst case is the largest angle over the
+  capture sub-triangles within the transverse error radius of the axis, with the lit and
+  opening tests above. The focus error does not move the axis, and the rule tolerance
+  does not enter.
+- **Steepest-ray review.** A row that passes is a `:review` when faces inside the nominal
+  10% footprint exceed the limit on the steepest ray (face angle + cone half-angle) and
+  reach the size thresholds below. The note lists the beam power and the beam
+  cross-section on those faces.
+- **Small steep faces.** A recess wall or the bore of a fill-tube hole next to the axis
+  is steep, lit, and exposed, and the user ruled that such faces do not count
+  (2026-12-12). The steep faces count, for the failure and for the review, only when
+  they intercept at least `incidence_power` of the beam power and cover at least
+  `incidence_area` of the beam cross-section. The power is the f-cone mean intensity
+  integrated over the faces inside the nominal 10% footprint, on pieces at most 0.05 mm
+  across. The defaults are `incidence_power = 0.05` and `incidence_area = 0` mm².
+  **Engineering defaults**, not facility criteria. The power default separates two
+  populations on CAD targets: small steep features beside a footprint intercept of order
+  1% of the beam power or less, and a footprint that is steep as a whole intercepts
+  most of it. The area threshold is off by default because the power threshold already
+  separates the two, and it remains available for a face that is small but lies at the
+  intensity peak.
+- **Lit hardware in the clearance checks.** `_reachable` counted a hardware point when
+  the transverse segment to it from the beam axis was unobstructed, whether or not any
+  f-cone direction reached the point. Where a beam axis ends inside a hole in a thick
+  wall that the beam crosses at a steep angle, that segment passes through the hole to
+  the hardware behind the wall, although no ray can. The point must now be lit: some
+  f-cone direction must reach it from upstream. A lit point inside the envelope counts,
+  and a lit point outside it counts through the axis segment or through the nearest lit
+  envelope point, as before. The change applies to `clearance` and to the 3ω clearance
+  of `talis_check`. Synthetic check (`test/clearance_openings.jl`): a wall of two layers
+  0.3 mm apart with 0.3 mm slots and a box under the lower slot. At 60° every ray moves
+  at least 0.45 mm sideways between the layers, and the box passes; at 0° and 20° it
+  fails. Measured change on the mock-ups, against the earlier test in the same session:
+  on the design-rules hohlraum with a shield and a stalk (48 quads, 192 rows), 4 rows
+  change, by at most 0.065 mm in clearance, and one cap row moves from fail to review
+  because its peak intensity drops from 1.0e12 to 8.7e11 W/cm² once the cap points in
+  the shadow of the stalk are excluded. On the GUI starter hohlraum with a closed window
+  (144 rows), 8 window rows change and all still pass, with clearances larger by 0.1 to
+  0.4 mm or no reached point. Two 3ω clearance rows of `talis_check` change on the
+  starter, both passing before and after. A capsule as hardware in a 10.1 mm hohlraum
+  with 1.55 mm entrance holes is lit only by the 23.5° quads. A 30.58° quad pulled in
+  toward the capsule, with its axis ending on the cap, was a failure at −0.45 mm and now
+  has no reached point; a ray trace deposits no power on the capsule from that quad at
+  aims across the hole (`test/basics.jl`). `SphereKeepOut` does not model shadowing and
+  still returns −0.45 mm there.
+- **`IncidenceRule`.** The keep-out is the same axis-ray quantity: the exact axis-ray
+  angle in the number type of the beams, and the sub-triangles within the error radius,
+  each fading at `sharpness` per mm of transverse distance outside the error disk. It
+  does not apply the size thresholds, so it is at or above the `talis_check` angle. The
+  `focus` keyword was removed, because the focus error does not move the axis.
+
+#### Lit surfaces in 1ω management, and the clearance status tiers (2026-12-12)
+
+The same facility workspace (local validation only) gave a 1ω management review for every
+beam and part with the part inside a 1ω footprint, and a clearance review for most beams
+on parts that the envelopes clear by millimeters. Both were traced to the checks.
+
+- **Why CAD parts reflect toward a quad.** With `open_ports = :nif` all 48 quads are open,
+  and about two thirds of all directions lie within 20° of a quad. Only the polar caps
+  within 3.5° and the band between polar angles of 70° and 110° are farther away. A lit
+  surface in a footprint that is not curved enough to scatter therefore reflects toward a
+  quad more often than not, at any orientation. The normal spread of the mesh did not
+  cause the reviews: before the spread was subtracted, the reflection was already within
+  20° of a quad on nearly all pairs. **H** (geometry).
+- **Unlit facets counted.** The management check counted every sub-triangle in the
+  footprint. On closed CAD solids, more than half of the worst facets were unlit: most of
+  them on the far side of their part, and the rest behind another part. A facet that no
+  1ω light reaches reflects nothing.
+- **Lit test.** `:management_1w` and `omega1_disposition` now count a sub-triangle only
+  when no opaque triangle lies upstream of its centroid on the 1ω ray through it. Far from
+  the 1ω focus one ray passes through each point, directed at that focus (460 mm past the
+  3ω focus on NIF), and a prism footprint has rays along the beamlet. The triangles of the
+  part itself block the ray. The test uses the nominal ray: the pointing and focus errors
+  turn it by less than 0.2°. A component whose uncleared surface is all in shadow passes, and the
+  disposition has a `:shadowed` verdict, which replaces the `shadows` keyword and the
+  `shadowed` flag. This is a geometric choice and not a facility criterion. **M**: it is
+  physically required for a reflection, but the facility's treatment of shadowed hardware
+  in this rule is not public. `:clearance_1w` and `:diagnostic_1w` are distance rules and
+  still ignore shadowing, as VisRad does.
+- **Angle floor.** The reported angle is `max(angle − spread − 2·tolerance, 0)`. On a CAD
+  mesh the vertex normals at a crease average facets up to 40° apart, so the spread of a
+  crease facet reached 37° and the reported angle fell to −71°, which is not an angle. At
+  zero, the reflection can point at the quad. Among facets with equal angles the witness
+  is the one with the largest projected area, so the row point is on a face and not on a
+  sliver.
+- **Note.** The row note gives the lit areas and the share of the beam's 1ω light that
+  reflects within the required angle (`Omega1Reflection.reflected_fraction`), which ranks
+  the parts under review.
+- **Synthetic checks** (`test/talis.jl`). With a prism footprint, a shield over half of a
+  4 mm mirror leaves 8 mm² exposed and 8/22² of the light reflected. A convex sphere mesh
+  exposes half the projected area of the closed mesh, which the check reproduces to
+  1e-14. In the disposition, a facet of an isolated convex ball is `:shadowed` exactly
+  where the affine facing test n·(F₁ − x) is positive at its three vertices. A mirror
+  behind a shield is `:shadowed` and passes, and the shield fails in its place.
+- **Measured change.** On the facility workspace a few percent of the management reviews
+  became passes, the exposed area summed over the rows fell by more than half, and the
+  reflected shares fell by about half. The check ran about 25% faster, because unlit
+  sub-triangles skip the curvature estimate. The mock-up tests changed only where they
+  asserted the old behavior: the far side of a ball in a footprint, a mirror behind a
+  shield, and a coarse sphere whose angle was −1° and is now 0°.
+
+The clearance status had a separate cause.
+
+- **Scatter floor and the fraction tier.** `nif_wings()` spreads 10⁻³ of a beam over a
+  disk of 23 mm radius, 1662 mm². The floor therefore deposits the 10⁻⁵ review fraction
+  on any 17 mm² of projected area within that disk, whatever the distance to the beam,
+  at 6 × 10⁷ W/cm² per TW, a factor of 17 below the review intensity. The fraction tier
+  thus flagged part area, not clearance. On the facility workspace about three quarters of
+  the review pairs had no other cause.
+- **Change.** The intercepted fraction counts the focused light only: the core and every
+  wing except a `UniformScatter` floor. The floor still adds to the reported power and to
+  the peak intensity, so it can still raise a status through the intensity tier.
+  `ClearanceRow.intercepted` is the judged fraction, and `power` remains the total.
+  **Engineering default**, not a facility criterion. After the change the reviews on the
+  facility workspace are the entrance-hole edges and a few pairs above the review
+  intensity. Clearances and peak intensities are unchanged, and powers to round-off.
+- **Synthetic check** (`test/basics.jl`). A 100 mm² plate 5 to 15 mm from the axis
+  receives 100/(π 23²) of the floor, six times the review fraction (ray trace within 1%).
+  Its intercepted fraction is zero and the pair passes.
+- **Status and clearance.** The status never depended on the clearance distance. A pair
+  whose worst-case envelope overlaps a part passes while the light on the part stays
+  below both review thresholds, and the GUI now states the threshold that set each status.
+
+#### Surface fits in 1ω management (2026-12-12)
+
+After the lit test, most of the remaining review area on the facility workspace was on
+dimpled shields. The per-facet curvature estimate could not pass them. The quarter added
+to its radii moves a radius at the limit above it, and its residual test rejects the
+facets next to the ridges between dimples.
+
+- **Fits.** For a mesh without a surface or a `curvature` entry, `:management_1w` and
+  `omega1_disposition` now run `fit_surfaces` on the component mesh and judge each
+  triangle on the surface of its face. A plane has no curvature and no normal spread. A
+  cylinder, cone, sphere, or torus has its fitted radii, and the spread is the largest
+  angle between the facet normal and the fitted normals at the vertices. A triangle in no
+  region is judged on the per-facet estimate with its quarter. **Engineering default**: the
+  facility document does not say how curvature is measured.
+- **References.** A remeshed component is fitted on its file facets (`references`), as
+  for the radiation model, and each triangle joins the region of its face separately. A
+  remeshed element that spans a ridge between two dimples would otherwise join neither.
+  The GUI passes the file facets of every CAD part (`talis_references`).
+- **Flat strips.** A tessellator renders a free-form extruded face as flat strips, and
+  each strip fits a plane. Taken as a flat face, a strip would have no normal spread, and
+  a port between the reflections of two strips would be missed. A plane is therefore
+  dropped when it joins another plane or an unfitted facet at a turn between 0.5° and 40°.
+  On the facility parts the rule drops a few slivers and changes no status. **M**: two
+  flat faces that meet at less than 40° are also dropped, which is conservative.
+- **Inclusive limits.** The User Guide (§5.6.2, 2024 rev.) permits a radius equal to the
+  limit ("not larger than"), and the TaLIS slides of 2018 state "<". Briareus now uses the
+  inclusive form, since a shield built to the User Guide at exactly 5 mm must pass. A
+  radius up to 0.1% above a limit counts as within it, which is the relative tolerance of
+  `fit_surfaces`. **M** (which wording governs); the allowance is a choice of this
+  package.
+- **Dimple spacing.** The half-side/radius ≥ 0.25 rule is not applied to fitted dimples:
+  a shield edge cuts cells short, and the ratio of a cut cell does not measure the
+  spacing. A `(:dimpled, r, half_side)` entry still applies it.
+- **Synthetic checks** (`test/talis.jl`). A sheet of spherical dimples with every vertex
+  on the sphere of its cell is fitted to 1e-9 in radius: 5 mm dimples pass and 6 mm
+  dimples go to review. A 2 × 2 mm flat flange beside the 5 mm dimples is the only
+  specular surface, with 4 mm² exposed and reflecting and no spread. A remeshed sheet
+  passes with its reference and is not fitted without it. A 2 mm rod passes and a 2.02 mm
+  rod does not. An elliptic rod with semi-axes a = 1.1 mm and b = 1.0 mm is fitted
+  piecewise as cylinders, and every fitted radius lies between b²/a and a²/b, the
+  extremes of the ellipse's radius of curvature. Two flat strips hinged at 15° are both
+  dropped. Strips hinged at 90°, at 0.2°, or beside a fitted cylinder remain flat faces.
+- **Measured change** (facility workspace, local only). The review area in the 1ω
+  disposition fell by more than half, and nearly all of what remains is on fitted flat
+  faces and on cylinders above the 2 mm limit. A few percent more management rows pass.
+  The largest reflected share fell by a factor of about five, because the dimples no
+  longer count as reflectors. The check ran faster with the fits than without, since a
+  fitted triangle skips the per-facet estimate.
 
 All from the manual. **H**
 
@@ -691,6 +940,14 @@ test fixture rebuilds the layout from rows copied from these files.
   calculations is skipped with a warning when its placement cannot be read, as for a
   marker whose reference frame is a diagnostic port. An included object with such a placement
   is an error.
+- **Hidden objects (2026-12-11, decision).** `Object visibility = 0` marks an object that
+  VisRad does not draw, and the reader stores the flag as `VisRadObject.visible`. The
+  manual treats showing and hiding as a drawing setting, separate from the per-object
+  inclusion flags for each calculation (VR/grid/show_hide_objects.html). The GUI import
+  therefore sets the display mode of such a part to hidden and leaves its participation
+  unchanged. In a real workspace, several hidden objects were shields near the target that
+  are still in the laser and radiosity calculations, so the import status counts the hidden
+  parts that the calculations use. **H** for the manual's semantics
 - **Primitive grids** from VisRad's element counts (Power Source table): a rectangle with
   10 × 10 mesh points has 81 elements; a hohlraum with (11, 12, 4) has 216 = 10 × 12
   wall + 2 × 3 × 12 end cap (albedo 0.7) + 2 × 12 LEH (albedo 0, indices 192–215).
@@ -1121,6 +1378,47 @@ fits below used the Briareus operator points with a free-form evaluator.
   Float64 matrices (view factors and two cached factorizations) fill half the memory
   (`radiation_size`: 26.8k elements on 32 GB, *derived*); the drive is then laser
   only.
+- **Far hardware in the checks only (BriareusGUI, 2026-12-12).** Engineering default,
+  **M**; measurements **H** (locally). The import no longer excludes the far CAD parts.
+  They are in the clearance and TaLIS checks only: each is built from its file facets with
+  repaired windings and without remeshing, and the drive leaves it out
+  (`TargetSetup.facets`, `DriveState.omitted`). The reason is that the largest far part
+  on the NIF workspace is the dimpled 1ω shield around the target, not mounting hardware.
+  Without it, the 1ω management check reported faces on the hohlraum as lit that the
+  shield shadows.
+  - Cost: the winding repair takes about 0.5 s for the shield, against 10 s or more for
+    the remesh, and the import takes about as long as before.
+  - Effect on the 1ω classification: the flat area under review on the near parts falls by
+    more than half, and on the hohlraum by a factor of about seven. The shield adds its
+    flat and cylindrical faces to the review, with fitted cylinder radii between 3 and
+    5 mm against the 2 mm limit.
+  - Effect on the 3ω rules: the shield opening produces clearance failures on most beams
+    at the default 0.5 mm margin. These rows are new with the shield in the checks, and
+    whether they are real has not been settled.
+  - Run time: with the shield in the checks, the TaLIS run in the window took 81 s for
+    192 beams at standard CAD resolution (about 450,000 triangles, 24 threads). After the
+    changes below it takes about 32 s on the first run in a session and 22 s on later
+    runs. In a row comparison on the coarse mesh, the statuses and notes are unchanged,
+    and 59 management rows differ by round-off (at most 2e-13°).
+    - `fit_surfaces` takes about 13 s on the shield facets. `talis_check` and
+      `omega1_disposition` each ran it, inside a lock that every beam thread waited on.
+      The fit is now cached per mesh (`_region_fit`), and each component has a separate
+      lock.
+    - On the coarse mesh the check allocated 117 GB and spent 45% of its time in garbage
+      collection. The sources were a reach test that the compiler did not infer, ray
+      helpers that were not specialized for their `skip` function, a management scan
+      compiled for abstract surface types, and a new heap vector in every Lipschitz
+      search. The check now allocates 20 GB.
+    - `Threads.@threads` assigned the beams to threads in fixed blocks, although the
+      slowest beam took five times as long as the median beam. The check now starts one
+      task per beam.
+    - The 3ω reach rays were cast in the target BVH and skipped every hardware triangle
+      along their paths. They are now cast in a BVH of the capture triangles
+      (`_capture_bvh`).
+    - The remaining cost is linear in the triangle count. Each Lipschitz search evaluates
+      its function on every triangle of a component before the best-first loop starts. A
+      search over BVH nodes would remove that cost, but it would change the margins
+      within the search tolerance.
 - **The window's cavity and stalls (BriareusGUI, 2026-10-18, measured locally, H).** Cavity
   selection on the window's remeshed elements against the library's faceted two-pass
   (`visrad_target(...; remesh = 0.28, inside)`: select on the oriented CAD facets, remesh

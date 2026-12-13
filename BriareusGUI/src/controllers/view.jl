@@ -448,6 +448,19 @@ function set_beams_drawn!(v::ViewState, names, h::Integer, on::Bool)
 end
 
 """
+    show_only_beams!(v::ViewState, beams, names) -> v
+
+Draw the 3ω light of the beams `names` and hide it for the other beams in `beams` (all
+the table's beam names), in a single change to the view ([`beam_drawn`](@ref)). Hidden
+beams still take part in the calculations.
+"""
+function show_only_beams!(v::ViewState, beams, names)
+    s = setdiff!(Set{String}(String.(beams)), String.(names))
+    s == v.hidden_beams[] || (v.hidden_beams[] = s)
+    return v
+end
+
+"""
     select!(v::ViewState, id) / select_add!(v, id) / toggle_expanded!(v, id)
 
 `select!` selects one node; `select_add!` adds a node to the selection, or removes it
@@ -517,7 +530,8 @@ end
 
 Set the model tree's search text. While the text is not empty, [`model_tree`](@ref) lists
 the matching rows wherever they are, including rows under collapsed nodes, each below its
-ancestors. An empty text restores the tree with its expanded nodes.
+ancestors. Expanding a matching row lists its children. An empty text restores the tree
+with its expanded nodes.
 """
 function set_tree_filter!(v::ViewState, text::AbstractString)
     _assign!(v.tree_filter, String(strip(text)))
@@ -788,27 +802,47 @@ _nbeams(n::Integer) = n == 1 ? "1 beam" : "$n beams"
 
 The visible rows of the model tree, depth first. A search text
 ([`set_tree_filter!`](@ref)) limits the tree to the rows whose label and detail contain
-every word of the text, in any letter case, together with the ancestors of those rows.
-With `all_rows = true`, the function returns every row, as if each node were expanded,
-and ignores the search text.
+every word of the text, in any letter case, together with the ancestors of those rows,
+which are listed open. A matching row's descendants are listed as without a search, so
+the quads of a matching group appear once the group is expanded. With `all_rows = true`,
+the function returns every row, as if each node were expanded, and ignores the search
+text.
 """
 function model_tree(sess; all_rows::Bool = false)
     all_rows && return _tree_rows(sess, _AllExpanded())
     words = split(lowercase(sess.view.tree_filter[]))
-    isempty(words) && return _tree_rows(sess, sess.view.expanded[])
+    ex = sess.view.expanded[]
+    isempty(words) && return _tree_rows(sess, ex)
     rows = _tree_rows(sess, _AllExpanded())
-    keep = falses(length(rows))
-    for (i, r) in enumerate(rows)
-        text = lowercase(r.label * " " * r.detail)
-        all(w -> occursin(w, text), words) || continue
-        keep[i] = true
-        depth = r.depth
+    n = length(rows)
+    hit = [all(w -> occursin(w, lowercase(r.label * " " * r.detail)), words) for r in rows]
+    # The ancestors of a matching row are listed open, so that the row is visible.
+    above = falses(n)
+    for i in findall(hit)
+        depth = rows[i].depth
         for j in i-1:-1:1
             depth == 0 && break
-            rows[j].depth < depth && (keep[j] = true; depth = rows[j].depth)
+            rows[j].depth < depth && (above[j] = true; depth = rows[j].depth)
         end
     end
-    return rows[keep]
+    keep = hit .| above
+    # Below a matching row, a row is listed when its parent is listed and expanded.
+    for i in findall(hit)
+        stack = [(rows[i].depth, rows[i].id in ex)]
+        j = i + 1
+        while j <= n && rows[j].depth > rows[i].depth
+            d = rows[j].depth
+            while first(last(stack)) >= d
+                pop!(stack)
+            end
+            listed = last(last(stack))
+            keep[j] |= listed
+            push!(stack, (d, listed && rows[j].id in ex))
+            j += 1
+        end
+    end
+    return TreeRow[merge(r, (; expanded = r.expandable && (above[k] || r.id in ex)))
+                   for (k, r) in enumerate(rows) if keep[k]]
 end
 
 function _tree_rows(sess, ex)
@@ -818,7 +852,7 @@ function _tree_rows(sess, ex)
     ts = sess.target
     t = ts.target[]
     push!(rows, _row("target", 0, "Target",
-                     @sprintf("%d elements", nelements(t)), true, "target" in ex, -1, "", sel))
+                     _element_summary(ts), true, "target" in ex, -1, "", sel))
     if "target" in ex
         cols = component_colors(t)
         lips = Set(shown_component(c.name) for c in t.components if is_lip(c))
@@ -828,12 +862,19 @@ function _tree_rows(sess, ex)
         several = length(foil_names(ts)) > 1
         foiltxt(c) = !(c.name in foils) ? "" :
                      several && (c.name === act || c.part === act) ? "active foil" : "foil"
-        # a hohlraum part's piece holding a role other than its default (`piece_role`)
+        # Return the role text of a part's component, for the observed surface or a wall.
+        # The foils are marked above. For a CAD capsule, the text adds the fitted sphere
+        # that the calculations use. A hohlraum part's piece is marked when it has a role
+        # other than its default (`piece_role`).
         function roletxt(c)
-            _is_piece(c) || return ""
             i = part_index(ts, c.part)
             i === nothing && return ""
             p = ts.parts[][i]
+            if !_is_piece(c)
+                r = part_role(p)
+                r === :observed && return _fitted_capsule(p) ? "observed, fitted sphere" : "observed"
+                return r === :wall ? "wall" : ""
+            end
             p.kind === :hohlraum || return ""
             s = Symbol(String(c.name)[ncodeunits(String(p.name))+2:end])
             haskey(p.piece_roles, s) || return ""
@@ -862,10 +903,12 @@ function _tree_rows(sess, ex)
             if incalc
                 kindtxt = c.kind === :aperture ? (c.name in lips ? "closing aperture" : "aperture") :
                           c.two_sided ? "two-sided" : ""
+                # A hidden component in the calculations is marked, so a search finds it.
                 kindtxt = join(filter(!isempty, [foiltxt(c), roletxt(c), kindtxt,
                                                  c.part in omitted ? "checks only" : "",
                                                  c.kind === :surface && !(c.part in checked) ?
-                                                 "drive only" : ""]), ", ")
+                                                 "drive only" : "",
+                                                 display_mode(v, c.name) === :invisible ? "hidden" : ""]), ", ")
                 push!(rows, crow(component_id(ts, c.name), label(c), kindtxt, c.name;
                                  color = get(cols, c.name, ""), depth))
             else
@@ -881,7 +924,8 @@ function _tree_rows(sess, ex)
             m = n == 0 ? "" : nvis == 0 ? "invisible" : nvis < n ? "mixed" :
                 all(==(modes[1]), modes) ? String(modes[1]) : "opaque"
             calc = nin == n ? "" : nin == 0 ? "excluded from calculations" : "partly excluded from calculations"
-            return _row(id, depth, lab, join(filter(!isempty, [detail, calc]), ", "), expandable,
+            hid = nvis == 0 && nin > 0 ? "hidden" : ""
+            return _row(id, depth, lab, join(filter(!isempty, [detail, hid, calc]), ", "), expandable,
                         id in ex, n == 0 ? -1 : _tri(nvis, n), "", sel; display = m)
         end
         ps = ts.parts[]
@@ -956,7 +1000,8 @@ function _tree_rows(sess, ex)
                     qi = [i for i in gi if bs[i].quad == q]
                     single = length(qi) == 1
                     qid = single ? beam_id(bs[qi[1]]) : "quad:" * q * "@" * String(g)
-                    θ, φ = port_angles(bs[qi[1]])
+                    # The quad's port is the one that the beam table gives.
+                    θ, φ = mean_port_angles(bs, qi)
                     push!(rows, brow(qid, 2, single ? bs[qi[1]].name : q,
                                      single ? @sprintf("θ %.1f° φ %.1f°", θ, φ) :
                                               _nbeams(length(qi)) * @sprintf(", θ %.1f° φ %.1f°", θ, φ),

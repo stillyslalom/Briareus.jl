@@ -246,7 +246,39 @@ end
     @test issorted([(rank(x.status), x.clearance) for x in rows])
     @test [x.component for x in worst_rows(rv)] == [:hohlraum_cap_top, :hohlraum_cap_bottom]
     @test occursin("3 beams", review_brief(rv))
+    # The groups partition the rows by status and component, each in order of clearance,
+    # and the summary and the model tree count the groups.
+    fs = clearance_findings(rv)
+    @test sort!(reduce(vcat, [f.members for f in fs])) == collect(eachindex(rows))
+    @test all(f -> all(i -> rows[i].status === f.status && rows[i].component === f.component, f.members) &&
+                   f.worst === rows[f.members[1]] && issorted([rows[i].clearance for i in f.members]), fs)
+    @test allunique([f.key for f in fs]) && issorted([(rank(f.status), f.worst.clearance) for f in fs])
+    nf, nr = count(f -> f.status === :fail, fs), count(f -> f.status === :review, fs)
+    npairs(st) = count(x -> x.status === st, rows)
+    tally(n, st) = n == 0 ? "0 $st" : "$n $st ($(npairs(st)) pair$(npairs(st) == 1 ? "" : "s"))"
+    @test startswith(review_brief(rv), "3 beams checked; components: $(tally(nf, :fail)), $(tally(nr, :review)); worst clearance ")
+    @test occursin(r"(components? fails?|to review|All components pass); worst -?\d", task_status(sess, :clearance)[2])
+    @test clearance_problem(rv, active_beams(bt)) == ""
     @test !rep.canceled
+    # The reason of a group gives the thresholds that set its status, here for a report of
+    # known rows: a hot part, an entrance-hole edge above the fail thresholds, a plate under
+    # review by two beams, a rod that the envelope overlaps, and a part far from the beams.
+    pair(b, c, d, share, peak, st) = ClearanceRow(b, c, d, d, Briareus.Vec3(0, 0, 0), 0.0, share, share, peak, st)
+    rv.report[] = ClearanceReport([pair("a", :hot, -1.0, 0.5, 5e13, :fail), pair("a", :edge, -0.5, 2.7e-3, 2.7e12, :review),
+                                   pair("a", :plate, 3.0, 0.0, 3.8e10, :review), pair("b", :plate, 3.5, 4.2e-5, 5e7, :review),
+                                   pair("a", :rod, -0.05, 2e-6, 5e7, :pass), pair("a", :far, 4.0, 0.0, 0.0, :pass)],
+                                  rep.contour, rep.transverse, rep.errors, rep.margin, rep.targets,
+                                  DEFAULT_CLEARANCE_THRESHOLDS, false, [:edge], Symbol[], 0.1)
+    reason(c) = clearance_reason(rv, only(f for f in clearance_findings(rv) if f.component === c))
+    @test reason(:hot) == "The peak intensity reaches 5 × 10¹³ W/cm², above the fail threshold of 10¹² W/cm². " *
+                          "A beam deposits up to 50.0% of its power on the component, above the fail threshold of 0.1%."
+    @test reason(:edge) == "The peak intensity reaches 2.7 × 10¹² W/cm², above the fail threshold of 10¹² W/cm². " *
+                           "A beam deposits up to 0.27% of its power on the component, above the fail threshold of 0.1%. " *
+                           "An entrance-hole edge is at most a review item."
+    @test reason(:plate) == "The peak intensity reaches 3.8 × 10¹⁰ W/cm², above the review threshold of 10⁹ W/cm². " *
+                            "A beam deposits up to 0.0042% of its power on the component, above the review threshold of 0.001%."
+    @test startswith(reason(:rod), "The worst-case envelope overlaps the component") && reason(:far) == ""
+    rv.report[] = rep
     # the batched check equals one clearance call without a callback
     ref = clearance(sess.target.target[], active_beams(bt); clearance_kwargs(rv)...)
     key(r) = sort([(x.beam, x.component, x.clearance) for x in r.rows])
@@ -351,17 +383,21 @@ end
     @test state() == (true, true, false, false)
 
     # A hohlraum and a part with a role cannot be in the checks only, in either order.
-    reason = "a hohlraum or a part with a role needs the laser and x-ray drive, so "
-    refused(name) = "$name: $(reason)it cannot be in the checks only"
+    # The message lists the parts, reason, and remedy, and the status line shows the same text.
+    without = " in the clearance and TaLIS checks without the laser and x-ray drive."
     @test !set_part_included!(s, [:capsule, :hohlraum, :rectangle_1], :drive, false) && isempty(s.drive.omitted[]) &&
-          s.target.error[] == reason * "these parts cannot be in the checks only: capsule, hohlraum"
-    @test !set_part_included!(s, [:capsule], :drive, false) && s.target.error[] == refused(:capsule)
-    @test !set_part_included!(s, [:hohlraum], :drive, false) && s.target.error[] == refused(:hohlraum) &&
-          isempty(s.drive.omitted[])
+          s.target.error[] == "The part capsule has a role, so it cannot be" * without *
+                              " Set Role to None first, or exclude it from the checks before the drive." *
+                              " The hohlraum part hohlraum cannot be" * without * " Exclude it from the checks before the drive." &&
+          s.status[] == s.target.error[]
+    @test !set_part_included!(s, [:hohlraum], :drive, false) && isempty(s.drive.omitted[]) &&
+          s.target.error[] == "The hohlraum part hohlraum cannot be" * without * " Exclude it from the checks before the drive."
     @test set_part_included!(s, [:capsule], :checks, false) && isempty(s.target.error[])
     set_part_included!(s, [:capsule], :drive, false)
     @test :capsule in s.target.excluded[]
-    @test !set_part_included!(s, [:capsule], :checks, true) && :capsule in s.target.excluded[]
+    @test !set_part_included!(s, [:capsule], :checks, true) && :capsule in s.target.excluded[] &&
+          s.target.error[] == "The part capsule has a role, so it cannot be" * without *
+                              " Set Role to None first, or include it in the drive first."
     set_part_included!(s, [:capsule], :drive, true)
     set_part_included!(s, [:capsule], :checks, true)
     @test part_in_drive(s, :capsule) && part_in_checks(s, :capsule) && :capsule in s.review.targets[]
@@ -583,4 +619,85 @@ end
     @test all(isnan, element_values(res, :laser)[elements(t, :hohlraum_window_2)])    # a hole
     # x-rays leave through the open window: its incident flux is a loss
     @test sum(res.solution.H[e] * t.elem_area[e] for e in elements(t, :hohlraum_window_2)) > 0
+end
+
+@testset "drive notes on a shielded capsule (no GL)" begin
+    # A capsule under a one-sided disk whose radiating front faces away from it. One quad
+    # from the top heats the front, so no surface that the capsule sees radiates, and the
+    # capsule flux is exactly zero.
+    sess = DesignSession(starter = :none, resolution = :coarse)
+    ts, bt, dr, rv = sess.target, sess.beams, sess.drive, sess.review
+    @test drive_problem(sess) == "The target is empty: insert a part first"
+    @test clearance_problem(rv, Beam{Float64}[]) == "No beams are enabled"
+    @test add_part!(ts, :sphere; name = :capsule, r1 = 1.0)
+    @test add_part!(ts, :disk; name = :shield, z = 3.0, r1 = 3.0)
+    @test drive_problem(sess) == ""
+    ports = [b.port for b in bt.beams[]]
+    k = argmax(i -> ports[i][3], eachindex(ports))
+    edit_beam_set!(bt, setdiff(eachindex(ports), [k]), :power, "0")
+    edit_beam_set!(bt, [k], :aim_x, "0.0")
+    edit_beam_set!(bt, [k], :aim_y, "0.0")
+    edit_beam_set!(bt, [k], :aim_z, "3.0")
+    set_cavity!(dr, false)
+    build_scenario!(sess)
+    res = dr.result[]
+    t = res.evaluation.scenario.target
+    @test all(e -> t.elem_normal[e][3] > 0.99, elements(t, :shield))
+    notes() = drive_notes(dr.result[]; observed = observed_name(ts), roled = roled_parts(ts))
+    shorts() = [n.short for n in notes()]
+    # Without an observed part, the drive gives the mean flux on all surfaces, and the
+    # shield, which has no role, absorbs the light.
+    @test "no observed surface" in shorts() && any(s -> occursin(r"^(99|100)\.\d% absorbed by parts without a role$", s), shorts())
+    @test occursin(r": shield (99|100)\.\d%\.", only(n.text for n in notes() if endswith(n.short, "without a role")))
+    @test occursin("on all surfaces", drive_summary(res)) && occursin(r"W/cm², Tr \d", surface_mean_text(res))
+    @test startswith(flux_map_reason(res; observed = observed_name(ts)), "No flux map: no part has the Observed role")
+    @test flux_map_reason(nothing) == "No flux map yet. Compute the drive first."
+    @test occursin("delivered at 3ω by the enabled beams", delivered_text(res))
+    @test task_status(sess, :drive)[1] === :attention && occursin("; no observed surface", task_status(sess, :drive)[2])
+
+    # The observed capsule receives no flux. The summary and the tree show dashes, never
+    # NaN, and the note gives the cause.
+    @test set_part_role!(ts, part_index(ts, :capsule), :observed)
+    @test set_part_role!(ts, part_index(ts, :shield), :wall)
+    build_scenario!(sess)
+    res = dr.result[]
+    @test res.mean_flux == 0 && flux_map_reason(res; observed = observed_name(ts)) == ""
+    @test shorts() == ["no flux on the observed surface"]
+    @test occursin("no surface in its view absorbs laser light", only(notes()).text)
+    status = task_status(sess, :drive)
+    @test !any(s -> occursin("NaN", s), (drive_summary(res), drive_summary(res; short = true), status[2]))
+    @test status[1] === :attention && endswith(status[2], "; no flux on the observed surface")
+
+    # Flipped, the shield absorbs the light on its outside face, which does not radiate.
+    @test set_part_flag!(ts, part_index(ts, :shield), :inward, true)
+    build_scenario!(sess)
+    @test any(s -> occursin(r"^\d+(\.\d+)?% absorbed on outside faces$", s), shorts())
+
+    # Unconverted light adds to the delivered power.
+    set_participation!(bt, [k], 1, true)
+    set_unconverted_ratio!(dr, 0.05, 0.0)
+    @test occursin("plus unconverted light of", delivered_text(dr.result[]))
+end
+
+@testset "a note on an observed capsule shielded from the walls (no GL)" begin
+    sess = DesignSession(resolution = :coarse)
+    ts, dr = sess.target, sess.drive
+    notes() = drive_notes(dr.result[]; observed = observed_name(ts), roled = roled_parts(ts))
+    # In the hohlraum, the capsule receives about the walls' flux.
+    build_scenario!(sess)
+    @test dr.result[].shielding === nothing && !any(n -> occursin("shielded", n.short), notes())
+    # An opaque shell without a role surrounds the capsule, as a capsule tent modeled as a
+    # solid would. The capsule's flux then falls below the threshold share of the walls'
+    # flux. Every ray from the capsule toward the walls intercepts the shell first, and the
+    # note lists the shell.
+    cap = ts.parts[][part_index(ts, :capsule)]
+    @test add_part!(ts, :sphere; name = :tent, r1 = cap.values[:r1] + 0.3)
+    build_scenario!(sess)
+    sh = dr.result[].shielding
+    @test sh !== nothing && sh.share < SHIELD_FLUX_SHARE && first(sh.parts) == (:tent, 1.0) && !sh.cavity
+    n = only(n for n in notes() if startswith(n.short, "observed surface shielded"))
+    @test n.short == "observed surface shielded by tent" &&
+          occursin(r"^The observed surface receives .+% of the walls' mean incident x-ray flux, because tent \(100\.0% of the rays toward the walls\) lies between them\. To exclude a capsule tent",
+                   n.text)
+    @test task_status(sess, :drive)[1] === :attention
 end

@@ -203,7 +203,8 @@ function edit_part!(ts::TargetSetup, i::Integer, key::Symbol, text)
             ps = [foldl((q, (a, b)) -> _renamed(q, a, b), renames; init = q) for q in ts.parts[]]
             ps[i] = new
             excluded = Set{Symbol}(get(renames, n, n) for n in ts.excluded[])
-            return _try_build!(ts; parts = ps, excluded, renames)
+            facets = Set{Symbol}(get(renames, n, n) for n in ts.facets[])
+            return _try_build!(ts; parts = ps, excluded, facets, renames)
         elseif key in (:pos_r, :pos_phi, :pos_theta)
             x, y, z = _set_position(p, key, _parse_number(text, _part_field_label(p, key)))
             vals = copy(p.values)

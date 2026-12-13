@@ -683,7 +683,7 @@ function part_component(p::PartSpec, h::Real; frame::Frame = _own_frame(p))
 end
 
 """
-    part_components(p::PartSpec, h; frame, raw = false) -> Vector{Component}
+    part_components(p::PartSpec, h; frame, raw = false, facets = false) -> Vector{Component}
 
 The core components of a part, placed by its chamber `frame` as in
 [`part_component`](@ref): one for every kind but `:visrad`, whose object can be a
@@ -694,6 +694,11 @@ primitive (rectangle, sphere, cylinder, disk, cylindrical hohlraum) keeps VisRad
 reproduces VisRad's element table, unless the part sets a separate element size. With `raw`
 a VisRad CAD part keeps its file's facets as they are (no winding repair, no remeshing:
 for drawing a part left out of the calculations, at no meshing cost).
+
+With `facets`, a CAD part (STL or VisRad CAD) is built from its file facets with repaired
+windings and is not remeshed. The clearance and TaLIS checks use the triangles of a part,
+so a part in those checks only needs no elements, and repairing the windings of 10⁵
+facets takes under a second. Other part kinds ignore `facets`.
 
 A sphere with `capsule_mesh` set (value 1, see [`SPHERE_VALUES`](@ref)) is meshed as a
 capsule: the geodesic mesh of `Briareus.hohlraum`'s capsule (`icosphere_mesh`,
@@ -708,7 +713,7 @@ its file facets ([`fit_sphere`](@ref)), named after the part and meshed as a geo
 capsule with elements of `capsule_h`. With `raw`, the part keeps its file facets.
 """
 function part_components(p::PartSpec, h::Real; frame::Frame = _own_frame(p), raw::Bool = false,
-                         capsule_h::Real = h)
+                         facets::Bool = false, capsule_h::Real = h)
     # Return identical component objects for the same part, size, and frame, so that
     # `_target_of` finds the targets built from them again after an edit elsewhere or an
     # undo.
@@ -718,5 +723,7 @@ function part_components(p::PartSpec, h::Real; frame::Frame = _own_frame(p), raw
                        _capsule_key(p, h, frame, capsule_h))
     end
     hc = _capsule_meshed(p) ? Float64(capsule_h) : 0.0
-    return _cached(() -> _part_components(p, h, frame, raw, hc), _PART_MEMO, _part_key(p, h, frame, raw, hc))
+    facets &= !raw
+    return _cached(() -> _part_components(p, h, frame, raw, hc; facets), _PART_MEMO,
+                   _part_key(p, h, frame, raw, hc; facets))
 end

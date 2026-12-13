@@ -136,13 +136,13 @@ function move_with_triad!(sess, part::Symbol, handle::Tuple{Symbol,Int}, amount;
     ts = sess.target
     i = part_index(ts, part)
     if i === nothing
-        sess.status[] = "Not moved: no part named $part"
+        sess.status[] = "Could not move: no part named $part"
         return false
     end
     all(iszero, amount) && return true
     frame = _triad_axes_frame(ts.parts[][i], axes)
     ok = commit_triad!(ts, i, handle, amount; axes)
-    sess.status[] = !ok ? "Not moved: " * ts.error[] :
+    sess.status[] = !ok ? (handle[1] === :turn ? "Could not rotate: " : "Could not move: ") * ts.error[] :
                     (handle[1] === :turn ? "Rotated " : "Moved ") * "$part by " * triad_text(handle, amount, frame)
     return ok
 end

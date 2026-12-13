@@ -46,7 +46,12 @@ the RMS nonuniformity, or `nothing`) and `cavities` (per cavity of the design,
 area-weighted mean incident x-ray flux on the wall pieces of that hohlraum part in TW/mm²
 and its radiation temperature in eV, core `wall_temperature`; empty without a radiation
 model or a hohlraum part). `foil_map` is the active foil's map ([`foil_map`](@ref)), or
-`nothing` without a foil. With unconverted light, `evaluation`'s deposition is
+`nothing` without a foil. `shielding` describes an observed surface whose mean flux is
+below [`SHIELD_FLUX_SHARE`](@ref) of the walls' mean incident flux, `(; share, parts,
+cavity)`: the ratio of the two fluxes, the parts that rays from the surface toward the
+walls intercept first as `(name, fraction)` pairs, largest fraction first, and whether the
+drive runs on a cavity ([`set_cavity!`](@ref)). It is `nothing` otherwise, and
+[`drive_notes`](@ref) reports it. With unconverted light, `evaluation`'s deposition is
 the absorbed power of the 3ω light plus the 1ω and 2ω `unconverted_deposition`, and the
 x-ray source (`solution`, the capsule flux) counts each unconverted color's power at the
 material's conversion, at the absorbed flux of that color, times the color's `conversion`
@@ -66,6 +71,7 @@ struct DriveResult
     face::Any
     cavities::Vector{NamedTuple}
     foil_map::Any
+    shielding::Any
 end
 
 """
@@ -437,8 +443,8 @@ function cavity_summary(dr::DriveState)
     rows = cavity_rows(dr)
     n = sum(r.kept for r in rows; init = 0)
     A = sum(r.area_kept for r in rows; init = 0.0)
-    head = @sprintf("Cavity around (%.3g, %.3g, %.3g) mm: %d of %d elements, %.4g mm², open area %.3g mm²",
-                    enc.point..., n, nelements(enc.source), A, enc.open_area)
+    head = "Cavity around " * point_text(enc.point) *
+           @sprintf(": %d of %d elements, %.4g mm², open area %.3g mm²", n, nelements(enc.source), A, enc.open_area)
     sealed = cavity_sealed(dr) ?
              "\nSealed: nothing escapes, and few components bound it. A thin film modeled as a solid, " *
              "such as a capsule tent or an entrance-hole window, encloses the point. Select Translucent film " *
@@ -815,16 +821,17 @@ function _cavity_closure(t::Target, inside::AbstractVector{<:Integer})
     return (balanced ? (whole ? true : [collect(Int, inside)]) : false), (; fraction, apertures)
 end
 
-# The drive status's note on the cavity's closure: balanced, or how much leaks and why.
+# Return the drive status line on the cavity's closure: balanced, or how much leaks and
+# why. The line is empty without a leak fraction.
 function _closure_note(leak, closed::Bool)
     isnan(leak.fraction) && return ""
     pct = @sprintf("%.2g%%", 100leak.fraction)
-    closed && return "; closed by its apertures: view factors balanced ($pct of the rays leak)"
+    closed && return "The cavity is closed by its apertures, and its view factors are balanced ($pct of the rays leak)."
     leak.apertures ||
-        return "; open: $pct of the cavity's rays leak: add apertures to its LEHs to balance its view factors"
-    return "; open: $pct of the cavity's rays leak past its apertures (above " *
-           @sprintf("%.2g%%", 100CAVITY_MAX_LEAK) * "): an opening has no aperture, or one faces out of " *
-           "the cavity (Properties ▸ Flip radiating side); view factors not balanced"
+        return "The cavity is open, and $pct of its rays leak. Add apertures to its LEHs to balance its view factors."
+    return "The cavity is open, and $pct of its rays leak past its apertures (above " *
+           @sprintf("%.2g%%", 100CAVITY_MAX_LEAK) * "), so its view factors are not balanced. An opening has no " *
+           "aperture, or an aperture faces out of the cavity (Properties ▸ Flip radiating side)."
 end
 
 # ---------------------------------------------------------------- flux map
@@ -1073,8 +1080,12 @@ end
 # `conversion`, as `solve`'s `unconverted` keyword expects. The evaluation's capsule flux
 # goes through the scenario's linear response with the equivalent 3ω power P₃ + Σ c P_c.
 # This is exact, because that response contains only intensity-independent conversions.
+#
+# `walls` lists the wall components (`wall_components`), and `cavity` is whether the drive
+# runs on a cavity. Both serve the check for a shielded observed surface (`_shielding`).
 function _evaluate_drive(s::Scenario, beams, lookup, spot_radius::Real; ratio = nothing,
-                         colors = nif_unconverted(), foil = _lookup_foil(lookup), cavities = ())
+                         colors = nif_unconverted(), foil = _lookup_foil(lookup), cavities = (),
+                         walls = (), cavity::Bool = false)
     t0 = time()
     ev = evaluate(s, beams)
     uc = nothing
@@ -1110,7 +1121,58 @@ function _evaluate_drive(s::Scenario, beams, lookup, spot_radius::Real; ratio = 
     fmap = _foil_map(ev, foil)
     map = _lookup_foil(lookup) === foil && foil !== nothing ? fmap : _flux_map(lookup, ev, sol)
     return DriveResult(ev, sol, modes, mean, power_rows(ev), _spot_stats(ev, spot_radius, foil),
-                       map, time() - t0, uc, face, _cavity_rows(s, sol, cavities), fmap)
+                       map, time() - t0, uc, face, _cavity_rows(s, sol, cavities), fmap,
+                       _shielding(s, sol, mean, walls; cavity))
+end
+
+"""
+The share of the walls' mean incident x-ray flux below which [`drive_notes`](@ref) reports
+a shielded observed surface. The value is an engineering default. A capsule inside a
+hohlraum receives about the walls' mean flux, and an observed face at an open end
+receives a large share of it. A surface that receives less than a tenth of it is likely
+shielded by a part that the beams barely heat, such as an opaque capsule tent.
+"""
+const SHIELD_FLUX_SHARE = 0.1
+
+# The most observed elements and wall elements, sampled evenly, between which
+# `_shielding` casts rays.
+const _SHIELD_SAMPLES = 64
+
+# Return the shielding of the observed surface of drive `s` with solution `sol`
+# (`DriveResult.shielding`) when its mean incident flux `mean` (TW/mm²) is below
+# `SHIELD_FLUX_SHARE` of the mean incident flux on the components `walls`. Rays from
+# observed elements toward wall elements, on the radiating side of each observed element,
+# are cast in the drive's target. That target contains the obstacles outside a cavity and
+# excludes translucent films. A part other than a wall or the observed surface that a ray
+# intercepts first counts as shielding. The result is `nothing` when the surface receives
+# more flux, or when the drive has no solution, observed surface, or walls.
+function _shielding(s::Scenario, sol, mean::Real, walls; cavity::Bool = false)
+    (sol === nothing || isempty(s.observed) || !(mean >= 0)) && return nothing
+    t = s.target
+    wset = Set{Symbol}(walls)
+    we = [e for e in 1:nelements(t) if t.components[t.elem_comp[e]].name in wset]
+    isempty(we) && return nothing
+    Hw = sum(sol.H[we] .* t.elem_area[we]) / sum(t.elem_area[we])
+    (Hw > 0 && mean < SHIELD_FLUX_SHARE * Hw) || return nothing
+    obs = s.observed
+    clear = union(Set(t.components[t.elem_comp[e]].part for e in obs),
+                  Set(t.components[t.elem_comp[e]].part for e in we))
+    sample(v) = v[unique!(round.(Int, range(1, length(v); length = min(_SHIELD_SAMPLES, length(v)))))]
+    hits = Dict{Symbol,Int}()
+    cast = 0
+    lift = 1e-6 * t.scale
+    for e in sample(obs), w in sample(we)
+        o, n = t.elem_centroid[e], t.elem_normal[e]
+        d = t.elem_centroid[w] - o
+        dot(d, n) > 0 || continue
+        cast += 1
+        _, tri = Briareus.closest_hit(t.bvh, o + lift * n, d, 1 - 1e-6)
+        tri == 0 && continue
+        p = t.components[t.tri_comp[tri]].part
+        p in clear || (hits[p] = get(hits, p, 0) + 1)
+    end
+    parts = sort!([(p, k / max(cast, 1)) for (p, k) in hits]; by = x -> -x[2])
+    return (; share = mean / Hw, parts, cavity)
 end
 
 # The cavities of `cavities` (`cavity_walls`: part => wall pieces) whose walls the scenario's
@@ -1153,7 +1215,7 @@ function unconverted_summary(res::DriveResult)
     for (name, x) in (("1ω", u.omega1), ("2ω", u.omega2))
         x.delivered > 0 && push!(parts, @sprintf("%s %.4g TW absorbed of %.4g TW", name, x.absorbed, x.delivered))
     end
-    isempty(u.skipped) || push!(parts, "$(length(u.skipped)) beams without a footprint left out")
+    isempty(u.skipped) || push!(parts, counted(length(u.skipped), "beam") * " without a footprint omitted")
     return _nobreak("unconverted light: " * join(parts, ", "))
 end
 
@@ -1162,10 +1224,11 @@ end
 
 Return the laser power accounting rows `(; name, power, fraction)` (TW, and fraction of
 the delivered power) that `Briareus.report` lists. The rows give each part's absorbed
-power and back-side (outside) loss in target order, named as in the model tree. Parts
-below `minor` × the delivered power are summed on one row. The last row is the residual,
+power and back-side (outside) loss in target order, named as in the model tree. Rows
+below `minor` × the delivered power are summed on one row, such as "16 surfaces < 0.1%",
+which counts the parts, pieces, and outside faces that it sums. The last row is the residual,
 delivered less absorbed and clipped power, when it is not below that fraction. A positive
-residual is `missed`, light that intersects no surface. A negative residual is
+residual is `missed`, light that misses every surface. A negative residual is
 `quadrature excess`, where the deposition quadrature counts more power than the beams
 deliver.
 """
@@ -1203,7 +1266,8 @@ function power_rows(ev::Evaluation; minor::Real = 1e-3)
             push!(rows, (; name, power = v, fraction = frac(v)))
         end
     end
-    small > 0 && push!(rows, (; name = string(small, small == 1 ? " part" : " parts", " < ",
+    # The summed rows are parts, pieces, and outside faces, so their count is of surfaces.
+    small > 0 && push!(rows, (; name = string(small, small == 1 ? " surface" : " surfaces", " < ",
                                               _pct_text(minor)), power = rest, fraction = frac(rest)))
     m = get(cp, :missed, 0.0)
     abs(m) < minor * P ||
@@ -1306,36 +1370,39 @@ one of these values:
 - capsule radiation temperature and ε₂
 - observed-face radiation temperature and nonuniformity
 - foil spot nonuniformity
-- wall or mean Tr
+- the wall Tr, or the all-surface Tr without hohlraum walls
+
+A quantity that is undefined, such as the nonuniformity of a surface that receives no
+flux, appears as an en dash. [`drive_notes`](@ref) returns the cause of such a result.
 """
 function drive_summary(res::DriveResult; short::Bool = false)
     if res.face !== nothing
         f = res.face
         Tr = radiation_temperature(res.mean_flux)
-        short && return _nobreak(@sprintf("Tr %.0f eV, RMS %.1f%%", Tr, 100 * f.rms))
-        return _nobreak(@sprintf("observed face %s W/cm² (Tr %.0f eV), RMS %.1f%%, %s to %s W/cm²",
-                                 _wcm2(res.mean_flux), Tr, 100 * f.rms, _wcm2(f.low / to_Wcm2(1.0)),
+        short && return _nobreak(@sprintf("Tr %.0f eV, RMS %s", Tr, _pct_or_dash(f.rms)))
+        return _nobreak(@sprintf("observed face %s W/cm² (Tr %.0f eV), RMS %s, %s to %s W/cm²",
+                                 _wcm2(res.mean_flux), Tr, _pct_or_dash(f.rms), _wcm2(f.low / to_Wcm2(1.0)),
                                  _wcm2(f.peak / to_Wcm2(1.0))))
     end
     if short && (!isempty(res.modes) || res.spot !== nothing)
-        isempty(res.modes) && return _nobreak(@sprintf("spot RMS %.1f%%", 100 * res.spot.rms))
+        isempty(res.modes) && return _nobreak("spot RMS " * _pct_or_dash(res.spot.rms))
         e2 = only(r.epsilon for r in res.modes if r.l == 2)
-        return _nobreak(@sprintf("Tr %.0f eV, ε₂ %.2f%%", radiation_temperature(res.mean_flux), 100 * e2))
+        return _nobreak(@sprintf("Tr %.0f eV, ε₂ %s", radiation_temperature(res.mean_flux), _pct_or_dash(e2, 2)))
     end
     if !isempty(res.modes)
         m = Dict(r.l => r.epsilon for r in res.modes)
-        text = @sprintf("capsule %s W/cm² (Tr %.0f eV), ε₂ %.2f%%, ε₄ %.2f%%",
+        text = @sprintf("capsule %s W/cm² (Tr %.0f eV), ε₂ %s, ε₄ %s",
                         _wcm2(res.mean_flux), radiation_temperature(res.mean_flux),
-                        100 * get(m, 2, NaN), 100 * get(m, 4, NaN))
+                        _pct_or_dash(get(m, 2, NaN), 2), _pct_or_dash(get(m, 4, NaN), 2))
         # a lit backlighter foil beside the capsule
         s = res.spot
         s !== nothing && s.mean > 0 &&
-            (text *= @sprintf("; foil spot %.3g W/cm², RMS %.1f%%", s.mean, 100 * s.rms))
+            (text *= @sprintf("; foil spot %.3g W/cm², RMS %s", s.mean, _pct_or_dash(s.rms)))
         return _nobreak(text)
     elseif res.spot !== nothing
         s = res.spot
-        return _nobreak(@sprintf("spot %.3g W/cm², RMS %.1f%%, %.0f%% of the power in r ≤ %.2g mm",
-                                 s.mean, 100 * s.rms, 100 * s.fraction, s.radius))
+        return _nobreak(@sprintf("spot %.3g W/cm², RMS %s, %s of the power in r ≤ %.2g mm",
+                                 s.mean, _pct_or_dash(s.rms), _pct_or_dash(s.fraction, 0), s.radius))
     end
     # Without an observed surface, as in shock tubes, opacity-sample halfraums, and CAD
     # targets whose capsule has no role, the x-ray drive is the wall temperature. Without
@@ -1343,19 +1410,207 @@ function drive_summary(res::DriveResult; short::Bool = false)
     d = res.evaluation.deposition
     res.solution === nothing &&
         return _nobreak(@sprintf("%.4g TW delivered (laser only, no x-ray drive)", d.delivered))
-    Tr, what = isempty(res.cavities) ? (_mean_surface_Tr(res.solution), "mean Tr") :
-                                       (first(res.cavities).Tr, "wall Tr")
-    short && return _nobreak(@sprintf("%s %.0f eV", what, Tr))
-    return _nobreak(@sprintf("%.4g TW delivered, %s %.0f eV", d.delivered, what, Tr))
+    if isempty(res.cavities)
+        Tr = radiation_temperature(_mean_surface_flux(res.solution))
+        short && return _nobreak(@sprintf("all-surface Tr %.0f eV", Tr))
+        return _nobreak(@sprintf("%.4g TW delivered, Tr %.0f eV from the mean flux on all surfaces", d.delivered, Tr))
+    end
+    c = first(res.cavities)
+    short && return _nobreak(@sprintf("wall Tr %.0f eV", c.Tr))
+    return _nobreak(@sprintf("%.4g TW delivered, wall Tr %.0f eV on %s", d.delivered, c.Tr, c.name))
 end
 
-# Return the radiation temperature (eV) of the area-mean incident x-ray flux on the
-# surfaces in solution `sol`, excluding apertures.
-function _mean_surface_Tr(sol)
+# Return the area-mean incident x-ray flux (TW/mm²) on the surfaces in solution `sol`,
+# excluding apertures.
+function _mean_surface_flux(sol)
     t = sol.model.target
     es = [e for e in 1:nelements(t) if t.components[t.elem_comp[e]].kind !== :aperture]
     A = t.elem_area[es]
-    return radiation_temperature(sum(sol.H[es] .* A) / sum(A))
+    return sum(sol.H[es] .* A) / sum(A)
+end
+
+"""
+    surface_mean_text(res::DriveResult) -> String
+
+Return the area-mean incident x-ray flux on every surface except apertures, with its
+radiation temperature, for a drive that reports neither an observed surface, a foil spot,
+nor a hohlraum wall. The text is empty for any other drive and for a drive without x-rays.
+"""
+function surface_mean_text(res::DriveResult)
+    (res.solution === nothing || !isempty(res.modes) || res.face !== nothing || res.spot !== nothing ||
+     !isempty(res.cavities)) && return ""
+    H = _mean_surface_flux(res.solution)
+    return _nobreak(@sprintf("%s W/cm², Tr %.1f eV", _wcm2(H), radiation_temperature(H)))
+end
+
+"""
+    delivered_text(res::DriveResult) -> String
+
+Return the laser power that the drive delivers, split by color. The 3ω power is the
+power of the enabled beams, the total in the beam table. Unconverted 1ω and 2ω light
+([`set_unconverted_ratio!`](@ref)) adds to it, so the delivered total can exceed the beam
+table's total.
+"""
+function delivered_text(res::DriveResult)
+    P = res.evaluation.deposition.delivered
+    u = res.unconverted
+    colors = String[]
+    if u !== nothing
+        for (name, x) in (("1ω", u.omega1), ("2ω", u.omega2))
+            x.delivered > 0 && push!(colors, @sprintf("%.4g TW at %s", x.delivered, name))
+        end
+    end
+    isempty(colors) && return _nobreak(@sprintf("%.4g TW delivered at 3ω by the enabled beams", P))
+    extra = u.omega1.delivered + u.omega2.delivered
+    return _nobreak(@sprintf("%.4g TW delivered: %.4g TW at 3ω from the enabled beams, plus unconverted light of ",
+                             P, P - extra) * join(colors, " and "))
+end
+
+"""
+The share of the delivered laser power above which [`drive_notes`](@ref) reports a loss:
+power absorbed on outside faces, which do not radiate, power absorbed by parts without
+a role, or power that misses every surface. The value is an engineering default. It
+lies well above the usual entrance-hole clipping of a hohlraum design, so a note points
+to a likely setup error.
+"""
+const DRIVE_NOTE_SHARE = 0.2
+
+"""
+    drive_notes(res::DriveResult; observed = nothing, roled = nothing) -> Vector{NamedTuple}
+
+Return plain-language notes on the drive result `res`, as rows `(; text, short)`. `text`
+contains two sentences for the Drive pane: the first states a fact, and the second
+names the cause or a remedy. `short` is a phrase for the model tree. `observed` is the
+design's observed surface ([`observed_name`](@ref)), or `nothing`. `roled` is the set of
+parts that have a role or are hohlraums ([`roled_parts`](@ref)), or `nothing` to skip
+the note on parts without a role. The notes cover these cases:
+
+- a drive with x-rays but neither an observed surface nor a foil, which therefore reports
+  no flux on a capsule or sample
+- an observed surface that receives no x-ray flux
+- an observed surface whose mean flux is below [`SHIELD_FLUX_SHARE`](@ref) of the walls'
+  mean incident flux, naming the parts that lie between them (`DriveResult.shielding`)
+- more than [`DRIVE_NOTE_SHARE`](@ref) of the delivered laser power absorbed on outside
+  faces, which do not radiate, naming the parts that absorb the most
+- more than that share absorbed by parts without a role, naming the parts that absorb
+  the most
+- more than that share of the delivered power intersecting no surface
+"""
+function drive_notes(res::DriveResult; observed::Union{Nothing,Symbol} = nothing,
+                     roled::Union{Nothing,AbstractSet{Symbol}} = nothing)
+    notes = @NamedTuple{text::String, short::String}[]
+    ev = res.evaluation
+    s = ev.scenario
+    d = ev.deposition
+    xray = res.solution !== nothing
+    shield = _shield_note(res.shielding)
+    if xray && observed === nothing && res.spot === nothing
+        push!(notes, (; text = "No part has the Observed role, so the drive reports no flux on a capsule or sample. " *
+                               "To compute the flux on a surface, select the part and set Role to Observed in Properties.",
+                      short = "no observed surface"))
+    elseif xray && !isempty(s.observed) && !(res.mean_flux > 0)
+        push!(notes, shield === nothing || isempty(res.shielding.parts) ?
+                     (; text = _NO_FLUX_NOTE, short = "no flux on the observed surface") : shield)
+    elseif xray && shield !== nothing
+        push!(notes, shield)
+    end
+    P = d.delivered
+    P > 0 || return notes
+    cp = component_power(d, s.target)
+    outside = [(Symbol(chop(String(k); tail = 8)), v / P) for (k, v) in cp if endswith(String(k), "_outside") && v > 0]
+    sort!(outside; by = x -> -x[2])
+    lost = sum(last, outside; init = 0.0)
+    if lost > DRIVE_NOTE_SHARE
+        top = join((component_label(n) * " " * _pct_text(f) for (n, f) in outside[1:min(3, end)]), ", ")
+        push!(notes, (; text = _pct_text(lost) * " of the delivered laser power is absorbed on outside faces, " *
+                               "which do not radiate: " * top * ". For a one-sided part whose outside faces the " *
+                               "beams, check Two-sided or Flip radiating side in its Properties.",
+                      short = _pct_text(lost) * " absorbed on outside faces"))
+    end
+    if roled !== nothing
+        free = [(n, v / P) for (n, v) in cp
+                if n !== :missed && !endswith(String(n), "_outside") && !(n in roled) && v > 0]
+        sort!(free; by = x -> -x[2])
+        share = sum(last, free; init = 0.0)
+        if share > DRIVE_NOTE_SHARE
+            top = join((component_label(n) * " " * _pct_text(f) for (n, f) in free[1:min(3, end)]), ", ")
+            push!(notes, (; text = _pct_text(share) * " of the delivered laser power is absorbed by parts without a " *
+                                   "role: " * top * ". If one of them is a cavity wall, set Role to Wall in its " *
+                                   "Properties; if not, check the aim points in the Beams table.",
+                          short = _pct_text(share) * " absorbed by parts without a role"))
+        end
+    end
+    missed = get(cp, :missed, 0.0) / P
+    missed > DRIVE_NOTE_SHARE &&
+        push!(notes, (; text = _pct_text(missed) * " of the delivered laser power misses every surface. " *
+                               "Check the aim points in the Beams table.",
+                      short = _pct_text(missed) * " misses every surface"))
+    return notes
+end
+
+# The parts that intercept at least this fraction of the rays from the observed surface
+# toward the walls are named as shields, at most `_SHIELD_NAMED` of them.
+const _SHIELD_MIN_RAYS = 0.05
+const _SHIELD_NAMED = 3
+
+# Return the note on a shielded observed surface (`DriveResult.shielding`) as a row of
+# `drive_notes`, or `nothing` without shielding. The note lists the parts between the
+# surface and the walls, followed by the remedy. The Translucent film remedy applies only
+# to a drive on a cavity, because only the cavity selection excludes films.
+function _shield_note(sh)
+    sh === nothing && return nothing
+    share = _pct_text(sh.share)
+    fact = "The observed surface receives $share of the walls' mean incident x-ray flux"
+    named = [(p, f) for (p, f) in sh.parts if f >= _SHIELD_MIN_RAYS]
+    if isempty(named)
+        return (; text = fact * ", although no part lies between it and the walls. Check that the observed surface " *
+                       "radiates toward the walls (Flip radiating side in Properties).",
+                short = "observed flux at $share of the wall flux")
+    end
+    named = named[1:min(_SHIELD_NAMED, end)]
+    who = _and_list([string(p, " (", _pct_text(f), " of the rays toward the walls)") for (p, f) in named])
+    verb = length(named) == 1 ? " lies" : " lie"
+    remedy = sh.cavity ?
+             "For a capsule tent or an entrance-hole window, check Translucent film in the part's Properties. To " *
+             "exclude other hardware from the drive, uncheck Include in laser and x-ray drive." :
+             "To exclude a capsule tent, an entrance-hole window, or other hardware from the drive, uncheck " *
+             "Include in laser and x-ray drive in the part's Properties."
+    return (; text = _nobreak(fact * ", because " * who * verb * " between them. " * remedy),
+            short = "observed surface shielded by " * join((String(p) for (p, _) in named), ", "))
+end
+
+# The flux on an element is the view-factor sum of the radiosities that it sees, so zero
+# flux means that every surface in its view has zero radiosity. No surface in its view
+# absorbs laser light or receives x-rays from a surface that absorbs it.
+const _NO_FLUX_NOTE = "The observed surface receives no x-ray flux, because no surface in its view absorbs laser " *
+                      "light or receives x-rays from a surface that does. Check the parts that shield it, and the " *
+                      "radiating side of the heated parts (Two-sided or Flip radiating side in Properties)."
+
+"""
+    roled_parts(ts::TargetSetup) -> Set{Symbol}
+
+Return the names of the parts of `ts` that have a role ([`part_role`](@ref)) or are
+hohlraums, whose pieces have the roles. [`drive_notes`](@ref) reports the laser power
+that the other parts absorb.
+"""
+roled_parts(ts::TargetSetup) = Set(p.name for p in ts.parts[] if p.kind === :hohlraum || part_role(p) !== :none)
+
+"""
+    flux_map_reason(res::Union{Nothing,DriveResult}; observed = nothing) -> String
+
+Return the reason why the Flux Map pane is empty, as a sentence for the pane, or `""` when
+the latest drive has a flux map. `observed` is the design's observed surface
+([`observed_name`](@ref)), or `nothing`.
+"""
+function flux_map_reason(res::Union{Nothing,DriveResult}; observed::Union{Nothing,Symbol} = nothing)
+    res === nothing && return "No flux map yet. Compute the drive first."
+    res.map === nothing || return ""
+    res.solution === nothing && return "No flux map: the drive is laser only, so it computes no x-ray flux."
+    observed === nothing &&
+        return "No flux map: no part has the Observed role. Select the capsule or sample, set Role to " *
+               "Observed in Properties, and compute the drive again."
+    return "No flux map: the observed surface is not in the drive. Check Include in laser and x-ray drive " *
+           "in its Properties."
 end
 
 # ---------------------------------------------------------------- time

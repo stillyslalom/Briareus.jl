@@ -134,6 +134,7 @@ Spectra, Dante, imagers and backlighters.
 - [Dante field of view and reference area (2026-10-29) *derived*](notes/diagnostics_spectral.md#dante-field-of-view-and-reference-area-2026-10-29-derived)
 - [Several cavities: wall temperatures and the whole-target Dante (2026-11-02) *derived*](notes/diagnostics_spectral.md#several-cavities-wall-temperatures-and-the-whole-target-dante-2026-11-02-derived)
 - [Named ports and per-channel fields (2026-11-03) *derived*](notes/diagnostics_spectral.md#named-ports-and-per-channel-fields-2026-11-03-derived)
+- [Manipulator and positioner ports (2026-12-11)](notes/diagnostics_spectral.md#manipulator-and-positioner-ports-2026-12-11)
 - [Public diagnostic definitions and the time-dependent Tr area (2026-10-29) *derived*](notes/diagnostics_spectral.md#public-diagnostic-definitions-and-the-time-dependent-tr-area-2026-10-29-derived)
 - [The x-ray pinhole imager model and its public definitions (2026-10-29) *derived*](notes/diagnostics_spectral.md#the-x-ray-pinhole-imager-model-and-its-public-definitions-2026-10-29-derived)
 - [Backlit radiography: the model and its public definitions (2026-11-01) *derived*](notes/diagnostics_spectral.md#backlit-radiography-the-model-and-its-public-definitions-2026-11-01-derived)

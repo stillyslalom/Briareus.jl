@@ -1,6 +1,24 @@
 import type { DockviewApi } from "dockview-react";
 import { describe, expect, it } from "vitest";
-import { RESULT_PANELS, UNCLOSABLE_PANELS, addResultPanels, isCollapsed, resultPanels, placeHeader, shortcutAction, showResults, toggleFocus, togglePane, type KeyStroke, type Pane } from "./layout";
+import {
+  CAD_PREP_PANEL,
+  RESULT_PANELS,
+  UNCLOSABLE_PANELS,
+  addResultPanels,
+  isCollapsed,
+  onLayoutReset,
+  placeHeader,
+  requestLayoutReset,
+  resetLayout,
+  resultPanels,
+  shortcutAction,
+  showFloatingPanel,
+  showResults,
+  toggleFocus,
+  togglePane,
+  type KeyStroke,
+  type Pane,
+} from "./layout";
 
 function stroke(key: string, modifiers: Partial<KeyStroke> = {}): KeyStroke {
   return { key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...modifiers };
@@ -117,8 +135,56 @@ describe("results panes", () => {
     expect(dock.collapsed.bottom).toBe(true);
   });
 
+  it("opens the CAD panel as a tab beside Properties, in an expanded right pane", () => {
+    const dock = fakeDock({ left: false, right: true, bottom: true });
+    dock.panels.set("properties", { options: {} });
+    showFloatingPanel(dock.api, CAD_PREP_PANEL);
+    expect(dock.collapsed.right).toBe(false);
+    expect(dock.panels.get("cadprep")?.options).toMatchObject({ component: "cadprep", position: { referencePanel: "properties", direction: "within" } });
+    expect(dock.panels.get("cadprep")?.options.floating).toBeUndefined();
+  });
+
   it("gives the results panes no close button", () => {
     expect(RESULT_PANELS.every((panel) => UNCLOSABLE_PANELS.includes(panel.id))).toBe(true);
     expect(UNCLOSABLE_PANELS).toContain("beams");
+  });
+});
+
+describe("layout reset", () => {
+  // A dock that records its panels and edge groups, with the calls that a reset makes.
+  function resettableDock() {
+    const groups = new Set<Pane>(["left", "right", "bottom"]);
+    const panels = new Map<string, Record<string, unknown>>([
+      ["view3d", {}],
+      ["plot:flux_map", {}],
+      ["drive", { position: { referenceGroup: "view3d" } }],
+    ]);
+    const group = (pane: Pane) => ({ id: pane, isCollapsed: () => pane === "bottom", getHeaderPosition: () => "top", setHeaderPosition: () => undefined });
+    const api = {
+      clear: () => panels.clear(),
+      getEdgeGroup: (pane: Pane) => (groups.has(pane) ? group(pane) : undefined),
+      removeEdgeGroup: (pane: Pane) => void groups.delete(pane),
+      addEdgeGroup: (pane: Pane) => (groups.add(pane), group(pane)),
+      getPanel: (id: string) => (panels.has(id) ? { id, api: { setActive: () => undefined, close: () => void panels.delete(id) } } : undefined),
+      addPanel: (options: { id: string } & Record<string, unknown>) => void panels.set(options.id, options),
+    } as unknown as DockviewApi;
+    return { api, groups, panels };
+  }
+
+  it("replaces the panes with the default layout and the applicable results panes", () => {
+    const dock = resettableDock();
+    resetLayout(dock.api, ["drive", "clearance"]);
+    expect([...dock.panels.keys()]).toEqual(["view3d", "tree", "properties", "beams", "drive", "time", "diagnostics", "clearance"]);
+    expect(dock.panels.get("drive")).toMatchObject({ position: { referencePanel: "beams", direction: "within" } });
+    expect([...dock.groups].sort()).toEqual(["bottom", "left", "right"]);
+  });
+
+  it("passes a reset request to each listener until it is removed", () => {
+    const heard: string[] = [];
+    const stop = onLayoutReset(() => heard.push("reset"));
+    requestLayoutReset();
+    stop();
+    requestLayoutReset();
+    expect(heard).toEqual(["reset"]);
   });
 });

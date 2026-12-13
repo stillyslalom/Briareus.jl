@@ -856,6 +856,15 @@ end
     Lw = zeros(2)
     Briareus._raytrace_wing!(Lw, tw, b, wl[1], Briareus._wing_rh(wl[1], b))
     @test Lw[1] ≈ 0.01 rtol = 1e-9
+    # A 100 mm² plate, 5 to 15 mm off the axis, receives 100 / (π 23²) of the scatter floor and
+    # no focused light. That power is six times the review fraction, and the floor is left
+    # out of the intercepted fraction, so the pair passes.
+    slab = Component(:slab, translate(rectangle_mesh(10.0, 10.0; nu = 4, nv = 4), (10.0, 0, 3.0)), gold(); two_sided = true)
+    rb = only(clearance(Target(foil(:f, (0, 0, 0), (0, 0, 1); width = 60.0, n = 30), slab), [b]; targets = (:f,),
+                        focus = 0.0).rows)
+    @test rb.power ≈ 1e-3 * 100 / (π * 23.0^2) rtol = 0.02
+    @test rb.power > 5 * DEFAULT_CLEARANCE_THRESHOLDS.review_fraction && rb.intercepted == 0
+    @test rb.status === :pass && rb.clearance > 3
     # A plate across the beam upstream intercepts everything and overlaps.
     plate = Component(:plate, translate(rectangle_mesh(3.0, 3.0; nu = 6, nv = 6), (0, 0, 1.0)), gold();
                       two_sided = true)
@@ -937,22 +946,33 @@ end
     @test kp.names == ko.names == [:leh_top, :leh_bottom] && kp.centers == ko.centers && rim(kp) == rim(ko)
     @test aperture_clearance(kp, qs) == aperture_clearance(ko, qs)
 
-    # capsule keep-out against the clearance check on a fine capsule mesh (vertices on
-    # the sphere), with the inner cones pulled in toward it
+    # Capsule keep-out against the clearance check on a fine capsule mesh, whose vertices
+    # are on the sphere. The 23.5° quad is pulled in toward the capsule by four amounts.
+    # The caps shadow the capsule from the other three quads, so the clearance check
+    # reports no clearance for them. The keep-out does not model shadowing.
     tc = hohlraum(length = 10.1, radius = 2.875, leh_radius = 1.55, capsule_radius = 0.9,
                   capsule_ntheta = 48, capsule_nphi = 96)
-    close = map(qs) do b
-        b.group in (:inner23, :inner30) || return b
-        remake(b; aim = Vec3(0.3 * b.aim[1], 0.3 * b.aim[2], b.aim[3] - sign(b.aim[3])))
-    end
+    b23 = qs[1]
+    pulled = [remake(b23; name = "pulled$i",
+                   aim = Vec3(f * b23.aim[1], f * b23.aim[2], b23.aim[3] - sign(b23.aim[3]) * dz))
+            for (i, (f, dz)) in enumerate(((0.3, 1.0), (0.6, 0.7), (1.0, 0.4), (1.0, 0.0)))]
+    close = vcat(pulled, qs[2:4])
     kc = SphereKeepOut(tc)
     @test kc.names == [:capsule]
     rc = clearance(tc, close; targets = (:wall, :cap_top, :cap_bottom), hardware = (:capsule,),
                    peak_fraction = 0.01, wings = [], nangles = 8, rtol = 0)
     sc = sphere_clearance(kc, close)
     worst = [only(x.clearance for x in rc.rows if x.beam == b.name) for b in close]
-    @test any(<(0), sc)
-    @test sc ≈ worst atol = 0.005
+    @test any(<(0), sc) && any(>(0), sc[1:4])
+    @test isfinite.(worst) == [true, true, true, true, false, false, false]
+    @test sc[1:4] ≈ worst[1:4] atol = 0.005
+    @test all(isfinite, sc)
+    # A ray trace deposits no power on the capsule from the shadowed quads at three aims
+    # across the entrance hole, and deposits power from the 23.5° quad at the same aims.
+    across(b) = [remake(b; aim = (x * cosd(port_angles(b)[2]), x * sind(port_angles(b)[2]),
+                                  sign(b.port[3]) * 5.05)) for x in (-1.0, 0.0, 1.0)]
+    capsule_power(b) = sum(raytrace_component_power(tc, across(b))[:, component_index(tc, :capsule)])
+    @test all(iszero, capsule_power.(close[5:7])) && capsule_power(b23) > 0.5
     p = GroupPointing(close; by = :beam, fields = (:z, :r))
     g = ForwardDiff.gradient(x -> sum(sphere_clearance(kc, apply(p, x))), initial_parameters(p))
     @test all(isfinite, g) && norm(g) > 0

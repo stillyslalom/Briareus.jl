@@ -6,6 +6,34 @@ import { useCallback } from "react";
 import { useHost, type FileRequest, type SaveRequest } from "../host";
 import { useOverlays } from "./overlays";
 
+/**
+ * Return a typed path without surrounding whitespace and without one pair of surrounding
+ * double or single quotes, which Windows' *Copy as path* adds.
+ */
+export function cleanPath(text: string): string {
+  const path = text.trim();
+  const quote = path.charAt(0);
+  if (path.length >= 2 && (quote === '"' || quote === "'") && path.endsWith(quote)) return path.slice(1, -1).trim();
+  return path;
+}
+
+/**
+ * Return a typed path to write, with the save request's extension appended when the file
+ * name has no extension. A request that lists one file type has an extension, taken from
+ * the suggested name when that name ends in it (".briar.toml" for "design.briar.toml") and
+ * from the file type otherwise. A request for several file types leaves the name unchanged.
+ */
+export function withExtension(path: string, request: SaveRequest): string {
+  const name = path.split(/[\\/]/).pop() ?? "";
+  if (name === "" || name.includes(".")) return path;
+  const types = request.filters.flatMap((filter) => filter.extensions);
+  if (types.length !== 1) return path;
+  const suggested = request.name.split(/[\\/]/).pop() ?? "";
+  const dot = suggested.indexOf(".");
+  const suffix = dot > 0 ? suggested.slice(dot) : "";
+  return path + (suffix.toLowerCase().endsWith(`.${types[0].toLowerCase()}`) ? suffix : `.${types[0]}`);
+}
+
 /** Ask for a file and run `accept` with its path. A canceled dialog runs nothing. */
 export type OpenFile = (request: FileRequest, accept: (path: string) => void) => void;
 
@@ -23,9 +51,10 @@ export function useOpenFile(): OpenFile {
       const extensions = request.filters.flatMap((filter) => filter.extensions.map((extension) => `.${extension}`));
       overlays.askText({
         title: request.title,
-        label: "File path on this computer",
+        label: "File path",
         placeholder: extensions.length > 0 ? extensions.join(", ") : undefined,
-        accept,
+        wide: true,
+        accept: (text) => accept(cleanPath(text)),
       });
     },
     [host, overlays],
@@ -46,7 +75,8 @@ export function useSaveFile(): SaveFile {
         });
         return;
       }
-      overlays.askText({ title: request.title, label: "File path on this computer", placeholder: request.name, accept: write });
+      // A typed path gets the request's extension. The path from the desktop window's dialog is passed unchanged.
+      overlays.askText({ title: request.title, label: "File path", placeholder: request.name, wide: true, accept: (text) => write(withExtension(cleanPath(text), request)) });
     },
     [host, overlays],
   );
@@ -66,7 +96,7 @@ export function useOpenFolder(): OpenFolder {
         });
         return;
       }
-      overlays.askText({ title, label: "Folder path on this computer", accept });
+      overlays.askText({ title, label: "Folder path", wide: true, accept: (text) => accept(cleanPath(text)) });
     },
     [host, overlays],
   );

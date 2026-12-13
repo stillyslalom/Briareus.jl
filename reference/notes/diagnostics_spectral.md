@@ -1407,6 +1407,43 @@ Tr_open); the other channels equal those of the 60 mm view exactly; through one 
 60 mm channel field changes nothing and an 8 mm field about TCC (the hole 6 mm off it)
 receives 0.
 
+## Manipulator and positioner ports (2026-12-11)
+
+`NIF_PORT_ROLES` (`src/facilities.jl`) labels the diagnostic ports that carry a
+manipulator, and `diagnostic_ports(:nif)` returns them with Table 5-1. The GUI's Look
+from menu, port lists, and command palette show these labels. The source is the web
+edition of the NIF User Guide (nifuserguide.llnl.gov, read 2026-12-11), a public LLNL
+document. Each entry is labeled only where the guide states the port explicitly.
+
+| Port (Table 5-1) | Role | Source statement | Conf. |
+|---|---|---|---|
+| P0-0, P90-78, P90-315 | DIM | §5.3: a DIM "is provided on three port locations (0-0, 90-315, 90-078)"; also Kemp 2020 §II (Sentinel) | H |
+| P90-348 | TANDM | §5.4.3: "Two Target and Diagnostic Manipulators (or TANDMs) are installed at positions 90-348 and 90-124"; TANDM 90-348 can carry a target manipulator and act as a target positioner (§5.3, §5.4.3) | H |
+| P90-123 | TANDM | the same §5.4.3 sentence names the port 90-124; Table 5-1 lists it as P90-123 at φ 123.75° | H (role), M (port identity) |
+
+The port identity for 90-124 is an inference (**M**). Table 5-1 truncates φ in its names
+(P90-78 is at 78.75°, P90-348 at 348.75°), while the §5.4.3 text rounds 123.75° to 124°.
+P90-123 is the only Table 5-1 port within 11° of φ 124° on the equator (the next are
+P90-110 and P90-135). The AXIS entry above ("DIMs 90-78 and 90-124", User Guide Table
+6-1) uses the same rounded name. Because users know the port as 90-124,
+`NIF_PORT_ALIASES` maps P90-124 to P90-123: `port_angles` and `diagnostic_port` accept
+90-124, P90-124, and 090-124, and the GUI labels the port "TANDM 90-124" while the
+search list and status line also show P90-123. The docs (`docs/src/gui.md`, "Named
+ports") and the GUI Help state that the identification is inferred from the angles.
+
+Not labeled: the two target positioners. §5.4.1 places TARPOS at 90-239 and 90-015 (the
+90-015 unit handles layered cryogenic targets), and the TaLIS requirements (slide 14,
+`facility_visrad.md`) give the same ports with C-TARPOS at 90-015. Neither port is in
+Table 5-1, so neither is in `NIF_DIAGNOSTIC_PORTS`, and their exact angles are not
+tabulated. OMEGA's TIM ports are not public (section "Not public, or not found" above),
+so `diagnostic_ports(:omega)` is empty.
+
+Checks: `test/diagnostics.jl` ("named ports") compares `diagnostic_ports(:nif)` with the
+table, requires every labeled port to be a table port, and checks the alias in each name
+form; the GUI's
+`test_user_frames.jl` ("named ports") covers the name lookup and its error, the lists,
+the view, and port frames on diagnostic ports.
+
 ## Public diagnostic definitions and the time-dependent Tr area (2026-10-29) *derived*
 
 Built-in definitions in `data/diagnostics` (docs page "Diagnostic definitions"), each

@@ -217,6 +217,26 @@ panes.
    lists the spot statistics instead. *Flux map* in the Drive tab, or *+ Plot* ▸
    *Flux Map* beside the 3D View tab, opens the capsule flux map as a plot tab.
 
+   The delivered power above the accounting includes the unconverted 1ω and 2ω light,
+   so it can exceed the 3ω total of the beam table, and the caption lists both. Notes
+   above the tables point out a likely setup error, each with its remedy, and the model
+   tree marks the Drive row for attention. The notes cover the following cases:
+
+   - no part with the *Observed* role, in which case the tab lists the mean flux over all
+     surfaces
+   - an observed surface that receives no x-ray flux
+   - an observed surface that receives less than 10% of the walls' mean incident flux,
+     which usually means that an opaque part, such as a capsule tent modeled as a solid,
+     lies between it and the walls. The note lists the parts that intercept the most rays
+     from the surface toward the walls.
+   - more than 20% of the delivered power absorbed on outside faces, which do not
+     radiate, or by parts without a role
+   - more than 20% of the delivered power missing every surface
+
+   The Drive tab also shows the model that the last build computed, one statement per
+   line: the element and beam counts, the cavity, the parts excluded from the drive, and
+   the balance of the view factors.
+
    On the starter at equal power per quad, which is an inner-cone fraction of 1/3, P2/P0
    starts near −15%. A static solve without cross-beam energy transfer or hohlraum
    dynamics is not balanced at a fielded cone fraction. The static P2/P0 for the N221204
@@ -252,7 +272,7 @@ panes.
    the background and color the beams by their worst status. The tree marks a result out
    of date when the beams or the target change afterward.
 
-   ![The TaLIS rules checked on every NIF quad of the starter hohlraum. The TaLIS tab shows the rule-tolerance note, per-rule summary, and notes on the left and every check with its margin on the right, and the beams in the 3D view are colored by their worst status. On the optimized pointing, the eight 23.5° quads fail 3ω incidence on the wall. Their axes meet the wall at 69.9°, and the steepest ray in the f/7.9 cone of a quad is 3.6° steeper. VisRad's report measures incidence on that ray. The 48 review items are 3ω clearance at the entrance-hole edges.](assets/gui/talis.png)
+   ![The TaLIS rules checked on every NIF quad of the starter hohlraum. The TaLIS tab shows the rule-tolerance note, per-rule summary, and notes on the left and every check with its margin on the right, and the beams in the 3D view are colored by their worst status. The 3ω incidence rule applies the 70° limit to the beam axis. A quad that passes on its axis is a review item when the steepest ray in its f/7.9 cone, 3.6° steeper, exceeds the limit, as for the 23.5° quads on the wall. VisRad's report measures incidence on that ray. The other review items are 3ω clearance at the entrance-hole edges.](assets/gui/talis.png)
 
 8. **Save.** File ▸ Save session (Ctrl+S) writes the whole design, from the target to
    the analysis and view settings, to a `.briar` file. The file is a zip archive that
@@ -282,10 +302,14 @@ panes.
    Edit ▸ Undo (Ctrl+Z) and Redo (Ctrl+Y) step through every edit to the saved state in
    a single history. The history covers design edits, whether typed, chosen from a menu,
    loaded from a file, or applied from an optimization. It also covers loaded pulses and
-   view changes: display modes, the cutaway, the beam drawing, hidden beams, and frame
-   axes. An undo therefore reverts the last action, and a part's view state follows the
-   undo of its rename. Camera moves, selection changes, and diagnostics added for a drive
-   history are not undo steps, and undoing a view change leaves the target unchanged.
+   view changes: display modes, the cutaway, the beam drawing, hidden beams, frame axes,
+   and the beam table's row grouping. An undo therefore reverts the last action, and a
+   part's view state follows the undo of its rename. Camera moves, selection changes, and
+   diagnostics added for a drive history are not undo steps, and undoing a view change
+   leaves the target unchanged. The Edit menu names the step that Undo or Redo applies,
+   such as *Undo change to the beams*, and the status line reports the kind of step that
+   Undo or Redo reverted, such as "Undid a change to the beams" or "Undid a view change
+   (beam table rows)".
 
    A session also saves the 3D view as it was left, so the session reopens the same way.
    The saved state includes the camera pose and projection, whether the flux map or the
@@ -322,16 +346,20 @@ strip or opens it again.
 Every pane is a tab that docks and splits: drag a tab onto another group, or onto the
 edge of a group to split it. The window keeps the pane layout between visits, in the
 browser's storage for a browser and in the application's configuration directory for the
-desktop application. A session file never contains the layout. Coordinate transform,
-Retune to a reference drive, Prepare CAD target, and Cut settings open as floating
-panels that move, resize, and dock like any other pane. Help opens in a separate window.
+desktop application. A session file never contains the layout, and View ▸ Reset layout
+restores the default arrangement without changing the session. Coordinate transform,
+Retune to reference drive, and Cut settings open as floating panels that move, resize,
+and dock like any other pane. Prepare CAD target opens as a tab beside Properties, so
+that it does not cover the 3D view. Help opens in a separate window.
 
 The menu bar holds the commands that act on the whole session: File (sessions, new
 targets, imports, and exports), Edit, Insert, Target, Beams, View, Compute, Tools, and
 Help. A menu shows the current state of the session when it opens, so its check marks
 and disabled lines always match the design.
 
-The status line reports the outcome of the last command. While a calculation runs in the
+The status line reports the outcome of the last command, in red for an error. A click on
+the line opens the *Messages* list, which shows the session's recent status lines in
+full, newest first, with errors marked. While a calculation runs in the
 background, the 3D view has an orange frame, and the status line lists each running
 calculation with its progress and elapsed time. *Cancel* beside a calculation stops it,
 and Compute ▸ Cancel running analyses stops all of them. A canceled drive build finishes
@@ -340,9 +368,12 @@ on its worker, and the window discards its result.
 Ctrl+K, or View ▸ Command palette, opens the command palette. The palette is a search box
 over every enabled menu line, every model tree row (including the rows under collapsed
 nodes), the view from each beam's port, and the view along each diagnostic line of
-sight. A query matches when the letters of each word occur in order, and matches at word
-starts rank first. Enter runs the highlighted line: a menu line runs its command, and a
-tree row is selected and fitted in the 3D view.
+sight. It also lists the view from each manipulator port, such as *Look from DIM 90-78*,
+and *Look from another port…*, which opens the list of every diagnostic port. A query matches when the letters of each word occur in order, and matches at word
+starts rank first. Menu lines also match common physics terms: *intensity* finds the
+absorbed-laser coloring, and *Tr* or *P2* finds Compute ▸ Drive. Enter runs the
+highlighted line: a menu line runs its command, and a tree row is selected and fitted in
+the 3D view.
 
 The keyboard shortcuts act everywhere in the window, except that Ctrl+Z, Ctrl+Y, Delete,
 and Shift+Space edit the text while a text box has the keyboard. Help ▸ Mouse and keys
@@ -370,7 +401,14 @@ so the tree also serves as the color key. A hohlraum part lists its pieces benea
 other parts. The tree also lists the frames, the beams by group, quad, and beam, and the
 analyses (drive, optimization, clearance, placement sweep, and TaLIS) with their state.
 The search box above the tree lists the rows that contain every word of the query, with
-their ancestors, including rows under collapsed nodes.
+their ancestors, including rows under collapsed nodes. Expanding a matching row lists its
+children, such as the quads of a matching group.
+
+A part row shows the part's role beside its name, such as *observed*, *wall*, or *foil*,
+and *observed, fitted sphere* for a CAD capsule that the calculations replace with a
+fitted sphere. When the parts of an assembly share a long name prefix, such as a drawing
+number, the tree replaces the prefix with an ellipsis. The row's tooltip and Properties
+show the full name.
 
 Select a node to select it in the 3D view and show it in Properties. Ctrl+click adds
 components or beams to the selection, and Shift+click adds a range. Properties then
@@ -392,7 +430,10 @@ VisRad's 2 × 3 matrix of dots. The top row shows whether the 1ω (red), 2ω (gr
 (blue) light of the row's beams takes part in the calculations, and the bottom row shows
 whether that light is drawn. A filled dot means on, a ring means off, and a pale dot means
 on for some of the beams. A click toggles the dot for the row's beams, and the *Light*
-section of the beam properties shows the same matrix as check boxes.
+section of the beam properties shows the same matrix as check boxes. *Show only these
+beams* in the right-click menu of a group, quad, or beam draws that row's beams and hides
+the others as a single undoable edit, and *Show all beams* on the Beams row draws every
+beam again. The selection highlight draws only beams that are drawn.
 
 3ω participation switches a beam on or off, and only beams that are on enter the drive,
 the clearance check, and the optimization. Hide a beam to reveal the surface it
@@ -421,6 +462,12 @@ ghost and removed from the target, which becomes an open enclosure, and beams le
 are switched off. For a part, Properties ▸ *Role and inclusion* sets the laser and x-ray
 drive and the clearance and TaLIS checks separately.
 
+A click and the readout under the pointer pass through gray ghosts to the components in
+the calculations. They select or describe a ghost only where no drawn component lies
+under the pointer. A hidden component that the calculations use shows *hidden* in its
+tree row, so a tree search for that word lists such components. View ▸ *Show all parts*
+draws every hidden component opaque.
+
 ### Properties
 
 The right pane edits the selection. When the geometry or a check rejects a value, the
@@ -429,10 +476,15 @@ sections, and tooltips give one-line hints. With nothing selected, the pane show
 summary of the target and the beams. The analysis pages contain the settings and run
 controls for the drive, optimization, clearance check, placement sweep, and TaLIS rules.
 
-The part page orders its sections by use: Placement, Dimensions, Material and sidedness,
-Role and inclusion, Mesh, Display, and Source file. The Source file section contains the
-CAD file path with *Relink…* and *Reload from file*, and it is collapsed until first
-opened. With several parts selected, the page shows the settings that every selected part
+The part page orders its sections by use: Placement, Geometry, Dimensions, Material and
+sidedness, Role and inclusion, Mesh, Display, and Source file. The read-only Geometry
+section is measured on the built mesh in chamber coordinates. It gives the center and
+size of the part's bounding box. For a part with an exact curved surface, it also gives
+the surface's radius and center, a cylinder's axis and length, or a disk's normal. An
+object imported from a VisRad workspace is placed in chamber coordinates with zero
+position fields, so its location and size appear only in this section. The Source file
+section contains the CAD file path with *Relink…* and *Reload from file*, and it is
+collapsed until first opened. With several parts selected, the page shows the settings that every selected part
 has. A setting whose value differs among the parts shows — or a partly filled check box,
 and an edit to it applies to every selected part. For an imported mesh with the element
 size 0, the Element size box shows the mesh's average element size in gray.
@@ -555,26 +607,49 @@ gives one part per solid. A *VisRad object* part is a component of an imported V
 workspace. A VisRad rectangle, sphere, cylinder, disk, or cylindrical hohlraum retains the
 VisRad element grid unless the part is given an element size.
 
-Target ▸ Prepare CAD target opens a floating panel that guides the preparation of a
-target fabrication export in three steps:
+Target ▸ Prepare CAD target opens a panel beside Properties that guides the preparation
+of a target fabrication export in three steps. A click on a part in any step selects
+the part in the model tree and the 3D view.
 
-1. *Orient and split* lists the STL parts with their facets and connected pieces
-   ([`connected_pieces`](@ref)). It splits each part with several pieces into one part
-   per piece, as members of an assembly named after the original part.
-2. *Detect* suggests roles from the geometry ([`cad_roles`](@ref)). It identifies the
-   cavities with the parts that bound them, a round closed part as the observed capsule,
-   a sheet as a backlighter foil, and the rest as hardware. Cavity detection searches
-   from the target center and from the center of each enclosing part, so it finds each
-   halfraum of a pair.
-3. *Assign and preview* applies the suggested roles and fits a sphere to a CAD capsule.
-   It lists the cylinders, cones, spheres, and tori that the drive fits to each part with
-   a role ([`curved_components`](@ref)), with the share of the part area left flat.
+1. *Orient and split* lists the CAD mesh parts, from STL files and from an imported
+   VisRad workspace, with their facets. For an STL part, it also counts the connected
+   pieces ([`connected_pieces`](@ref)) and splits a part with several pieces into one
+   part per piece, as members of an assembly named after the original part.
+2. *Detect and assign* suggests roles from the geometry ([`cad_roles`](@ref)). It
+   identifies the cavities with the parts that bound them, a closed and nearly spherical
+   shell as the observed capsule, a sheet that an enabled beam aims at as a backlighter
+   foil, and the rest as hardware. A capsule with a stalk or fill tube counts as a capsule
+   when another part encloses it. Of nested closed shells, such as a capsule in a tent or
+   holder, the innermost one is the capsule, and a thin shell around it, such as a tent,
+   is a translucent film. Cavity detection searches from the target center and from the
+   center of each enclosing part, so it finds each halfraum of a pair. A window or plug
+   set flush into a cavity wall is suggested as a wall. A part that borders an entrance
+   hole, such as an entrance-hole washer, is an LEH edge without a suggested role.
+   Without enabled beams, every sheet is suggested as a foil.
+3. *Preview fits* lists the cylinders, cones, spheres, and tori that the drive fits to
+   each part with a role ([`curved_components`](@ref)), with the share of the part area
+   left flat.
 
-The suggestions are heuristics, and each role can be changed afterward in Properties.
+Step 2 lists one row per part, with the detected kind, a *Role* list preset to the
+suggestion, and a check box. The row's tooltip gives the reason for the suggestion. A
+click on a row selects the part in the model tree and the 3D view. The check box is
+checked only for an unambiguous suggestion: the only capsule of the target, a wall or
+flush window of the cavity around target chamber center, a sheet with a beam aim point on
+it, or a film without the *Translucent film* setting. *Assign checked roles* assigns the
+role in each checked row as a single undoable edit, fits a sphere to a CAD capsule, and
+applies the *Translucent film* setting to each checked film. When several rows are set to
+*Observed*, the command skips those rows, applies the others, and lists the skipped parts
+in the status line. The suggestions are heuristics, and each role can be changed afterward in
+Properties.
 
 #### Part roles
 
-The *Role* of a part marks it for the analyses and leaves the part name unchanged:
+The *Role* of a part marks it for the analyses and leaves the part name unchanged. With
+several parts selected, a role applies to every selected part as a single undoable edit,
+and the list shows *mixed* while the parts have different roles. *Observed* is not
+offered for several parts, since one part at a time has that role. The status line
+names the new role, the part that lost the observed role, and the radius and center of a
+sphere fitted to a CAD capsule.
 
 - *Observed* marks the surface whose x-ray drive is analyzed, one part at a time. A sphere
   provides the capsule modes, θ–φ map, and keep-out that the drive and the optimization
@@ -600,10 +675,15 @@ Two check boxes in the same section set the calculations that use the part
 (`set_part_included!`). *Include in laser and x-ray drive* covers the laser deposition and
 the x-ray drive, and *Include in clearance and TaLIS checks* covers the beam clearance
 check and the TaLIS rules. A part in the checks only stays in the target, and the drive is
-built without it, so beams and x-rays pass through it. A part in the drive only has no
+built without it, so beams and x-rays pass through it. A CAD part in the checks only is
+built from the facets of its file and is not remeshed. A part in the drive only has no
 role in either check. With both boxes cleared, the part is excluded from the target and
-drawn as a gray ghost. A hohlraum and a part with a role need the drive, so set the role
-to *None* before clearing the drive box for such a part.
+drawn as a gray ghost. A hohlraum part or a part with a role cannot be in the checks
+without the drive. For such a part, set the role to *None* first, or clear the checks box
+before the drive box. A rejected change is reported under the two boxes and in the
+status line. A part edit that leaves a computed drive out of date, such as a flipped
+radiating side or a new radius, reports the part and the new setting in the status line,
+together with a note that the drive is out of date.
 
 Any number of parts can be foils or walls. Choose the *active foil* with *Active foil* on
 the Drive page, or with the check box in the part properties, which appears when there
@@ -616,15 +696,17 @@ model tree marks every foil and, when there are several, the active one.
 
 The Frames folder in the model tree contains user frames. These are named frames without
 geometry, placed like parts by origin, axis angles, rotation, and placement steps, in any
-frame. Insert ▸ *Frame in the selected frame*, or *Add frame* on the folder page, places
+frame. Insert ▸ *Child frame*, or *Add frame* on the folder page, places
 one in the selected frame. Parts can be placed in a user frame, beams can aim in it, and
 a sweep can step it, as with the frame of a part. When a frame is removed, everything
 placed in it stays where it is.
 
 A *port frame* has its origin at TCC and its z axis toward a port ([`port_frame`](@ref),
 VisRad's diagnostic-port axis). Add one on the folder page for a port of the beam table or
-for a NIF quad at the angles of [`port_angles`](@ref)`(:nif, quad)`. Only its roll is
-editable. Tools ▸ *Coordinate transform* converts the coordinates of a point or direction
+for a NIF quad at the angles of [`port_angles`](@ref)`(:nif, quad)`. *Other port…* on that
+page and Insert ▸ *Port frame…* open a searchable list of the beam ports and the
+facility's diagnostic ports, and Enter adds the frame on the highlighted port. The status line gives the port's exact
+angles. Only the frame's roll is editable. Tools ▸ *Coordinate transform* converts the coordinates of a point or direction
 from one frame to another ([`transform_point`](@ref)), in Cartesian, cylindrical, or
 spherical form, and *Create frame* makes a user frame at the result. The 3D view draws
 the axes of the selected frame (x red, y green, z blue, with its name) and the axes of
@@ -638,7 +720,9 @@ The aim is given relative to the ports (z, r, and a tangential offset), or as a 
 aim point (x, y, z) in the *Aim frame* of the beams, as VisRad points a cluster at a
 reference point. The aim frame is the chamber frame, any user frame or part frame, or an
 end or window frame of a hohlraum part. An end frame covers the entrance hole and cap,
-and end and window frames are listed after their part.
+and end and window frames are listed after their part. A field whose quads differ is
+empty and shows *mixed*, as in the beam table, and an edit sets it on every selected
+beam.
 
 The beams keep their coordinates in the aim frame when it moves or turns, so an aim
 0.3 mm off the center of a foil stays 0.3 mm off it. The coordinates also survive a
@@ -678,7 +762,9 @@ The *Beams* page, which Beams ▸ Properties shows, selects NIF, OMEGA, OMEGA EP
 under *Facility*, as Beams ▸ Facility does. The facility determines the beams, the
 presets offered, the instruments that the Diagnostics tab lists, and the checks. The
 TaLIS rules apply to NIF only. Loading the first preset of a facility replaces the preset
-beams of another facility. OMEGA EP and Other have no built-in set, so selecting either
+beams of another facility. While imported beams are loaded, the *Preset* list shows
+*Imported beams* until a preset is chosen, and loading a preset replaces them as a single
+undoable edit. OMEGA EP and Other have no built-in set, so selecting either
 removes the preset beams of the previous facility, and a beam table must then be
 imported.
 
@@ -708,9 +794,13 @@ rotation back on levels a view that free rotation has rolled. A view change from
 command runs as a short animated turn.
 
 The heads-up bar along the top of the view contains the controls used most often. *Fit*
-and *Fit selection* frame the target or the selection. *Look from ▾* lists views from the
-selected beam's port, along each diagnostic line of sight, and from a port at typed
-angles θ and φ. *Cutaway* switches the cut on and off, and the ▾ beside it lists
+and *Fit selection* frame the target or the selection. *Fit*, the standard views, and
+the views from a port frame the drawn parts of the target, so hidden parts and parts
+outside the calculations do not shrink the view. A selected hidden part is highlighted
+faintly, so that it does not cover the parts around it. *Look from ▾* lists views from the
+selected beam's port, along each diagnostic line of sight, and from the facility's named
+ports (see Named ports below). *Measure* starts the measure tool (see Measurements
+below). *Cutaway* switches the cut on and off, and the ▾ beside it lists
 the cut settings. *Beams ▾* sets the beam style, drawn length, beam coloring, and 1ω
 contour, *Color ▾* sets the target coloring, and *Save image* saves the view as a PNG
 image, as File ▸ Save view as image does.
@@ -727,7 +817,9 @@ The scale's menu locks the range, sets it from typed limits, returns to the rang
 drawn values, and switches between a linear and a logarithmic scale. While the pointer
 rests on the view, a readout at the bottom left names what lies under it. The readout
 gives a component with the value that colors it, the 1ω verdict of a facet in a 1ω color
-mode, or a beam with its group and port angles.
+mode, or a beam with its group and port angles. For a point on the target, the readout
+ends with the point's chamber coordinates in millimeters from TCC, as in *Wall,
+2.3e14 W/cm², at (1.204, −0.310, 3.050) mm*.
 
 #### Diagnostic lines of sight
 
@@ -747,6 +839,34 @@ marks where the observed surface and the foils are visible, and the status line 
 that visible area as projected along the line of sight. A radiography line is drawn the
 same way, so its image is the silhouette of the parts that it crosses. *Clear the
 diagnostic overlay* in the *Look from ▾* menu removes the outline and the image.
+
+#### Named ports
+
+For NIF, *Look from ▾* lists the ports that carry a manipulator, labeled with the
+manipulator and port: the diagnostic instrument manipulators (DIMs) at 0-0, 90-78, and
+90-315, and the target and diagnostic manipulators (TANDMs) at 90-124 and 90-348
+([`NIF_PORT_ROLES`](@ref); NIF User Guide, §5.3 and §5.4.3).
+
+The guide's text and published diagnostic papers call the second TANDM port 90-124, while Table 5-1 lists no
+90-124 and has P90-123 at φ 123.75°. Briareus treats the two names as one port
+([`NIF_PORT_ALIASES`](@ref)). This identification is inferred from the angles and is not
+stated in the guide: P90-123 is the only equatorial port in the table within 11° of
+φ 124°, and the table's names truncate the azimuth where the text rounds it.
+
+*Other port…* opens a searchable list of all 110 diagnostic ports in the User Guide's
+Table 5-1 ([`NIF_DIAGNOSTIC_PORTS`](@ref)). Type part of a name or an angle to filter
+the list, and press Enter to look from the highlighted port. Each entry shows the table
+name with its label or kind and its angles, and typing either name of P90-123 finds it. A
+facility without a diagnostic-port table, such as OMEGA, has no port section.
+
+*A port by name or θ, φ…* accepts typed angles θ and φ separated by a comma, or a port
+name. A diagnostic port name can be written as P90-78, 90-78, or 090-078, and 90-124
+selects P90-123. A NIF quad or a beam port is given by its name, such as Q31B. The status
+line gives the port name and its exact angles, for example *Looking from port P90-78
+(θ 90°, φ 78.75°)*, so the view from P90-78 is at φ 78.75° and not at the 78° of the
+name. For P90-123 it also gives the label, as in *Looking from port P90-123 (TANDM 90-124;
+θ 90°, φ 123.75°)*. An unknown name leaves the view unchanged, and the status line lists
+the accepted forms.
 
 #### Placement triad
 
@@ -770,12 +890,44 @@ placement stays parametric and the beams aimed in the moved frames follow. A cli
 handle without a drag opens a box for an exact amount, and *Apply* or Enter makes the
 move.
 
+#### Measurements
+
+The measure tool measures the distance between two points in the 3D view. Press *Measure*
+in the heads-up bar or choose View ▸ *Measure distance* to start it. While the tool is
+active, a click places a point instead of selecting, and drags still orbit, pan, and zoom
+the view. The first click sets the start, and a segment then follows the pointer with the
+distance to the point under it. The second click fixes the measurement, and a third click
+starts a new one. Esc or a second press of *Measure* ends the tool and clears the
+measurement.
+
+A fixed measurement shows the distance and its components, as in *3.000 mm (Δx 1.000,
+Δy −2.000, Δz 2.000 mm)*, at the segment's midpoint and in the status line, so the
+Messages list also contains it. A point snaps to the nearest feature within a few pixels
+of the pointer: TCC, drawn beams' aim points, or shown parts' centers. The readout then
+shows the feature's name. Hold Ctrl to place a point on the surface under the pointer without
+snapping. A measurement is not an undo step and is not saved with the session. *Save
+image* draws the distance label into the picture.
+
+With exactly two parts selected, Properties shows a read-only *Between the two parts*
+section. It lists the minimum distance between the parts' surfaces with the nearest point
+on each part, the distance between the parts' bounding-box centers, and the angle between
+the parts' axes when both parts have an exact surface with an axis or a
+normal. The 3D view draws the minimum distance as a segment between the nearest points.
+Parts that touch or intersect show *0 mm, the parts touch or intersect*. The distance
+between two parts of several thousand triangles each takes a few milliseconds and is
+computed on selection, and for larger parts *Measure* in the section computes it.
+
+Both tools work on the drawn mesh. Curved surfaces are drawn as flat facets, so a picked
+point or a nearest point can lie slightly inside an exact sphere, cylinder, or cone, by at
+most the facet sag. The cut faces of a cutaway are not part of the mesh and cannot be
+picked.
+
 #### Cutaway
 
 The cutaway is a pie slice or a section plane through the chosen components. *Cutaway* in
 the heads-up bar, or View ▸ Cutaway, switches it on and off. The ▾ beside the button
 lists the slice widths and facings, the section planes, the sector axis and range or the
-plane offset and normal, the components to cut, and *Cut settings…*. A slice has a center
+plane offset and normal, the *Cut components* submenu, and *Cut settings…*. A slice has a center
 azimuth and a width about the x, y, or z axis, optionally bounded along that axis. A
 section plane removes the side its normal points to.
 
@@ -787,12 +939,15 @@ cut also shows an arrow along its normal, and dragging the arrow moves the plane
 
 *Cut settings…*, in the cutaway menu and in the View menu, opens a floating panel with
 every cut setting. The panel adds sliders for the sector azimuth and width, the plane
-offset, and the rotation about a line of sight. A plane can also come from the geometry:
+offset, and the rotation about a line of sight. Its *Components* section lists the
+components with a check box each, which sets whether the cutaway cuts that component. A
+plane can also come from the geometry:
 
 - *Through* the selected component places the point at the component centroid and, for a
   flat component such as a window, foil, or disk, uses its mean normal.
 - *Perpendicular to line of sight*, under *Line of sight*, points the normal toward a
-  direction, either a beam port picked from the list or typed θ, φ.
+  direction: a beam port picked from the list, a port name typed in *Port name* (or picked
+  with *List…*), or typed θ, φ. A port name fills θ and φ with the port's exact angles.
 - *Containing the line of sight* lays the plane along the line from TCC, or from the
   centroid of the selected component, toward that direction, turned about the line by the
   *Rotation* slider. At 0° the plane is vertical, and at 90° it contains the horizontal
@@ -885,7 +1040,10 @@ Optimization, Clearance, Sweep, and TaLIS. The Properties page of each analysis,
 its row in the model tree or by its Compute command, contains its settings and run buttons.
 The results tab shows the tables of the latest result, marked *Out of date* when the
 design or a setting has changed. Compute ▸ Drive and Compute ▸ Drive history
-open the bottom pane at their tab.
+open the bottom pane at their tab. Before the first result, a results tab shows the
+analysis's run button, such as *Compute drive* or *Check clearance*, or its progress
+while it runs. A run button that cannot start is disabled, and the reason is shown
+beside it.
 
 #### Beams tab
 
@@ -894,6 +1052,16 @@ power, on/off state, and the frame that holds its aims, and it edits them in pla
 a column heading to sort the rows, click it again to sort in descending order, and click
 a third time to restore the table order. Sorting changes only the display order, and the
 order of the beams in the design and the session is unchanged.
+
+A group row that spans both hemispheres gives the polar angle from the nearer pole and
+the aim z mirrored below TCC, so one value describes a symmetric cone. A group in one
+hemisphere gives its true polar angle and signed aim z, as the beam pages do. A quad row
+gives the angles of its quad's port, the mean of its beam ports, as the model tree does.
+A group cell whose quads differ by more than 0.005 mm is empty and shows *mixed*,
+and its tooltip gives the range. An edit of that cell sets every quad in the group, and
+the status bar gives the number of quads and their previous range. A group row that spans
+both hemispheres of a hohlraum, with each beam aimed in the frame of its nearer entrance
+hole, shows the frame as *hohlraum ▸ facing LEH*.
 
 #### Drive tab
 
@@ -1035,9 +1203,41 @@ After a cancel, the window keeps the best design found before the cancel.
 *Check clearance* on the Clearance page computes the worst-case beam-to-hardware
 clearance ([`clearance`](@ref)) over pointing, positioning, hardware, and focus errors on
 the chosen components. The page shows progress per batch of beams and a *Cancel* button,
-and after a cancel it keeps the beams already checked. The *Clearance* tab lists the
-closest beam per component and then every pair, with rows colored pass, review, or fail.
-*Export CSV…* writes the rows ([`write_clearance_csv`](@ref)).
+and after a cancel it keeps the beams already checked. The run button and the envelope
+settings are at the top of the page, and the component list below them is collapsed
+and titled with its count.
+
+The *Clearance* tab shows one line per component and status, so a component that many
+beams approach appears once. The line lists the beams with that status and gives the
+clearance, power, and peak intensity of the closest beam. Click a line to list its
+beams, and click a component name or a beam list to select those items in the model tree
+and the 3D view. *Show passing* also lists the components that every beam clears.
+
+The status of a line depends on the light on the component and not on the clearance
+distance. A pair fails when the peak intensity exceeds 10¹² W/cm² or the beam deposits
+more than 0.1% of its power on the component, and it needs review above 10⁹ W/cm² or
+0.001% ([`DEFAULT_CLEARANCE_THRESHOLDS`](@ref)). The power share counts the beam core and
+halo, and it leaves out the far-angle scatter floor of the wings. The line below a
+component states the threshold that set its status. A component can therefore need review
+while the envelope clears it, and it can pass while the worst-case envelope overlaps it.
+
+The summary counts the components that fail or need review, and the number of
+beam–component pairs follows in parentheses. *Export CSV…* writes every pair
+([`write_clearance_csv`](@ref)). The status bar reports a finished, failed, or canceled
+check and the file that an export wrote.
+
+The check uses the part roles. Walls, the observed capsule, and foils intercept the
+beams, and the other parts are hardware. A part with the *Translucent film* setting,
+such as a capsule tent, is excluded from the check, because the beams pass through it.
+The diagnostic windows of a hohlraum part are the exception: they remain hardware with
+the setting, because the beams should not intersect them. Hardware that
+borders an entrance hole of the cavity, such as hohlraum caps and entrance-hole washers
+([`entrance_edges`](@ref)), is an entrance-hole edge. Light on an edge is clipping at the
+entrance hole, so a failing row there is a review item, as on the TaLIS page. Openings
+in the walls narrower than 0.1 mm, such as the clearance around a window in its hole or
+the joint between two wall halves, count as closed. When no roles have been assigned,
+the first part is the fallback beam target, and the parts with roles replace it once
+roles have been assigned.
 
 The Clearance page also maps the shot keep-outs onto a sphere centered at target chamber
 center ([`corridor_map`](@ref)) with a configurable radius. The sphere is blue where 3ω
@@ -1118,11 +1318,54 @@ and unconverted-light management, and the TAS stay-in zone. The checks run on th
 capture components, checked components, and diagnostics. Diagnostics are checked for 3ω
 clearance and kept 10–25 mm from 1ω light.
 
+The capture components together form the capture surface of every beam. A footprint that
+spans two capture components, such as two wall halves or a wall and a flush window, is
+captured, and capture components are not checked for clearance against each other. The
+capture margin is measured to the edges where beam light can leave the capture surface,
+including the rim where a closed solid turns away from the beam. The 3ω clearance check
+skips hardware that beam light reaches only through the capture surface, such as a band
+outside a hohlraum wall.
+
+The incidence check applies the 70° limit to the beam axis, at the nominal aim and within
+the pointing error of it. A check that passes is a review when the steepest ray of the
+beam cone, at the axis angle plus the cone half-angle, exceeds the limit. The check
+excludes faces that beam light does not reach and faces inside openings narrower than
+0.1 mm, such as the sides of a joint between two pieces. It also excludes small steep
+faces, such as the wall of a recess or the bore of a fill-tube hole. Steep faces count
+only when they intercept at least the *Steep-face power* share of the beam power and cover
+at least the *Steep-face area* of the beam cross-section. Both thresholds are engineering
+defaults.
+
+The 1ω clearance check requires the 1ω footprint of each beam to clear every checked
+component by 0.2 mm. A component inside a footprint goes to the 1ω management check, which
+passes it when its curvature scatters the light: a radius of curvature of at most 2 mm on
+a cylinder or at most 5 mm on a sphere. Otherwise the specular reflection must stay more
+than 20° from every open quad. The management check counts only lit surfaces, so the far
+side of a solid and hardware behind a shield do not reflect.
+
+For a CAD part, the management check fits planes, cylinders, cones, spheres, and tori to
+the faces in the part's file and judges each face on its fitted surface. A dimpled shield
+therefore passes on its dimple radius, and a flat face is checked as a mirror. The reason
+of a management finding gives the lit area that reflects toward a quad and the reflected
+share of the beam's 1ω light. It also gives the reflecting area on flat faces. A
+reflection toward a quad from a CAD part is a review and not a failure.
+
 The settings include the rule tolerance and how it becomes a distance: measured from the
 target chamber center, from the aim point of the beam, the larger of the two, or from a
-given point. The error stack and sampling match the clearance check. The *TaLIS* tab
-shows the rule-tolerance note, per-rule summary, and notes on the left, and every check
-on the right, colored by status with its margin.
+given point. The error stack and sampling match the clearance check.
+
+The *TaLIS* tab shows the rule-tolerance note, per-rule summary, and notes on the left,
+and the findings on the right. A finding groups the checks that share the same rule,
+status, and reason, so a report with thousands of checks becomes a short list. The first
+line of a finding counts its checks, lists the affected components and beams, and shows
+the margin of the worst check. The second line states the reason. The summary and the
+model tree count the findings that fail or need review.
+
+Click a finding to list its components, and click a component to list its checks. Click
+a component name or a beam list to select those items in the model tree and the 3D view.
+*Show passing* also lists the findings that pass and the deferred 1ω clearance checks.
+When 1ω light does not clear a component, the 1ω management check of the same beam and
+component determines the outcome, and the 1ω clearance check is deferred.
 
 The notes start with what the tolerance represents, then give the per-rule summary, the
 error set, the checks not evaluated, and the requirements out of scope
@@ -1134,7 +1377,8 @@ evaluated, and the requirements out of scope.
 With the 1ω rules on, the check also records the 1ω verdict for every facet of the
 checked hardware ([`omega1_disposition`](@ref)), and the target coloring shows it in two
 modes. *1ω disposition* draws clearing hardware in gray and hardware in a footprint that
-scatters by its curvature in bluish green. It draws hardware that is tight, that clears
+scatters by its curvature in bluish green. Hardware in a footprint that surfaces upstream
+shadow is gray as well, and a click on such a facet reports the shadow. It draws hardware that is tight, that clears
 only by its reflection, or that needs review in amber, and failing hardware in
 vermilion. *1ω clearance margin* draws the worst-case margin on a scale of ±5 mm about
 zero.
@@ -1174,8 +1418,10 @@ worst-case square, the hardware cross-section, and the caliper with its length.
   switched off at their power, and the window lists the warnings from the readers.
 - **VisRad workspaces.** File ▸ Import VisRad workspace loads the components of a
   workspace as VisRad object parts, together with its beams, on worker threads with a
-  progress display. File ▸ Export VisRad workspace writes the beams back into a copy of
-  the imported workspace ([`write_visrad_workspace`](@ref)).
+  progress display. The imported design replaces the session, so a later Save session
+  prompts for a file name. File ▸ Export VisRad workspace writes the beams into a copy of the
+  imported workspace at a path that the user chooses ([`write_visrad_workspace`](@ref)),
+  and it rejects the path of the imported workspace itself.
 - **Results.** File ▸ Export target as STL writes the components in the calculations in
   mm ([`write_stl`](@ref)). File ▸ Export results writes the drive's per-element
   laser, radiosity, and flux, its power per component and per beam, and its capsule modes
@@ -1183,11 +1429,14 @@ worst-case square, the hardware cross-section, and the caliper with its length.
 
 Every file path refers to the computer that runs the session server. In the desktop
 application, the file commands open native file and folder dialogs. A browser
-gives a page no file paths, so in a browser the window prompts for the path as text.
+gives a page no file paths, so in a browser the window prompts for the path as text. The
+prompt accepts a path in quotes, as Windows *Copy as path* gives it, and a saved file
+without an extension gets the extension of its type, such as `.briar` for a session. A
+relative path refers to the session server's working folder.
 
 ### Retuning to a reference drive
 
-Compute ▸ Retune to a reference drive opens a floating panel that takes the pulse table
+Compute ▸ Retune to reference drive opens a floating panel that takes the pulse table
 of a reference shot that fired every beam in the table. The retune adjusts the powers of
 the enabled beams at each step of the drive history to restore the reference drive
 ([`retune_drive`](@ref)), within a limit relative to the reference powers and optionally
@@ -1212,11 +1461,19 @@ reference mean (before and after).
 
 ### CAD workspaces and large targets
 
-A CAD workspace can contain hundreds of thousands of facets, most of them mounting
-hardware far from the target. On import, a CAD part that extends farther than twice the
-farthest aim point of the beams that the workspace fires is drawn only, from the facets
-of its file without remeshing, and is left out of the calculations. The status line names
-these parts, and *Include in calculations* in the model tree's context menu restores one.
+A CAD workspace can contain hundreds of thousands of facets, most of them shields and
+mounting hardware far from the target. On import, a CAD part that extends farther than
+twice the farthest aim point of the beams that the workspace fires is in the clearance
+and TaLIS checks only. The part is built from the facets of its file without remeshing,
+and the drive leaves it out, so it adds no elements to the x-ray drive. It still shadows
+and intercepts light in the checks, as a dimpled shield around the target must. The
+status line names these parts, and *Include in laser and x-ray drive* in Properties adds
+one to the drive, which remeshes it.
+
+An object that the workspace hides is hidden after the import. VisRad's visibility flag
+affects only the drawing, so a hidden object that VisRad includes stays in the
+calculations, and the status line counts such objects. A hidden part can still intercept
+laser power, so use View ▸ *Show all parts* to draw every hidden part before a check.
 When most of the beams are off,
 the beams that the workspace switched off are not drawn (View ▸ Beams ▸ Show beams that
 are off).

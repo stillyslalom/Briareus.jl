@@ -5,7 +5,9 @@ positioning, hardware tolerance, and focus errors, never on the nominal beams.
 [`clearance`](@ref) computes the worst-case beam-to-hardware clearance, power, and
 intensity. It builds intensity-contour envelopes, adds clearance-only spot wings
 ([`nif_wings`](@ref)), and sorts each beam–part pair into pass, review, and fail tiers.
-Its thresholds and wing models are engineering defaults. Replace them with the review
+The tiers depend on the peak intensity and on the fraction of the focused beam power on
+the part, and not on the clearance distance ([`DEFAULT_CLEARANCE_THRESHOLDS`](@ref)).
+The thresholds and wing models are engineering defaults. Replace them with the review
 requirements and measured far fields of the facility.
 
 [`talis_check`](@ref) applies NIF's published target-configuration rules. These rules
@@ -47,14 +49,22 @@ the desktop application, so all three use the same square.
 
 [`omega1_reflection`](@ref) returns the specular reflection behind a 1ω management row
 as an [`Omega1Reflection`](@ref). The result contains the reflected ray, the open port
-that the reflection threatens, and the projected area that reflects toward that port.
+that the reflection threatens, and the lit projected area that reflects toward that port.
+The management rule counts only the surfaces that the 1ω light reaches, so the far side of
+a solid and hardware behind a shield do not reflect.
 [`omega1_reflected_power`](@ref) converts the share of 1ω light on that area into a
 reflected power.
 
+A CAD mesh needs no curvature entry. The management rule fits planes, cylinders, cones,
+spheres, and tori to its faces with [`fit_surfaces`](@ref) and judges each facet on the
+surface of its face. A dimpled shield therefore passes on its dimple radius, and a flat
+face is checked as a mirror. For a remeshed part, pass the facets from which it was
+remeshed as `references`.
+
 [`omega1_disposition`](@ref) applies the same rules as a field over the hardware and
 assigns each mesh triangle one verdict over all beams ([`Omega1Disposition`](@ref)). A
-triangle is clear, tight, curved enough to scatter, clear by its reflection, marked for
-review, or failing. [`omega1_slice`](@ref) returns the plane across the beamlet through
+triangle is clear, tight, shadowed by surfaces upstream, curved enough to scatter, clear
+by its reflection, marked for review, or failing. [`omega1_slice`](@ref) returns the plane across the beamlet through
 the hardware point of an approach as 2-D geometry. [`write_omega1_slice_svg`](@ref)
 draws that slice as a vector file without a graphics context.
 

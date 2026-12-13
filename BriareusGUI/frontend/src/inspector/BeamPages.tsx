@@ -93,11 +93,13 @@ export function BeamsPage() {
   const roeBeamText = useProperty("roeBeamText") ?? "";
   const error = useProperty("beamsError") ?? "";
   const warnings = useProperty("beamsWarnings") ?? "";
-  // The preset to load: the loaded one until the user picks another.
+  // The preset to load: the loaded one until the user picks another. Imported beams do
+  // not match any preset, so the list shows a placeholder until a preset is picked.
   const [picked, setPicked] = useState(preset);
   useEffect(() => setPicked(preset), [preset, facility]);
   const presets = presetKeys.map((value, k) => ({ value, text: presetLabels[k] ?? value }));
-  const chosen = presetKeys.includes(picked) ? picked : (presetKeys[0] ?? "");
+  const chosen = presetKeys.includes(picked) ? picked : "";
+  const unloaded = beamCount === 0 ? "None loaded" : "Imported beams";
   return (
     <>
       <Note text={summary} />
@@ -113,8 +115,8 @@ export function BeamsPage() {
         {presets.length > 0 && (
           <Row label="Preset" help="beams.preset" tip="The facility's beam sets, aimed for this target" fit>
             <span className="inline">
-              <Choice options={presets} value={chosen} onPick={setPicked} />
-              <button type="button" title="Replace the beams with this preset" onClick={() => call("br_load_preset", chosen)}>
+              <Choice options={presets} value={chosen} placeholder={unloaded} onPick={setPicked} />
+              <button type="button" title={chosen === "" ? "Choose a preset to load" : "Replace the beams with this preset"} disabled={chosen === ""} onClick={() => call("br_load_preset", chosen)}>
                 Load
               </button>
             </span>
@@ -266,9 +268,16 @@ export function BeamPage() {
   const aimZ = useProperty("bn_aim_z") ?? "";
   const split = useProperty("bnSplit") ?? 0;
   const merge = useProperty("bnMerge") ?? 0;
+  const spread = useProperty("bnSpread") ?? [];
   const error = useProperty("beamsError") ?? "";
   const edit = (field: string) => (text: string) => call("br_edit_node", field, text);
-  const aimTip = `In ${aimLabel}; the value is the mean over the selected beams`;
+  // A field whose quads differ is empty, with the placeholder "mixed" and the range as its
+  // tooltip; `at` indexes `bnSpread`, which follows the presenter's `SET_FIELDS`.
+  const mixed = (at: number, tip: string) => {
+    const range = spread[at] ?? "";
+    return range === "" ? { tip } : { tip: range, placeholder: "mixed" };
+  };
+  const aimTip = `Aim point coordinate (${aimLabel})`;
   const perQuad = powerUnit === "quad";
   return (
     <>
@@ -277,11 +286,11 @@ export function BeamPage() {
         <LightMatrix matrix={matrix} live={live} mixedOn={on === 2} selection={selection} call={call} />
       </Section>
       <Section id="beam.pointing" title="Pointing" help="beams.pointing">
-        <TextRow label="Aim z" value={z} unit={mirrored ? "mm, mirrored below TCC" : "mm"} tip="The aim along the hohlraum axis, mirrored for the lower beams" onCommit={edit("z")} />
-        <TextRow label="Aim r" value={r} unit="mm toward the port azimuth" tip="The radial aim offset in the port azimuth (on NIF, the quad's azimuth)" onCommit={edit("r")} />
-        <TextRow label="Tangential offset" value={phi} unit="mm, counterclockwise" tip="The aim offset across that azimuth" onCommit={edit("phi")} />
-        <TextRow label="Defocus" value={defocus} unit="mm, + beyond the aim" tip="The distance from the aim point to best focus; positive values place focus beyond the aim" onCommit={edit("defocus")} />
-        <TextRow label="Power" value={power} unit={perQuad ? "TW per quad" : "TW per beam"} tip={perQuad ? "The 3ω power of each selected quad, shared by its beams" : "The 3ω power of each selected beam"} onCommit={edit("power")} />
+        <TextRow label="Aim z" value={z} unit={mirrored ? "mm, mirrored below TCC" : "mm"} {...mixed(0, mirrored ? "The aim along the hohlraum axis, mirrored for the lower beams" : "The aim along the hohlraum axis")} onCommit={edit("z")} />
+        <TextRow label="Aim r" value={r} unit="mm toward the port azimuth" {...mixed(1, "The radial aim offset in the port azimuth (on NIF, the quad's azimuth)")} onCommit={edit("r")} />
+        <TextRow label="Tangential offset" value={phi} unit="mm, counterclockwise" {...mixed(2, "The aim offset across that azimuth")} onCommit={edit("phi")} />
+        <TextRow label="Defocus" value={defocus} unit="mm, + beyond the aim" {...mixed(3, "The distance from the aim point to best focus; positive values place focus beyond the aim")} onCommit={edit("defocus")} />
+        <TextRow label="Power" value={power} unit={perQuad ? "TW per quad" : "TW per beam"} {...mixed(4, perQuad ? "The 3ω power of each selected quad, shared by its beams" : "The 3ω power of each selected beam")} onCommit={edit("power")} />
       </Section>
       <Section id="beam.aim" title="Aim point" help="beams.aim">
         <ChoiceRow
@@ -292,9 +301,9 @@ export function BeamPage() {
           placeholder={MIXED}
           onPick={(_, index) => call("br_aim_frame", index)}
         />
-        <TextRow label="x" value={aimX} unit="mm" tip={aimTip} onCommit={edit("aim_x")} />
-        <TextRow label="y" value={aimY} unit="mm" tip={aimTip} onCommit={edit("aim_y")} />
-        <TextRow label="z" value={aimZ} unit="mm" tip={aimTip} onCommit={edit("aim_z")} />
+        <TextRow label="x" value={aimX} unit="mm" {...mixed(5, aimTip)} onCommit={edit("aim_x")} />
+        <TextRow label="y" value={aimY} unit="mm" {...mixed(6, aimTip)} onCommit={edit("aim_y")} />
+        <TextRow label="z" value={aimZ} unit="mm" {...mixed(7, aimTip)} onCommit={edit("aim_z")} />
         <Buttons>
           <Button text="Aim at the frame's center" disabled={aimFrame < 0} tip="Point the beams at the frame's origin" onClick={() => call("br_aim_at_frame")} />
         </Buttons>

@@ -4,17 +4,33 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { rankEntries, type PaletteEntry } from "./palette";
 
+const PALETTE_PLACEHOLDER = "Search commands, parts, beams, ports, and diagnostics";
+
 /**
  * The palette, open while `entries` is not null. The arrow keys move the highlight, Enter
- * runs the highlighted entry, and Escape or a click outside closes the palette.
+ * runs the highlighted entry, and Escape or a click outside closes the palette. A
+ * searchable list such as the port list uses the same box with a different `label` and
+ * `placeholder`, and `limit` caps the number of lines shown.
  */
-export function CommandPalette({ entries, onClose }: { entries: readonly PaletteEntry[] | null; onClose: () => void }) {
+export function CommandPalette({
+  entries,
+  onClose,
+  label = "Command palette",
+  placeholder = PALETTE_PLACEHOLDER,
+  limit,
+}: {
+  entries: readonly PaletteEntry[] | null;
+  onClose: () => void;
+  label?: string;
+  placeholder?: string;
+  limit?: number;
+}) {
   const dialog = useRef<HTMLDialogElement | null>(null);
   const list = useRef<HTMLUListElement | null>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const open = entries !== null;
-  const shown = open ? rankEntries(entries, query) : [];
+  const shown = open ? rankEntries(entries, query, limit) : [];
 
   useEffect(() => {
     const element = dialog.current;
@@ -41,7 +57,7 @@ export function CommandPalette({ entries, onClose }: { entries: readonly Palette
     <dialog
       className="palette"
       ref={dialog}
-      aria-label="Command palette"
+      aria-label={label}
       onClose={onClose}
       onPointerDown={(event) => {
         // A press on the backdrop lands on the dialog element itself.
@@ -51,7 +67,7 @@ export function CommandPalette({ entries, onClose }: { entries: readonly Palette
       <input
         className="palette-query"
         value={query}
-        placeholder="Search commands, parts, beams, ports, and diagnostics"
+        placeholder={placeholder}
         aria-label="Search"
         autoFocus
         onChange={(event) => {
@@ -83,7 +99,7 @@ export function CommandPalette({ entries, onClose }: { entries: readonly Palette
             <span className="palette-where">{entry.where}</span>
           </li>
         ))}
-        {open && shown.length === 0 && <li className="palette-none">Nothing matches</li>}
+        {open && shown.length === 0 && <li className="palette-none">No matches</li>}
       </ul>
     </dialog>
   );

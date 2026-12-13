@@ -369,15 +369,15 @@ function retune_to_reference!(sess::DesignSession, table::AbstractString, out::A
             # Compare Tᵣ with the reference Tᵣ, or with the level's Tᵣ where the retune solves.
             ΔT(h) = v.level === nothing ? maximum(abs.(h.Tr .- v.reference.Tr)) :
                     _finite_max(abs.(h.Tr[solved] .- radiation_temperature(v.level)))
-            dr.retune_status[] = @sprintf("%d %s powers (%s%s): worst ε₁ %.2f%% → %.2f%%, |ΔTᵣ| %.1f → %.1f eV; wrote %s",
-                                          n, by, aim, _level_text(v), ε1(v.before), ε1(v.after), ΔT(v.before),
-                                          ΔT(v.after), basename(out))
+            dr.retune_status[] = @sprintf("%s (%s%s): worst ε₁ %.2f%% → %.2f%%, |ΔTᵣ| %.1f → %.1f eV; wrote %s",
+                                          counted(n, "$by power"), aim, _level_text(v), ε1(v.before), ε1(v.after),
+                                          ΔT(v.before), ΔT(v.after), basename(out))
         else
             # (over the steps where the reference lights the face or the spot)
             rms(f) = 100 * _finite_max(f.rms)
             Δ(f) = 100 * _finite_max(abs.(_mean_departure(f, v.level, solved, v.reference)))
-            dr.retune_status[] = @sprintf("%d %s powers (%s%s): %s worst RMS %.2f%% → %.2f%% (reference %.2f%%), |Δmean| %.2f%% → %.2f%%; wrote %s",
-                                          n, by, aim, _level_text(v),
+            dr.retune_status[] = @sprintf("%s (%s%s): %s worst RMS %.2f%% → %.2f%% (reference %.2f%%), |Δmean| %.2f%% → %.2f%%; wrote %s",
+                                          counted(n, "$by power"), aim, _level_text(v),
                                           v.kind === :face ? "face" : "foil spot", rms(v.before), rms(v.after),
                                           rms(v.reference), Δ(v.before), Δ(v.after), basename(out))
         end

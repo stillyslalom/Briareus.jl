@@ -160,11 +160,34 @@ function Base.show(io::IO, s::DesignSession)
 end
 
 # The checks' default roles for the components of `t`, from the parts'
-# roles (walls, the observed surface, and the foils intercept the beams).
+# roles (walls, the observed surface, and the foils intercept the beams). The checks
+# ignore the parts with the Translucent film setting (`_check_films`).
 function _default_selections!(sess::DesignSession, t::Target)
     l = _landing(sess.target, t)
-    default_selection!(sess.review, t; l.lands_on)
-    default_selection!(sess.talis, t; l.capture, l.observed)
+    films = _check_films(sess, t)
+    default_selection!(sess.review, t; l.lands_on, none = films)
+    default_selection!(sess.talis, t; l.capture, observed = unique!([l.observed; films]))
+    _sync_check_parts!(sess, t)
+    return sess
+end
+
+# Return the parts and components of `t` with the Translucent film setting, without the parts that
+# intercept the beams by role (walls, the observed surface, and foils) and without the
+# windows of hohlraum parts. A beam must not cross a diagnostic window in the wall, so
+# the checks keep those windows as hardware.
+function _check_films(sess::DesignSession, t::Target)
+    names = Set(component_names(t))
+    lands = _landing(sess.target, t).lands_on
+    return sort!([n for n in sess.drive.films[]
+                  if n in names && !(n in lands) && !_piece_of_hohlraum(sess.target, n)])
+end
+
+# Set the checks' transparent parts (`_check_films`) and the cavity walls whose
+# entrance-hole edges the checks search for.
+function _sync_check_parts!(sess::DesignSession, t::Target = sess.target.target[])
+    rv = sess.review
+    _assign!(rv.transparent, _check_films(sess, t))
+    _assign!(rv.walls, sort!(collect(_held_sets(sess.target, t).walls)))
     return sess
 end
 
@@ -365,6 +388,13 @@ function _connect!(sess::DesignSession)
             end
             held[] = now
         end
+        # Once roles have been assigned, the parts with roles replace the fallback beam
+        # target.
+        films = _check_films(sess, ts.target[])
+        l = _landing(ts)
+        _drop_guess!(sess.review.targets, sess.review.hardware, sess.review.guess; keep = l.lands_on, none = films)
+        _drop_guess!(sess.talis.capture, sess.talis.hardware, sess.talis.guess; keep = l.capture, none = films)
+        _sync_check_parts!(sess)
         o = observed_name(ts)
         o === observed[] || (observed[] = o; _drive_inputs_changed!(sess))
         a = active_foil(ts)
@@ -381,6 +411,28 @@ function _connect!(sess::DesignSession)
     on(_ -> _request_evaluation!(sess), dr.spot_radius)
     onany((_...) -> _drive_inputs_changed!(sess), dr.cavity, dr.cavity_point, dr.films, dr.omitted,
           dr.beam_model, dr.profile)
+    # The beams pass through a translucent film, so the checks remove it from the target
+    # and list it with neither role. A part that stops being a film is checked as
+    # hardware again.
+    was_films = Ref(copy(dr.films[]))
+    on(dr.films) do now
+        clear = _check_films(sess, ts.target[])
+        rv, tl = sess.review, sess.talis
+        for n in setdiff(now, was_films[])
+            n in clear || continue
+            set_role!(rv, n, :none)
+            set_talis_role!(tl, n, :none)
+        end
+        names = Set(component_names(ts.target[]))
+        lands = _landing(ts).lands_on
+        for n in setdiff(was_films[], now)
+            n in names && !(n in lands) || continue
+            set_role!(rv, n, :hardware)
+            set_talis_role!(tl, n, :hardware)
+        end
+        was_films[] = copy(now)
+        _assign!(rv.transparent, clear)
+    end
     on(_ -> _drive_inputs_changed!(sess), dr.unconverted_ratio)
     # A part that gets a role needs the drive, so it is no longer in the checks only.
     on(_ -> _assign!(dr.omitted, filter(n -> !_needs_drive(ts, n), dr.omitted[])), ts.parts)
@@ -401,9 +453,22 @@ function _connect!(sess::DesignSession)
         dr.image_request[] === nothing && return
         dr.image[] = _render_image(dr)
         res !== nothing && res.solution === nothing &&
-            (sess.status[] = "No x-ray image: the drive is laser only" * _radiation_note(sess))
+            (sess.status[] = "No x-ray image: drive is laser only" * _radiation_note(sess; prefix = false))
     end
+    # A clearance check that finishes reports its outcome in the status line, which may
+    # still show an older message.
+    on(running -> running || _clearance_finished!(sess), sess.review.running)
     return sess
+end
+
+# Report the outcome of a finished clearance check in the status line: its brief, failure,
+# or cancellation (`ReviewState.status`). A check stopped by a new design leaves the
+# status line unchanged.
+function _clearance_finished!(sess::DesignSession)
+    st = sess.review.status[]
+    any(p -> startswith(st, p), ("Done: ", "Failed: ", "Canceled after")) || return
+    sess.status[] = "Clearance check " * lowercasefirst(st)
+    return
 end
 
 """
@@ -489,7 +554,7 @@ function xray_image!(sess::DesignSession; direction, up = (0.0, 0.0, 1.0), cente
     if _drive_current(sess) && sess.drive.result[] !== nothing
         sess.drive.image[] = _render_image(sess.drive)
         sess.drive.result[].solution === nothing &&
-            (sess.status[] = "No x-ray image: the drive is laser only" * _radiation_note(sess))
+            (sess.status[] = "No x-ray image: drive is laser only" * _radiation_note(sess; prefix = false))
     else
         sess.drive.image[] = nothing
         sess.drive.building[] || build_scenario!(sess)
@@ -509,18 +574,23 @@ function task_status(sess::DesignSession, task::Symbol)
     if task === :drive
         dr = sess.drive
         sess.build_queued[] && return (:busy, dr.status[])
-        dr.building[] && return (:busy, "Computing view factors… " * _seconds(time() - dr.started[]))
+        dr.building[] && return (:busy, "Computing view factors…")
         dr.scenario[] === nothing && return (:todo, isempty(dr.status[]) ? "Not computed" : dr.status[])
         drive_stale(sess) && return (:attention, "Out of date: compute again")
         dr.evaluating[] && return (:busy, "Evaluating…")
-        dr.result[] === nothing && return (:attention, isempty(dr.status[]) ? "No evaluation" : dr.status[])
-        return (:ok, drive_summary(dr.result[]; short = true))
+        # The build status has one sentence per line, and the tree shows the first.
+        dr.result[] === nothing &&
+            return (:attention, isempty(dr.status[]) ? "No evaluation" : String(first(split(dr.status[], '\n'))))
+        brief = drive_summary(dr.result[]; short = true)
+        notes = drive_notes(dr.result[]; observed = observed_name(sess.target), roled = roled_parts(sess.target))
+        isempty(notes) && return (:ok, brief)
+        return (:attention, join([brief; [n.short for n in notes]], "; "))
     elseif task === :optimize
         st = sess.optimize
         st.running[] && return (:busy, optimize_progress(st))
         r = st.result[]
         r === nothing && return (:todo, isempty(st.status[]) ? "Not run" : st.status[])
-        txt = @sprintf("%.3g → %.3g", r.initial_value, r.value)
+        txt = _sig_or_dash(r.initial_value, 3) * " → " * _sig_or_dash(r.value, 3)
         optimize_stale(sess) && return (:attention, "Out of date: " * txt)
         r.applied && return (:ok, txt * ", applied")
         return (:attention, txt * ", not applied")
@@ -529,7 +599,8 @@ function task_status(sess::DesignSession, task::Symbol)
         rv.running[] && return (:busy, "Checking: $(rv.progress[][1]) of " * counted(rv.progress[][2], "beam"))
         rv.report[] === nothing && return (:todo, isempty(rv.status[]) ? "Not run" : rv.status[])
         rows = rv.report[].rows
-        txt = _counts_brief(rows) *
+        # The summary counts components, each with the beams that fail or need review on it.
+        txt = _counts_brief(clearance_findings(rv); noun = "component") *
               (isempty(rows) ? "" : @sprintf("; worst %.3f mm", minimum(x -> x.clearance, rows)))
         rv.report[].canceled && (txt = "Partial: " * txt)
         review_stale(rv, sess.target.target[], active_beams(sess.beams)) &&
@@ -548,25 +619,29 @@ function task_status(sess::DesignSession, task::Symbol)
         return (nf > 0 || r.canceled ? :attention : :ok, txt)
     else
         tl = sess.talis
-        tl.running[] && return (:busy, "Checking… " * _seconds(time() - tl.started[]))
+        tl.running[] && return (:busy, "Checking…")
         tl.report[] === nothing && return (:todo, isempty(tl.status[]) ? "Not run" : tl.status[])
-        txt = _counts_brief(tl.report[].rows)
+        # The summary counts findings. A finding groups the checks that share the same
+        # status, rule, and reason.
+        fs = open_findings(tl)
+        txt = isempty(tl.report[].rows) ? "No checks" : isempty(fs) ? "All pass" : _counts_brief(fs; noun = "finding")
         talis_stale(tl, sess.review, sess.target.target[], active_beams(sess.beams)) &&
             return (:attention, "Out of date: " * txt)
-        bad = any(x -> x.status !== :pass, tl.report[].rows)
-        return (bad ? :attention : :ok, txt)
+        return (isempty(fs) ? :ok : :attention, txt)
     end
 end
 
-# A check's outcome in a few words, for the model tree: "8 fail, 48 review", "All pass".
-function _counts_brief(rows)
+# A check's outcome in a few words, for the model tree. `rows` are the grouped results,
+# each with a `status`, and `noun` is the grouped item: "2 findings fail, 3 to review",
+# "6 components to review", "All components pass".
+function _counts_brief(rows; noun::AbstractString)
     isempty(rows) && return "No checks"
     nf = count(x -> x.status === :fail, rows)
     nr = count(x -> x.status === :review, rows)
     parts = String[]
-    nf > 0 && push!(parts, "$nf fail")
-    nr > 0 && push!(parts, "$nr review")
-    return isempty(parts) ? "All pass" : join(parts, ", ")
+    nf > 0 && push!(parts, counted(nf, noun) * (nf == 1 ? " fails" : " fail"))
+    nr > 0 && push!(parts, (nf > 0 ? string(nr) : counted(nr, noun)) * " to review")
+    return isempty(parts) ? "All $(noun)s pass" : join(parts, ", ")
 end
 
 # An optimization result no longer describes the beam table: its beams left the table

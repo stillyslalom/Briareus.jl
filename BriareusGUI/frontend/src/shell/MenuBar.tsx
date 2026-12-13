@@ -11,10 +11,11 @@ import { useProperty, useSession } from "../session/session";
 import { viewPicture } from "../viewport/picture";
 import { MENU_TITLES, OPEN_FILES, PALETTE_LINE, SAVE_FILES, SAVE_FOLDERS, appMenus, menuShortcut, runShortcut, type MenuActions, type MenuPanel } from "./appMenu";
 import { useOpenFile, useOpenFolder, useSaveFile } from "./files";
-import { CAD_PREP_PANEL, CUT_PANEL, RETUNE_PANEL, TRANSFORM_PANEL, editingText, showFloatingPanel, showResults, type FloatingPanel } from "./layout";
+import { CAD_PREP_PANEL, CUT_PANEL, RETUNE_PANEL, TRANSFORM_PANEL, editingText, requestLayoutReset, showFloatingPanel, showResults, type FloatingPanel } from "./layout";
 import { useOverlays } from "./overlays";
 import { CommandPalette } from "./CommandPalette";
 import { menuEntries, sightEntries, treeEntries, type PaletteEntry } from "./palette";
+import { parsePorts, portListPrompt, portViewEntries } from "../viewport/ports";
 
 const PANELS: Record<MenuPanel, FloatingPanel> = { transform: TRANSFORM_PANEL, retune: RETUNE_PANEL, cadprep: CAD_PREP_PANEL, cut: CUT_PANEL };
 
@@ -32,6 +33,7 @@ function useMenuActions(dock: DockviewApi | null, showPalette: (update: (current
   const openFile = useOpenFile();
   const saveFile = useSaveFile();
   const openFolder = useOpenFolder();
+  const overlays = useOverlays();
   return useMemo<MenuActions>(() => {
     const call = (command: string, ...args: unknown[]) =>
       void (session.client.call as (name: string, ...rest: unknown[]) => Promise<unknown>)(command, ...args).catch(() => undefined);
@@ -64,6 +66,7 @@ function useMenuActions(dock: DockviewApi | null, showPalette: (update: (current
         if (dock !== null) showFloatingPanel(dock, PANELS[panel]);
       },
       help: openHelp,
+      resetLayout: requestLayoutReset,
       docs() {
         void session.client.call("br_docs_url").then((url) => typeof url === "string" && url !== "" && host.openUrl(url));
       },
@@ -91,13 +94,24 @@ function useMenuActions(dock: DockviewApi | null, showPalette: (update: (current
         };
         const look = (id: string) => call("br_look_from_diagnostic", id);
         const lines = (value: unknown) => (Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : []);
-        void Promise.all([client.call("br_palette_rows"), client.call("br_diagnostic_sights")])
-          .then(([rows, sights]) => showPalette((current) => (current === null ? null : [...commands, ...treeEntries(lines(rows), tree), ...sightEntries(lines(sights), look)])))
+        const lookFrom = (name: string) => call("br_look_from_port", name, "");
+        void Promise.all([client.call("br_palette_rows"), client.call("br_diagnostic_sights"), client.call("br_port_list", "diagnostic")])
+          .then(([rows, sights, value]) => {
+            const ports = parsePorts(value);
+            const openList = () => overlays.search(portListPrompt(ports, "Look from port", lookFrom));
+            showPalette((current) => (current === null ? null : [...commands, ...treeEntries(lines(rows), tree), ...sightEntries(lines(sights), look), ...portViewEntries(ports, lookFrom, openList)]));
+          })
+          .catch(() => undefined);
+      },
+      portFrame() {
+        void session.client
+          .call("br_port_list", "all")
+          .then((value) => overlays.search(portListPrompt(parsePorts(value), "Add port frame", (name) => call("br_add_named_port_frame", name))))
           .catch(() => undefined);
       },
     };
     return actions;
-  }, [dock, host, openFile, openFolder, saveFile, session, showPalette]);
+  }, [dock, host, openFile, openFolder, overlays, saveFile, session, showPalette]);
 }
 
 /**
@@ -115,7 +129,7 @@ function useCadPrompt(): void {
       title: "CAD files changed",
       text: prompt,
       acceptText: "Reload changed files",
-      rejectText: "Keep the saved copies",
+      rejectText: "Keep saved copies",
       accept: () => call("br_reload_cad_sources"),
       reject: () => call("br_keep_cad_copies"),
     });

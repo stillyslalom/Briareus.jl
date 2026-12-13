@@ -90,7 +90,8 @@ equal) the keep-out is the TaLIS 3ω clearance rule of `talis_check` for each be
                     minimum = 0.5)
 
 a surrogate checked against `talis_check` in this package (its `:clearance_3w` worst
-values), not against the facility tool. `talis_check` reports
+values), not against the facility tool. The two agree where beam light reaches the
+hardware outside the capture surface, and elsewhere the keep-out is lower. `talis_check` reports
 each hardware part on a separate row, where the keep-out takes the minimum over its parts
 (one keep-out per part gives the rows), and it passes a clearance strictly above
 0.5 mm; on an `leh` component its failure is a review, which a keep-out does not
@@ -132,9 +133,10 @@ while the parts reach past the landing plane, and the cut by the landing plane d
 not move with the beam in the derivatives.
 
 The keep-out departs from `clearance` in two ways, both conservative. Every point of the
-parts upstream of the landing counts, also where opaque surfaces hide it from the beam;
-`clearance` skips points the beam cannot reach, and `talis_check` judges 3ω clearance as
-this keep-out does. The clearance-only far-field wings are not modeled. Pass the keep-out
+parts upstream of the landing counts, also where opaque surfaces hide it from the beam.
+`clearance` skips points that the beam cannot reach, and `talis_check` skips points that
+beam light reaches only through the capture surface. The clearance-only far-field wings
+are not modeled. Pass the keep-out
 as `keepout` to the objectives, by itself or in a tuple with other keep-outs; the
 objectives then add
 `weight × Σᵢ max(0, minimum − cᵢ)²` ([`keepout_penalty`](@ref)).
@@ -570,7 +572,7 @@ part. The margin is the TaLIS 3ω capture rule of [`talis_check`](@ref) (`:captu
 a quantity, with `parts` in the role of the `capture` of `talis_check`. The struck part is
 the first of `parts` (a name or a collection of part or component names) that the nominal
 beam axis meets; its substrate
-edge is its free edges (edges of a single opaque triangle, as `talis_check` takes them).
+edge is its free edges, the edges of a single opaque triangle.
 The margin is the smallest signed distance from that edge to the beam envelope (the
 best-focus contour at `peak_fraction` of the peak, or at `intensity` W/cm², grown by the
 f-cone and `margin`; negative inside it), less the transverse error radius `pointing +
@@ -580,7 +582,10 @@ tolerance `r·tan(tolerance)` (`r` the distance from `pivot`, as in
 `HardwareKeepOut` minimizes over the segments of its parts: exactly, continuous in the
 aim, defocus and spot size of the beams, with the derivatives of the distance at the
 closest point.
-A part without a free edge (a closed surface) gives `Inf`, as `talis_check` passes it.
+The keep-in is `Inf` for a part without a free edge, such as a closed solid. It agrees with
+`talis_check` on open parts whose free edges border the open space. `talis_check` also
+counts the rims where a closed part turns away from the beam, and it excludes edges that
+face another capture part across a gap narrower than its `gap`.
 
 A beam whose axis meets none of `parts` fails the rule (`talis_check` reports `-Inf`). The
 quantity continues the margin there, to keep the penalty of a stray beam finite and its
@@ -666,40 +671,40 @@ end
 
 """
     IncidenceRule(target, parts; peak_fraction = 0.1, intensity = nothing, pointing = 0.05,
-                  target_offset = 0.025, hardware_tolerance = 0.0, focus = 1.0, margin = 0.0,
-                  max_incidence = 70.0, sharpness = 100.0, level = 2, minimum = 0.0)
+                  target_offset = 0.025, hardware_tolerance = 0.0, margin = 0.0,
+                  max_incidence = 70.0, sharpness = 100.0, level = 2, gap = 0.1,
+                  minimum = 0.0)
 
-Incidence limit on the parts struck by beams. [`incidence_angle`](@ref)`(rule, beams)`
-gives the worst-case incidence (degrees) of each beam on the struck part, the first of
-`parts` that the nominal beam axis meets. The quantity is the TaLIS 3ω incidence rule of
-[`talis_check`](@ref) (`:incidence_3w`, at most `max_incidence`). As in `talis_check`, the
-part is cut into `4^level` sub-triangles per mesh triangle, each with its normal, which is
-exact on sphere, cylinder, cone and torus surfaces. The incidence is the largest angle
-between the beam axis and the normal of a sub-triangle that is visible from upstream and
-within reach of the worst-case footprint, plus the f-cone half-angle `atan(1/(2F))`, at
-most 90°. The worst-case footprint is the envelope at `peak_fraction` of the peak, grown
-by the f-cone and `margin` and enlarged by the transverse error radius
-`pointing + target_offset + hardware_tolerance` and `focus/(2F)`. The rule tolerance does
-not enter.
+Incidence limit on the parts that intercept beams. [`incidence_angle`](@ref)`(rule, beams)`
+returns the worst-case axis-ray incidence of each beam on `parts`, which together form the
+capture surface. The quantity is the [`talis_check`](@ref) 3ω incidence rule
+(`:incidence_3w`, at most `max_incidence`). The nominal angle is measured where the beam
+axis first intersects the parts, with the exact normal on sphere, cylinder, cone, and
+torus surfaces. The worst case also covers the transverse error radius
+`pointing + target_offset + hardware_tolerance` about the axis. As in `talis_check`, the
+parts are cut into `4^level` sub-triangles per mesh triangle, each with its normal, and
+the incidence is the largest angle over the nominal point and the sub-triangles within
+the error radius. A sub-triangle counts where beam light reaches it and where it lies
+outside every opening narrower than `gap` (mm), with the `talis_check` tests. The light
+test uses the envelope at `peak_fraction` of the peak, grown by the f-cone and `margin`.
+The rule tolerance and the f-cone half-angle do not enter.
 
-The set of sub-triangles within reach of the footprint changes as a beam moves, so the
-largest angle over it steps. The quantity smooths the step. Each sub-triangle `f` enters
-with its angle less `sharpness × max(0, d_f)` in degrees, where `d_f` (mm) is the
-clearance of the sub-triangle from the footprint. `d_f` is the exact minimum over the
-sub-triangle, found as in [`HardwareKeepOut`](@ref). A sub-triangle thus counts in full
-once the footprint reaches it, and its weight fades over `Δθ/sharpness` mm outside it. The
-incidence is continuous in the aim, defocus and spot size of the beams, and it is never
-below the incidence of `talis_check`, to its resolution. It equals that incidence where no
-sub-triangle outside the footprint lies within `Δθ/sharpness` of it, with `Δθ` the amount
-by which the angle of that sub-triangle exceeds those of the reached sub-triangles. On a
-flat part the incidence is the tilt of the part to the beam plus the half-angle,
-independent of the pointing. `sharpness` (100°/mm) is an engineering default and is not set
-by a facility criterion. The other defaults are those of `talis_check`. A beam whose axis
-meets none of `parts` has no incidence (`-Inf`); [`CaptureKeepIn`](@ref) gives the capture
-rule that such a beam fails.
+The set of sub-triangles within the error radius changes as a beam moves, so the largest
+angle over the set steps. The quantity smooths the step. Each sub-triangle enters with
+its angle less `sharpness × max(0, d)` in degrees, where `d` (mm) is the exact distance
+from the sub-triangle to the error disk, measured normal to the beam axis. A sub-triangle
+thus counts in full once the error disk reaches it, and its weight fades over
+`Δθ/sharpness` mm outside the disk. The incidence is continuous in the beam aims, and it
+is never below the `talis_check` incidence. The two are equal where no sub-triangle
+fades in and where `talis_check` excludes no small steep face (its `incidence_power` and
+`incidence_area` thresholds, which this rule does not apply). On a flat part the
+incidence is the tilt of the part to the beam, independent of the pointing. `sharpness`
+(100°/mm) is an engineering default and is not set by a facility criterion. The other
+defaults are the `talis_check` defaults. The incidence of a beam whose axis misses every
+part is `-Inf`, and such a beam fails the [`CaptureKeepIn`](@ref) capture rule.
 
-As a keep-out ([`keepout_clearance`](@ref), [`keepout_penalty`](@ref)) the quantity of the
-rule is the margin `max_incidence − incidence` in degrees, held at or above `minimum`. The
+As a keep-out ([`keepout_clearance`](@ref), [`keepout_penalty`](@ref)) the rule's quantity
+is the margin `max_incidence − incidence` in degrees, held at or above `minimum`. The
 quantity is a surrogate checked against `talis_check` in this package, not against the
 facility tool.
 """
@@ -707,15 +712,13 @@ struct IncidenceRule <: AbstractKeepOut
     names::Vector{Symbol}
     target::Target
     comps::Set{Int}
-    part_of::Dict{Int,Int}
-    leaves::Vector{Vector{NTuple{3,Vec3}}}       # each part's sub-triangles
-    normals::Vector{Vector{Vec3}}                # and their normals
+    leaves::Vector{NTuple{3,Vec3}}               # sub-triangles of all parts
+    normals::Vector{Vec3}                        # and their normals
+    gap::Float64
     peak_fraction::Union{Nothing,Float64}
     intensity::Union{Nothing,Float64}
     transverse::Float64
-    focus::Float64
     margin::Float64
-    tolerance::_TaLISTol                         # zero: incidence has no tolerance
     max_incidence::Float64
     sharpness::Float64
     minimum::Float64
@@ -723,33 +726,31 @@ end
 
 function IncidenceRule(t::Target, parts; peak_fraction = nothing, intensity = nothing,
                        pointing = 0.05, target_offset = 0.025, hardware_tolerance = 0.0,
-                       focus = 1.0, margin = 0.0, max_incidence = 70.0, sharpness = 100.0,
-                       level::Integer = 2, minimum = 0.0)
+                       margin = 0.0, max_incidence = 70.0, sharpness = 100.0,
+                       level::Integer = 2, gap = 0.1, minimum = 0.0)
     intensity === nothing && peak_fraction === nothing && (peak_fraction = 0.1)
     sharpness > 0 || throw(ArgumentError("sharpness must be > 0"))
+    gap >= 0 || throw(ArgumentError("gap must be ≥ 0"))
     names = _part_names(parts)
-    pieces = [part_pieces(t, n) for n in names]
-    part_of = Dict(ci => j for (j, ps) in enumerate(pieces) for ci in ps)
-    leaves = [NTuple{3,Vec3}[] for _ in pieces]
-    normals = [Vec3[] for _ in pieces]
-    for (j, ps) in enumerate(pieces), ci in ps
+    comps = Set{Int}(ci for n in names for ci in part_pieces(t, n))
+    leaves, normals = NTuple{3,Vec3}[], Vec3[]
+    for ci in sort!(collect(comps))
         t.components[ci].kind === :surface || continue
         g = _talis_samples(t, ci, level)
-        append!(leaves[j], ((a, b, c) for (a, b, c, _) in g.leaves))
-        append!(normals[j], g.normals)
+        append!(leaves, ((a, b, c) for (a, b, c, _) in g.leaves))
+        append!(normals, g.normals)
     end
-    return IncidenceRule(names, t, Set(keys(part_of)), part_of, leaves, normals, peak_fraction,
-                         intensity, pointing + target_offset + hardware_tolerance, focus, margin,
-                         _NO_TOLERANCE, max_incidence, sharpness, minimum)
+    return IncidenceRule(names, t, comps, leaves, normals, Float64(gap), peak_fraction,
+                         intensity, pointing + target_offset + hardware_tolerance, margin,
+                         max_incidence, sharpness, minimum)
 end
 
 """
     incidence_angle(rule, beams) -> Vector
 
-Worst-case incidence (degrees) of each beam on the part of an [`IncidenceRule`](@ref)
-struck by the beam, the f-cone half-angle included; `-Inf` when no part is struck.
-The incidence is continuous in the aim, defocus and spot size of the beams and has their
-number type.
+Return the worst-case axis-ray incidence (degrees) of each beam on the parts of an
+[`IncidenceRule`](@ref). The incidence is `-Inf` when the beam axis misses every part. The
+incidence is continuous in the beam aims and has their number type.
 """
 incidence_angle(k::IncidenceRule, beams::AbstractVector{<:Beam}) = [_incidence_angle(k, b) for b in beams]
 
@@ -757,47 +758,77 @@ keepout_clearance(k::IncidenceRule, beams::AbstractVector{<:Beam}) =
     [k.max_incidence - θ for θ in incidence_angle(k, beams)]
 
 function _incidence_angle(k::IncidenceRule, b::Beam{T}) where {T}
-    ef, ρ, aim = _envelope_frame(k, b)
-    _, hit = _landing_hit(k.target, _axis_envelope(ef, aim), k.comps; miss = Inf)
+    ef, _, aim = _envelope_frame(k, b)
+    env = _axis_envelope(ef, aim)
+    _, hit = _landing_hit(k.target, env, k.comps; miss = Inf)
     hit > 0 || return T(-Inf)
-    j = k.part_of[hit]
-    leaves, normals = k.leaves[j], k.normals[j]
-    t = k.target
-    shift = k.transverse + k.focus * ef.cone
-    L = sqrt(1 + ef.cone^2)
-    far = 4 * (t.scale + norm(aim)) + 1
-    ε = 1e3 * _ray_eps(t)
+    θ0 = _axis_incidence(k.target, b, env, k.comps)
+    θs = [acosd(clamp(abs(dot(n, ef.k)), 0.0, 1.0)) for n in k.normals]
+    cone = cone_directions(_value_beam(b), _CLEARANCE_NCONE)[1]
+    ibest, x = _incidence_search(k, ef, aim, θs, cone, _gap_closure(k.target, k.comps, k.gap),
+                                 ForwardDiff.value(θ0))
+    ibest == 0 && return θ0
+    # A sub-triangle within the error radius counts in full.
+    hypot(dot(x - aim, ef.e1), dot(x - aim, ef.e2)) <= k.transverse && return max(θ0, T(θs[ibest]))
+    # Evaluate the distance from the axis in the number type of the beams where the
+    # smoothing acts.
+    δ = x - b.aim
+    return max(θ0, θs[ibest] - k.sharpness * (hypot(dot(δ, ef.e1), dot(δ, ef.e2)) - k.transverse))
+end
+
+# Returns the axis-ray incidence of beam `b` in degrees, in the number type of the beam.
+# The angle is measured where the beam axis first intersects the components `comps`, and
+# `env` is the beam axis on values. On a sphere, cylinder, cone, or torus surface the
+# normal is exact at the point where the axis intersects that surface, which moves with
+# the aim.
+function _axis_incidence(t::Target, b::Beam{T}, env::BeamEnvelope, comps) where {T}
+    tri, x0 = _capture_hit(t, env, comps)
+    s, n0, kv = t.components[t.tri_comp[tri]].surface, t.tri_normal[tri], env.k
+    x = b.aim + (dot(x0 - b.aim, n0) / dot(kv, n0)) * kv
+    # Each branch calls the method of one surface type, so the call is not dispatched at
+    # run time.
+    c = s isa SphereSurface ? _axis_cosine(s, x, kv) : s isa CylinderSurface ? _axis_cosine(s, x, kv) :
+        s isa ConeSurface ? _axis_cosine(s, x, kv) : s isa TorusSurface ? _axis_cosine(s, x, kv) :
+        T(abs(dot(n0, kv)))
+    # The arccosine has an unbounded derivative at normal incidence.
+    return c < 1 ? acosd(c) : zero(T)
+end
+
+# Returns the cosine of the incidence of a ray along `kv` on the surface `s`, where the
+# ray through `x` intersects the surface.
+_axis_cosine(s, x::SVector{3,T}, kv::Vec3) where {T} =
+    convert(T, abs(dot(last(surface_point(s, _onto_surface(s, x, kv))), kv)))::T
+
+# Returns the index of the sub-triangle with the largest smoothed angle among those that
+# pass the `talis_check` light test (`_talis_face`), and the point of that sub-triangle
+# nearest the beam axis. The index is 0 when no smoothed angle exceeds the axis-ray
+# incidence `θ0`. `gc` is the gap closure of the parts, passed in as an argument so that
+# the search compiles for its type.
+function _incidence_search(k::IncidenceRule, ef::_BeamConeFrame{Float64}, aim::Vec3, θs, cone, gc, θ0)
+    leaves, t = k.leaves, k.target
+    env = BeamEnvelope(Vec3(ef.focus), aim, ef.k, ef.e1, ef.e2, ef.A, ef.B, ef.cone, ef.margin)
+    cx = (; ε = 1e-4, gc, gap = k.gap)
     # Search best first by an upper bound of the smoothed angle of each sub-triangle. The
-    # bound is its angle less sharpness × a lower bound of its clearance from the footprint.
-    θs = [acosd(clamp(abs(dot(n, ef.k)), 0.0, 1.0)) for n in normals]
+    # bound is its angle less sharpness × a lower bound of its distance from the axis beyond
+    # the error radius.
     heap = Tuple{Float64,Int}[]
     for (i, (a, bb, c)) in enumerate(leaves)
         m = (a + bb + c) / 3
         r = max(norm(a - m), norm(bb - m), norm(c - m))
-        lb = _point_bound(ef, m) - L * r - shift
+        lb = hypot(dot(m - aim, ef.e1), dot(m - aim, ef.e2)) - r - k.transverse
         _heap_push!(heap, (-(θs[i] - k.sharpness * max(0.0, lb)), i))
     end
-    best, ibest, cl = -Inf, 0, _TriangleCluster[]
+    best, ibest, xbest = Float64(θ0), 0, aim
     while !isempty(heap)
         nub, i = _heap_pop!(heap)
         -nub <= best && break
         a, bb, c = leaves[i]
-        m = (a + bb + c) / 3
-        visible(t, m - far * ef.k, m - ε * ef.k) || continue
-        cl = _clusters([leaves[i]])
-        found, x, _ = _hardware_closest(cl, k.tolerance, ef, Inf, aim)
-        d = first(_envelope_value_gradient(ef, x, 1)) - shift
-        v = θs[i] - k.sharpness * max(0.0, d)
-        v > best && ((best, ibest) = (v, i))
+        _talis_face(t, (a + bb + c) / 3, normalize(cross(bb - a, c - a)), env, cone, cx) || continue
+        d, x = _line_triangle_distance(aim, ef.e1, ef.e2, a, bb, c)
+        v = θs[i] - k.sharpness * max(0.0, d - k.transverse)
+        v > best && ((best, ibest, xbest) = (v, i, x))
     end
-    ibest == 0 && return T(-Inf)
-    hc = atand(1 / (2b.fnumber))
-    a, bb, c = leaves[ibest]
-    cl = _clusters([leaves[ibest]])
-    # Evaluate the clearance in the number type of the beams where the smoothing acts.
-    d = _envelope_clearance(k, b, ef, ρ, aim, cl, Inf)
-    θ = θs[ibest] - k.sharpness * max(zero(d), d)
-    return min(θ + hc, T(90))
+    return ibest, xbest
 end
 
 # ---------------------------------------------------------------------------------------

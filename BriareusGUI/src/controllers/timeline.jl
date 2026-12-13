@@ -351,7 +351,7 @@ function start_history!(sess::DesignSession)
     end
     tm.queued[] = false
     s = dr.scenario[]
-    s.model === nothing && (tm.status[] = "No drive history: the drive is laser only" * _radiation_note(s.target);
+    s.model === nothing && (tm.status[] = "No drive history: drive is laser only" * _radiation_note(s.target; prefix = false);
                             return sess)
     beams, enabled = sess.beams.beams[], sess.beams.enabled[]
     pp = _history_prepulse(sess)
@@ -1013,7 +1013,7 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
                 legend = [_key(s) for s in series], cursor, empty = "", scale = :log)
     else
         r = tm.retune[]
-        r === nothing && return none("Retune", "No retune yet: Compute ▸ Retune to a reference drive")
+        r === nothing && return none("Retune", "No retune yet: choose Compute ▸ Retune to reference drive")
         # (each beam's share of its column, for tables read per quad)
         rsh = _pulse_shares(r.beams, r.reference_by, r.unit)
         nsh = _pulse_shares(r.beams, r.by, r.unit)

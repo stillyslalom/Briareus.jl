@@ -41,10 +41,10 @@ export foil_material, FOIL_ELEMENTS
 export hohlraum, hohlraum_counts, capsule_counts, foil, HohlraumProfile, frustraum_profile
 export WallWindow, Sombrero, conforming_grid, equal_area_radius
 export SuperGaussianSpot, Beam, port_vector, port_angles, direction, spot_axes, remake, intensity, wavelength,
-       beams_from_table, nif_quads, nif_beams, nif_spot, NIF_QUAD_NAMES, NIF_DIAGNOSTIC_PORTS, NIF_LENS_DISTANCE, nif_port, nif_bundle, nif_bundles, omega_ports, omega_beams, omega_spot
+       beams_from_table, nif_quads, nif_beams, nif_spot, NIF_QUAD_NAMES, NIF_DIAGNOSTIC_PORTS, NIF_PORT_ROLES, NIF_PORT_ALIASES, diagnostic_ports, diagnostic_port, NIF_LENS_DISTANCE, nif_port, nif_bundle, nif_bundles, omega_ports, omega_beams, omega_spot
 export DepositionOperator, Deposition, deposit, CoronaProfile, CoronaOperator, ablation_pressure_proxy, shell_displacement_proxy, raytrace_deposition, raytrace_component_power, laser_flux,
        component_power
-export Enclosure, enclosure, cad_target, cad_roles
+export Enclosure, enclosure, cad_target, cad_roles, entrance_edges
 export view_factors, Float32Matrix, HMatrix, closure_error, enforce_closure!, open_fraction, RadiationModel, RadiationSolution, solve,
        flux_response, energy_balance, radiation_temperature, wall_temperature, to_Wcm2, SIGMA_SB, albedos, conversions,
        montecarlo_incident

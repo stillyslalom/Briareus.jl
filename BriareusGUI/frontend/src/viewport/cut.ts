@@ -6,6 +6,7 @@
 
 import * as THREE from "three";
 import { field, value, type Layer } from "../session/layers";
+import type { MenuItem } from "../shell/overlays";
 import { dot, type Vec3 } from "./camera";
 
 /** The region that the cutaway removes from the cut components (`CutRegion` in `cutaway.jl`). */
@@ -137,6 +138,18 @@ export function segmentDistance(p: readonly [number, number], a: readonly [numbe
 export function rangeBounds(text: string): [string, string] {
   const [low = "", high = ""] = text.split(",").map((part) => part.trim());
   return [low, high];
+}
+
+/**
+ * Return one checked line per component that the cutaway can cut, for the cutaway menu's
+ * submenu. `choices` are the component names, `labels` their labels, and `cut` the names
+ * that are cut. A line's command calls `toggle` with the component name and its new state.
+ */
+export function cutComponentItems(choices: readonly string[], labels: readonly string[], cut: readonly string[], toggle: (name: string, on: boolean) => void): MenuItem[] {
+  return choices.map((name, k) => {
+    const on = cut.includes(name);
+    return { text: labels[k] ?? name, checked: on, run: () => toggle(name, !on) };
+  });
 }
 
 /** A plane offset (mm) as the dialog shows it: at most four decimals, without trailing zeros. */

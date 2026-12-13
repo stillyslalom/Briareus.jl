@@ -84,9 +84,9 @@ only the laser deposition, and `status` gives the cause and the remedy.
 function build_scenario!(sess::DesignSession)
     dr = sess.drive
     beams = sess.beams.beams[]
-    isempty(beams) && (dr.status[] = "No beams: load a preset or import a beam table first"; return sess)
+    problem = drive_problem(sess)
+    isempty(problem) || (dr.status[] = problem; return sess)
     ts = sess.target
-    isempty(ts.parts[]) && (dr.status[] = "The target is empty: insert a part first"; return sess)
     # parts left remeshing, or a target left building, when a window closed: now
     sess.spawn[] || await_target!(ts)
     if !target_ready(ts)
@@ -149,30 +149,56 @@ function build_scenario!(sess::DesignSession)
         dr.enclosure[] = enc
         dr.cavity_index[] = index
         dr.scenario[] = s
-        dr.status[] = @sprintf("Built in %s: %d elements, %s", _seconds(dr.build_seconds[]),
-                               nelements(s.target), counted(length(beams), "beam")) *
-                      (enc === nothing ? "" : @sprintf(" (%d of the target's %d elements in the cavity)",
-                                                       count(enc.kept), nelements(t))) *
-                      (isempty(omit) ? "" : "; " * counted(length(omit), "part") * " excluded from the drive") *
-                      (cavity !== nothing && enc === nothing ?
-                       @sprintf("; computed on the whole target because the cavity point is in the open (%.0f%% of its rays escape)",
-                                100escape) : "") *
-                      (isempty(held) ? "" :
-                       "; " * join(sort!(String.(held)), ", ") * " outside the cavity " *
-                       (length(held) == 1 ? "keeps its elements" : "keep their elements") * " for the laser") *
-                      (moved === nothing || moved.shell === nothing ? "" :
-                       "; the cavity point lies inside $(moved.shell), so the cavity is the space around that part") *
-                      (film === nothing ? "" :
-                       "; $film sealed the point in a pocket (a capsule tent or window modeled as a solid), " *
-                       "so the cavity excludes it as a translucent film (Properties)") *
-                      (enc !== nothing && cavity_sealed(dr) ?
-                       "; the cavity is a sealed pocket: mark the film that closes it (Properties ▸ Translucent film)" : "") *
-                      (enc === nothing || s.model === nothing ? "" : _closure_note(leak, out.value.closed)) *
-                      (s.model === nothing ? "" : _cavities_note(out.value.cavities; enclosure = enc !== nothing)) *
-                      (s.model === nothing ? _radiation_note(s.target) : _facet_note(s.target))
+        # The build status gives one sentence per line, and the Drive pane shows it beside
+        # the results.
+        lines = [@sprintf("Built in %s: %d elements, %s", _seconds(dr.build_seconds[]),
+                          nelements(s.target), counted(length(beams), "beam")) *
+                 (enc === nothing ? "" : @sprintf(" (%d of the target's %d elements in the cavity)",
+                                                  count(enc.kept), nelements(t))) * "."]
+        isempty(omit) || push!(lines, counted(length(omit), "part") * " excluded from the drive.")
+        cavity !== nothing && enc === nothing &&
+            push!(lines, @sprintf("Computed on the whole target, because the cavity point is in the open (%.0f%% of its rays escape).",
+                                  100escape))
+        isempty(held) ||
+            push!(lines, "Outside the cavity, " * _and_list(sort!(String.(held))) *
+                         (length(held) == 1 ? " has" : " have") * " elements for the laser.")
+        moved === nothing || moved.shell === nothing ||
+            push!(lines, "The cavity point lies inside $(moved.shell), so the cavity is the space around that part.")
+        film === nothing ||
+            push!(lines, "A pocket sealed by $film (a capsule tent or window modeled as a solid) enclosed the cavity " *
+                         "point, so the cavity excludes $film as a translucent film (Properties).")
+        enc !== nothing && cavity_sealed(dr) &&
+            push!(lines, "The cavity is a sealed pocket: mark the film that closes it (Properties ▸ Translucent film).")
+        enc === nothing || s.model === nothing || push!(lines, _closure_note(leak, out.value.closed))
+        s.model === nothing || append!(lines, _status_lines(_cavities_note(out.value.cavities; enclosure = enc !== nothing)))
+        append!(lines, _status_lines(s.model === nothing ? _radiation_note(s.target) : _facet_note(s.target); split = false))
+        dr.status[] = join(filter(!isempty, lines), "\n")
         _request_evaluation!(sess)
     end)
     return sess
+end
+
+# Return the lines of the drive's build status for a note that starts with "; ", such as
+# the notes of `_cavities_note` and `_radiation_note`. With `split`, each "; "-separated
+# part becomes a sentence on a separate line. Without it, the whole note is one line. The
+# result is empty for an empty note.
+function _status_lines(note::AbstractString; split::Bool = true)
+    isempty(note) && return String[]
+    parts = split ? Base.split(chopprefix(note, "; "), "; ") : [chopprefix(note, "; ")]
+    return [uppercasefirst(p) * (endswith(p, r"[.!?]") ? "" : ".") for p in parts]
+end
+
+"""
+    drive_problem(sess::DesignSession) -> String
+
+Return the reason why the drive cannot be computed, as status text, or `""` when
+[`build_scenario!`](@ref) can compute it. The drive needs beams and a target with at
+least one part.
+"""
+function drive_problem(sess::DesignSession)
+    isempty(sess.beams.beams[]) && return "No beams: load a preset or import a beam table first"
+    isempty(sess.target.parts[]) && return "The target is empty: insert a part first"
+    return ""
 end
 
 """
@@ -299,7 +325,7 @@ function _cavities_note(cs; enclosure::Bool = false)
     out = isempty(bal) ? "" : "; view factors balanced per cavity: " * join(bal, ", ")
     for c in cs
         c.balanced && continue
-        out *= "; $(c.name) not balanced: " *
+        out *= "; cavity $(c.name) not balanced: " *
                (c.holed ? "a piece of its boundary is excluded from calculations" :
                 @sprintf("%.2g%% of its rays leave it (an opening without an aperture, or an open end)", 100c.leak))
     end
@@ -335,8 +361,9 @@ The starter mesh presets stay far below the limit (16,000 elements at `:fine`), 
 imported CAD workspace can contain 10⁵ elements. Above the limit,
 [`build_scenario!`](@ref) computes only the laser deposition.
 """
-function radiation_size(t::Target)
-    N = nelements(t)
+radiation_size(t::Target) = radiation_size(nelements(t))
+
+function radiation_size(N::Integer)
     bytes = _radiation_bytes(N)
     RADIATION_MAX_ELEMENTS[] > 0 &&
         return (; elements = N, bytes, limit = RADIATION_MAX_ELEMENTS[], feasible = N <= RADIATION_MAX_ELEMENTS[])
@@ -363,20 +390,23 @@ const _HMATRIX_BYTES = 250.0
 _gb(x) = x >= 2^30 ? @sprintf("%.0f GB", x / 2^30) : @sprintf("%.0f MB", x / 2^20)
 
 # Return the reason that a target's drive is laser only and the remedy, or "" when the
-# drive includes x-rays. The note names the components with the most elements.
-function _radiation_note(t::Target)
-    r = radiation_size(t)
-    r.feasible && return ""
-    ps = Briareus.parts(t)                  # fitted pieces count as their part
+# drive includes x-rays. The note names the components with the most elements. The parts
+# in `omit` are in the checks only, and the drive has none of their elements.
+function _radiation_note(t::Target; prefix::Bool = true, omit = ())
+    ps = [p for p in Briareus.parts(t) if !(p in omit)]      # fitted pieces count as their part
     counts = [length(elements(t, p)) for p in ps]
+    r = radiation_size(isempty(omit) ? nelements(t) : sum(counts; init = 0))
+    r.feasible && return ""
     big = sort(eachindex(counts); by = i -> -counts[i])[1:min(3, length(counts))]
     who = join(("$(ps[i]) ($(counts[i]))" for i in big if counts[i] > 0), ", ")
-    return "; laser only: x-ray view factors for $(r.elements) elements would need " *
+    return (prefix ? "; laser only: " : "; ") *
+           "x-ray view factors for $(r.elements) elements would require " *
            "$(_gb(r.bytes)) (limit $(r.limit) elements); most are in $who. " *
-           "Exclude the mounting hardware from calculations (right-click ▸ Include in calculations) " *
-           "or give the CAD parts a larger element size"
+           "Clear Include in laser and x-ray drive for mounting hardware (Properties) " *
+           "or increase the CAD element size"
 end
-_radiation_note(sess::DesignSession) = _radiation_note(sess.target.target[])
+_radiation_note(sess::DesignSession; prefix::Bool = true) =
+    _radiation_note(sess.target.target[]; prefix, omit = _omitted_parts(sess.drive, sess.target.target[]))
 
 """
 The average facet count per flat element above which a component's view factors are
@@ -444,10 +474,14 @@ function _request_evaluation!(sess::DesignSession)
     beams = display_beams(sess.beams)
     ratio = unconverted_ratios(sess)
     cavities = cavity_walls(sess.target)
+    # The check for a shielded observed surface uses the wall components and the cavity
+    # setting.
+    walls = wall_components(sess.target, sess.target.target[])
+    cavity = dr.cavity[]
     g = (dr.eval_generation[] += 1)
     dr.evaluating[] = true
     runner = _runner(sess.spawn, sess.deliver)
-    runner(() -> _evaluate_drive(s, beams, lookup, radius; ratio, foil, cavities), function (out)
+    runner(() -> _evaluate_drive(s, beams, lookup, radius; ratio, foil, cavities, walls, cavity), function (out)
         g == dr.eval_generation[] || return
         dr.evaluating[] = false
         if out.err === nothing
@@ -508,15 +542,23 @@ CAD part is drawn from its file facets. Restoring it repairs its windings and re
 it, which takes tens of seconds for 10⁵ facets. With `spawn`, the meshing runs on worker
 threads with progress in `meshing`, and the target is replaced when it is ready. A
 rejected change sets the target's `error`.
+
+With `checks_only`, the restored parts join the clearance and TaLIS checks without the
+drive ([`set_part_included!`](@ref)). A CAD part is then built from its file facets and
+is not remeshed, which takes about a second for 10⁵ facets.
 """
-function include_components!(sess::DesignSession, names, include::Bool; spawn::Bool = sess.spawn[])
+function include_components!(sess::DesignSession, names, include::Bool; spawn::Bool = sess.spawn[],
+                             checks_only::Bool = false)
     ts = sess.target
     ex, names = _with_excluded(ts, ts.excluded[], names, !include)
-    # A part restored or excluded as a whole is no longer in the checks only.
-    _assign!(sess.drive.omitted, setdiff(sess.drive.omitted[], names))
-    ex == ts.excluded[] && return sess
+    # A part restored or excluded as a whole is no longer in the checks only, unless the
+    # caller restores it to the checks only.
+    omit = include && checks_only ? union(sess.drive.omitted[], names) : setdiff(sess.drive.omitted[], names)
+    _assign!(sess.drive.omitted, Set{Symbol}(omit))
+    facets = _facet_parts(ts.parts[], omit)
+    ex == ts.excluded[] && (facets == ts.facets[] || _try_build!(ts; facets); return sess)
     if !spawn || !include
-        _try_build!(ts; excluded = ex)
+        _try_build!(ts; excluded = ex, facets)
         return sess
     end
     mesh, parts = ts.mesh[], ts.parts[]
@@ -527,8 +569,8 @@ function include_components!(sess::DesignSession, names, include::Bool; spawn::B
     report(msg) = deliver(() -> g == sess.mesh_generation[] && _assign!(sess.meshing, msg))
     job = function ()
         back = [p for p in parts if p.name in names]
-        _mesh_parts(back, mesh, ex, report, label; all = parts)
-        return _split_components(_target_components(mesh, parts; raw = ex), ex)
+        _mesh_parts(back, mesh, ex, report, label; all = parts, facets)
+        return _split_components(_target_components(mesh, parts; raw = ex, facets), ex)
     end
     commit = function (out)
         g == sess.mesh_generation[] || return
@@ -539,8 +581,9 @@ function include_components!(sess::DesignSession, names, include::Bool; spawn::B
             return
         end
         same = ts.mesh[] == mesh && ts.parts[] === parts
-        _try_build!(ts; excluded = ex, prebuilt = same ? out.value : nothing) &&
-            (sess.status[] = "Included $label in calculations" * _radiation_note(sess))
+        _try_build!(ts; excluded = ex, facets, prebuilt = same ? out.value : nothing) &&
+            (sess.status[] = checks_only ? "Included $label in the clearance and TaLIS checks" :
+                             "Included $label in calculations" * _radiation_note(sess))
     end
     _run_job(() -> _deliver_compiled(deliver, commit, _try_job(job)), true)
     return sess
@@ -623,14 +666,17 @@ and TaLIS checks.
 
 - A part in both groups is in the target and has roles in the checks.
 - A part in the checks only stays in the target, and the drive is built without it
-  (`DriveState.omitted`). Beams and x-rays pass through it.
+  (`DriveState.omitted`). Beams and x-rays pass through it. A CAD part in the checks only
+  is built from its file facets and is not remeshed, because the checks use triangles and
+  need no elements.
 - A part in the drive only has no role in either check, so the checks ignore it.
 - A part in neither group is excluded from the target and drawn as a ghost
   ([`include_components!`](@ref)).
 
-A hohlraum part and a part with a role (observed, foil, or wall) need the drive, so they
-cannot be in the checks only. Such a request changes nothing, sets the target's `error`,
-and returns `false`. A part in the checks only returns to the drive when it gets a role.
+A hohlraum part and a part with a role (observed, foil, or wall) cannot be in the checks
+without the drive. Such a request leaves the design unchanged and returns `false`. It
+sets the target's `error` and the session status to a message that lists the parts and
+the remedy. A part in the checks only returns to the drive when a role is assigned to it.
 The checks use surfaces only, so `:checks` leaves an aperture unchanged.
 """
 function set_part_included!(sess::DesignSession, names, which::Symbol, on::Bool)
@@ -643,9 +689,8 @@ function set_part_included!(sess::DesignSession, names, which::Symbol, on::Bool)
             (on ? filter(n -> (ghost(n) || n in dr.omitted[]) && _checkable(ts, n), names) : Symbol[])
     held = filter(n -> _needs_drive(ts, n), alone)
     if !isempty(held)
-        reason = "a hohlraum or a part with a role needs the laser and x-ray drive, so "
-        ts.error[] = length(held) == 1 ? "$(held[1]): $(reason)it cannot be in the checks only" :
-                     reason * "these parts cannot be in the checks only: " * join(held, ", ")
+        ts.error[] = _drive_needed_text(ts, held, which)
+        sess.status[] = ts.error[]
         return false
     end
     omit = copy(dr.omitted[])
@@ -667,8 +712,11 @@ function set_part_included!(sess::DesignSession, names, which::Symbol, on::Bool)
         end
     end
     isempty(exclude) || include_components!(sess, exclude, false)
-    isempty(restore) || include_components!(sess, restore, true)
+    isempty(restore) || include_components!(sess, restore, true; checks_only = which === :checks)
     _assign!(dr.omitted, omit)
+    # A CAD part in the checks only is built from its file facets, and a part that returns
+    # to the drive is remeshed.
+    _facet_parts(ts.parts[], omit) == ts.facets[] || _try_build!(ts; facets = omit)
     foreach(n -> _set_check_roles!(sess, n, true), role)
     foreach(n -> _when_built(() -> _set_check_roles!(sess, n, false), sess, n), unrole)
     label = length(names) > 3 ? counted(length(names), "part") : join(names, ", ")
@@ -676,6 +724,30 @@ function set_part_included!(sess::DesignSession, names, which::Symbol, on::Bool)
                     (which === :drive ? "laser and x-ray drive" : "clearance and TaLIS checks")
     isempty(ts.error[]) || (ts.error[] = "")
     return true
+end
+
+# Return the message for a request that would leave the parts `held` in the clearance
+# and TaLIS checks without the laser and x-ray drive. `which` is the group that the
+# request changes, and the message states the remedy for that group.
+function _drive_needed_text(ts::TargetSetup, held, which::Symbol)
+    hoh = filter(n -> ts.parts[][part_index(ts, n)].kind === :hohlraum, held)
+    roled = setdiff(held, hoh)
+    # The sentence starts with a noun, so a part name never takes a capital letter.
+    subject(ns, kind) = length(ns) == 1 ? "The $kind $(ns[1])" :
+                        length(ns) <= 3 ? "The $(kind)s " * _and_list(String.(ns)) : "$(length(ns)) $(kind)s"
+    one(ns, a, b) = length(ns) == 1 ? a : b
+    rest = " in the clearance and TaLIS checks without the laser and x-ray drive."
+    then(ns) = which === :drive ? "exclude " * one(ns, "it", "them") * " from the checks before the drive" :
+               "include " * one(ns, "it", "them") * " in the drive first"
+    out = String[]
+    if !isempty(roled)
+        push!(out, subject(roled, "part") * one(roled, " has a role, so it cannot be", " have roles, so they cannot be") *
+                   rest * " Set Role to None first, or " * then(roled) * ".")
+    end
+    if !isempty(hoh)
+        push!(out, subject(hoh, "hohlraum part") * " cannot be" * rest * " " * uppercasefirst(then(hoh)) * ".")
+    end
+    return join(out, " ")
 end
 
 # Whether the drive needs part `name`: a hohlraum part, or a part with a role.
@@ -697,7 +769,7 @@ end
 
 """
     import_visrad_workspace!(sess::DesignSession, path; include = o -> o.radiosity || o.laser,
-                             display_only = :far, spawn = sess.spawn[], done = () -> nothing)
+                             checks_only = :far, spawn = sess.spawn[], done = () -> nothing)
         -> sess
 
 Replace the design with the target and beams of a VisRad workspace
@@ -720,19 +792,23 @@ Replace the design with the target and beams of a VisRad workspace
 
 Objects for which `include` is false are imported but excluded from the calculations
 and drawn as ghosts. By default, these are the objects that VisRad excludes from both
-its laser and radiosity calculations. The workspace becomes the template for
+its laser and radiosity calculations. An object that VisRad hides gets the display mode
+`:invisible` ([`set_display!`](@ref)). VisRad's visibility flag affects only the drawing,
+so a hidden object that VisRad includes stays in the calculations, and `status` reports
+how many hidden parts do. The workspace becomes the template for
 [`export_visrad_workspace`](@ref). The drive deposits with the VisRad beam model and the
 workspace parameters (`visrad_profile`), and [`set_beam_model!`](@ref) switches back.
 
-CAD workspaces include the mounting hardware, with parts of 10⁵ facets that reach tens
-of mm from the target. These parts would account for most of the elements, put the
-x-ray view factors out of reach (see [`radiation_size`](@ref)), and take tens of
-seconds to remesh. With `display_only = :far`, the default, a CAD part that reaches
-farther from TCC than twice the farthest aim point among beams that VisRad fires is
-also excluded and drawn from its file facets. `status` lists these parts, and
-[`include_components!`](@ref) or *Include in calculations* restores one, so the laser,
-clearance, and x-ray drive calculations include it. With `display_only = :none`, only
-the VisRad flags apply.
+CAD workspaces include shields and mounting hardware, with parts of 10⁵ facets that
+reach tens of mm from the target. In the drive, these parts would account for most of
+the elements, put the x-ray view factors out of reach (see [`radiation_size`](@ref)),
+and take tens of seconds to remesh. With `checks_only = :far`, the default, a CAD part
+that reaches farther from TCC than twice the farthest aim point among beams that VisRad
+fires is in the clearance and TaLIS checks only ([`set_part_included!`](@ref)). The part
+is built from its file facets, the drive leaves it out, and it still shadows and
+intercepts light in the checks. `status` lists these parts, and *Include in laser and
+x-ray drive* adds one to the drive, which remeshes it. With `checks_only = :none`, every
+part that VisRad includes is in the drive.
 
 Loading a CAD workspace and remeshing its parts takes seconds. With `spawn`, which a
 window sets, the file is loaded and the parts are meshed on worker threads, with
@@ -743,12 +819,14 @@ in `status`. Inline (`spawn = false`), the import completes before returning and
 """
 Base.@nospecializeinfer function import_visrad_workspace!(
         sess::DesignSession, path::AbstractString;
-        @nospecialize(include = o -> o.radiosity || o.laser), display_only::Symbol = :far,
+        @nospecialize(include = o -> o.radiosity || o.laser), checks_only::Symbol = :far,
         spawn::Bool = sess.spawn[], @nospecialize(done = () -> nothing))
     # One compiled copy serves every `include` and `done`, from a window or a script. The
     # body is long, and specializing it on each closure took 0.8 s to compile per caller.
-    display_only in (:far, :none) || throw(ArgumentError("display_only must be :far or :none"))
-    path = abspath(String(path))
+    checks_only in (:far, :none) || throw(ArgumentError("checks_only must be :far or :none"))
+    # A missing file is reported by the path as given, not as joined to the working folder.
+    typed = String(path)
+    path = abspath(typed)
     ts = sess.target
     mesh = ts.mesh[]
     g = (sess.mesh_generation[] += 1)
@@ -757,11 +835,12 @@ Base.@nospecializeinfer function import_visrad_workspace!(
     sess.meshing[] = "Reading $file…"
     report(msg) = spawn && deliver(() -> g == sess.mesh_generation[] && _assign!(sess.meshing, msg))
     job = function ()
+        _file_exists(path) || throw(ArgumentError("VisRad workspace not found: $typed"))
         ws = _visrad_workspace(path)
         supported = [o for o in ws.objects if o.kind in (:mesh, :sphere, :cylinder, :disk, :rectangle, :cylindrical_hohlraum)]
-        isempty(supported) && throw(ArgumentError("$file has no target components Briareus reads"))
+        isempty(supported) && throw(ArgumentError("$file contains no supported target components"))
         any(include, supported) ||
-            throw(ArgumentError("VisRad includes none of the workspace's objects in its calculations"))
+            throw(ArgumentError("No workspace objects are enabled for calculations in VisRad"))
         # Group the objects in one assembly named after the file, with its frame at TCC.
         # An object named capsule is the observed surface, following the VisRad naming.
         asm = _free_identifier(first(splitext(file)), Set{Symbol}(Symbol(o.name) for o in supported), "workspace")
@@ -769,17 +848,20 @@ Base.@nospecializeinfer function import_visrad_workspace!(
                            values = Dict(:albedo => o.albedo, :conversion => o.conversion),
                            observed = o.name == "capsule", frame = asm, assembly = asm)
                   for o in supported]; PartSpec(:assembly; name = asm)]
-        # Exclude the components of objects that VisRad excludes and, by default, CAD
-        # hardware far from the beam aim points.
+        # Exclude the components of objects that VisRad excludes. By default, CAD hardware
+        # far from the beam aim points is in the checks only, on its file facets.
         names = Set{Symbol}(n for o in supported if !include(o) for n in visrad_component_names(o))
-        far = display_only === :far ? _far_objects(filter(include, supported), ws.beams) : String[]
+        far = checks_only === :far ? _far_objects(filter(include, supported), ws.beams) : String[]
         length(far) < count(include, supported) || (far = String[])
-        union!(names, Symbol.(far))
-        _mesh_parts(parts, mesh, names, report, file)
+        facets = _facet_parts(parts, Set{Symbol}(Symbol.(far)))
+        _mesh_parts(parts, mesh, names, report, file; facets)
         report("$file: building the target…")
-        built = _split_components(_target_components(mesh, parts; raw = names),
+        built = _split_components(_target_components(mesh, parts; raw = names, facets),
                                   names)
-        return (; ws, parts, names, far, built, profile = visrad_profile(ws))
+        # The objects that VisRad hides, and how many of them its calculations include.
+        hidden = Set{Symbol}(Symbol(o.name) for o in supported if !o.visible)
+        hidden_in = count(o -> !o.visible && include(o), supported)
+        return (; ws, parts, names, far, facets, built, hidden, hidden_in, profile = visrad_profile(ws))
     end
     commit = function (out)
         g == sess.mesh_generation[] || return
@@ -789,18 +871,24 @@ Base.@nospecializeinfer function import_visrad_workspace!(
             spawn || throw(out.err)
             return
         end
-        (; ws, parts, names, far, built, profile) = out.value
+        (; ws, parts, names, far, facets, built, hidden, hidden_in, profile) = out.value
         # After a target edit during the worker run, build again from the current settings.
         same = ts.mesh[] == mesh
-        if !_try_build!(ts; parts, excluded = names,
+        if !_try_build!(ts; parts, excluded = names, facets,
                         prebuilt = same ? built : nothing)
             sess.status[] = "The workspace target was rejected: $(ts.error[])"
             spawn || throw(ArgumentError(sess.status[]))
             return
         end
         clear_design!(sess)                       # clears the previous design's results
+        # The drive leaves out the far hardware, which stays in the clearance and TaLIS checks.
+        _assign!(sess.drive.omitted, copy(facets))
         # The model tree shows the workspace assembly expanded.
         _assign!(sess.view.expanded, union(sess.view.expanded[], ("assembly:" * String(parts[end].name),)))
+        # A part that VisRad hides is hidden in the 3D view. Hiding affects only the
+        # drawing, so a hidden part that VisRad includes stays in the calculations.
+        hide = Symbol[c.name for t in built if t !== nothing for c in t.components if c.part in hidden]
+        isempty(hide) || set_display!(sess.view, hide, :invisible)
         bs = ws.beams
         # Beams with a VisRad red (1ω) or green (2ω) cone participate with that light, at
         # the workspace fraction of the 3ω power.
@@ -824,9 +912,14 @@ Base.@nospecializeinfer function import_visrad_workspace!(
         obs = observed_name(ts)
         set_cut!(sess.view; components = [n for n in surface_names(ts.target[]) if n !== obs])
         sess.status[] = "Imported $file: " * counted(length(parts) - 1, "object") * ", " * counted(length(bs), "beam") *
+                        (isempty(hidden) ? "" :
+                         "; " * counted(length(hidden), "part") * " hidden (matching VisRad)" *
+                         (hidden_in == 0 ? "" :
+                          ", " * (hidden_in == length(hidden) ? "all" : string(hidden_in)) *
+                          " still included in calculations (choose View ▸ Show all parts to display them)")) *
                         (isempty(far) ? "" :
-                         "; drawn only, far from the target (Include in calculations restores one " *
-                         "for the laser, clearance, and drive): " * join(far, ", ")) *
+                         "; in the clearance and TaLIS checks only, far from target (enable Include in laser " *
+                         "and x-ray drive to add one to the drive): " * join(far, ", ")) *
                         ucnote * _radiation_note(sess)
         done()
     end
@@ -853,12 +946,20 @@ function _set_visrad_ratio!(dr::DriveState, uc, beams)
         P = [beams[i].power for i in on]
         r[j] = hi - lo <= 1e-9 * hi ? hi : sum(v[on] .* P) / sum(P)
         note *= "; $label light on " * counted(length(on), "beam") * " at " *
-                (hi - lo <= 1e-9 * hi ? string(round(r[j]; sigdigits = 4)) :
-                 "$(round(lo; sigdigits = 3)) to $(round(hi; sigdigits = 3)) (the drive uses the power-weighted mean $(round(r[j]; sigdigits = 4)))") *
+                (hi - lo <= 1e-9 * hi ? _ratio_pct(r[j]) :
+                 _ratio_pct(lo) * " to " * _ratio_pct(hi) * " (the drive uses the power-weighted mean " *
+                 _ratio_pct(r[j], 3) * ")") *
                 " of the 3ω power"
     end
     set_unconverted_ratio!(dr, r[1], r[2])
     return note
+end
+
+# A power ratio as a percentage with `n` significant digits and no trailing zeros, such as
+# "5.6%" for 1/18 or "10%" for 0.1.
+function _ratio_pct(x::Real, n::Integer = 2)
+    v = round(100x; sigdigits = n)
+    return (isinteger(v) ? string(Int(v)) : string(v)) * "%"
 end
 
 """
@@ -880,7 +981,7 @@ function visrad_parity(sess::DesignSession)
     (isempty(sess.visrad_source[]) || sess.drive.result[] === nothing) && return nothing
     r = _visrad_comparison(sess)
     if r === nothing || all(isnan, r.visrad)
-        sess.status[] = "No VisRad comparison: the workspace saves no laser deposition for the drive parts" *
+        sess.status[] = "No VisRad comparison: workspace contains no saved laser deposition for the drive parts" *
                         (r === nothing || isempty(r.skipped) ? "" : "; skipped " * join(r.skipped, ", "))
         return nothing
     end
@@ -937,15 +1038,27 @@ end
 Write the design beams (pointing, focus, power, and on/off state) into a copy of the
 source VisRad workspace ([`import_visrad_workspace!`](@ref)) with
 `write_visrad_workspace`. The VisRad target components, frames, spots, and settings are
-unchanged. Disabled beams are written as off.
+unchanged. Disabled beams are written as off. The export never overwrites the source
+workspace, and it throws `ArgumentError` for a `path` to that file.
 """
 function export_visrad_workspace(sess::DesignSession, path::AbstractString)
     src = sess.visrad_source[]
     isempty(src) && throw(ArgumentError("import a VisRad workspace first: the export writes into a copy of it"))
+    _same_file(path, src) &&
+        throw(ArgumentError("choose another file: the export writes a copy and does not overwrite the imported workspace $(basename(src))"))
     bs = [on ? b : remake(b; power = 0.0) for (b, on) in zip(sess.beams.beams[], sess.beams.enabled[])]
     write_visrad_workspace(path, src, bs)
     sess.status[] = "Wrote the beams into a copy of $(basename(src)): $(basename(path))"
     return path
+end
+
+# Return whether paths `a` and `b` refer to the same file. For an existing file, the
+# check uses `samefile`, which also matches another spelling of the path. Otherwise it
+# compares the absolute paths, ignoring case on Windows.
+function _same_file(a::AbstractString, b::AbstractString)
+    isfile(a) && isfile(b) && samefile(a, b) && return true
+    x, y = normpath(abspath(a)), normpath(abspath(b))
+    return Sys.iswindows() ? lowercase(x) == lowercase(y) : x == y
 end
 
 """

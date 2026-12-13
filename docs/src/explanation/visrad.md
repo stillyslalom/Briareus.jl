@@ -19,6 +19,7 @@ codes compute, and [VisRad interchange](@ref) documents every reader and writer.
 |:--|:--|:--|
 | Workspace (`.vrw`) | [`VisRadWorkspace`](@ref) as loaded; then a [`Target`](@ref) and a vector of [`Beam`](@ref)s | Briareus has no workspace object (see below the table). |
 | Target component (object), component tree | [`VisRadObject`](@ref); [`Component`](@ref) | One component per object, except that a cylindrical hohlraum becomes five: the wall, two end caps, and two LEH apertures. `object.folder` holds the tree folder, for selecting parts. |
+| Object visibility (Show/Hide Objects) | `VisRadObject.visible`; the GUI display mode *Hidden* | Hiding changes only the drawing, as in VisRad, so a hidden object that VisRad includes stays in the calculations. |
 | Surface elements, object grid ("Number of mesh pts") | Elements (radiating patch sides) | [`visrad_component`](@ref) meshes primitives on the VisRad grid, or on a Briareus grid with `primitive_h`. One-sided surfaces radiate from the front, and `two_sided` surfaces radiate from both sides. |
 | Albedo, x-ray conversion efficiency | [`Material`](@ref): `albedo`, `conversion` | Constant, tabulated in time, or a model such as [`WallLossAlbedo`](@ref) (Marshak wall loss) or [`Conversion`](@ref). |
 | LEH (elements of albedo 0) | [`aperture`](@ref) | Transparent. The incident flux is the flux that escapes. |
@@ -139,7 +140,8 @@ The beam models also differ in smaller ways:
   0.5 mm widths around its 1% and 10% cones, with no angular allowance. Its cones match
   the Briareus envelope, which is the best-focus contour grown by the f-cone, within
   0.05 mm up to 10 mm from focus. Its incident angle is the angle of the steepest f-cone
-  ray (tilt + 1.38°), as in [`talis_check`](@ref). Where the facility applies the 0.5°
+  ray (tilt + 1.38°). [`talis_check`](@ref) applies the 70° limit to the beam axis and
+  reports a steepest ray above the limit as a review. Where the facility applies the 0.5°
   insertion and assembly tolerance, [`talis_check`](@ref) adds it to the clearances and
   the capture margin.
 - **Laser reflectivity.** VisRad can reflect laser light from a surface, while Briareus
