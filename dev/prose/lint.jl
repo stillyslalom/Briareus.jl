@@ -2,9 +2,9 @@
 # (emphatic "own", doubled-noun idioms like "bit for bit", "alike", "at once", "as one")
 # everywhere, and the docs register (no "we"/"you", no software as the subject of verbs
 # for minds or bodies, discouraged words and constructions as warnings) in READMEs, docs
-# pages, tutorial comments, and src docstrings (src comments get the first set only). Base
-# Julia only, so it runs in a hook without a project environment (`--compile=min`: under a
-# second).
+# pages, tutorial comments, src docstrings, and GUI help topics (src and help-file
+# comments get the first set only). Base Julia only, so it runs in a hook without a
+# project environment (`--compile=min`: under a second).
 # The mind-verb check is a lexicon of inflected forms, a heuristic: it reads no syntax.
 #
 #   julia dev/prose/lint.jl [--fix] [paths...]   report every hit (default: all tracked files);
@@ -96,7 +96,8 @@ const ALLOW = [
     ("reference/notes/facility_visrad.md", "moves the lens towards the target"),  # a quotation
 ]
 const EXTS = (".jl", ".md", ".toml", ".txt", ".csv")
-const REGISTER = r"^(README\.md|BriareusGUI/README\.md|docs/src/.*\.md|docs/literate/.*\.jl|(?:BriareusGUI/)?src/.*\.jl)$"
+const HELP_FILES = ("BriareusGUI/frontend/src/help/topics.ts",)
+const REGISTER = r"^(README\.md|BriareusGUI/README\.md|docs/src/.*\.md|docs/literate/.*\.jl|(?:BriareusGUI/)?src/.*\.jl|BriareusGUI/frontend/src/help/topics\.ts)$"
 
 # --- prose masks: same-length Char vectors, non-prose replaced by spaces ---
 
@@ -122,17 +123,69 @@ function prose(rel::String, lines::Vector{String}, only = nothing)
     out = fill(Char[], length(lines))      # never mutated: masks below are built from collect
     comment = falses(length(lines))
     ext = lowercase(splitext(rel)[2])
+    help = rel in HELP_FILES
     fence = false        # inside ``` in Markdown (or in a docstring / comment block)
     doc = false          # inside a Julia triple-quoted string
+    in_md = false        # inside md(`...`) in GUI help topics
     # the lines asked for and those that can change the state (the hook runs interpreted,
     # where a pass over every line of a long file costs a second)
-    marks = findall(l -> occursin("```", l) || occursin("\"\"\"", l), lines)
+    marks = findall(l -> occursin("```", l) || occursin("\"\"\"", l) ||
+                         (help && occursin('`', l)), lines)
     visit = only === nothing ? eachindex(lines) : sort!(collect(union(only, marks)))
     for i in visit
         l = lines[i]
         cs = only === nothing || i in only ? collect(l) : Char[]
         st = lstrip(l)
-        if ext == ".md" || ext == ".txt"
+        if help
+            if in_md
+                m = match(r"(?<!\\)`\)", l)
+                if m !== nothing
+                    in_md = false
+                    if !isempty(cs)
+                        a = length(l, 1, m.offset) - 1
+                        blank!(cs, a+1:length(cs))
+                        out[i] = mask_inline!(cs)
+                    end
+                elseif !isempty(cs)
+                    out[i] = mask_inline!(cs)
+                end
+            elseif (m = match(r"\bmd\(`", l)) !== nothing
+                after = m.offset + ncodeunits(m.match)
+                close = after <= ncodeunits(l) ? match(r"(?<!\\)`\)", l, after) : nothing
+                if close === nothing
+                    in_md = true
+                    if !isempty(cs)
+                        a = length(l, 1, m.offset) - 1 + length(m.match)
+                        blank!(cs, 1:a)
+                        out[i] = mask_inline!(cs)
+                    end
+                elseif !isempty(cs)
+                    a = length(l, 1, m.offset) - 1 + length(m.match)
+                    b = length(l, 1, close.offset) - 1
+                    blank!(cs, 1:a)
+                    blank!(cs, b+1:length(cs))
+                    out[i] = mask_inline!(cs)
+                end
+            elseif (m = match(r"^\s*tip:\s*\"((?:[^\"\\]|\\.)*)\"", l)) !== nothing
+                if !isempty(cs)
+                    s_off = m.offsets[1]
+                    a = length(l, 1, s_off) - 1
+                    b = a + length(m.captures[1])
+                    blank!(cs, 1:a)
+                    blank!(cs, b+1:length(cs))
+                    out[i] = mask_inline!(cs)
+                end
+            elseif startswith(st, "//")
+                if !isempty(cs)
+                    k = something(findfirst("//", l), 1:2)
+                    blank!(cs, 1:length(l, 1, last(k)))
+                    out[i] = mask_inline!(cs)
+                end
+                comment[i] = true
+            else
+                out[i] = blank!(cs, 1:length(cs))
+            end
+        elseif ext == ".md" || ext == ".txt"
             if startswith(st, "```")
                 fence = !fence
                 out[i] = blank!(cs, 1:length(cs))
@@ -255,8 +308,8 @@ function lint(rel::String, text::String, only = nothing)
             a === nothing || push!(hits, Hit(i, j, :spelling, w, a))
         end
         banned!(hits, i, cs)
-        # comments in src/ are notes for developers; the register is for docs and docstrings
-        (register && !(comment[i] && occursin(r"^(?:BriareusGUI/)?src/", rel))) || continue
+        # comments in src/ and help/topics.ts are notes for developers; the register is for docs, docstrings, and Help text
+        (register && !(comment[i] && (occursin(r"^(?:BriareusGUI/)?src/", rel) || rel in HELP_FILES))) || continue
         ws = words(unquote(cs))
         for (n, (j, w)) in enumerate(ws)
             lw = lowercase(w)
@@ -326,6 +379,8 @@ const DISCOURAGED = [
     (r"(?i),\s+else\b", "\", else\" as a conjunction (write \", or ... otherwise\")"),
     (r"(?i)\bthe (former|latter)\b", "\"the former/latter\" (name the thing)"),
     (r"\([^()]*\p{L}: \p{L}[^()]*\)", "colon inside parentheses (make the aside a sentence)"),
+    (r"(?:^|\s)\([^()=:]*\p{L}; [\p{L}\p{N}][^()=:]* \p{L}[^()=:]*\)",
+     "semicolon inside parentheses (make the aside a sentence)"),
     (r"\(\d+(\.\d+)? ?(s|ms|min)\)", "timing claim (machine specific)"),
     (r"(?i:\bresearch notes\b)|\bROADMAP\b|reference/(notes|research-notes|ROADMAP)",
      "unpublished internal reference (pull findings into published docs or remove)"),
@@ -366,8 +421,8 @@ end
 head_text(root, rel) = something(gitout(root, "show", "HEAD:$rel"), "")
 tracked(root) = split(something(gitout(root, "ls-files"), ""), '\n') .|> String
 
-lintable(rel) = any(e -> endswith(lowercase(rel), e), EXTS) && !endswith(rel, "Manifest.toml") &&
-                rel != "dev/prose/lint.jl"
+lintable(rel) = (any(e -> endswith(lowercase(rel), e), EXTS) || rel in HELP_FILES) &&
+                !endswith(rel, "Manifest.toml") && rel != "dev/prose/lint.jl"
 
 "Hits on lines of `new` that are not lines of `old`."
 function added_hits(rel, old, new)
@@ -521,7 +576,7 @@ function prose_on(rel::String, text::AbstractString, other::AbstractString)
     lines = String.(split(text, '\n'))
     only = [i for (i, l) in enumerate(lines) if strip(l) ∉ seen]
     isempty(only) && return String[]
-    texts = if any(e -> endswith(lowercase(rel), e), COMMENT_EXTS)
+    texts = if !(rel in HELP_FILES) && any(e -> endswith(lowercase(rel), e), COMMENT_EXTS)
         found = [match(r"^\s*(?:#(?!!)|//)(.*)$", lines[i]) for i in only]
         String[strip(m[1]) for m in found if m !== nothing]
     else

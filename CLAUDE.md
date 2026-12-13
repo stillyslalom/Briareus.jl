@@ -165,8 +165,9 @@ plot panes are in `frontend/src/plots/`: a new plot also needs a catalog entry
 Help topics are in `frontend/src/help/topics.ts`. The Tauri window
 (`frontend/src-tauri/`) starts `briareus serve` and shows the page; a bare `briareus`
 serves the built page (`frontend/dist`, or `window_page()`) and opens it in the browser.
-What differs between the browser and the window goes through `frontend/src/host.ts`. GUI
-text joins phrases with commas or semicolons, never with a middle dot. The package loads
+What differs between the browser and the window goes through `frontend/src/host.ts`. Never
+use a middle dot in GUI text; use periods for separate sentences, newlines for multi-line
+tooltips, and commas or semicolons only for short parallel phrases. The package loads
 no graphics package (`test/test_boundary.jl`). `npm run unused` lists presenter commands,
 properties, and row models that no frontend source uses: a new one needs a consumer. Pkg
 writes a `[sources]` entry into

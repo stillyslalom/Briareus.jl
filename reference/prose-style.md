@@ -2,224 +2,163 @@
 
 This guide applies to all user-facing text: `README.md`, `BriareusGUI/README.md`,
 Documenter pages in `docs/src/`, Literate tutorials in `docs/literate/*.jl`, public
-docstrings in `src/`, and GUI Help topics, tooltips, error messages, and labels.
-Sections 2, 3, and 6–10 also apply to internal repository text, including code comments,
-test names, research notes, and commit messages.
+docstrings in `src/`, and GUI Help topics, tooltips, error messages, status lines, and
+labels. Sections 2, 3, and 6–10 also apply to internal repository text (code comments,
+test names, research notes, and commit messages).
 
-Much of the older text in the repository breaks these rules. Follow this guide when
-writing new text, and do not imitate the sentences around an edit.
+Older text in the repository often breaks these rules. Follow this guide when writing new
+text, and do not imitate surrounding sentences.
 
 ## Target voice
 
 Write like a clear, unhurried *Physics of Plasmas* methods section or standard Julia
-package documentation. Aim for direct, readable technical English. Avoid both marketing
-language ("seamless", "comprehensive", "robust", "leverage") and affected, telegraphic
-terseness. Clarity always beats word-count compression.
+package documentation. Aim for direct technical English—avoid both marketing language
+("seamless", "comprehensive", "robust", "leverage") and affected, telegraphic terseness.
+Clarity beats word-count compression.
 
 ## Structure rules (first pass)
 
 ### 1. Paragraph shape and lists
-Keep paragraphs cohesive at 3–5 sentences (roughly 60–110 words). Avoid both walls of
-text and strings of 1–2 sentence micro-paragraphs: group related caveats into one
-paragraph, or use a bullet list when presenting four or more independent items (such as
-limitations, CLI subcommands, or UI features). Keep table cells concise and move
-multi-sentence caveats below the table.
+Keep paragraphs cohesive at 3–5 sentences (roughly 60–110 words). Group related caveats
+into one paragraph rather than strings of 1–2 sentence stubs, or use a bullet list for
+four or more independent items. Keep table cells concise and move multi-sentence caveats
+below the table.
 
-When writing lists:
-- **Keep sibling bullets grammatically parallel.** Do not mix imperatives ("Build…"),
-  passives ("…are integrated"), and declaratives ("Briareus computes…") in the same list.
-- **Avoid repeating the package name** ("Briareus also…") as the subject of consecutive
-  bullets.
-- **Leave a blank line before every bullet or numbered list** (a bare `#` line in
-  Literate `.jl` files), because Julia's `Markdown` parser otherwise treats `- ` as a
-  paragraph continuation.
-- **Skip formulaic counting lead-ins** such as "extends this core in three directions:" or
-  "checks its results against four kinds of reference:". Introduce the list directly, or
-  rely on the heading.
+- **Keep sibling bullets grammatically parallel.** Do not mix imperatives, passives, and
+  declaratives in the same list, and do not repeat the package name as the subject of
+  consecutive bullets.
+- **Leave a blank line before every list** (a bare `#` line in Literate `.jl` files), or
+  Julia's `Markdown` parser merges `- ` into the preceding paragraph.
+- **Skip counting lead-ins** such as "extends this core in three directions:". Introduce
+  the list directly or rely on the heading.
 
 ### 2. One main idea per sentence, with natural cadence
-If a sentence has more than two clauses, a chain of semicolons, or more than one
-parenthetical aside, split it into separate sentences. Avoid tucking caveats, formulas,
-and cross-references into stacked parentheses; promote real caveats to a separate
-sentence. Never put a colon or a multi-part definition inside parentheses ("(`triad_moves`:
-the component names and a matrix ...)"); write it as a separate sentence. Keep
-parentheticals to brief glosses, units, or short example lists.
-Vary sentence length naturally so a paragraph does not turn into a staccato sequence of
-identical short Subject–Verb–Object sentences.
+Split any sentence with more than two clauses, a chain of semicolons, or more than one
+parenthetical aside. Never put a colon, a semicolon, or a multi-part definition inside
+parentheses (`(projected along the beam; 0 mm² on flat faces)`, `(triad_moves: ...)`);
+promote real caveats to separate sentences and restrict parentheticals to brief glosses,
+units, or short example lists. Vary sentence length so paragraphs do not turn into
+staccato Subject–Verb–Object strings.
 
 ### 3. Write complete clauses
 Start sections, paragraphs, and docstrings with complete sentences, not verbless
-fragments. Repeat the verb in parallel clauses rather than gapping it out.
+fragments, and repeat the verb rather than gapping it out.
 
-- **No fragment-plus-colon openings in prose.** Do not open a docstring or paragraph
-  comment with a noun phrase and a colon ("Where the triad is drawn: at the part origin,
-  ..."). Write "Return the frame where the triad is drawn" or "The triad is drawn at the
-  part origin". Short UI labels (`Status: ready`) are exempt.
-- **No dropped nouns after a possessive.** Write "a user frame's name or a part's name",
-  not "a user frame's or a part's name", and "the port's axis", not "its port's".
+- **No fragment-plus-colon openings in prose.** Write "The triad is drawn at the part
+  origin", not "Where the triad is drawn: at the part origin". Short UI labels
+  (`Status: ready`) are exempt.
+- **No dropped nouns after a possessive.** Write "a user frame's name or a part's name"
+  and "the port's axis", not "a user frame's or a part's name" or "its port's".
 - **No gapped verbs.** Write "Parts use `PART_COLORS`, and beam groups use
   `GROUP_COLORS`", not "Parts use `PART_COLORS`, beam groups `GROUP_COLORS`".
-- **No "else" as a conjunction.** Write "the chosen frame if the design has it, or the
-  chamber otherwise", not "the chosen one while the design has it, else the chamber's".
-- **No "for no Y".** Write "`false` when no cavity is present" or "`false` without a
-  cavity", not "`false` for no cavity". The short form treats "no cavity" as a thing and
-  can be misread: "an entry for no color" can mean an entry that names no color or the
-  case in which no color is given.
+- **No `else` as a conjunction, no `for no Y`, and no dangling `since`.** Write "the
+  chosen frame, or the chamber otherwise", "`false` without a cavity", and "Inputs changed
+  since last run"—not "else the chamber's", "`false` for no cavity", or "Inputs changed
+  since".
+- **Use prescriptive validation errors.** Write `"axis must be :x, :y, or :z"` and
+  `"missing pinhole diameter"`, not declarative `"an axis is :x, :y or :z"` or a bare
+  noun fragment `"the pinhole's diameter"`. Write `"different beams from"`, not
+  `"other beams than"`.
 
-### 4. Make the actor clear without using "we" or "you"
-Keep user-facing prose free of first- and second-person pronouns ("we", "us", "our", "you",
-"your"), but do not force instructions into the passive voice. Passive instructions hide
-whether the user or the software performs the step.
+### 4. Make the actor clear without first- or second-person pronouns
+Keep user-facing prose free of "we", "us", "our", "you", and "your", without hiding the
+actor in awkward passives.
 
-- **Code behavior:** use an active verb with the function, type, or tool as subject
+- **Software behavior:** active verb with the function, type, or tool as subject
   ("`solve` computes the gray diffuse radiosity").
-- **User actions, workflows, and traps:** use direct imperatives ("Divide a 1ω NIF
-  detuning by 3 before passing it to `Beam`"; "Re-run `briareus --shortcut` after
-  updating").
-- **Passive voice:** reserve it for cases where the actor is genuinely irrelevant ("View
-  factors are cached per target and port layout").
+- **User actions and traps:** direct imperatives ("Divide a 1ω NIF detuning by 3 before
+  passing it to `Beam`").
+- **Passive voice:** use only when the actor is genuinely irrelevant ("View factors are
+  cached per target and port layout").
 
 ### 5. Keep user docs self-contained and current
-User-facing documentation must be self-contained on the published docs site and GitHub.
-
-- **No pointers to unpublished research notes or internal files.** Do not cite
-  `reference/notes/`, `reference/research-notes.md`, `reference/ROADMAP.md`,
-  `reference/*-design.md`, or quoted internal section headings (such as
-  `(research notes, "...")` or `"To verify with real files at work"`) in user-facing
-  prose. Either pull the relevant findings, justifications, and primary paper citations
-  into the published docs (or developer docs, if contributor-facing), or remove the
-  reference.
-- **Cite primary sources directly.** When documenting a default or calibration, cite the
-  published paper directly or state plainly that the value is an engineering default or a
-  derived model.
-- **No refactor archaeology.** Describe how the package works today. Cut historical
-  leftovers such as "(earlier profile)", "the tabulated profile this law replaced", or
-  "`insert_starter!` still adds...". If a numerical result or claim is cut because it
-  belongs to a superseded implementation, flag the removal in your summary rather than
-  dropping it silently.
-- **No machine-specific timings.** Omit fragile timings like `(1.6 s)`. If runtime
-  matters to a user, state an order of magnitude ("a few seconds on a desktop").
+- **No internal file pointers.** Never cite `reference/notes/`, `reference/research-notes.md`,
+  `reference/ROADMAP.md`, `reference/*-design.md`, or quoted internal headings in
+  user-facing prose. Pull needed findings and primary paper citations into published docs,
+  or state plainly that a value is an engineering default.
+- **No refactor archaeology.** Describe how the package works today; cut leftovers like
+  "(earlier profile)" or "the table this law replaced". Flag any intentionally dropped
+  stale numerical claim in a summary.
+- **No machine-specific timings.** Omit fragile numbers like `(1.6 s)`; state an order of
+  magnitude ("a few seconds on a desktop") when runtime matters.
 
 ## Phrasing rules (second pass)
 
 ### 6. Eliminate `of`-chains and `that of` / `those of`
-Prefer idiomatic noun compounds ("beam axis", "capsule-flux P2", "shortcut script",
-"target BVH", "reference drive"). When a compound is awkward, a normal possessive ("the
-window's screen type", "Qt's `qml` tool") reads far better than chaining `of` phrases.
-Never write `the X of the Y of the Z`, and avoid `that of` / `those of` when repeating or
-compounding the noun is clearer.
+Prefer idiomatic noun compounds ("beam axis", "capsule-flux P2", "target BVH") or a plain
+possessive ("the window's screen type"). Never chain `the X of the Y of the Z`, and
+replace `that of` / `those of` by repeating or compounding the noun.
 
 ### 7. Use standard technical verbs
 - **No mind or body verbs for software.** Software does not ask, say, decide, think, want,
-  care, refuse, believe, or swallow.
+  care, refuse, believe, see, or swallow.
 - **No folksy container verbs for inanimate objects.** Do not make a file, layer, list,
-  table, history, or quantity `hold`, `name`, `keep`, `take`, or `land` ("this file holds
-  the rest", "the layer names the mode", "the history holds its wall flux", "the power
-  lands on the wall"). Use a plain state ("is stored in", "contains", "is deposited on")
-  or make a function the subject of a standard technical verb. Standard academic verbs
-  for figures and tables ("Table 1 shows", "the plot displays") are fine.
-- **No folksy monosyllables or quaint idioms.** Do not over-correct into strained plain
-  words (`takes out`, `gives back`, `hands to`, `leaves dark`, `hits nothing`, `fits
-  nothing`, `follows` for `models`/`tracks`, `steps back to take in`, `turns around`,
-  `puts ... on`, `at once`, `by eye`, `to choose`, `as one edit`, `alike`, `meanwhile`,
-  clipped `alone`).
-- **Use ordinary technical verbs:** *computes, returns, removes, deletes, applies,
-  deposits, stores, tracks, excludes, restores, updates, rejects, immediately,
-  configurable, only*.
+  table, tooltip, diagnostic, or quantity `hold`, `name`, `keep`, `take`, `give`, `get`,
+  or `land` ("this file holds", "the tooltip gives the range", "the power lands on the
+  wall", "faces get no elements"). Use plain states (`is stored in`, `contains`, `shows`,
+  `specifies`, `receives`, `is deposited on`). Standard academic verbs for figures and
+  tables ("Table 1 shows") are fine.
+- **No folksy monosyllables or quaint idioms.** Avoid `takes out`, `gives back`,
+  `hands to`, `leaves dark`, `hits nothing`, `leaves out`, `go up`, `stays` (for
+  `remains`), `follows` (for `models`/`tracks`), `about TCC` (use `centered at TCC`),
+  `at once`, `by eye`, `as one edit`, `alike`, `meanwhile`, and clipped `alone`. Use
+  ordinary technical verbs: *computes, returns, removes, deletes, applies, deposits,
+  stores, tracks, excludes, restores, updates, rejects, increases, remains*.
 
 ### 8. Keep relative clauses natural
-Keep `that` whenever dropping it creates a garden-path clause ("the beams that the
-workspace enables", or simpler, "enabled beams"). Avoid stranding prepositions or
-auxiliaries at the end of a clause ("the instrument a definition is one configuration of",
-"only `irradiance_norm` is", "the frame it is placed in"). Write "the part's parent frame"
-instead. Avoid "what" clauses used as nouns ("What a row of the table is", "what the drag
-does"); name the thing directly ("Row grouping", "the drag's effect").
+Keep `that` whenever dropping it creates a garden-path clause ("choose the object that the
+line of sight crosses"). Avoid stranded prepositions or auxiliaries ("the frame it is
+placed in", "from a surface that does", "Differs from the directory definition in:") and
+nominal `what` clauses ("What a row of the table is" → "Row grouping").
 
 ### 9. Mechanical rules
 - **American spelling** everywhere, including comments and data headers.
 - **Serial (Oxford) commas** in lists of three or more items (`a, b, and c`).
-- **No space before `%`** (`0.5%`, including in formatted output strings).
-- **Banned phrases:**
-  - `"its own"`, `"'s own"`, and every other emphatic `own`, such as `their own`,
-    `my own`, `of its own`, and `on their own`. Drop the word, or write `separate`,
-    `individual`, or `per-part`.
-  - Doubled-noun idioms such as `bit for bit` and `vertex for vertex`. Write `matches`,
-    `is unchanged`, or `at every vertex`.
-  - `alike`, `at once`, and `as one` / `as one edit`. Write `both ... and ...`,
-    `simultaneously`, `together`, or `as a single undoable edit`.
-- **No arrows in running prose:** write `from i to j`. Keep `→` inside math, code, tables,
-  and program output.
+- **No space before `%`** (`0.5%`, including formatted output strings).
+- **Banned phrases:** any emphatic `own` (`its own`, `their own`, `'s own`—drop it or
+  write `separate`, `individual`, or `per-part`); doubled-noun idioms (`bit for bit`,
+  `vertex for vertex`); `alike`, `at once`, and `as one` / `as one edit`.
+- **No arrows in running prose:** write `from i to j`. Keep `→` inside math, code,
+  tables, and program output.
 
 ### 10. One determiner per list
-In lists of three or more items, do not repeat the same article or determiner (`the`,
-`a`/`an`, `its`, `their`, `each`, `this`) on every item ("the wall, the cap, and the LEH";
-"a number, a string, or a short list"). Instead, use one of these forms:
+In lists of three or more items (inline or bulleted), do not repeat `the`, `a`/`an`,
+`its`, `their`, `each`, or `this` on every item ("the wall, the cap, and the LEH" → "the
+wall, cap, and LEH"; "a number, a string, or a short list" → "numbers, strings, or short
+lists"). For pairs, keep both articles when omitting the second sounds clipped ("the
+walls and the capsule") and drop the second for tight units ("the name and value").
 
-- one determiner for the whole list: "the wall, cap, and LEH"
-- plurals: "such as shields, stalks, and diagnostic snouts", or "numbers, strings, or short
-  lists"
-- a grouping noun: "every per-target result: TaLIS checks, clearance counts, and sweep
-  results"
-- bullets, for four or more items
+## GUI copy
 
-The rule also applies to bulleted lists. Stacking items vertically does not remove the
-repetition, so do not start every noun-phrase item with "the":
+GUI text—labels, menus, tooltips, status lines, table notes, and core `ArgumentError` or
+report strings surfaced in the UI—follows the rules above plus five UI-specific rules:
 
-```
-# Return, at the rim point `x` with tangent `t` (dx/dτ):
-# - distance to the envelope
-# - τ-slope of the Sampson part
-# - axial position s and its τ-slope
-```
-
-For pairs, keep both articles when omitting the second sounds clipped or blurs two
-distinct items ("the walls and the capsule", "a handle and an amount", "the angle between
-the beam axis and the line of sight"). Drop the second article only when the pair forms a
-tight unit ("the name and value"). Parallel clauses are not lists; use an article in each
-clause ("A filled dot means on, and a ring means off").
+- **Do not pack multiple facts into one semicolon or colon chain.** Use short separate
+  sentences (periods) in status bars and table notes, newlines (`\n`) in multi-line
+  tooltips and focus panes, and omit facts already shown by adjacent columns or chips (do
+  not append `: TaLIS additional review` when the Status column already shows `review`).
+- **Keep control labels and unit columns bare.** Put explanations in tooltips, not in
+  parentheses on checkbox labels (`Beam clearance`, not
+  `Beam clearance (the clearance check's components, envelope, and errors)`) or unit
+  fields.
+- **Drop stiff definite articles on UI labels, menus, and buttons.** Write
+  `Color target by`, `Show keep-out map`, `Auto-fit range`, and `Export plot data`—not
+  `Color the target by` or `Fit the range to the drawn values`.
+- **Keep Julia API syntax out of strings that reach the GUI.** Core notes and
+  `ArgumentError`s shown in the UI must use domain terms—never raw symbols
+  (`management_1w`, `omega1 = false`), tuple constructors (`(:dimpled, r, half_side)`),
+  internal function names (`(orient_mesh)`), or `"pass it as a keyword"`.
+- **Do not chain `; click to ...` onto existing tooltips.** Place secondary interaction
+  hints on a separate line (`\nClick to sort (display only)`).
 
 ## Before and after
 
-These examples come from actual Briareus docs and show the level of rewriting expected.
-
-### `of`-chains to compounds or natural possessives
-- **Before:** The rendering code of the first frame on the screen type of the window comes
-  from `precompile` signatures.
-- **After:** Precompiled signatures cover the first-frame rendering path for the window's
-  screen type.
-
+### `of`-chains and stacked clauses
 - **Before:** The least fraction of the power of a beam on the foil drops from 95.62% at
   no shift to 63.50% at +2 mm.
 - **After:** The minimum beam power fraction captured by the foil drops from 95.62% at
   zero shift to 63.50% at +2 mm.
 
-- **Before:** Larger ones give back mode 1 for powers of the other quads within about 15%
-  of those of the reference.
-- **After:** Larger weights allow slightly more mode-1 residual while keeping the other
-  quad powers within about 15% of the reference pulse.
-
-### Ambiguous passives to imperatives or explicit subjects
-- **Before:** A NIF detuning quoted at 1ω is divided by 3 before it is passed.
-- **After:** Divide a 1ω NIF detuning by 3 before passing it to `Beam`.
-
-- **Before:** The CBET model assumes uniform LEH plasma and full pairwise overlap; its
-  unsaturated coupling overpredicts transfer, so it is calibrated with `calibrate_cbet`
-  before its magnitudes are trusted.
-- **After:** The CBET model assumes a uniform LEH plasma and full pairwise beam overlap.
-  Its unsaturated coupling overpredicts transfer, so calibrate it with `calibrate_cbet`
-  before relying on quantitative transfer magnitudes.
-
-- **Before:** A cavity is looked for at the target center and at the center of each part
-  that encloses it.
-- **After:** Cavity detection searches from the target center and from the center of each
-  enclosing part.
-
-- **Before:** A shortcut runs a script that names the Qt libraries of the installed app
-  for its splash, so `briareus --shortcut` is run again after an update.
-- **After:** The desktop shortcut launches a script that points to the installed app's Qt
-  libraries for the splash screen. Re-run `briareus --shortcut` after updating BriareusGUI.
-
-### Telegraphic gapping and crammed clauses to complete sentences
 - **Before:** `view_factors` computes occlusion-aware view factors (the exact
   point-to-polygon kernel near the emitter, adaptive toward shared edges; about 0.4 s for
   a 3,000-element hohlraum), and `solve` the gray diffuse radiosity.
@@ -227,101 +166,54 @@ These examples come from actual Briareus docs and show the level of rewriting ex
   kernel near the emitter and adaptive quadrature along shared edges. `solve` then
   computes the gray diffuse radiosity.
 
-- **Before:** A time between two times that fire, where nothing fires, is solved as a
-  zero-power step, in which the wall re-emits what it stored.
-- **After:** Intervals between active pulse segments are solved as zero-power steps during
-  which the wall re-emits stored energy.
-
-### Folksy monosyllables to standard technical verbs
-- **Before:** *Remove* takes out every selected part, assembly, frame and window in one
-  edit.
-- **After:** *Remove* deletes all selected parts, assemblies, frames, and windows as a
-  single undoable edit.
+### Ambiguous passives and folksy verbs
+- **Before:** A NIF detuning quoted at 1ω is divided by 3 before it is passed.
+- **After:** Divide a 1ω NIF detuning by 3 before passing it to `Beam`.
 
 - **Before:** The retune takes the mode 1 out at every time and gives back the drive the
   ceiling took.
 - **After:** Retuning removes the mode-1 asymmetry at every time step and restores the
   drive lost to the power ceiling.
 
-- **Before:** The clearance page also draws the keep-outs of the shot on a sphere about
-  the target chamber center, at a radius to choose.
-- **After:** The Clearance page also maps shot keep-outs onto a sphere centered at target
-  chamber center with a configurable radius.
-
-### Folksy container verbs to plain states
 - **Before:** The coloring layer names the mode that it shows.
 - **After:** The coloring layer's `mode` is the color mode drawn on the body.
 
-- **Before:** A renderer maps the pointer to a handle and an amount; this file holds the
-  rest.
-- **After:** The renderer converts the pointer position to a handle and an amount. The
-  remaining triad logic is in this file.
+### GUI copy and core-to-GUI notes
+- **Before:** CAD mesh, excluding the faces that scatter by their curvature; specular 1ω
+  reflection within 20.0° of an open quad from 67.1 of the 70.4 mm² of lit specular
+  surface in the footprint (projected along the beam; 0 mm² on flat faces), 9.2% of the
+  beam's 1ω light: TaLIS additional review, may not be allowed
+- **After:** CAD mesh (curved scattering faces excluded). Specular 1ω reflection falls
+  within 20° of an open quad from 67.1 of 70.4 mm² projected lit area (0 mm² flat),
+  intercepting 9.2% of beam 1ω power.
 
-### Repeated determiners to one per list
-- **Before:** The reset clears the drive, the clearance counts, and the TaLIS checks.
-- **After:** The reset clears the drive, clearance counts, and TaLIS checks.
-
-- **Before:** A `value` entry holds a number, a string, or a short list.
-- **After:** `value` entries contain numbers, strings, or short lists.
-
-### Lists, lead-ins, and cadence
-- **Before:** Briareus extends this core in three directions: [followed by bullets]
-- **After:** Beyond that core, Briareus adds differentiable optimization, worst-case
-  clearance checks, and time-dependent drive modeling: *(or introduce the bullets directly
-  without counting them).*
+- **Before:** Sphere of 50 mm about TCC: 45.2% open, 30.1% with more than 1 mm of margin;
+  the target shadows keep-outs over 10.0%, leaving 5.0% more open; widest margin 12.3 mm
+  at θ 90°, φ 45°; 48 beams, 2 lines of sight
+- **After:** Sphere (radius 50 mm, centered at TCC): 45.2% open (30.1% with >1 mm margin).
+  Target shadows keep-outs over 10.0% (+5.0% open). Widest margin 12.3 mm at θ 90°,
+  φ 45°. 48 beams, 2 lines of sight.
 
 - **Before:**
-  - **Targets**: Build hohlraums, foils, and windows…
-  - **Radiation**: Briareus computes occluded view factors…
-  - **Analysis**: Legendre and real spherical-harmonic moments are integrated…
-- **After:** *(parallel noun-phrase or verb-phrase bullets throughout)*
-  - **Targets**: Exact curved hohlraums, foils, and windows, plus CAD import from STL or
-    VisRad bundles (orientation, cavity extraction, remeshing, and surface fitting).
-  - **Radiation**: Occluded view factors and gray or multigroup radiosity with Marshak
-    wall loss and re-emission, using Float32 or hierarchical matrices above 10⁴ elements.
-  - **Analysis**: Legendre and real spherical-harmonic moments integrated over each
-    facet's exact solid angle, energy balance, and synthetic x-ray and laser images.
-
-### Unpublished internal references to self-contained prose
-- **Before:** The HYBRID-E designs run a peak cone fraction near 33% (research notes,
-  "Wavelength detuning (NIF)").
-- **After:** HYBRID-E designs typically operate near a 33% peak inner-cone fraction
-  (Kritcher et al., Phys. Rev. E 109, 025204 (2024)).
-
-- **Before:** The research notes record the setup and the items still to confirm on real
-  files ("To verify with real files at work").
-- **After:** Remove the internal pointer, or state the specific unverified format
-  assumptions directly in the documentation table where users encounter them.
+  - `Fit the range to the drawn values`
+  - `Cannot be built: the pinhole's diameter`
+  - `diagnostic "d" does not give center: pass it as a keyword`
+- **After:**
+  - `Auto-fit range`
+  - `Cannot be built: missing pinhole diameter`
+  - `diagnostic "d" does not specify a fixed center point`
 
 ## Two-pass editing procedure
 
-Do not declaudify by swapping individual flagged tokens in place. Rewrite structurally in
-two passes:
+Rewrite structurally rather than patching individual tokens in place:
 
-1. **Pass 1 — Architecture and content:**
-   - Split paragraphs longer than ~110 words, and merge related 1–2 sentence stubs into
-     cohesive 3–5 sentence paragraphs (or a bullet list for 4+ independent items).
-   - Break dense prose lists of functions, flags, or UI controls into parallel bullet
-     lists, subheadings, or tables without formulaic counting lead-ins.
-   - Fix any broken Markdown formatting (such as collapsed list items).
-   - Convert ambiguous passive instructions into imperatives or active sentences with an
-     explicit subject.
-   - Remove pointers to unpublished research notes and internal planning files; where a
-     referenced finding matters to users, pull the finding and its published citation into
-     the docs (or developer docs).
-2. **Pass 2 — Sentences and wording:**
-   - Rewrite each sentence from its meaning rather than patching word by word, varying
-     sentence length for natural cadence.
-   - Replace `of`-chains and `that of` / `those of` with compounds or natural possessives.
-   - Restore gapped verbs and eliminate verbless fragments.
-   - Replace folksy monosyllables and mind verbs with plain technical verbs, and avoid
-     folksy container verbs for inanimate objects.
-   - Use one determiner per list, and restore dropped nouns and verbs.
-   - Unstack parentheticals and semicolon chains.
-3. **Verification:**
-   - Preserve every technical fact, physical distinction (such as flux vs. intensity),
-     numerical value, unit, equation, citation, code block, and `@ref` link. Flag any
-     intentionally dropped stale claim in your summary.
-   - Edit tutorials in `docs/literate/*.jl`, never the generated `docs/src/tutorials/*.md`.
-   - Run `julia --project=. test/docrefs.jl` to verify all `@ref` links and docstrings,
-     and `julia dev/prose/lint.jl <files>` to check mechanical rules.
+1. **Pass 1 — Structure and content:** fix paragraph lengths, parallelize lists, convert
+   ambiguous passives to imperatives or active subjects, remove internal note pointers,
+   and break up overstuffed GUI strings.
+2. **Pass 2 — Sentences and wording:** rewrite sentences from meaning—removing
+   `of`-chains, gapped verbs, folksy verbs, repeated determiners, and colons or semicolons
+   inside parentheses.
+3. **Verification:** preserve every technical fact, physical distinction, numerical value,
+   unit, equation, citation, code block, and `@ref` link (edit tutorials in
+   `docs/literate/*.jl`, never generated `docs/src/tutorials/*.md`). Run
+   `julia --project=. test/docrefs.jl` and `julia dev/prose/lint.jl <files>`.
