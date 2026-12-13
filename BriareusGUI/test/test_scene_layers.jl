@@ -109,6 +109,17 @@
     ncap = count(k -> t.components[k].part === :capsule, t.tri_comp)
     @test length(scene_layer(s, :highlight).triangles.positions) == 3 * ncap &&
           isempty(scene_layer(s, :highlight).hidden)
+    # A closed, smooth capsule has no outline. The hohlraum's outline, which is drawn over
+    # the other parts, is the two edges where the wall meets the caps, and each outline
+    # edge has a triangle of the hohlraum. The entrance holes are pieces of the part, so
+    # their rims lie inside the selection.
+    @test isempty(scene_layer(s, :highlight).outline)
+    select!(sess.view, "part:hohlraum")
+    hl = scene_layer(s, :highlight)
+    zs = Set(round(p[3]; digits = 3) for p in hl.outline.positions)
+    @test !isempty(hl.outline) && length(hl.outline_source) == length(hl.outline.positions) ÷ 2 &&
+          all(k -> t.components[t.tri_comp[k]].part === :hohlraum, hl.outline_source) && length(zs) == 2
+    select!(sess.view, "part:capsule")
     # A hidden part is highlighted faintly, so that it does not cover the drawn parts.
     set_display!(sess.view, :capsule, :invisible)
     hl = scene_layer(s, :highlight)

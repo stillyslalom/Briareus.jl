@@ -698,3 +698,28 @@ holes of radius 1.55 mm at z = ±4.77 mm, and a mount 0.3 mm outside the waist.
   drive leaves the view factors raw and reports both fractions. Of the 2.9%, hardware
   elements facing the backs of their part give 1.3%, and the hohlraum walls give 1.0%
   through the rim chains that do not close.
+- **Rows left raw (2026-12-13).** On a second facility CAD workspace (local data), the
+  drive's cavity at TCC leaked 6.5% before the fit and 0.69% after it, with seven fitted
+  apertures and 5,257 cavity elements, so the drive balanced it. The balancing failed: the
+  cavity rows' raw sums had a median of 0.999, but 20 rows summed to 0 and 853 to less
+  than 0.9. Most rows below 0.9 lay on two small parts in a slot, whose rays leave through
+  gaps to removed structure, and the Sinkhorn factors spread from 6 × 10⁻¹² to 5 × 10¹⁴.
+  `enforce_closure!` now takes `min_closure`, which removes the rows below it from the
+  balancing, repeatedly, since each removal lowers the sums of the rows that see it. The
+  following floors were measured on that cavity:
+
+  | Floor | Raw rows | Raw area | Residual | Scale factors |
+  |---|---|---|---|---|
+  | 0.5 | 146 | 0.17% | 1.8 × 10⁻¹² | 0.70–2.02 |
+  | 0.8 | 856 | 1.0% | 1.8 × 10⁻¹² | 0.69–1.37 |
+  | 0.9 | 1,115 | 2.8% | 1.7 × 10⁻¹² | 0.69–1.18 |
+  | 0.95 | every row | 100% | none | none |
+
+  At 0.95, the removal cascades through the whole cavity. The drive uses 0.8
+  (`CAVITY_MIN_CLOSURE`), which limits the factors to near 1 and the raw area to near the
+  leak fraction, and it leaves a cavity unbalanced when its raw rows cover more than 10% of its
+  area (`CAVITY_MAX_RAW`), as a guard against that cascade. Both values are engineering
+  defaults. The drive builds the raw model, selects the rows with `_closable`, and balances
+  the rest. On the design hohlraum no row falls below 0.8, and the model matches
+  `RadiationModel(t; closed)` exactly. The drive status names the parts of the raw rows,
+  and on the workspace it reports 856 raw rows, most of them on the two slot parts.

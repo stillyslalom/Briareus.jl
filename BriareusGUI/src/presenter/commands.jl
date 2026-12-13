@@ -1059,6 +1059,7 @@ function br_tf_open()
 end
 # Open the transform dialog from the selected frame.
 br_open_transform() = request_popup("transform")
+br_open_cad_prep() = request_popup("cadprep")
 # A user frame made from the transform (`add_frame_from_transform!`), selected.
 function br_tf_create()
     _with_shell() do sh
@@ -2086,7 +2087,7 @@ begin
     @commands br_part_role br_piece_role br_active_foil br_drive_cavity br_export_stl br_export_script br_cavity br_cavity_point br_part_film br_part_include
     @commands br_remove_selected br_docs_url
     @commands br_new_assembly br_move_into_assembly br_ungroup_assembly br_rename_node
-    @commands br_add_frame br_add_port_frame br_add_named_port_frame br_set_triad br_tf_set br_tf_open br_tf_create br_open_transform
+    @commands br_add_frame br_add_port_frame br_add_named_port_frame br_set_triad br_tf_set br_tf_open br_tf_create br_open_transform br_open_cad_prep
     @commands br_sort_beams
     @commands br_load_preset br_set_grouping br_edit_beam br_set_beam_on br_edit_node
     @commands br_import_beams br_export_beams br_import_sst br_import_summary br_export_sst

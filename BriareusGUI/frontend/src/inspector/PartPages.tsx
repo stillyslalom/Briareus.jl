@@ -230,6 +230,24 @@ function DisplayRow({ call, mixed }: { call: Call; mixed?: boolean }) {
   );
 }
 
+/**
+ * The prompt to prepare a CAD target, shown on the target's page and on CAD parts while
+ * no part of a design with CAD mesh parts has a role, as after an import.
+ */
+export function CadPrepPrompt() {
+  const call = useCall();
+  const unprepared = useProperty("cadUnprepared") ?? false;
+  if (!unprepared) return null;
+  return (
+    <Section id="target.cadprep" title="CAD preparation" help="part.cad">
+      <Note text="The CAD parts have no roles yet. Prepare CAD target splits them into pieces, suggests a role for each part, and previews the fitted curved faces." />
+      <Buttons>
+        <Button primary text="Prepare CAD target…" tip="Split pieces, assign roles, and preview curved-face fits" onClick={() => call("br_open_cad_prep")} />
+      </Buttons>
+    </Section>
+  );
+}
+
 /** The CAD file of the selected parts, with the commands that change the file. */
 function CadFile({ file, call }: { file: string; call: Call }) {
   const copy = useProperty("partCopy") ?? false;
@@ -281,6 +299,7 @@ export function PartPage() {
   const count = useProperty("selectionCount") ?? 1;
   const name = useProperty("partName") ?? "";
   const file = useProperty("partFile") ?? "";
+  const unprepared = useProperty("cadUnprepared") ?? false;
   const role = useProperty("partRole") ?? 0;
   const roles = useProperty("roleLabels") ?? [];
   const roleAllowed = useProperty("partRoleAllowed") ?? [];
@@ -311,6 +330,7 @@ export function PartPage() {
     <>
       <Note text={summary} help={kind === "VisRad object" ? "part.visrad" : hohlraum ? "part.hohlraum" : undefined} />
       {one && <TextRow label="Name" value={name} tip="Letters, digits, and _" onCommit={(text) => call("br_edit_part", "name", text)} />}
+      {file !== "" && <CadPrepPrompt />}
       <Section id="part.placement" title="Placement" help="part.placement" actions={<TriadButton />}>
         <PlacedIn what="the part" call={call} />
         <PositionIn label="Position in" call={call} />
@@ -373,6 +393,11 @@ export function PartPage() {
           <p className="note error-text" role="alert">
             {includeError}
           </p>
+        )}
+        {file !== "" && !unprepared && (
+          <Buttons>
+            <Button text="Prepare CAD target…" tip="Split pieces, assign roles, and preview curved-face fits" onClick={() => call("br_open_cad_prep")} />
+          </Buttons>
         )}
       </Section>
       {(sphere || hasFields(fields, "mesh")) && (

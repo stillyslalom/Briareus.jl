@@ -312,6 +312,7 @@ export interface Properties {
   bn_r: string;
   bn_z: string;
   cadPrompt: string;
+  cadUnprepared: boolean;
   canRedo: boolean;
   canUndo: boolean;
   cavityIndex: number;
@@ -744,6 +745,7 @@ export interface Commands {
   br_tf_open: [];
   br_tf_create: [];
   br_open_transform: [];
+  br_open_cad_prep: [];
   br_sort_beams: [key: CommandArg];
   br_load_preset: [name: CommandArg];
   br_set_grouping: [by: CommandArg];

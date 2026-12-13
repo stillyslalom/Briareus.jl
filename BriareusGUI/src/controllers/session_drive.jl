@@ -169,6 +169,8 @@ function build_scenario!(sess::DesignSession)
         enc !== nothing && cavity_sealed(dr) &&
             push!(lines, "The cavity is a sealed pocket: mark the film that closes it (Properties ▸ Translucent film).")
         enc === nothing || s.model === nothing || push!(lines, _closure_note(leak, out.value.closed))
+        s.model === nothing ||
+            append!(lines, _balance_note(s.target, out.value.raw, out.value.unbalanced, index))
         s.model === nothing || append!(lines, _status_lines(_cavities_note(out.value.cavities; enclosure = enc !== nothing)))
         append!(lines, _status_lines(s.model === nothing ? _radiation_note(s.target) : _facet_note(s.target); split = false))
         dr.status[] = join(filter(!isempty, lines), "\n")

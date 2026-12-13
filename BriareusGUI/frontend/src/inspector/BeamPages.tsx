@@ -5,6 +5,7 @@ import { EditBox } from "../panels/EditBox";
 import { useProperty } from "../session/session";
 import { STL_FILES, useOpenFile } from "../shell/files";
 import { Button, Buttons, Choice, ChoiceRow, ErrorText, MIXED, Note, Row, Section, TextRow, indexOptions, useCall, type Call, type Option } from "./controls";
+import { CadPrepPrompt } from "./PartPages";
 
 const RESOLUTIONS: Option[] = [
   { value: "coarse", text: "Coarse: about 0.5% in P2 and P4, under 1 s" },
@@ -38,6 +39,7 @@ export function TargetPage() {
     <>
       <Note text={summary} />
       {parts === 0 && <Note text="The target is empty. Insert a part below, or start from a ready-made target." />}
+      <CadPrepPrompt />
       <Section id="target.mesh" title="Mesh" help="target.mesh">
         <ChoiceRow label="Preset" options={RESOLUTIONS} value={resolution} onPick={(value) => call("br_set_resolution", value)} />
         <TextRow label="Element size" value={h} unit="mm (walls, caps, parts)" tip="Maximum element side length unless overridden per part" onCommit={(text) => call("br_edit_mesh", "h", text)} />

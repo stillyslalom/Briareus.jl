@@ -122,6 +122,7 @@ function Presenter(sess::DesignSession; queue::Channel{Any} = Channel{Any}(Inf))
     _set!(sh, "placementNote", "")
     _set!(sh, "windowNumber", 0)
     _set!(sh, "hasHohlraum", false)
+    _set!(sh, "cadUnprepared", false)
     _set!(sh, "framePort", "")
     _set!(sh, "frameTriad", false)
     _set!(sh, "frameInfo", "")
@@ -496,6 +497,9 @@ function _refresh_target!(sh::Presenter)
     _sync_rows!(sh, :windowModel, rows)
     _set!(sh, "hasHohlraum", any(p -> p.kind === :hohlraum, ts.parts[]))
     _set!(sh, "partCount", length(ts.parts[]))
+    # Whether the design has CAD mesh parts and no part has a role, as after an import.
+    # Properties then shows Prepare CAD target.
+    _set!(sh, "cadUnprepared", !isempty(cad_prep_rows(ts)) && all(p -> part_role(p) === :none, ts.parts[]))
     # where Move into assembly can put the selection: the top level, or an assembly
     _set!(sh, "assemblyChoices", ["Top level"; [String(a.name) for a in assemblies(ts)]])
     names = component_names(ts.target[])

@@ -350,7 +350,9 @@ desktop application. A session file never contains the layout, and View ▸ Rese
 restores the default arrangement without changing the session. Coordinate transform,
 Retune to reference drive, and Cut settings open as floating panels that move, resize,
 and dock like any other pane. Prepare CAD target opens as a tab beside Properties, so
-that it does not cover the 3D view. Help opens in a separate window.
+that it does not cover the 3D view. While a design has CAD mesh parts and none of its
+parts has a role, as after an import, Properties shows a Prepare CAD target button on the
+target's page and on each CAD part. Help opens in a separate window.
 
 The menu bar holds the commands that act on the whole session: File (sessions, new
 targets, imports, and exports), Edit, Insert, Target, Beams, View, Compute, Tools, and
@@ -456,7 +458,10 @@ Each component has a box in its color that shows or hides it. The box fill shows
 display mode: solid for opaque, pale for semi-transparent, an outline for wireframe, and
 empty when hidden. The context menu and Properties ▸ *Display* set the mode to opaque,
 semi-transparent, wireframe, or invisible. A click in the 3D view selects through
-semi-transparent and wireframe components to an opaque component behind them.
+semi-transparent and wireframe components to an opaque component behind them. The 3D
+view draws the outline of the selection over the other parts: the edges that bound it
+and the edges where its surface bends by more than 30°. A small part behind others, such
+as a diagnostic window, therefore remains visible when it is selected.
 *Include in calculations* is a separate setting: a component left out is drawn as a gray
 ghost and removed from the target, which becomes an open enclosure, and beams left out
 are switched off. For a part, Properties ▸ *Role and inclusion* sets the laser and x-ray
@@ -1494,10 +1499,16 @@ tent, is detected and left out, and the Drive page lists the portion of each par
 cavity. When the point lies inside a closed shell, such as a hollow CAD capsule at the
 target chamber center, the cavity is the free space outside the shell.
 
-The cavity view factors are balanced once aperture parts that face into the cavity close
-its entrance holes and under 1% of its rays leak (`CAVITY_MAX_LEAK`). A target whose
-x-ray view factors would not fit in half the memory (`radiation_size`, about 160,000
-elements on 32 GB) gets only the laser deposition, and the status line gives the reason.
+The drive balances the cavity view factors when apertures close its entrance holes and
+under 1% of its rays leak (`CAVITY_MAX_LEAK`). Aperture parts close the holes when they
+face into the cavity. When the aperture parts leave openings, as in a CAD hohlraum
+imported without them, the drive fits apertures to the openings
+([`fit_apertures`](@ref)) and outlines them in orange in the 3D view. Elements that see
+less than 80% of the cavity, such as small parts in a slot whose rays leave through gaps,
+have unbalanced view factors (`CAVITY_MIN_CLOSURE`), and the drive status lists the parts
+that they lie on. A target whose x-ray view factors would not fit in half the memory
+(`radiation_size`, about 160,000 elements on 32 GB) gets only the laser deposition, and
+the status line gives the reason.
 
 Remeshing a CAD part and building the ray-tracing hierarchy for a large target run on
 worker threads. An edit takes effect immediately: the window draws the part from the

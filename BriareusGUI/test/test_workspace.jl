@@ -1230,6 +1230,40 @@ end
     @test Controllers._closure_note(merge(open, (; fraction = NaN)), false) == ""
 end
 
+@testset "raw rows of elements that see little of their cavity (no GL)" begin
+    # The design hohlraum is balanced as before: no row falls below the threshold, and the
+    # drive's model matches RadiationModel's balancing.
+    s = DesignSession(resolution = :coarse)
+    ts = s.target
+    t = ts.target[]
+    closed = Controllers._closure_kw(t, Controllers._closed_cavities(ts))
+    m, raw, ok, why = Controllers._closed_model(t, closed)
+    @test ok && isempty(raw) && why === :none && m.F == RadiationModel(t; closed).F
+    # A plate beyond the upper entrance hole, declared part of the enclosure, sees little
+    # of it. Its rows remain raw, and the other rows close over the rest.
+    @test add_part!(ts, :disk; name = :plate, z = 6.5, r1 = 0.5, inward = true)
+    t = ts.target[]
+    plate = elements(t, :plate)
+    m, raw, ok, why = Controllers._closed_model(t, true)
+    @test ok && why === :none && raw == plate
+    rest = setdiff(1:nelements(t), plate)
+    q = vec(sum(m.F[rest, rest]; dims = 2))
+    @test all(x -> abs(x - 1) < 1e-10 || x == 0, q)
+    note = Controllers._balance_note(t, raw, why, nothing)
+    @test only(note) == "$(length(plate)) elements see less than 80% of the cavity, so their view factors are not " *
+                        "balanced. They lie on plate ($(length(plate)))."
+    # A plate that is larger than a tenth of the enclosure leaves it unbalanced.
+    @test edit_part!(ts, part_index(ts, :plate), :r1, "8")
+    t = ts.target[]
+    m, raw, ok, why = Controllers._closed_model(t, true)
+    @test !ok && isempty(raw) && why === :raw_area && m.F == RadiationModel(t; closed = false).F
+    @test occursin("A cavity is not balanced", only(Controllers._balance_note(t, raw, why, nothing)))
+    # A cavity that its apertures close, but whose balancing fails, is reported as such.
+    leak = (; fraction = 0.005, apertures = true, fitted = 3, fit_leak = NaN)
+    @test Controllers._closure_note(leak, false) ==
+          "Apertures fitted to 3 openings close the cavity, but its view factors are not balanced (0.5% of the rays leak)."
+end
+
 @testset "fitted apertures in a session (no GL)" begin
     # The drive on the cavity of a mock CAD hohlraum fits disks to its two entrance holes.
     # The cavity summary counts them, the 3D view outlines them, and drive fields map

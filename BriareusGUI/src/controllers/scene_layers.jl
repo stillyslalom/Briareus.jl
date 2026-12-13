@@ -86,6 +86,7 @@ const FIELD_COLORMAP = :inferno
 const MARGIN_COLORMAP = :RdBu
 const HIGHLIGHT = scene_color(SELECTION_COLOR, 0.8)
 const HIDDEN_HIGHLIGHT = scene_color(SELECTION_COLOR, 0.2)  # a selected part that is hidden
+const HIGHLIGHT_OUTLINE = scene_color(SELECTION_COLOR, 0.9) # its outline, drawn over other parts
 const GHOST = _rgba(0.6, 0.6, 0.65, 0.18)              # components left out of the calculations
 const SWEEP_GHOST = _rgba(0.9, 0.6, 0.0, 0.35)         # the moved parts at the selected sweep step
 const COMPARE_GHOST = _rgba(0.55, 0.3, 0.75, 0.3)      # the differing parts of a reference design
@@ -227,7 +228,7 @@ are [`SceneTriangles`](@ref), [`SceneSegments`](@ref), [`ScenePoints`](@ref), or
 | `:body` | `opaque`, `translucent` (triangles), `wire` (segments), their source triangles (`opaque_source`, `translucent_source`, `wire_source`), `target`, `components` (names), `component` (per target triangle), `drawn` (for picking) |
 | `:cut` | `region` (a [`CutRegion`](@ref), for picking), `kind`, `axis`, `from`, `toward`, `azimuth`, `width`, `range`, `normal`, `offset`, `components`, `sections` |
 | `:coloring` | `kind`, `mode`, `colors` or `values`, `limits`, `colormap`, `nan_color`, `label`, `colorbar`, `scale`, `log`, `locked`, `adjustable` |
-| `:highlight` | `triangles` (the selected components) and `source` (the target triangle of each, or 0 for a part left out of the calculations) |
+| `:highlight` | `triangles` (the selected components) and `source` (the target triangle of each, or 0 for a part left out of the calculations), `hidden` (hidden selected parts), and `outline` (the selection's boundary and sharp edges) with `outline_source` |
 | `:ghost` | `triangles` (components left out of the calculations) |
 | `:sweep` | `triangles` (the moved parts at the selected sweep step) |
 | `:comparison` | `triangles` (the differing parts of a reference design), `arrows` (the shifts of its beam aims) |
@@ -694,6 +695,7 @@ function _highlight_layer(sess::DesignSession, body)
     pts = ScenePoint[]
     source = Int32[]
     faint = ScenePoint[]
+    edges, edge_source = ScenePoint[], Int32[]
     if !isempty(names) && length(body.drawn) == length(t.tri_area)
         lipped = Set{Symbol}(with_lips(names))        # an entrance hole with its closing lip
         # in the calculations, or left out of them (highlighted on the ghost, drawn whole:
@@ -704,8 +706,10 @@ function _highlight_layer(sess::DesignSession, body)
             isempty(cis) && continue
             hidden = Set(i for i in cis if display_mode(v, shown_component(tt.components[i].name)) === :invisible &&
                                            tt.components[i].kind !== :aperture)
+            tris = Int[]
             for k in eachindex(tt.tri_area)
                 tt.tri_comp[k] in cis || continue
+                push!(tris, k)
                 v0, e1, e2 = tt.tri_v0[k], tt.tri_e1[k], tt.tri_e2[k]
                 if tt.tri_comp[k] in hidden
                     push!(faint, _point(v0), _point(v0 + e1), _point(v0 + e2))
@@ -714,10 +718,51 @@ function _highlight_layer(sess::DesignSession, body)
                     push!(source, tt === t ? k : 0)
                 end
             end
+            _outline!(edges, edge_source, tt, tris, tt === t)
         end
     end
     return (; triangles = SceneTriangles(pts, [HIGHLIGHT]), source,
-            hidden = SceneTriangles(faint, [HIDDEN_HIGHLIGHT]))
+            hidden = SceneTriangles(faint, [HIDDEN_HIGHLIGHT]),
+            outline = SceneSegments(edges, [HIGHLIGHT_OUTLINE]), outline_source = edge_source)
+end
+
+# The angle between the normals of two triangles above which their shared edge belongs
+# to the outline of a selection (`_outline!`).
+const OUTLINE_ANGLE = 30.0
+
+# Add the outline of the triangles `tris` of `tt` to `segs`: the edges that bound the
+# selection, and the edges where the surface bends by more than `OUTLINE_ANGLE`. Edges
+# match by the positions of their ends, rounded to 1e-6 of the target's size, since a
+# triangle's corners `v0 + e1` and `v0 + e2` can differ from its neighbor's in the last
+# bit. A mesh whose triangles do not share vertices therefore has the same outline.
+# `source` receives the target triangle of each edge when `tt` is the target
+# (`intarget`), or 0 for the ghost, as for the highlighted triangles.
+function _outline!(segs, source, tt::Target, tris, intarget::Bool)
+    isempty(tris) && return segs
+    q = 1e-6 * max(tt.scale, 1e-3)
+    grid(p) = (round(Int, p[1] / q), round(Int, p[2] / q), round(Int, p[3] / q))
+    Key = NTuple{2,NTuple{3,Int}}
+    seen = Dict{Key,Tuple{Int,Int,Vec3,Vec3}}()   # edge => (uses, first triangle, ends)
+    sharp = Set{Key}()
+    cosmax = cosd(OUTLINE_ANGLE)
+    normal(k) = normalize(cross(tt.tri_e1[k], tt.tri_e2[k]))
+    for k in tris
+        v0 = tt.tri_v0[k]
+        ps = (v0, v0 + tt.tri_e1[k], v0 + tt.tri_e2[k])
+        for (a, b) in ((ps[1], ps[2]), (ps[2], ps[3]), (ps[3], ps[1]))
+            ga, gb = grid(a), grid(b)
+            key = ga < gb ? (ga, gb) : (gb, ga)
+            n, first, _, _ = get(seen, key, (0, k, a, b))
+            n == 1 && dot(normal(first), normal(k)) < cosmax && push!(sharp, key)
+            seen[key] = (n + 1, first, a, b)
+        end
+    end
+    for (key, (n, k, a, b)) in seen
+        n == 2 && !(key in sharp) && continue
+        push!(segs, _point(a), _point(b))
+        push!(source, intarget ? k : 0)
+    end
+    return segs
 end
 
 # Components left out of the calculations, drawn faint and whole. An invisible one is not

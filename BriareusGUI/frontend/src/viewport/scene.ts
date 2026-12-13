@@ -354,6 +354,18 @@ export class SceneView {
     if (layer.name === "highlight") {
       const triangles = group.getObjectByName("triangles") as THREE.Mesh | undefined;
       if (triangles !== undefined) this.cut.applyTo(triangles.material as THREE.Material);
+      // The selection's outline shows through the parts in front of it, so a small part
+      // behind others remains visible. It is drawn after the other layers, like the
+      // measurements, and the cut removes it with its part.
+      const outline = group.getObjectByName("outline") as THREE.LineSegments | undefined;
+      if (outline !== undefined) {
+        const material = outline.material as THREE.Material;
+        material.depthTest = false;
+        material.depthWrite = false;
+        material.transparent = true;
+        outline.renderOrder = OVERLAY_ORDER - 1;
+        this.cut.applyTo(material);
+      }
       this.flagCut();
     }
     if (layer.name === "cut") {
@@ -474,6 +486,7 @@ export class SceneView {
     flag("body", "translucent", "translucent_source", 3);
     flag("body", "wire", "wire_source", 2);
     flag("highlight", "triangles", "source", 3);
+    flag("highlight", "outline", "outline_source", 2);
   }
 
   /** The cut region as drawn, which is the server's region with the offset of any handle drag in progress. */

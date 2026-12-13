@@ -536,6 +536,8 @@ export const pages: HelpPage[] = [
 
             The view factors are balanced when apertures close the cavity. When the aperture parts leave openings, such as the entrance holes of a CAD hohlraum, the drive fits apertures to them. The 3D view outlines the fitted apertures in orange, and the drive removes the surfaces beyond them. If the fit leaves more than 1% of the rays leaking, the drive does not use it and leaves the view factors unbalanced. In that case, add aperture parts to the openings.
 
+            The drive does not balance the view factors of elements that see less than 80% of the cavity, because balancing their rows would not converge. Such elements are often small parts in a slot or pocket, whose rays leave through gaps. The drive status lists the parts that they lie on.
+
             Thin films drawn as solids, such as a capsule tent or an LEH window, would enclose the point. Select **Translucent film** on those parts.
 
             The clearance and TaLIS checks exclude parts with the **Translucent film** setting, because the beams pass through them. The diagnostic windows of a hohlraum part remain in the checks as hardware.`) },
@@ -867,7 +869,9 @@ export const pages: HelpPage[] = [
 
             Hidden components included in calculations are marked **hidden** in the Model Tree. Type *hidden* in the tree's search box to filter for them. **View ▸ Show all parts** draws every hidden component opaque.
 
-            **Fit** and the standard views frame the drawn parts only. A selected hidden part is highlighted faintly.`) },
+            **Fit** and the standard views frame the drawn parts only. A selected hidden part is highlighted faintly.
+
+            The outline of the selection is drawn over the other parts, so a selected part behind others, such as a diagnostic window, remains visible. The outline contains the edges that bound the selection and the edges where its surface bends by more than 30°.`) },
         { key: "view.image", title: "Maps and images",
           tip: "Wheel zooms, drag zooms to a box, double-click restores",
           text: md(`

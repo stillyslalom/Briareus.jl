@@ -158,4 +158,34 @@ end
     # Equal areas close, and a row of zeros is left as it is.
     G = enforce_closure!([0.0 0.5 0.0; 0.5 0.0 0.0; 0.0 0.0 0.0], [1.0, 1.0, 1.0])
     @test G ≈ [0.0 1.0 0.0; 1.0 0.0 0.0; 0.0 0.0 0.0] rtol = 1e-12
+    # The error lists the elements whose rows do not close.
+    msg = try
+        enforce_closure!(copy(F), [1.0, 2.0])
+        ""
+    catch err
+        sprint(showerror, err)
+    end
+    @test occursin("(elements 1, 2)", msg) && occursin("min_closure", msg)
+end
+
+@testset "enforce_closure! with min_closure" begin
+    # Elements 1 and 2 form a cavity whose rows sum to 0.98 over it. Element 3 sees 0.25
+    # of the enclosure, and element 4 sees 0.9, of which 0.6 is element 3. Element 3
+    # leaves the balancing first, and element 4, at 0.3 without it, leaves next.
+    A = [1.0, 1.0, 2.0, 0.5]
+    G = [0 0.98 0.2 0.15; 0.98 0 0 0; 0.2 0 0 0.3; 0.15 0 0.3 0]   # exchange areas Aᵢ Fᵢⱼ
+    F = G ./ A
+    kept, open = Briareus._closable(F, [1:4], 0.5)
+    @test kept == [[1, 2]] && open == [3, 4]
+    # Rows 1 and 2 close over the cavity with s₁ = s₂ = 1/√0.98, and the entries with the
+    # raw elements scale by those factors only.
+    B = enforce_closure!(copy(F), A; min_closure = 0.5)
+    s = [1, 1, √0.98, √0.98] ./ √0.98
+    @test B ≈ s .* F .* s' rtol = 1e-12
+    @test B[1:2, 1:2] ≈ [0 1; 1 0] rtol = 1e-12
+    # Given as one cavity, the elements give the same result.
+    @test enforce_closure!(copy(F), A; cavities = [1:4], min_closure = 0.5) ≈ B rtol = 1e-12
+    # Rows that all close are unchanged by the threshold.
+    H = [0.0 0.5 0.4; 0.5 0.0 0.45; 0.4 0.45 0.0]
+    @test enforce_closure!(copy(H), ones(3); min_closure = 0.8) == enforce_closure!(copy(H), ones(3))
 end

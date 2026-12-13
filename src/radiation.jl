@@ -41,7 +41,7 @@ _FactorCache() = _FactorCache(ReentrantLock(), Vector{Float64}[], _LUF[],
 const FACTOR_CACHE_SIZE = 2
 
 """
-    RadiationModel(target; F = view_factors(target), closed, kwargs...)
+    RadiationModel(target; F = view_factors(target), closed, min_closure = 0, kwargs...)
 
 Target plus view factors, which is everything needed to solve for x-ray fluxes given
 laser deposition. `kwargs` pass through to `view_factors`. `closed = true`, for elements
@@ -63,7 +63,8 @@ cavity, such as the outer face of a package or free parts in the open, keep thei
 rows apart from the reciprocal scaling of their entries with cavity elements. One
 cavity that contains every element is exactly `closed = true`. The caller declares
 which elements form a cavity, and `open_fraction(target; cavity)` checks the
-declaration by rays.
+declaration by rays. `min_closure` leaves the elements that see little of their cavity
+out of the balancing (`enforce_closure!`).
 
 The model caches LU factorizations of the radiosity matrix `I - diag(α) F` keyed on
 the albedo vector (the two most recently used), so `solve` and `flux_response` with
@@ -121,7 +122,7 @@ Float32 matrix and use a fifth of its memory. They change the capsule moments by
 """
 const HMATRIX_MODEL = Ref(15_000)
 
-function RadiationModel(t::Target; F = nothing, closed = nothing,
+function RadiationModel(t::Target; F = nothing, closed = nothing, min_closure::Real = 0,
                         storage = :auto, solver::Symbol = :auto, kwargs...)
     storage in (:auto, Float64, Float32, :hmatrix) ||
         throw(ArgumentError("storage must be :auto, Float64, Float32 or :hmatrix, got $storage"))
@@ -141,7 +142,7 @@ function RadiationModel(t::Target; F = nothing, closed = nothing,
     elseif closed
         F = copy(F)                 # balanced below; the matrix of the caller stays unchanged
     end
-    closed && enforce_closure!(F, t.elem_area; cavities)
+    closed && enforce_closure!(F, t.elem_area; cavities, min_closure)
     return RadiationModel(t, F; solver)
 end
 
@@ -172,13 +173,24 @@ function _cavities(t::Target, closed)
 end
 
 """
-    enforce_closure!(F, areas; cavities = nothing, tol = 1e-12, maxiter = 1000) -> F
+    enforce_closure!(F, areas; cavities = nothing, min_closure = 0, tol = 1e-12, maxiter = 1000) -> F
 
 Rescale view factors so every row sums to one while keeping reciprocity
 `Aᵢ Fᵢⱼ = Aⱼ Fⱼᵢ`. The exchange matrix `Gᵢⱼ = Aᵢ Fᵢⱼ` becomes `sᵢ Gᵢⱼ sⱼ`, with `s`
 from symmetric (Sinkhorn) balancing. Only valid for closed enclosures. Rows with zero
 view factors are left untouched. When some elements see little of the enclosure, no
-finite scaling closes their rows, and `enforce_closure!` throws an `ArgumentError`.
+finite scaling closes their rows, and `enforce_closure!` throws an `ArgumentError` that
+lists them.
+
+`min_closure` excludes such elements from the balancing. The rows that sum to less than
+`min_closure` over the enclosure remain unbalanced, apart from the reciprocal scaling of
+their entries with balanced elements. Removing an element lowers the sums of
+the elements that see it, so the test repeats until every remaining row reaches
+`min_closure`. A CAD cavity closed by fitted apertures (`fit_apertures`) can contain
+small parts in pockets or slots, whose rays leave through gaps to removed structure, and
+balancing such rows diverges. A threshold well above the closure error of the view
+factors (about 1e-3), such as 0.8, separates these rows from the rest. The default of 0
+balances every row with view factors.
 
 With `cavities` (disjoint vectors of element indices), each cavity is balanced
 separately. The rows of its elements sum to one over its elements, from the Sinkhorn
@@ -189,8 +201,10 @@ may belong to another cavity, or lie outside every cavity and be seen through an
 aperture or a crack. A single cavity of every element gives exactly the whole-matrix
 balancing.
 """
-function enforce_closure!(F::AbstractMatrix, A::AbstractVector; cavities = nothing, tol = 1e-12,
-                          maxiter::Integer = 1000)
+function enforce_closure!(F::AbstractMatrix, A::AbstractVector; cavities = nothing, min_closure::Real = 0,
+                          tol = 1e-12, maxiter::Integer = 1000)
+    min_closure > 0 &&
+        (cavities = first(_closable(F, cavities === nothing ? (eachindex(A),) : cavities, min_closure)))
     cavities === nothing || (length(cavities) == 1 && length(only(cavities)) == length(A)) ||
         return _balance!(F, _closing_scaling(F, _cavity_scaling(F, A, cavities, tol, maxiter), cavities))
     # with G = diag(A) F, (G s)ᵢ = Aᵢ (F s)ᵢ and sᵢ Gᵢⱼ sⱼ / Aᵢ = sᵢ Fᵢⱼ sⱼ, so F is not copied
@@ -213,14 +227,42 @@ end
 # iteration then diverges, slowly to wrong finite factors or to infinite ones.
 function _closing_scaling(F, s::AbstractVector, sets)
     u, q = zeros(length(s)), zeros(length(s))
+    bad = Int[]
     for c in sets
         fill!(u, 0.0)
         u[c] .= s[c]
         mul!(q, F, u)
-        all(i -> q[i] == 0 || abs(s[i] * q[i] - 1) <= 1e-3, c) ||
-            throw(ArgumentError("the view factors cannot be balanced, because some elements see little of the enclosure"))
+        append!(bad, (i for i in c if q[i] != 0 && abs(s[i] * q[i] - 1) > 1e-3))
     end
-    return s
+    isempty(bad) && return s
+    sort!(bad)
+    shown = join(bad[1:min(end, 5)], ", ") * (length(bad) > 5 ? ", and $(length(bad) - 5) more" : "")
+    throw(ArgumentError("the view factors cannot be balanced, because some elements see little of the enclosure " *
+                        "(elements $shown). Pass min_closure (such as 0.8) to leave their rows unbalanced."))
+end
+
+# Returns the cavities `sets` without the elements whose rows sum to less than `floor`
+# over their cavity (`enforce_closure!` with `min_closure`), and the elements removed in
+# ascending order. Removing an element lowers the sums of the elements that see it, so
+# the test repeats on each cavity until no row falls below `floor`.
+function _closable(F, sets, floor::Real)
+    N = size(F, 1)
+    u, q = zeros(N), zeros(N)
+    out, open = Vector{Int}[], Int[]
+    for set in sets
+        c = collect(Int, set)
+        while true
+            fill!(u, 0.0)
+            u[c] .= 1.0
+            mul!(q, F, u)
+            n = length(c)
+            append!(open, (i for i in c if q[i] < floor))
+            filter!(i -> q[i] >= floor, c)
+            length(c) == n && break
+        end
+        push!(out, c)
+    end
+    return out, sort!(open)
 end
 
 # Returns the Sinkhorn scaling of the block of G = diag(A) F for each cavity

@@ -754,7 +754,8 @@ end
 # for the VisRad model (see `set_beam_model!`). `references` (CAD part name => file facets,
 # `_fit_references`) splits those parts into their fitted curved pieces in the drive's
 # target (`_fitted_target`). `foil` is the flux-map backlighter foil (`active_foil`). The
-# result is `(; s, lookup, enc, index, film, escape, closed, leak, cavities)`.
+# result is `(; s, lookup, enc, index, film, escape, closed, leak, raw, unbalanced,
+# cavities)`, with the following fields among others.
 # - `s` and `lookup`: the scenario and its flux-map lookup.
 # - `enc` and `index`: the cavity enclosure and the target element of each drive element,
 #   or `nothing` when the drive elements are the target elements. Both indices are 0 on
@@ -762,6 +763,8 @@ end
 # - `film`: the film found, or `nothing` without a cavity.
 # - `escape`: the escaping fraction at the point.
 # - `closed`: whether the view factors were balanced.
+# - `raw` and `unbalanced`: the elements with unbalanced rows in a balanced cavity, and why
+#   a cavity remains unbalanced (`_closed_model`).
 # - `leak`: the cavity leak (`_cavity_closure`), with the fraction `NaN` without a cavity.
 # - `cavities`: each entry of `cavities` on the drive's target (`_closed_cavities`), or
 #   empty with a cavity point or without a radiation model.
@@ -825,9 +828,55 @@ function _build_scenario(t::Target, beams::Vector{Beam{Float64}}; cavities = _Ca
             cs = NamedTuple[]
         end
     end
-    s = Scenario(t, beams; observe, radiation, viewfactor_kw = (; closed), deposition_kw = (; profile))
-    return (; s, lookup = flux_lookup(s; foil), enc, index, film, escape, closed = closed !== false, leak,
+    model, raw, closed, unbalanced = radiation ? _closed_model(t, closed) : (nothing, Int[], false, :none)
+    s = Scenario(t, beams; observe, radiation, model, deposition_kw = (; profile))
+    return (; s, lookup = flux_lookup(s; foil), enc, index, film, escape, closed, leak, raw, unbalanced,
             cavities = cs, restored, moved, held)
+end
+
+"""
+The smallest share of its cavity that an element's view factors must reach for the
+drive to balance its row (`min_closure` of `Briareus.enforce_closure!`). The rows of
+elements below it remain unbalanced, because balancing them diverges. Such elements are
+often small parts in a pocket of a CAD cavity, whose rays leave through gaps.
+
+The value is an engineering default, well above the closure error of the view factors
+(about 1e-3), and no facility criterion sets it.
+"""
+const CAVITY_MIN_CLOSURE = 0.8
+
+"""
+The largest share of a cavity's area whose rows the drive may leave raw
+([`CAVITY_MIN_CLOSURE`](@ref)) and still balance the cavity. Above it, the drive leaves
+the cavity unbalanced, as the rows that fall below the threshold no longer form a small
+part of it. The value is an engineering default, and no facility criterion sets it.
+"""
+const CAVITY_MAX_RAW = 0.1
+
+# Return the radiation model of `t` with its view factors balanced on the cavities that
+# `closed` declares (the `closed` keyword of `RadiationModel`). The result is
+# `(model, raw, closed, unbalanced)`, with `raw` the elements with unbalanced rows and
+# `closed` whether the drive balanced any cavity. The rows of elements that see less than
+# `CAVITY_MIN_CLOSURE` of their cavity remain raw. A cavity whose raw rows cover more than
+# `CAVITY_MAX_RAW` of its area remains unbalanced, and `unbalanced` is then `:raw_area`.
+# When the balancing fails, every cavity remains unbalanced, and `unbalanced` is
+# `:diverged`. Otherwise it is `:none`.
+function _closed_model(t::Target, closed)
+    m = RadiationModel(t; closed = false)
+    closed === false && return m, Int[], false, :none
+    sets = Briareus.GUIAPI.cavity_sets(t, closed)
+    kept, _ = Briareus.GUIAPI.closable_cavities(m.F, sets, CAVITY_MIN_CLOSURE)
+    A = t.elem_area
+    ok = [sum(A[k]; init = 0.0) >= (1 - CAVITY_MAX_RAW) * sum(A[c]) for (c, k) in zip(sets, kept)]
+    any(ok) || return m, Int[], false, :raw_area
+    raw = sort!(reduce(vcat, (setdiff(c, k) for (c, k, o) in zip(sets, kept, ok) if o); init = Int[]))
+    try
+        enforce_closure!(m.F, A; cavities = kept[ok])
+    catch err
+        err isa ArgumentError || rethrow()
+        return m, Int[], false, :diverged      # the balancing throws before it changes F
+    end
+    return m, raw, true, all(ok) ? :none : :raw_area
 end
 
 # Return the parts of `t` that a beam is aimed at, without the `films`. The aim is tested
@@ -914,15 +963,17 @@ function _cavity_closure(t::Target, inside::AbstractVector{<:Integer}; fitted::I
 end
 
 # Return the drive status line on the cavity's closure: balanced, or how much leaks and
-# why. The line is empty without a leak fraction.
+# why. `closed` is whether the drive balanced the view factors, which can fail on a
+# cavity that its apertures close (`_closed_model`, `_balance_note`). The line is empty
+# without a leak fraction.
 function _closure_note(leak, closed::Bool)
     isnan(leak.fraction) && return ""
     pct = @sprintf("%.2g%%", 100leak.fraction)
-    if closed
+    if closed || leak.apertures && leak.fraction <= CAVITY_MAX_LEAK
+        how = closed ? "and its view factors are balanced" : "but its view factors are not balanced"
         leak.fitted > 0 &&
-            return "Apertures fitted to $(counted(leak.fitted, "opening")) close the cavity, and its view factors " *
-                   "are balanced ($pct of the rays leak)."
-        return "The cavity is closed by its apertures, and its view factors are balanced ($pct of the rays leak)."
+            return "Apertures fitted to $(counted(leak.fitted, "opening")) close the cavity, $how ($pct of the rays leak)."
+        return "The cavity is closed by its apertures, $how ($pct of the rays leak)."
     end
     fit = isnan(leak.fit_leak) ? "" :
           @sprintf(" With apertures fitted to its openings, %.2g%% of its rays leak.", 100leak.fit_leak)
@@ -931,6 +982,35 @@ function _closure_note(leak, closed::Bool)
     return "The cavity is open, and $pct of its rays leak past its apertures (above " *
            @sprintf("%.2g%%", 100CAVITY_MAX_LEAK) * "), so its view factors are not balanced.$fit An opening has no " *
            "aperture, or an aperture faces out of the cavity (Properties ▸ Flip radiating side)."
+end
+
+# Return the drive status lines on the rows that the balancing left raw (`_closed_model`):
+# the elements that see less than `CAVITY_MIN_CLOSURE` of their cavity and the parts that
+# they lie on, or why a cavity remains unbalanced. `t` is the drive's target, and `index`
+# is the target element of each drive element (0 on a fitted aperture), or `nothing`.
+function _balance_note(t::Target, raw, unbalanced::Symbol, index)
+    lines = String[]
+    pct = @sprintf("%.0f%%", 100CAVITY_MIN_CLOSURE)
+    unbalanced === :diverged &&
+        push!(lines, "The view factors are not balanced, because the balancing does not converge.")
+    unbalanced === :raw_area &&
+        push!(lines, "A cavity is not balanced, because its elements that see less than $pct of it cover more than " *
+                     @sprintf("%.0f%%", 100CAVITY_MAX_RAW) * " of its area.")
+    isempty(raw) && return lines
+    fitted = index === nothing ? 0 : count(e -> index[e] == 0, raw)
+    counts = Dict{Symbol,Int}()
+    for e in raw
+        index !== nothing && index[e] == 0 && continue
+        p = t.components[t.elem_comp[e]].part
+        counts[p] = get(counts, p, 0) + 1
+    end
+    parts = sort!(collect(counts); by = p -> (-p[2], String(p[1])))
+    names = ["$(p[1]) ($(p[2]))" for p in parts[1:min(end, 4)]]
+    length(parts) > 4 && push!(names, counted(length(parts) - 4, "other part"))
+    fitted > 0 && push!(names, "fitted apertures ($fitted)")
+    push!(lines, "$(counted(length(raw), "element")) see less than $pct of the cavity, so their view factors are not " *
+                 "balanced. They lie on " * _and_list(names) * ".")
+    return lines
 end
 
 # ---------------------------------------------------------------- flux map
