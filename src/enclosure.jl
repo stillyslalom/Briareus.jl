@@ -702,7 +702,8 @@ Base.show(io::IO, enc::Enclosure) =
 """
     cad_target(parts; orient = true, toward = (0, 0, 0), inside = nothing,
                remesh = nothing, coarsen = nothing, fit = remesh !== nothing, material = gold(),
-               two_sided = false, visibility = :sampled, closed = false, enclosure_kw = (;)) -> Target
+               two_sided = false, visibility = :sampled, closed = false, apertures = false,
+               enclosure_kw = (;)) -> Target
 
 A radiation-ready target from CAD meshes in one call. It does what the
 [Radiation in an imported CAD hohlraum](@ref) tutorial does by hand, and what
@@ -758,6 +759,15 @@ drive within 0.06%, against up to 0.16% raw, and moves its a₂/a₀ by under 0.
 toward the reference at 0.5 mm. The default is `false`, with raw view factors, since a cavity selected from
 CAD is open wherever no aperture was given.
 
+`apertures = true` closes the cavity around `inside` with apertures from
+[`fit_apertures`](@ref), named `opening_1`, `opening_2`, and so on. The entrance holes
+receive disks at the outer ends of their bores, and a waist gap receives a band across
+its outer edge. The elements beyond the apertures, such as mounting structure seen
+through an entrance hole, are removed. The `fit_apertures` contact tests use every part
+as oriented before the selection, so an edge where a kept face meets a removed face of
+another part receives no aperture. Pass `apertures = true, closed = true` to build a
+balanced cavity directly from the CAD parts. `apertures = true` requires `inside`.
+
 `material`, `two_sided`, `remesh` and `coarsen` take one value for every CAD part, a
 function of the part name (a `Symbol`), or a dictionary keyed by name (`Symbol` or
 `String`). The facets of a part missing from a `remesh` or `coarsen` dictionary are kept. A
@@ -768,7 +778,8 @@ drops comes from `enclosure` on the target built without `inside`.
 """
 function cad_target(parts; orient::Bool = true, toward = (0.0, 0.0, 0.0), inside = nothing,
                     remesh = nothing, coarsen = nothing, fit = nothing, material = gold(),
-                    two_sided = false, visibility = :sampled, closed::Bool = false, enclosure_kw = (;))
+                    two_sided = false, visibility = :sampled, closed::Bool = false, apertures::Bool = false,
+                    enclosure_kw = (;))
     _check_coarsen_remesh(coarsen, remesh)
     fit isa Union{Nothing,Bool,NamedTuple} ||
         throw(ArgumentError("`fit` must be true, false or a named tuple of curved_components keywords"))
@@ -800,6 +811,8 @@ function cad_target(parts; orient::Bool = true, toward = (0.0, 0.0, 0.0), inside
     select = inside !== nothing
     (haskey(enclosure_kw, :keep) || haskey(enclosure_kw, :obstacles)) &&
         throw(ArgumentError("enclosure_kw takes no `keep` or `obstacles`: call `enclosure` on the target for those"))
+    apertures && !select && throw(ArgumentError("`apertures = true` requires a cavity point `inside`"))
+    assembly = comps                     # the parts before the selection, for the aperture contact tests
     if select
         # CAD facets are kept whole here: the fits need their vertices on the true surfaces.
         enc = enclosure(comps, inside; enclosure_kw..., trim = false)
@@ -826,10 +839,13 @@ function cad_target(parts; orient::Bool = true, toward = (0.0, 0.0, 0.0), inside
         end
     end
     fit === nothing && (fit = remesh !== nothing)
-    fit === false && return Target(comps; closed, visibility)
-    fkw = fit === true ? (;) : fit
-    return Target(reduce(vcat, (cad[i] ? curved_components(comps[i]; reference = redone[i] ? facets[i] : nothing, fkw...) :
-                                [comps[i]] for i in eachindex(comps)); init = Component[]); closed, visibility)
+    if fit !== false
+        fkw = fit === true ? (;) : fit
+        comps = reduce(vcat, (cad[i] ? curved_components(comps[i]; reference = redone[i] ? facets[i] : nothing, fkw...) :
+                              [comps[i]] for i in eachindex(comps)); init = Component[])
+    end
+    apertures || return Target(comps; closed, visibility)
+    return _close_cavity(Target(comps; visibility), inside, assembly; closed)
 end
 
 # Returns a per-part setting from a constant, part-name function, or name-keyed

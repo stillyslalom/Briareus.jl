@@ -764,7 +764,8 @@ end
     visrad_target(workspace; select = o -> o.radiosity || o.laser, materials = Dict(),
                   two_sided = false, orient = false, toward = (0, 0, 0),
                   coarsen = nothing, remesh = nothing, fit = remesh !== nothing,
-                  inside = nothing, visibility = :sampled, closed = false) -> Target
+                  inside = nothing, visibility = :sampled, closed = false,
+                  apertures = false) -> Target
 
 Target built from the components of a VisRad workspace (`read_visrad_workspace`) for which
 `select(object)` is true — by default those that VisRad includes in its radiosity or
@@ -793,7 +794,9 @@ from STL files. `visibility` is the default `view_factors` visibility rule of th
 It is `:sampled`, as for `cad_target`, because workspaces contain entrance-hole washers and
 CAD with rims. `closed = true` declares the target a closed enclosure (balanced view
 factors), as for `cad_target`; it applies only when apertures close every opening (see
-[`open_fraction`](@ref)).
+[`open_fraction`](@ref)). With `inside`, `apertures = true` closes the cavity with
+apertures fitted to its openings and removes the elements beyond them, as for
+`cad_target` (see [`fit_apertures`](@ref)).
 
 Two targets from the same workspace are usually built, one for a comparison with VisRad
 and one for a radiation study. [`visrad_deposition`](@ref) maps VisRad's per-element
@@ -807,7 +810,7 @@ function visrad_target(ws::VisRadWorkspace; select = o -> o.radiosity || o.laser
                        materials = Dict{String,Material}(), two_sided = false,
                        orient::Bool = false, toward = (0.0, 0.0, 0.0), coarsen = nothing,
                        remesh = nothing, fit = nothing, inside = nothing, visibility::Symbol = :sampled,
-                       closed::Bool = false)
+                       closed::Bool = false, apertures::Bool = false)
     _check_coarsen_remesh(coarsen, remesh)
     # Object names may be `String`s or `Symbol`s; a name that is not an object of the
     # workspace is an error.
@@ -843,7 +846,7 @@ function visrad_target(ws::VisRadWorkspace; select = o -> o.radiosity || o.laser
     isempty(miswound) ||
         @warn "$(length(miswound)) VisRad CAD meshes are wound inconsistently (share of each one's area against the rest of its surface: $(join(("$n $(round(100f; digits = 1))%" for (n, f) in miswound), ", "))). Read one-sided as stored, laser light lands on back sides there; pass `orient = true` (consistent windings, facing `toward`) or `two_sided = true`."
     return cad_target(parts; orient, toward, inside, remesh, coarsen, fit, material = mats, two_sided = sides,
-                      visibility, closed)
+                      visibility, closed, apertures)
 end
 
 # Share of the area of a CAD mesh that is wound against the rest of its surface, which is

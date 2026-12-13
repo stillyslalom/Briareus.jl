@@ -33,6 +33,6 @@ at the peak from 2% to 0.02%.
 
 ```@autodocs
 Modules = [Briareus]
-Pages = ["src/storage.jl", "src/viewfactors.jl", "src/hmatrix_tree.jl", "src/hmatrix.jl", "src/enclosure.jl", "src/radiation.jl", "src/pulses.jl", "src/history.jl", "src/spectral.jl", "src/xray_optics.jl", "src/dante.jl", "src/dante_response.jl", "src/dynamics.jl", "src/retune.jl", "src/montecarlo.jl"]
+Pages = ["src/storage.jl", "src/viewfactors.jl", "src/hmatrix_tree.jl", "src/hmatrix.jl", "src/enclosure.jl", "src/cad_apertures.jl", "src/radiation.jl", "src/pulses.jl", "src/history.jl", "src/spectral.jl", "src/xray_optics.jl", "src/dante.jl", "src/dante_response.jl", "src/dynamics.jl", "src/retune.jl", "src/montecarlo.jl"]
 Private = false
 ```

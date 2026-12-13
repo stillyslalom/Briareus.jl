@@ -613,3 +613,67 @@ criterion sets them.
   test, and a capsule in the cavity fails the second. On the mock-up tent with a hole at
   each pole, the pocket has an escape fraction of 2.4e-3 and an area of 11.9 mm², and
   the cavity without the tent has 52.6 mm².
+
+## Fitted apertures on CAD cavities (2026-12-12) *derived*
+
+`fit_apertures` (and `cad_target(...; apertures = true)`) closes a selected CAD cavity
+with apertures on its openings, so `closed = true` can balance the view factors. Every
+threshold below is an engineering default, and no facility criterion sets it. The
+measurements use the `cad_target` test assembly, the washer mock-up of
+`test/cad_apertures.jl`, and one NIF CAD workspace, which is a local validation file
+outside the repository. The assembly has two thick-walled halves 40 µm apart, entrance
+holes of radius 1.55 mm at z = ±4.77 mm, and a mount 0.3 mm outside the waist.
+
+- **Contacts.** A rim edge is a contact when another part lies within 1% of the edge
+  length on its front side, crosses the continuation of the rim triangle within ρ, or
+  lies within ρ of the point 2ρ beyond the edge on a surface within 60° of parallel. ρ is
+  a quarter of the rim element size, the reach of the `enclosure` contact test. Two
+  other reaches failed. A reach scaled by the edge length gave spurious caps on the
+  40 µm trimmed contact edges of the washer mock-up. A probe distance of a whole element
+  made the assembly's mount, 0.3 mm beyond the waist gap, a contact, which broke the gap
+  rim into open chains. The tests need the removed surfaces, so `cad_target` passes every
+  part as read, and a cavity from `enclosure` needs `obstacles = true`.
+- **Circles.** A loop of at least 6 vertices is a circle when every vertex lies within
+  2 max(1e-4, 1e-3 r) of a least-squares circle. The radius and center are those of the
+  smallest enclosing circle, since remeshing adds vertices on the CAD chords, inside the
+  circle. The least-squares center leans toward those vertices: the waist band radius
+  was 2.97506 against 2.975, and its area was off by 2e-5. With the enclosing circle, the
+  area matches 2πR × 2g to 1e-10.
+- **Candidates.** Every loop receives a cap, and loops within a Hausdorff distance of
+  0.25 times the smaller diameter also receive a band. A candidate is dropped when half
+  of its area lies within a quarter element of a near-parallel surface or aperture of
+  the target, since rays would meet the coplanar pair at random. Given 24-sided
+  entrance-hole disks in the plane of the fitted disks forced the cut through both, and
+  the cap across a kept washer face's outer edge lies on that face. A loop that passes a
+  vertex twice is split there. On the workspace, the selection cut an entrance-hole
+  fillet along element edges, and the loop touched itself twice. Ear clipping then
+  failed, and the fallback fan overlapped itself, with 133 of 970 triangles reversed.
+- **The cut.** The apertures are the candidates on a minimum cut between the cavity point
+  and the outside. Rays (32 per element) join the nodes in proportion to exchange area,
+  and leaving 1 mm² of exchange area open, or separating it from the cavity, costs 4 mm²
+  of aperture. The first design rejected a cap when more than 10% of the rays from its
+  back met elements. On the workspace, the selection retains the shield structure seen through
+  the top entrance hole, so that rule rejected the hole's cap and capped 103 ragged
+  outer edges instead, at an open fraction of 6.8%. On the same selection, the cut gives
+  the same entrance-hole caps at cost factors of 4, 16, and 64.
+- **Assembly.** The three openings receive two disks on `DiskSurface` at z = ±4.77,
+  facing the cavity, and a band on a `CylinderSurface` of radius 2.975 across the waist.
+  The open fraction is 0, against 6.0e-4 for the 24-sided disks built by hand in the
+  `cad_target` test. The raw capsule-to-hole view factors differ from the point-source
+  closed form (1 - cos θ)/2 by 3.7e-5 and -1.9e-4 relative.
+- **Washer mock-up.** With the 0.6 mm washer bore 10 µm above the hole, the apertures are
+  the bore's outer end and the bottom hole, at an open fraction of 3.4e-6 through the
+  slit. With a 1.2 mm bore 40 µm above the hole, the cut closes the cavity at the hole
+  (3.14 mm², against 4.52 mm² at the bore's outer end) and removes the washer. A
+  shield plate 2 mm beyond the washer, which the selection retains, becomes an obstacle,
+  and the cavity closes at the bore with no leak. At 0.4 mm the selection also retains
+  the washer's top face, so the bore edge is not a rim. The cut then closes the pocket
+  between washer and shield with a band, at an open fraction of 3e-6. Openings are found
+  only along rims of the selected surfaces.
+- **Workspace.** With the cavity point between the capsule and the top entrance hole and
+  0.5 mm elements, the selection leaks 7.1%. The fit gives 8 apertures: polygon caps of
+  7.77 and 7.72 mm² on the two entrance holes and 6 small slot caps. The entrance-hole
+  rims follow fillet elements, so no circle fits them. The fit removes 441 elements beyond
+  the holes, and the leak falls to 0.76%. The rest leaks through the waist slot along the capsule tent and
+  the slots between the hohlraum ends and the entrance-hole washers, whose rims are 30
+  open chains (95.6 mm). The fit takes 0.8 s.

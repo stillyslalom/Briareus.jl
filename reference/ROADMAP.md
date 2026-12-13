@@ -963,7 +963,17 @@ phases of a pulse (the public example is the pointing-design tutorial,
       NIF CAD target); `fit_surfaces` on a variable-radius fillet is quadratic (16–50k
       facets: 16–107 s) and takes 1278 s on the 133k-facet mount.
     - Input: STL only (no STEP, OBJ or PLY; STEP needs a CAD kernel).
-30. **GUI on CAD.** Partial curved fits of CAD parts (wait for a workspace that benefits);
+    - Fitted apertures ("Fitted apertures on CAD cavities"). `fit_apertures` finds
+      openings only along rims of the selected surfaces. When a selection continues past
+      an entrance hole onto outer faces, the cut therefore closes the larger pocket beyond
+      the hole. Candidates along sharp convex edges would also find the bore's end. Rim
+      chains that do not close, such as the fragmented waist slot along a NIF capsule
+      tent, receive no aperture.
+30. **GUI on CAD.** The drive balances a CAD cavity only when its leak is below 1%
+    (`CAVITY_MAX_LEAK`). Fitting apertures to the selected cavity with `fit_apertures`
+    would let it balance more cavities, with the apertures shown as parts. On a NIF
+    workspace, the fit reduces the leak from 7.1% to 0.76%. Partial curved fits of CAD
+    parts (wait for a workspace that benefits);
     the first import's commit tick (1.5 s) and first field coloring and selection (0.2 s
     each); the CAD capsule's remesh (1.0–2.0 s, now clustering); a "fit the hohlraum
     template to CAD parts" action, which would give a CAD hohlraum piece roles and a
