@@ -44,9 +44,10 @@ at no cost.
 The apertures are the candidates that a minimum cut between `point` and the outside
 passes through. The cut runs through a graph whose nodes are the elements and the two
 sides of each candidate. Diffuse rays, 32 per element, join each node to the nodes that
-they meet first, in proportion to exchange area. The cut costs the aperture area plus 4
-times the exchange area that it leaves open to the outside or separates from the
-cavity. It therefore caps an opening rather than leaving it open, and it closes each
+they meet first, in proportion to exchange area. A ray that escapes, meets an obstacle,
+or meets the back of a one-sided surface leaves the view factors and counts as open.
+The cut costs the aperture area plus 4 times the exchange area that it leaves open or
+separates from the cavity. It therefore caps an opening rather than leaving it open, and it closes each
 opening where the opening is narrowest. A band around a waist gap costs less than a
 disk across the cavity, and an entrance hole costs less than the edges of the structure
 seen through it.
@@ -81,20 +82,25 @@ it. [`open_fraction`](@ref) shows such leaks. Build their apertures directly wit
 """
 function fit_apertures(t::Target, point = (0.0, 0.0, 0.0); size::Union{Nothing,Real} = nothing,
                        pair::Real = 0.25, closed::Bool = true)
-    return _close_cavity(t, point, Component[]; size, pair, closed)
+    return first(_close_cavity(t, point, Component[]; size, pair, closed))
 end
 
-# Returns the target of `fit_apertures`. The components `extra` serve the contact tests
-# only (`_fit_apertures`).
+# Returns the target of `fit_apertures` and the element of `t` for each of its elements,
+# which is 0 on the fitted apertures. The components `extra` serve the contact tests only
+# (`_fit_apertures`). The elements of `t` that `keep` marks remain in the result, such as
+# a backlighter foil outside the cavity.
 function _close_cavity(t::Target, point, extra::Vector{Component}; size = nothing, pair = 0.25,
-                       closed::Bool = true)
+                       closed::Bool = true, keep::AbstractVector{Bool} = falses(nelements(t)))
+    length(keep) == nelements(t) || throw(ArgumentError("keep must have one entry per element"))
     holes, kept = _fit_apertures(t, point, extra; size, pair)
+    kept .|= keep
     for (i, c) in enumerate(t.components)
         c.kind === :aperture && (kept[t.comp_elems[i]] .= true)
     end
     obstacles = any(c -> c.kind === :obstacle, t.components)
-    cut = first(_cut_target(t, kept, Dict{Int,BitVector}(), obstacles))
-    return Target([cut.components; holes]; closed, t.visibility)
+    cut, from = _cut_target(t, kept, Dict{Int,BitVector}(), obstacles)
+    out = Target([cut.components; holes]; closed, t.visibility)
+    return out, [from; zeros(Int, nelements(out) - length(from))]
 end
 
 # `_RimEdge` is a rim edge from `a` to `b`, in the winding of its triangle `tri`. The
@@ -240,7 +246,8 @@ function _cavity_cut(t::Target, p::Vec3, caps::Vector{Mesh}, nfit::Int, rays::In
     cb = _mesh_bvh(caps)
     ε = _ray_eps(t)
     # Returns the node that the ray `x + s w` meets first and the distance to it. The node
-    # is 0 for the back of a one-sided surface and `sink` when the ray escapes.
+    # is 0 for an obstacle or the back of a one-sided surface, and `sink` when the ray
+    # escapes.
     function hit(x::Vec3, w::Vec3)
         s, j = closest_hit(t.bvh, x, w)
         sc, it = _closest_cap(cb, x, w, Float64(s), 0)
@@ -273,14 +280,16 @@ function _cavity_cut(t::Target, p::Vec3, caps::Vector{Mesh}, nfit::Int, rays::In
     end
     hits = Vector{Vector{Int}}(undef, N + 2C)
     _cast_nodes!(hits, sources, hit, ε)
-    # The capacities are the undirected couplings, escapes, and caps.
+    # The capacities are the undirected couplings, escapes, and caps. A ray that meets an
+    # obstacle or the back of a one-sided surface leaves the view factors as an escaping
+    # ray does, so it joins the sink.
     couple = Dict{Tuple{Int,Int},Float64}()
     for (i, hs) in enumerate(hits)
         isempty(hs) && continue
         w = cost * sources[i][3] / length(hs)
         for h in hs
-            (h == 0 || h == i) && continue
-            key = h == sink ? (i, sink) : minmax(i, h)
+            h == i && continue
+            key = h == sink || h == 0 ? (i, sink) : minmax(i, h)
             couple[key] = get(couple, key, 0.0) + w
         end
     end

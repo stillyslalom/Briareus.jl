@@ -674,6 +674,27 @@ holes of radius 1.55 mm at z = ±4.77 mm, and a mount 0.3 mm outside the waist.
   0.5 mm elements, the selection leaks 7.1%. The fit gives 8 apertures: polygon caps of
   7.77 and 7.72 mm² on the two entrance holes and 6 small slot caps. The entrance-hole
   rims follow fillet elements, so no circle fits them. The fit removes 441 elements beyond
-  the holes, and the leak falls to 0.76%. The rest leaks through the waist slot along the capsule tent and
-  the slots between the hohlraum ends and the entrance-hole washers, whose rims are 30
-  open chains (95.6 mm). The fit takes 0.8 s.
+  the holes, and the fraction of rays that escape falls to 0.76%. The rest leaks through
+  the waist slot along the capsule tent and the slots between the hohlraum ends and the
+  entrance-hole washers, whose rims are 30 open chains (95.6 mm). The fit takes 0.8 s.
+- **Obstacles in the cut.** Rays that meet an obstacle or the back of a one-sided surface
+  first dropped out of the graph. On the GUI drive's selection of the same workspace, the
+  removed structure is an obstacle, and the cut then placed a 6.5 mm² cap beyond the top
+  entrance hole whose front faced that obstacle 35 µm away. Its rows summed to 10⁻¹³,
+  and `enforce_closure!` diverged to NaN on every entry. Such rays leave the view factors
+  as escaping rays do, so they now join the sink. The test cases keep their apertures.
+- **Balancing that diverges.** Symmetric Sinkhorn balancing has no solution when elements
+  see too little of the enclosure, as for two elements of areas 1 and 2 that see only each
+  other. The iteration then drifts, slowly to finite rows of 1.41 and 0.71 after 1000
+  steps, or to infinite factors. `enforce_closure!` now throws when a row with view
+  factors ends more than 10⁻³ from closed. Converged balancing closes rows to about 10⁻¹².
+- **GUI drive.** The drive fits apertures to its cavity when the aperture parts leave
+  more than `CAVITY_MAX_LEAK` (1%), and it uses them only when they meet that limit. The
+  leak test passes the cavity elements to `open_fraction`, so rays that meet an obstacle
+  or the back of a one-sided surface count as leaks. Counting only escaping rays passed
+  the diverging cavity above at 9 × 10⁻⁵, while the cavity count gave 4.3%. On the
+  workspace with the cavity point at z = 3 mm, the selection leaks 11% by this count. The
+  fitted apertures leave 2.2%, or 2.9% with the capsule tent excluded as a film, so the
+  drive leaves the view factors raw and reports both fractions. Of the 2.9%, hardware
+  elements facing the backs of their part give 1.3%, and the hohlraum walls give 1.0%
+  through the rim chains that do not close.

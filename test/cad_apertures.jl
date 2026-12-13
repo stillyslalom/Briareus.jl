@@ -146,3 +146,16 @@ apertures_of(t::Target) = [c for c in t.components if c.kind === :aperture]
     @test_throws ArgumentError cad_target([Component(:wall, sphere_mesh(1.0; ntheta = 4, nphi = 6), gold())];
                                           apertures = true)
 end
+
+@testset "enforce_closure! on rows that no scaling closes" begin
+    # Two elements of areas 1 and 2 that see only each other cannot both close, since
+    # s₁ s₂ G₁₂ would have to equal both areas. The iteration diverges slowly to finite
+    # factors (rows of 1.41 and 0.71), and the balancing throws instead.
+    F = [0.0 0.1; 0.05 0.0]
+    @test_throws ArgumentError enforce_closure!(copy(F), [1.0, 2.0])
+    F3 = [0.0 0.1 0.0; 0.05 0.0 0.0; 0.0 0.0 0.0]
+    @test_throws ArgumentError enforce_closure!(copy(F3), [1.0, 2.0, 1.0]; cavities = [[1, 2]])
+    # Equal areas close, and a row of zeros is left as it is.
+    G = enforce_closure!([0.0 0.5 0.0; 0.5 0.0 0.0; 0.0 0.0 0.0], [1.0, 1.0, 1.0])
+    @test G ≈ [0.0 1.0 0.0; 1.0 0.0 0.0; 0.0 0.0 0.0] rtol = 1e-12
+end

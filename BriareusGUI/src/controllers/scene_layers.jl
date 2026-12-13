@@ -111,6 +111,7 @@ const FOCUS_CALIPER = _rgba(0.0, 0.0, 0.0)
 const FOCUS_RAY = _rgba(0.8, 0.0, 0.0)
 const FOCUS_PORT = _rgba(0.0, 0.45, 0.7)
 const WINDOW_COLORS = (closed = _rgba(0.08, 0.08, 0.08), open = _rgba(0.9, 0.3, 0.1))
+const OPENING_COLORS = (fill = _rgba(0.9, 0.3, 0.1, 0.2), edge = _rgba(0.9, 0.3, 0.1))
 const TRIAD_COLORS = (_rgba(0.85, 0.2, 0.2), _rgba(0.2, 0.65, 0.25), _rgba(0.2, 0.4, 0.9))
 
 "How near (pixels) a click must fall to a drawn beam axis to pick the beam."
@@ -122,7 +123,7 @@ const PICK_PIXELS = 7.0
 Names of the scene layers, in the order [`scene_layers`](@ref) first builds them.
 """
 const SCENE_LAYERS = (:frames, :ghost, :body, :cut, :coloring, :beams, :unconverted, :selected_beams, :windows,
-                      :highlight, :sweep, :focus, :corridor, :comparison, :sight, :measure)
+                      :openings, :highlight, :sweep, :focus, :corridor, :comparison, :sight, :measure)
 
 mutable struct SceneLayer
     revision::Int
@@ -234,6 +235,7 @@ are [`SceneTriangles`](@ref), [`SceneSegments`](@ref), [`ScenePoints`](@ref), or
 | `:unconverted` | `lines`, `volumes` (the 1ω and 2ω light) |
 | `:selected_beams` | `rays` |
 | `:windows` | `outlines` (the diagnostic windows of the hohlraum parts) |
+| `:openings` | `triangles` and `outlines` (the apertures that the drive fitted to its cavity's openings, [`fitted_openings`](@ref)) |
 | `:frames` | `axes`, `names` (the drawn frame triads) |
 | `:focus` | `triangles`, `lines` (the TaLIS row under inspection) |
 | `:corridor` | `triangles` (the keep-out map), `surface`, `origin`, `radius` |
@@ -309,6 +311,11 @@ function scene_layers(sess::DesignSession)
     onany((_...) -> _rebuild!(s, :highlight, :selected_beams), v.selection, v.extra, sess.target.target,
           sess.beams.beams, sess.beams.cluster)
     on(_ -> _rebuild!(s, :windows), sess.target.target)
+    # A drive without fitted apertures leaves an empty layer empty, without a rebuild.
+    onany(dr.scenario, sess.target.target) do _...
+        isempty(fitted_openings(dr)) && isempty(scene_layer(s, :openings).triangles.positions) && return
+        _rebuild!(s, :openings)
+    end
     onany((_...) -> _rebuild!(s, :ghost), sess.target.ghost, v.display)
     onany((_...) -> _rebuild!(s, :sweep), sess.sweep.selected, sess.sweep.result, sess.target.target,
           sess.beams.beams)
@@ -369,6 +376,7 @@ function _build_layer(s::SceneLayers, name::Symbol)
     name === :unconverted && return _unconverted_layer(sess)
     name === :selected_beams && return _selected_beams_layer(sess, scene_layer(s, :beams).paths)
     name === :windows && return _windows_layer(sess)
+    name === :openings && return _openings_layer(sess)
     name === :frames && return _frames_layer(sess)
     name === :focus && return _focus_layer(sess)
     name === :corridor && return _corridor_layer(sess)
@@ -552,9 +560,7 @@ function _body_coloring(sess::DesignSession)
     # For a drive on the cavity, its elements are a subset of those of the target.
     idx = dr.cavity_index[]
     (idx !== nothing && dr.key[] !== nothing && dr.key[][1] === t) || return nothing
-    full = fill(NaN, nelements(t))
-    full[idx] = vals
-    return full
+    return _on_target(nelements(t), idx, vals)
 end
 
 # `log` draws the values on a logarithmic scale, `locked` states that the user set the
@@ -921,6 +927,31 @@ function _windows_layer(sess::DesignSession)
         end
     end
     return (; outlines = SceneSegments(segs, cols))
+end
+
+# Return the apertures that the drive fitted to its cavity's openings as a faint fill and
+# their outlines, which are the mesh edges that one triangle uses. The layer is empty
+# while the drive is not current for the target.
+function _openings_layer(sess::DesignSession)
+    dr = sess.drive
+    tris, segs = ScenePoint[], ScenePoint[]
+    k = dr.key[]
+    if k !== nothing && k[1] === sess.target.target[]
+        for c in fitted_openings(dr)
+            vs = c.mesh.vertices
+            uses = Dict{NTuple{2,Int},Int}()
+            for (i, j, l) in c.mesh.triangles
+                push!(tris, _point(vs[i]), _point(vs[j]), _point(vs[l]))
+                for e in ((i, j), (j, l), (l, i))
+                    uses[minmax(e...)] = get(uses, minmax(e...), 0) + 1
+                end
+            end
+            for ((i, j), n) in uses
+                n == 1 && push!(segs, _point(vs[i]), _point(vs[j]))
+            end
+        end
+    end
+    return (; triangles = SceneTriangles(tris, [OPENING_COLORS.fill]), outlines = SceneSegments(segs, [OPENING_COLORS.edge]))
 end
 
 # The axes of the frames `drawn_triads` names: thin lines from each origin along x, y, z

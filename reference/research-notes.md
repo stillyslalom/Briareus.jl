@@ -311,6 +311,7 @@ callout in the section states which).
 | `hohlraum()` capsule mesh, `Target` visibility | `:compact`; `:centroid` (`:sampled` for CAD targets) | Default capsule mesh and visibility |
 | `Target`/`hohlraum()` `closed`, `cad_target`/`visrad_target` `closed` | `hohlraum()` true; others false (declared when apertures close the cavity) | Closure on bored, windowed and CAD cavities |
 | `fit_apertures`, `cad_target`/`visrad_target` `apertures` | `pair` 0.25, cut cost factor 4, 32 rays per element, contact reach a quarter element; `apertures` off | Fitted apertures on CAD cavities |
+| `enforce_closure!` divergence test; GUI drive aperture fit | throws when a row ends more than 1e-3 from closed; the drive fits apertures when the parts leave more than `CAVITY_MAX_LEAK` and uses them within it | Fitted apertures on CAD cavities |
 | `curved_components` / CAD `fit` | fit on with `remesh`, `minfraction` 1e-3 | "Fitting CAD by default" (`minfraction`) and "Parts of fitted CAD" (fit on), under CAD import |
 | `read_step` meshing, `step_components` | `size` 0.5 mm, `angle` 30°, `minsize` size/10, no size carried from edges; `minfraction` 0 | "STEP import", under CAD import |
 | `LARGE_MODEL[]`, `HMATRIX_MODEL[]`, `HMATRIX_DEFAULTS` | 10,000; 15,000; `tol` 1e-6, η 1, leaf 48, maxrank 32 | Large radiation models; Hierarchical view factors; The H-matrix's N^1.5 remainder (`tol`) |

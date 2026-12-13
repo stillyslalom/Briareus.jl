@@ -286,13 +286,18 @@ laser deposition. Aiming a beam at another part outside the cavity makes the dri
 ([`drive_stale`](@ref)). The cavity is cut where its parts touch: a washer face ends at
 the edge of the wall that it rests on.
 
-A CAD cavity is open wherever its file is open (entrance holes), so its view factors stay
-raw unless aperture parts close its openings. The drive then balances them
-(`closed = true`, `enforce_closure!`) when at most [`CAVITY_MAX_LEAK`](@ref) of the
-cavity's rays leak, and the drive status reports which case applies. When the cavity
-contains hohlraum parts of the design that rays find closed, the drive instead balances
-each part separately, as the whole-target drive does. Elements that the cavity reaches
-through an entrance hole beyond those parts keep their raw rows.
+A CAD cavity is open wherever its file is open, such as at its entrance holes. The drive
+balances its view factors (`closed = true`, `enforce_closure!`) when apertures close
+its openings and at most [`CAVITY_MAX_LEAK`](@ref) of the cavity's rays leak. When the
+aperture parts of the design leave more than that, the drive fits apertures to the
+openings (`Briareus.fit_apertures`) and uses them when they close the cavity. The fit
+also removes the elements beyond the fitted apertures, except those of parts outside the
+cavity that keep their elements for the laser. The 3D view outlines the fitted apertures
+([`scene_layers`](@ref)), and the drive status reports which case applies.
+
+When the cavity contains hohlraum parts of the design that rays find closed, the drive
+instead balances each part separately, as the whole-target drive does. Elements that the
+cavity reaches through an entrance hole beyond those parts retain their raw rows.
 """
 function set_cavity!(dr::DriveState, on::Bool; point = dr.cavity_point[], films = dr.films[])
     _assign!(dr.cavity_point, Vec3(point...))
@@ -338,6 +343,50 @@ function _cavity(t::Target, point, films; keep = ())
     end
     index = [pos[src.components[src.elem_comp[e]].name][rank[e]] for e in enc.index]
     return enc, index
+end
+
+# Return the composition of two element maps: `base[k]` for each entry `k` of `index`,
+# with 0 where `index` is 0. A drive element mapped to 0 is a fitted aperture, which has
+# no target element.
+_compose_index(base, index) = [k == 0 ? 0 : base[k] for k in index]
+
+# Return the drive values `vals` on the `n` elements of the target, with `NaN` on the
+# elements outside the drive. `index` is the target element of each drive element, or 0.
+function _on_target(n::Integer, index, vals)
+    full = fill(NaN, n)
+    for (e, k) in enumerate(index)
+        k > 0 && (full[k] = vals[e])
+    end
+    return full
+end
+
+# Return the cavity of the drive closed by apertures fitted to its openings
+# (`Briareus.fit_apertures`). `t` is the enclosure target, `index` is the target element
+# of each element of `t`, and `point` is the cavity point. The elements that the
+# enclosure retains for the laser outside the cavity remain. The result is
+# `(; t, enc, index, closed, leak)`, as for the drive without the fit, with 0 in `index`
+# and `enc.index` on the fitted apertures. It is `nothing` when the fit finds no opening
+# or throws an `ArgumentError` on the geometry.
+function _fit_openings(t::Target, enc, index, point)
+    keep = .!enc.kept[enc.index]
+    tf, from = try
+        Briareus.GUIAPI.close_cavity(t, point, Component[]; closed = false, keep)
+    catch err
+        err isa ArgumentError || rethrow()
+        return nothing
+    end
+    fitted = length(unique(tf.elem_comp[e] for e in eachindex(from) if from[e] == 0))
+    fitted == 0 && return nothing
+    src = _compose_index(enc.index, from)
+    kept = falses(length(enc.kept))
+    for s in src
+        s > 0 && (kept[s] = enc.kept[s])
+    end
+    inside = [e for e in eachindex(src) if src[e] == 0 || kept[src[e]]]
+    closed, leak = _cavity_closure(tf, inside; fitted)
+    fenc = Enclosure(tf, enc.source, enc.point, src, kept, enc.flux, enc.escape, enc.open_area, enc.leak_area,
+                     enc.return_area, enc.back_area, enc.back, enc.rays)
+    return (; t = tf, enc = fenc, index = _compose_index(index, from), closed, leak)
 end
 
 """
@@ -419,7 +468,7 @@ function cavity_rows(dr::DriveState)
     enc === nothing && return NamedTuple[]
     src = enc.source
     indrive = falses(nelements(src))
-    indrive[enc.index] .= true
+    indrive[filter(>(0), enc.index)] .= true             # 0 marks a fitted aperture
     rows = map(Briareus.parts(src)) do p                  # one row per part, even if the drive's fit split it
         es = elements(src, p)
         k = [e for e in es if enc.kept[e]]
@@ -455,7 +504,28 @@ function cavity_summary(dr::DriveState)
     isempty(held) || push!(lines, "Outside cavity (laser elements only): " * join(held, ", "))
     dropped = [String(r.name) for r in rows if r.kept == 0 && !r.held]
     isempty(dropped) || push!(lines, "Outside cavity (obstacles only): " * join(dropped, ", "))
+    fitted = fitted_openings(dr)
+    if !isempty(fitted)
+        st = dr.scenario[].target
+        A = sum(c -> sum(st.elem_area[elements(st, c.name)]), fitted)
+        push!(lines, @sprintf("%s (%.3g mm² in total)", counted(length(fitted), "fitted aperture"), A))
+    end
     return head * sealed * "\n" * join(lines, "\n")
+end
+
+"""
+    fitted_openings(dr::DriveState) -> Vector{Component}
+
+Return the apertures that the latest drive fitted to the openings of its cavity
+([`set_cavity!`](@ref)). The result is empty when the drive fitted none or has no
+cavity.
+"""
+function fitted_openings(dr::DriveState)
+    s, index = dr.scenario[], dr.cavity_index[]
+    (s === nothing || index === nothing) && return Component[]
+    t = s.target
+    comps = sort!(unique(t.elem_comp[e] for e in eachindex(index) if index[e] == 0))
+    return Component[t.components[i] for i in comps]
 end
 
 "Whether the latest cavity is a sealed pocket (no open area: a film closes the point in)."
@@ -677,7 +747,8 @@ end
 # (`_open_cavity`). A point in the open, where most of its rays escape, as for a
 # backlighter foil and its shields, keeps the whole target. The drive balances each
 # contained cavity from `cavities` that rays find closed, or otherwise balances the whole
-# enclosure when apertures close it (`_cavity_closure`).
+# enclosure when apertures close it (`_cavity_closure`). When the aperture parts leave the
+# enclosure open, the drive fits apertures to its openings (`_fit_openings`).
 #
 # `profile` is the deposition beam model: `nothing` for the f-cone, or a `VisRadProfile`
 # for the VisRad model (see `set_beam_model!`). `references` (CAD part name => file facets,
@@ -686,12 +757,12 @@ end
 # result is `(; s, lookup, enc, index, film, escape, closed, leak, cavities)`.
 # - `s` and `lookup`: the scenario and its flux-map lookup.
 # - `enc` and `index`: the cavity enclosure and the target element of each drive element,
-#   or `nothing` when the drive elements are the target elements.
+#   or `nothing` when the drive elements are the target elements. Both indices are 0 on
+#   the fitted apertures.
 # - `film`: the film found, or `nothing` without a cavity.
 # - `escape`: the escaping fraction at the point.
 # - `closed`: whether the view factors were balanced.
-# - `leak`: `(; fraction, apertures)`, the cavity leak fraction (`open_fraction`, `NaN`
-#   without a cavity) and whether the cavity has apertures.
+# - `leak`: the cavity leak (`_cavity_closure`), with the fraction `NaN` without a cavity.
 # - `cavities`: each entry of `cavities` on the drive's target (`_closed_cavities`), or
 #   empty with a cavity point or without a radiation model.
 function _build_scenario(t::Target, beams::Vector{Beam{Float64}}; cavities = _CavityVolume[],
@@ -703,7 +774,7 @@ function _build_scenario(t::Target, beams::Vector{Beam{Float64}}; cavities = _Ca
     enc = index = film = nothing
     closed = false
     escape = NaN
-    leak = (; fraction = NaN, apertures = false)
+    leak = (; fraction = NaN, apertures = false, fitted = 0, fit_leak = NaN)
     restored, moved, held = Symbol[], nothing, Symbol[]
     # The fit is used only for the x-ray view factors.
     t, fmap = radiation === false || !radiation_size(t).feasible && cavity === nothing ?
@@ -723,9 +794,17 @@ function _build_scenario(t::Target, beams::Vector{Beam{Float64}}; cavities = _Ca
             held = unique!([enc.source.components[enc.source.elem_comp[e]].part for e in enc.index if !enc.kept[e]])
             filter!(p -> !any(enc.kept[elements(enc.source, p)]), held)
             closed, leak = _cavity_closure(t, inside)
+            if closed === false
+                f = _fit_openings(t, enc, index, c.point)
+                if f !== nothing && f.closed !== false
+                    (; t, enc, index, closed, leak) = f
+                elseif f !== nothing
+                    leak = merge(leak, (; fit_leak = f.leak.fraction))
+                end
+            end
         end
     end
-    fmap === nothing || (index = index === nothing ? fmap : fmap[index])
+    fmap === nothing || (index = index === nothing ? fmap : _compose_index(fmap, index))
     radiation === nothing && (radiation = radiation_size(t).feasible)
     observe = radiation && observed !== nothing && _has_part(t, observed) && !isempty(elements(t, observed)) ?
               observed : nothing
@@ -741,7 +820,7 @@ function _build_scenario(t::Target, beams::Vector{Beam{Float64}}; cavities = _Ca
         cs = filter(c -> !isempty(c.elements), cs)
         if any(c -> c.balanced, cs)
             closed = _closure_kw(t, cs)
-            leak = (; fraction = NaN, leak.apertures)
+            leak = merge(leak, (; fraction = NaN))
         else
             cs = NamedTuple[]
         end
@@ -795,11 +874,15 @@ const CAVITY_MAX_ESCAPE = 0.5
 """
 The largest fraction of a cavity's diffuse rays that may leak for the drive to balance
 the view factors (`closed = true`, `enforce_closure!`). The fraction is
-`Briareus.open_fraction` of the selected cavity, with apertures stopping the rays. The
-limit applies to a cavity that has apertures and to each cavity of the design's hohlraum
-parts, which are balanced separately. Adding apertures declares that they close the
-cavity's openings, and this guard leaves a cavity unbalanced when an opening has no
-aperture or when an aperture faces out of the cavity and the selection drops it.
+`Briareus.open_fraction` of the selected cavity, with apertures stopping the rays. Rays
+that meet an obstacle or the back of a one-sided surface count as leaks, since the view
+factors lose them as they lose escaping rays. The limit applies to a cavity that has
+apertures and to each cavity of the design's hohlraum parts, which are balanced
+separately. Adding apertures declares that they close the cavity's openings, and this
+guard leaves a cavity unbalanced when an opening has no aperture or when an aperture
+faces out of the cavity and the selection drops it. The drive then fits apertures to
+the openings and balances the cavity when the fitted apertures meet the limit
+([`set_cavity!`](@ref)).
 
 The value is an engineering default set from measured leak fractions; no facility
 criterion sets it. Cracks where meshes meet (2–7 × 10⁻⁴, or 2.7 × 10⁻³ on a coarse
@@ -809,16 +892,25 @@ hohlraum before its entrance holes used the cap element count) and a 40 µm wais
 const CAVITY_MAX_LEAK = 1e-2
 
 # Return whether the drive balances the view factors of the cavity elements `inside` of
-# `t`, which requires apertures (the user's declaration that they close the cavity) that
-# do close it within `CAVITY_MAX_LEAK`. The result is `(closed, (; fraction, apertures))`,
-# with `closed` as the `closed` keyword of the view factors: `false`, `true` when the
-# cavity contains every element, or the cavity element set otherwise.
-function _cavity_closure(t::Target, inside::AbstractVector{<:Integer})
+# `t`. Balancing requires apertures, either the user's declaration that aperture parts
+# close the cavity or apertures fitted to its openings, and they must close it within
+# `CAVITY_MAX_LEAK`. The result is `(closed, leak)`, with `closed` as the `closed` keyword
+# of the view factors. It is `false`, `true` when the cavity contains every element, or
+# the cavity element set otherwise. `leak` has the following fields:
+# - `fraction`: the leak fraction (`open_fraction`).
+# - `apertures`: whether the cavity has apertures.
+# - `fitted`: the number of fitted apertures in the cavity.
+# - `fit_leak`: the leak fraction with fitted apertures that did not close the cavity, or
+#   `NaN` when the drive tried no fit or used the fit.
+function _cavity_closure(t::Target, inside::AbstractVector{<:Integer}; fitted::Integer = 0)
     apertures = any(e -> Briareus.is_aperture(t, e), inside)
     whole = length(inside) == nelements(t)
-    fraction = isempty(inside) ? 1.0 : open_fraction(t; cavity = whole ? nothing : inside).fraction
+    # With the cavity given, a ray that meets an obstacle or the back of a one-sided
+    # surface leaks, as it leaves the view factors.
+    fraction = isempty(inside) ? 1.0 : open_fraction(t; cavity = inside).fraction
     balanced = apertures && fraction <= CAVITY_MAX_LEAK
-    return (balanced ? (whole ? true : [collect(Int, inside)]) : false), (; fraction, apertures)
+    return (balanced ? (whole ? true : [collect(Int, inside)]) : false),
+           (; fraction, apertures, fitted = Int(fitted), fit_leak = NaN)
 end
 
 # Return the drive status line on the cavity's closure: balanced, or how much leaks and
@@ -826,11 +918,18 @@ end
 function _closure_note(leak, closed::Bool)
     isnan(leak.fraction) && return ""
     pct = @sprintf("%.2g%%", 100leak.fraction)
-    closed && return "The cavity is closed by its apertures, and its view factors are balanced ($pct of the rays leak)."
+    if closed
+        leak.fitted > 0 &&
+            return "Apertures fitted to $(counted(leak.fitted, "opening")) close the cavity, and its view factors " *
+                   "are balanced ($pct of the rays leak)."
+        return "The cavity is closed by its apertures, and its view factors are balanced ($pct of the rays leak)."
+    end
+    fit = isnan(leak.fit_leak) ? "" :
+          @sprintf(" With apertures fitted to its openings, %.2g%% of its rays leak.", 100leak.fit_leak)
     leak.apertures ||
-        return "The cavity is open, and $pct of its rays leak. Add apertures to its LEHs to balance its view factors."
+        return "The cavity is open, and $pct of its rays leak.$fit Add apertures to its LEHs to balance its view factors."
     return "The cavity is open, and $pct of its rays leak past its apertures (above " *
-           @sprintf("%.2g%%", 100CAVITY_MAX_LEAK) * "), so its view factors are not balanced. An opening has no " *
+           @sprintf("%.2g%%", 100CAVITY_MAX_LEAK) * "), so its view factors are not balanced.$fit An opening has no " *
            "aperture, or an aperture faces out of the cavity (Properties ▸ Flip radiating side)."
 end
 

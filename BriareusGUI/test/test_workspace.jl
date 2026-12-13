@@ -1176,8 +1176,8 @@ end
 
 @testset "a CAD cavity balanced when apertures close it (no GL)" begin
     # A mock CAD hohlraum is one STL part with a wall and caps that have 0.6 mm entrance
-    # holes. The cavity of the drive around TCC is balanced once aperture parts close both
-    # holes.
+    # holes. The drive fits apertures to the holes that no aperture part closes, and it
+    # balances the cavity around TCC.
     dir = mktempdir()
     can = joinpath(dir, "hohlraum.stl")
     write_stl(can, merge_meshes(cylinder_mesh(1.5, -2.0, 2.0; nz = 4, nphi = 96),
@@ -1192,29 +1192,71 @@ end
                                            cavity = (Briareus.Vec3(0, 0, 0), Set{Symbol}()))
     end
     rowsums(o) = vec(sum(o.s.model.F; dims = 2))
-    # Without apertures the cavity is open, with two LEHs taking ~4% of the rays.
+    fitted(o) = [c for (k, c) in enumerate(o.s.target.components)
+                 if any(e -> o.index[e] == 0, o.s.target.comp_elems[k])]
+    disk(o, c) = c.surface isa Briareus.DiskSurface &&
+                 isapprox(sum(o.s.target.elem_area[elements(o.s.target, c.name)]), π * 0.6^2; rtol = 1e-9)
+    # Without aperture parts, both entrance holes receive fitted disks. The disks share
+    # the rim vertices, so no ray leaks.
     o = drive()
-    @test !o.closed && !o.leak.apertures && o.leak.fraction > 0.02
-    @test occursin("Add apertures", Controllers._closure_note(o.leak, o.closed))
-    # one LEH closed (the top disk faces down, into the cavity): still open
+    @test o.closed && o.leak.fitted == 2 && o.leak.fraction < 1e-9
+    @test all(c -> disk(o, c), fitted(o)) && all(x -> isapprox(x, 1; atol = 1e-9), rowsums(o))
+    @test count(==(0), o.index) == sum(c -> length(c.mesh.patches), fitted(o)) &&
+          all(k -> k == 0 || 1 <= k <= nelements(ts.target[]), o.index)
+    @test occursin("Apertures fitted to 2 openings close the cavity", Controllers._closure_note(o.leak, o.closed))
+    # With the top hole closed by a part that faces into the cavity, only the bottom hole
+    # receives a fitted disk.
     @test add_part!(ts, :disk; name = :leh_top, aperture = true, inward = true, z = 2.0, r1 = 0.6, h = 0.3)
     o = drive()
-    @test !o.closed && o.leak.apertures && o.leak.fraction > Controllers.CAVITY_MAX_LEAK
-    @test occursin("past its apertures", Controllers._closure_note(o.leak, o.closed))
-    @test minimum(rowsums(o)) < 0.99                          # raw view factors
-    # With both holes closed the cavity is balanced, and the leak is down to the cracks
-    # where the disks meet the caps.
+    @test o.closed && o.leak.fitted == 1 && only(fitted(o)).surface.center[3] ≈ -2.0
+    # With both holes closed by parts, the drive fits nothing, and the leak is down to the
+    # cracks where the disks meet the caps.
     @test add_part!(ts, :disk; name = :leh_bottom, aperture = true, z = -2.0, r1 = 0.6, h = 0.3)
     o = drive()
-    @test o.closed && o.leak.fraction < Controllers.CAVITY_MAX_LEAK / 4
+    @test o.closed && o.leak.fitted == 0 && o.leak.fraction < Controllers.CAVITY_MAX_LEAK / 4
+    @test o.index === nothing || all(>(0), o.index)
     @test all(x -> isapprox(x, 1; atol = 1e-9), rowsums(o))
-    @test occursin("balanced", Controllers._closure_note(o.leak, o.closed))
-    # an aperture facing out of the cavity is dropped by the selection: open again
+    @test occursin("closed by its apertures", Controllers._closure_note(o.leak, o.closed))
+    # The selection drops an aperture part that faces out of the cavity, and the drive fits
+    # a disk in its place.
     @test set_part_flag!(ts, part_index(ts, :leh_top), :inward, false)
     o = drive()
-    @test !o.closed && !any(c -> c.part === :leh_top, o.s.target.components)
-    # without a cavity nothing is said
-    @test Controllers._closure_note((; fraction = NaN, apertures = false), false) == ""
+    @test o.closed && o.leak.fitted == 1 && !any(c -> c.part === :leh_top, o.s.target.components)
+    # The notes for a cavity that the fit does not close, and no note without a cavity.
+    open = (; fraction = 0.04, apertures = false, fitted = 0, fit_leak = 0.02)
+    @test occursin("With apertures fitted to its openings, 2% of its rays leak. Add apertures",
+                   Controllers._closure_note(open, false))
+    @test occursin("past its apertures", Controllers._closure_note(merge(open, (; apertures = true)), false))
+    @test Controllers._closure_note(merge(open, (; fraction = NaN)), false) == ""
+end
+
+@testset "fitted apertures in a session (no GL)" begin
+    # The drive on the cavity of a mock CAD hohlraum fits disks to its two entrance holes.
+    # The cavity summary counts them, the 3D view outlines them, and drive fields map
+    # back to the target elements.
+    dir = mktempdir()
+    can = joinpath(dir, "hohlraum.stl")
+    write_stl(can, merge_meshes(cylinder_mesh(1.5, -2.0, 2.0; nz = 4, nphi = 96),
+                                annulus_mesh(0.6, 1.5, 2.0; nr = 2, nphi = 96),
+                                annulus_mesh(0.6, 1.5, -2.0; nr = 2, nphi = 96)); binary = false)
+    s = DesignSession(starter = :none, resolution = :coarse)
+    @test add_part!(s.target, :mesh; name = :hohlraum, file = can, h = 0.5)
+    sl = scene_layers(s)
+    @test isempty(scene_layer(sl, :openings).outlines.positions)
+    set_cavity!(s.drive, true; point = (0, 0, 0))
+    build_scenario!(s)
+    ops = fitted_openings(s.drive)
+    @test length(ops) == 2 && occursin("\n2 fitted apertures (", cavity_summary(s.drive))
+    @test occursin("Apertures fitted to 2 openings close the cavity", s.drive.status[])
+    layer = scene_layer(sl, :openings)
+    @test length(layer.triangles.positions) == 3 * sum(c -> length(c.mesh.triangles), ops) &&
+          length(layer.outlines.positions) == 4 * 96                # two rims of 96 edges
+    t = s.target.target[]
+    vals = Controllers._field_on_target(s, :laser)
+    @test length(vals) == nelements(t) && all(isfinite, vals)
+    # A change of the target makes the drive stale and clears the outlines.
+    @test add_part!(s.target, :sphere; name = :capsule, r1 = 0.3, h = 0.2)
+    @test isempty(scene_layer(sl, :openings).outlines.positions)
 end
 
 @testset "a cavity drive with parts outside the cavity (no GL)" begin

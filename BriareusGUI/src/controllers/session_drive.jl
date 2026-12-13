@@ -127,7 +127,7 @@ function build_scenario!(sess::DesignSession)
                # the CAD parts' file facets, for the drive's fit of their curved faces
                references = _fit_references(td, mesh, parts)
                out = _build_scenario(td, beams; cavities, cavity, profile, references, foil, observed, keep)
-               index = base === nothing ? out.index : out.index === nothing ? base : base[out.index]
+               index = base === nothing ? out.index : out.index === nothing ? base : _compose_index(base, out.index)
                return (; out..., index)
            end, function (out)
         g == dr.generation[] || return

@@ -747,7 +747,5 @@ function _field_on_target(sess::DesignSession, f::Symbol)
     s === dr.scenario[] || return nothing
     idx = dr.cavity_index[]
     (idx !== nothing && dr.key[] !== nothing && dr.key[][1] === t) || return nothing
-    full = fill(NaN, nelements(t))
-    full[idx] = vals
-    return full
+    return _on_target(nelements(t), idx, vals)
 end

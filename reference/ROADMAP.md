@@ -969,11 +969,13 @@ phases of a pulse (the public example is the pointing-design tutorial,
       the hole. Candidates along sharp convex edges would also find the bore's end. Rim
       chains that do not close, such as the fragmented waist slot along a NIF capsule
       tent, receive no aperture.
-30. **GUI on CAD.** The drive balances a CAD cavity only when its leak is below 1%
-    (`CAVITY_MAX_LEAK`). Fitting apertures to the selected cavity with `fit_apertures`
-    would let it balance more cavities, with the apertures shown as parts. On a NIF
-    workspace, the fit reduces the leak from 7.1% to 0.76%. Partial curved fits of CAD
-    parts (wait for a workspace that benefits);
+30. **GUI on CAD.** The drive fits apertures to an open CAD cavity, but on a NIF workspace
+    the fitted apertures still leave 2.9% of the rays leaking, above the 1% limit
+    (`CAVITY_MAX_LEAK`, "Fitted apertures on CAD cavities"). Hardware elements that face
+    the backs of their part give 1.3%, and the waist slot's open rim chains give 1.0%.
+    Closing those chains, and leaving such hardware out of the selection, would let the
+    drive balance that cavity. Partial curved fits of CAD parts (wait for a workspace
+    that benefits);
     the first import's commit tick (1.5 s) and first field coloring and selection (0.2 s
     each); the CAD capsule's remesh (1.0–2.0 s, now clustering); a "fit the hohlraum
     template to CAD parts" action, which would give a CAD hohlraum piece roles and a

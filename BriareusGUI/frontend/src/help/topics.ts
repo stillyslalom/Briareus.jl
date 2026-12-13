@@ -534,6 +534,8 @@ export const pages: HelpPage[] = [
 
             A part outside the cavity retains its elements when it has the observed or foil role, or when a beam is aimed at it. A backlighter foil then shows its laser deposition.
 
+            The view factors are balanced when apertures close the cavity. When the aperture parts leave openings, such as the entrance holes of a CAD hohlraum, the drive fits apertures to them. The 3D view outlines the fitted apertures in orange, and the drive removes the surfaces beyond them. If the fit leaves more than 1% of the rays leaking, the drive does not use it and leaves the view factors unbalanced. In that case, add aperture parts to the openings.
+
             Thin films drawn as solids, such as a capsule tent or an LEH window, would enclose the point. Select **Translucent film** on those parts.
 
             The clearance and TaLIS checks exclude parts with the **Translucent film** setting, because the beams pass through them. The diagnostic windows of a hohlraum part remain in the checks as hardware.`) },

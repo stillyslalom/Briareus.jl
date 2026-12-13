@@ -141,7 +141,7 @@ export BeamTable, BEAM_PRESETS, BEAM_GROUPINGS, BEAM_FIELDS, PRESET_LABELS, pres
        active_beams, display_beams, import_beams!, export_beams, beams_summary
 export import_visrad_sst!, import_visrad_summary!, export_visrad_sst, export_visrad_summary
 export DriveState, DriveResult, DRIVE_FIELDS, DRIVE_FIELD_LABELS, MODE_DEGREES, set_field!, xray_image!,
-       set_side_view!, set_cavity!, cavity_rows, cavity_summary, cavity_sealed,
+       set_side_view!, set_cavity!, cavity_rows, cavity_summary, cavity_sealed, fitted_openings,
        set_view!, flux_lookup, flux_map, foil_map, power_rows, element_values, drive_summary,
        BEAM_MODELS, BEAM_MODEL_LABELS, set_beam_model!, set_unconverted_ratio!, unconverted_ratios,
        unconverted_summary, drive_cavity, set_drive_cavity!, drive_notes, roled_parts, DRIVE_NOTE_SHARE, SHIELD_FLUX_SHARE, delivered_text,

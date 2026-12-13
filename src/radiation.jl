@@ -177,7 +177,8 @@ end
 Rescale view factors so every row sums to one while keeping reciprocity
 `Aᵢ Fᵢⱼ = Aⱼ Fⱼᵢ`. The exchange matrix `Gᵢⱼ = Aᵢ Fᵢⱼ` becomes `sᵢ Gᵢⱼ sⱼ`, with `s`
 from symmetric (Sinkhorn) balancing. Only valid for closed enclosures. Rows with zero
-view factors are left untouched.
+view factors are left untouched. When some elements see little of the enclosure, no
+finite scaling closes their rows, and `enforce_closure!` throws an `ArgumentError`.
 
 With `cavities` (disjoint vectors of element indices), each cavity is balanced
 separately. The rows of its elements sum to one over its elements, from the Sinkhorn
@@ -191,7 +192,7 @@ balancing.
 function enforce_closure!(F::AbstractMatrix, A::AbstractVector; cavities = nothing, tol = 1e-12,
                           maxiter::Integer = 1000)
     cavities === nothing || (length(cavities) == 1 && length(only(cavities)) == length(A)) ||
-        return _balance!(F, _cavity_scaling(F, A, cavities, tol, maxiter))
+        return _balance!(F, _closing_scaling(F, _cavity_scaling(F, A, cavities, tol, maxiter), cavities))
     # with G = diag(A) F, (G s)ᵢ = Aᵢ (F s)ᵢ and sᵢ Gᵢⱼ sⱼ / Aᵢ = sᵢ Fᵢⱼ sⱼ, so F is not copied
     s = ones(length(A))
     active = _rowsums(F) .> 0
@@ -203,7 +204,23 @@ function enforce_closure!(F::AbstractMatrix, A::AbstractVector; cavities = nothi
         s = snew
         δ < tol && break
     end
-    return _balance!(F, s)
+    return _balance!(F, _closing_scaling(F, s, (eachindex(s),)))
+end
+
+# Returns the balancing scaling `s` of the cavities `sets`, or throws when it leaves a
+# row with view factors more than 1e-3 from closed. No scaling closes the rows when some
+# elements see little of the enclosure, such as a cap whose front faces an obstacle. The
+# iteration then diverges, slowly to wrong finite factors or to infinite ones.
+function _closing_scaling(F, s::AbstractVector, sets)
+    u, q = zeros(length(s)), zeros(length(s))
+    for c in sets
+        fill!(u, 0.0)
+        u[c] .= s[c]
+        mul!(q, F, u)
+        all(i -> q[i] == 0 || abs(s[i] * q[i] - 1) <= 1e-3, c) ||
+            throw(ArgumentError("the view factors cannot be balanced, because some elements see little of the enclosure"))
+    end
+    return s
 end
 
 # Returns the Sinkhorn scaling of the block of G = diag(A) F for each cavity

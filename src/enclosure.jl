@@ -845,7 +845,7 @@ function cad_target(parts; orient::Bool = true, toward = (0.0, 0.0, 0.0), inside
                               [comps[i]] for i in eachindex(comps)); init = Component[])
     end
     apertures || return Target(comps; closed, visibility)
-    return _close_cavity(Target(comps; visibility), inside, assembly; closed)
+    return first(_close_cavity(Target(comps; visibility), inside, assembly; closed))
 end
 
 # Returns a per-part setting from a constant, part-name function, or name-keyed
