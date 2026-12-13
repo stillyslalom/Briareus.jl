@@ -117,7 +117,9 @@ describe("a session server", () => {
     expect(miss.kind).toBe("none");
     // the readout text comes only on request
     expect(pick.text).toBeUndefined();
-    expect((await client.pick([0, -40, 0.3], [0, 1, 0], { describe: true })).text).toBe("Wall");
+    expect((await client.pick([0, -40, 0.3], [0, 1, 0], { describe: true })).text).toMatch(
+      /^Wall, at \(0\.000, −\d+\.\d{3}, 0\.300\) mm$/,
+    );
     expect((await client.pick([0, -40, 400], [0, 1, 0], { describe: true })).text).toBe("");
   });
 
