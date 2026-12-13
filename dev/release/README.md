@@ -45,29 +45,21 @@ the NSIS installer installs for the current user and needs no administrator righ
 x64 for a tag `BriareusGUI-v*` or on a manual dispatch. It keeps the per-platform backend
 archives, Windows setup program, and macOS disk image as workflow artifacts for 30 days.
 For a tag, a last job attaches the same files to the GitHub release of the tag, which
-TagBot creates together with the tag, and adds a link to them to the notes of the core
-release `v<version>`, the one that GitHub shows as the latest. A manual dispatch keeps
-only the workflow artifacts. Linux has no installer. Its archive contains the backend,
-whose bare `briareus` serves the window in a browser.
+TagBot creates together with the tag. It marks that release as the latest one and adds a
+link to it to the notes of the core release `v<version>`. The files have names without
+the version (`briareus-windows-x64-setup.exe`, `briareus-macos-arm64.dmg`, and
+`briareus-<platform>.zip` or `.tar.gz` for the archives), so the links in the READMEs to
+`releases/latest/download/<name>` always download the newest build. A manual dispatch
+keeps only the workflow artifacts. Linux has no installer. Its archive contains the
+backend, whose bare `briareus` serves the window in a browser.
+
+A registered release of BriareusGUI contains no window page, so a `briareus` installed
+with `Pkg.Apps` runs the commands without a window and serves the window only with a page
+from `BRIAREUS_PAGE` or a development checkout.
 
 The `CI` workflow runs on a root tag `v*` too, but only its documentation job, which
 deploys the versioned documentation. The push of the tagged commit to `main` has already
 run the tests.
-
-## The page for registered releases
-
-A bare `briareus` from the Pkg app (`Pkg.Apps.add`) loads the window page from the
-`briareus_page` artifact of BriareusGUI. Bind the artifact before registering a release:
-
-```bash
-cd BriareusGUI/frontend && npm ci && npm run build && cd ../..
-julia dev/release/bind_page.jl              # writes BriareusGUI/Artifacts.toml
-gh release create BriareusGUI-page-v<version> build/briareus-page.tar.gz --title "BriareusGUI page v<version>" --notes "The window page of BriareusGUI v<version>."
-```
-
-`bind_page.jl` prints the exact `gh` command. Commit `Artifacts.toml` with the version
-bump, and publish the tarball before the registration, because Pkg downloads the artifact
-when it installs the package. The packed page is about 1 MB.
 
 ## Steps left to the maintainers
 

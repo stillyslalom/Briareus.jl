@@ -723,3 +723,14 @@ holes of radius 1.55 mm at z = ±4.77 mm, and a mount 0.3 mm outside the waist.
   the rest. On the design hohlraum no row falls below 0.8, and the model matches
   `RadiationModel(t; closed)` exactly. The drive status names the parts of the raw rows,
   and on the workspace it reports 856 raw rows, most of them on the two slot parts.
+- **Duplicate facets (2026-12-13).** The two slot parts of that workspace, and one
+  hardware part, contain about a quarter of their faces twice, with the same winding
+  (1,036 faces on each slot part and 64 on the hardware part). The copies made every
+  edge of those parts non-manifold. They also gave every element a coincident twin, so
+  the curvature preview could not match the fitted target's elements to the flat
+  target's elements and dropped the fit on every part. The VisRad and STL readers now
+  remove faces that repeat an earlier face with the same winding (`_drop_duplicate_patches`),
+  and the match accepts coincident elements in order. With the copies removed, the fit
+  covers about 91% of each hohlraum half with curved faces. The drive then fits two
+  openings, leaks 0.8%, and leaves 943 rows raw, most of them still on the two slot
+  parts, so the copies did not cause the raw rows.

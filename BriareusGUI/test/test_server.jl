@@ -175,10 +175,12 @@ layer_array(data, d, T) = collect(reinterpret(T, data[d["offset"]+1:d["offset"]+
     matrix[16] = 1
     project = G._projection(matrix, (400, 400))
     @test all(project((10.0, 3.0, -5.0)) .≈ (300.0, 250.0))
+    # the pointer ray through the middle of a drawn ray, along the view direction (+y)
     ray = scene_layer(layers, :beams).rays.positions
-    pixel = collect((project(ray[1]) .+ project(ray[2])) ./ 2)
+    mid = (ray[1] .+ ray[2]) ./ 2
+    pixel = collect(project(mid))
     options = Dict("pixel" => pixel, "matrix" => matrix, "viewport" => [400, 400])
-    beam = G.handle_request(sh, view, Dict("call" => "pick", "args" => [[0, -40, 30], [0, 1, 0], options]))
+    beam = G.handle_request(sh, view, Dict("call" => "pick", "args" => [[mid[1], mid[2] - 200, mid[3]], [0, 1, 0], options]))
     @test beam["kind"] == "beam" && beam["beam"] > 0 && startswith(beam["id"], "beam:")
     # the readout under the pointer: the text of a pick, on request
     said(origin, more = Dict{String,Any}()) =
@@ -188,7 +190,8 @@ layer_array(data, d, T) = collect(reinterpret(T, data[d["offset"]+1:d["offset"]+
     @test hit["point"] ≈ [0, -40, 0.3] + hit["distance"] * [0, 1, 0] rtol = 1e-14
     @test said([0, -40, 0.3])["text"] == "Wall, at " * point_text(hit["point"])
     @test !haskey(beam, "text") && said([0, -40, 30])["text"] == "" &&
-          startswith(said([0, -40, 30], options)["text"], string(b0.name, ", group ", sess.beams.cluster[][beam["beam"]], ", port θ "))
+          startswith(said([mid[1], mid[2] - 200, mid[3]], options)["text"],
+                     string(b0.name, ", group ", sess.beams.cluster[][beam["beam"]], ", port θ "))
 
     # view commands: the overlays in the layers, the others as messages
     G.with_presenter(() -> (G.br_fit_all(); G.br_look_from_port("80", "225")), sh)

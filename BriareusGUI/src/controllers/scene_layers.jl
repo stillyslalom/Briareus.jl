@@ -1202,31 +1202,57 @@ function pick_ghost(sess::DesignSession, o, d)
 end
 
 """
-    pick_beam(s::SceneLayers, pixel, project; pixels = PICK_PIXELS) -> Union{Nothing,Int}
+    pick_beam(s::SceneLayers, origin, direction, pixel, project; pixels = PICK_PIXELS, depth = Inf)
+        -> Union{Nothing,Int}
 
 Return the index of the beam whose drawn axis passes nearest `pixel`, or `nothing` when no
-axis passes within `pixels`. `project(point)` returns the pixel of a scene point for the
-renderer's camera.
+axis passes within `pixels`. The pointer ray runs from `origin` along `direction`, and
+`project(point)` returns the pixel of a scene point for the renderer's camera. On each
+axis, the point nearest the ray is measured: its pixel distance from `pixel` ranks the
+beams, and a beam counts only when that point lies in front of the eye and nearer than
+`depth` along the ray. With `depth` the distance to the first drawn surface, a part in
+front of a beam hides the beam from the pick, as it does in the drawing.
 """
-function pick_beam(s::SceneLayers, px, project; pixels::Real = PICK_PIXELS)
+function pick_beam(s::SceneLayers, o, d, px, project; pixels::Real = PICK_PIXELS, depth::Real = Inf)
     sess = s.sess
     sess.view.beams[] === :off && return nothing
+    o, d = Vec3(o...), Vec3(d...)
     best, bi = Float64(pixels), nothing
     bs = sess.beams.beams[]
     en, off = sess.beams.enabled[], sess.view.show_off[]
     for (i, p) in enumerate(scene_layer(s, :beams).paths)
         i <= length(bs) && (!beam_drawn(sess.view, bs[i].name, 3) || !(off || en[i])) && continue
-        d = _segment_distance(px, project(p.start), project(p.stop))
-        d < best && ((best, bi) = (d, i))
+        t, q = _ray_segment(o, d, Vec3(p.start), Vec3(p.stop))
+        (t > 0 && t < depth) || continue
+        x = project(q)
+        r = hypot(x[1] - px[1], x[2] - px[2])
+        r < best && ((best, bi) = (r, i))
     end
     return bi
 end
 
-function _segment_distance(p, a, b)
-    ab = (b[1] - a[1], b[2] - a[2])
-    L2 = ab[1]^2 + ab[2]^2
-    s = L2 > 0 ? clamp(((p[1] - a[1]) * ab[1] + (p[2] - a[2]) * ab[2]) / L2, 0.0, 1.0) : 0.0
-    return hypot(p[1] - a[1] - s * ab[1], p[2] - a[2] - s * ab[2])
+# The point `q` of the segment from `a` to `b` nearest the ray `o + t d` (t ≥ 0), and the
+# ray parameter `t` of the projection of `q` onto the ray. A point behind the origin has
+# t ≤ 0. Projecting the segment's ends onto the screen instead fails when an end lies
+# behind the eye, where the perspective division mirrors it.
+function _ray_segment(o, d, a, b)
+    u = b - a
+    w = a - o
+    dd, uu, du = dot(d, d), dot(u, u), dot(d, u)
+    dw, uw = dot(d, w), dot(u, w)
+    den = dd * uu - du^2
+    # the segment parameter of the closest approach between the two lines, or the end
+    # nearest the ray when the lines are parallel
+    σ = den > 1e-12 * dd * uu ? clamp((du * dw - dd * uw) / den, 0.0, 1.0) :
+        (dot(d, a - o) <= dot(d, b - o) ? 0.0 : 1.0)
+    q = a + σ * u
+    t = dot(q - o, d) / dd
+    # with the ray clamped to t ≥ 0, the segment point nearest the origin
+    if t < 0 && uu > 0
+        q = a + clamp(-uw / uu, 0.0, 1.0) * u
+        t = dot(q - o, d) / dd
+    end
+    return t, q
 end
 
 """
@@ -1234,8 +1260,9 @@ end
 
 Return the pick result for a pointer ray as `(; kind, id, triangle, beam, distance, point)`.
 `kind` is `:beam`, `:ghost`, `:surface`, or `:none`, and `id` is the model-tree node to
-select. A beam near `pixel` takes precedence over surfaces ([`pick_beam`](@ref)), and the
-beam check runs when both `pixel` and `project` are given. A drawn surface in the
+select. A beam near `pixel` takes precedence over the drawn surface behind it
+([`pick_beam`](@ref)), and the beam check runs when both `pixel` and `project` are given. A
+drawn surface in the
 calculations ([`pick_surface`](@ref)) takes precedence over a component excluded from
 them, even when the excluded component's faint drawing lies in front of it. An excluded
 component ([`pick_ghost`](@ref)) is picked only when the pick ray misses every drawn
@@ -1245,11 +1272,11 @@ coordinates (mm). It is `nothing` for a picked beam and when the pick is empty.
 """
 function pick_scene(s::SceneLayers, o, d; pixel = nothing, project = nothing)
     sess = s.sess
-    bi = pixel === nothing || project === nothing ? nothing : pick_beam(s, pixel, project)
-    bi === nothing ||
-        return (; kind = :beam, id = picked_beam_id(sess, bi), triangle = 0, beam = bi, distance = NaN, point = nothing)
     o, d = Vec3(o...), Vec3(d...)
     τ, tri = pick_surface(s, o, d)
+    bi = pixel === nothing || project === nothing ? nothing : pick_beam(s, o, d, pixel, project; depth = τ)
+    bi === nothing ||
+        return (; kind = :beam, id = picked_beam_id(sess, bi), triangle = 0, beam = bi, distance = NaN, point = nothing)
     if tri == 0
         τg, ghost = pick_ghost(sess, o, d)
         isfinite(τg) && return (; kind = :ghost, id = component_id(sess.target, ghost), triangle = 0, beam = 0,

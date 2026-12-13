@@ -69,6 +69,8 @@ const LINE_ORDER = 100;
 // The measurements are drawn over the scene without a depth test, after every other layer,
 // so no part hides a measured segment or its ends.
 const OVERLAY_ORDER = 1000;
+/** The opacity of the selected surface drawn over the parts in front of it. */
+const XRAY_OPACITY = 0.2;
 /** The layers whose text labels a saved picture of the view contains. */
 const PICTURE_LABELS: readonly SceneLayerName[] = ["measure"];
 // The triad's drag preview and the section plane's handle are drawn after every layer,
@@ -353,7 +355,20 @@ export class SceneView {
     }
     if (layer.name === "highlight") {
       const triangles = group.getObjectByName("triangles") as THREE.Mesh | undefined;
-      if (triangles !== undefined) this.cut.applyTo(triangles.material as THREE.Material);
+      if (triangles !== undefined) {
+        this.cut.applyTo(triangles.material as THREE.Material);
+        // A faint copy of the selected surface over the parts in front of it shows a
+        // smooth part, such as a sphere, whose outline has no edges. The copy shares the
+        // geometry and with it the cut flags.
+        const xray = new THREE.Mesh(
+          triangles.geometry,
+          new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: XRAY_OPACITY, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
+        );
+        xray.name = "xray";
+        xray.renderOrder = OVERLAY_ORDER - 2;
+        this.cut.applyTo(xray.material);
+        group.add(xray);
+      }
       // The selection's outline shows through the parts in front of it, so a small part
       // behind others remains visible. It is drawn after the other layers, like the
       // measurements, and the cut removes it with its part.

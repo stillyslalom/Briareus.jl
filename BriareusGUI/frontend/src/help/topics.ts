@@ -368,7 +368,7 @@ export const pages: HelpPage[] = [
             2. **Detect and assign**: suggests a role for each part and assigns the roles in the checked rows.
             3. **Preview fits**: lists the curved surfaces fitted to parts with assigned roles.
 
-            In step 2, check the rows to assign, adjust any row's role if needed, and click **Assign checked roles**. In every step, clicking a part selects it. Only unambiguous suggestions start checked, and a sheet is suggested as a foil only when an enabled beam aims at it.
+            In step 2, check the rows to assign, adjust any row's role if needed, and click **Assign checked roles**. Choosing a role for a row also checks it. In every step, clicking a part selects it. Only unambiguous suggestions start checked, and a sheet is suggested as a foil only when an enabled beam aims at it.
 
             A window or plug set flush into the wall is suggested as a wall. A thin shell around the capsule, such as a tent, is suggested as a translucent film, and assigning its row selects **Translucent film**.`) },
         { key: "part.visrad", title: "VisRad objects",
@@ -427,7 +427,7 @@ export const pages: HelpPage[] = [
             - Click a dot to switch it. To switch beams on or off, click the top-right dot (3ω, calculations) or select the **On** box in the **Beams** tab.
             - **Show only these beams**, in the row's right-click menu, draws the row's beams and hides the others. **Show all beams**, on the Beams row, draws every beam again.
 
-            Clicking a beam in the 3D view selects its quad while the quad's row is collapsed in the tree. Expand the quad's row to select single beams.`) },
+            Clicking a beam in the 3D view selects its quad while the quad's row is collapsed in the tree. Click the beam again, or expand the quad's row, to select single beams.`) },
         { key: "beams.table", title: "Beam table",
           tip: "Pointing and power per cone, quad, or beam",
           text: md(`
@@ -871,7 +871,7 @@ export const pages: HelpPage[] = [
 
             **Fit** and the standard views frame the drawn parts only. A selected hidden part is highlighted faintly.
 
-            The outline of the selection is drawn over the other parts, so a selected part behind others, such as a diagnostic window, remains visible. The outline contains the edges that bound the selection and the edges where its surface bends by more than 30°.`) },
+            The outline of the selection is drawn over the other parts, so a selected part behind others, such as a diagnostic window, remains visible. The outline contains the edges that bound the selection and the edges where its surface bends by more than 30°. A faint copy of the selected surface, also drawn over the other parts, shows a smooth part such as a sphere.`) },
         { key: "view.image", title: "Maps and images",
           tip: "Wheel zooms, drag zooms to a box, double-click restores",
           text: md(`

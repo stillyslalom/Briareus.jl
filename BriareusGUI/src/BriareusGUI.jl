@@ -240,7 +240,6 @@ include("server/typescript.jl")        # the generated TypeScript types of the p
 export SessionServer, serve_session, session_url, layer_url, page_url, window_page, encode_layer, layer_buffer,
        typescript_protocol, write_typescript_protocol
 
-import Artifacts
 include("app/app.jl")                  # the `briareus` command and `briareus()`
 
 using PrecompileTools: @setup_workload, @compile_workload

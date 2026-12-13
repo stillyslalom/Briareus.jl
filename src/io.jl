@@ -164,7 +164,9 @@ coordinates multiplied by `scale`. STL files do not specify units, so `scale` is
 millimeters, 10 for centimeters and 25.4 for inches. Facet normals in the file are
 ignored, and the winding determines the front side, as STL specifies (counterclockwise
 seen from outside). Exported CAD often mixes windings, so the mesh should be passed
-through `orient_mesh`, and through `coarsen_mesh` before view factors.
+through `orient_mesh`, and through `coarsen_mesh` before view factors. A facet that
+repeats an earlier facet with the same winding is removed with a warning, since
+exported CAD can contain a part's facets twice. A copy wound the other way remains.
 
 All facets of the file go into one mesh, also when an ASCII file contains several
 `solid … endsolid` blocks, one per CAD body, as many exporters write them.
@@ -213,10 +215,13 @@ _stl_u32(d::Vector{UInt8}, i::Int) =
 _stl_f32(d::Vector{UInt8}, i::Int) = Float64(reinterpret(Float32, _stl_u32(d, i)))
 _stl_space(b::UInt8) = b == UInt8(' ') || UInt8('\t') <= b <= UInt8('\r')
 
-# One patch per facet: vertices 3k-2:3k, triangle k, patch k:k.
+# One patch per facet: vertices 3k-2:3k, triangle k, patch k:k. Facets that repeat an
+# earlier facet with the same winding are removed (`_drop_duplicate_patches`).
 function _stl_mesh(vertices::Vector{Vec3})
     n = length(vertices) ÷ 3
-    return Mesh(vertices, [(3k - 2, 3k - 1, 3k) for k in 1:n], [k:k for k in 1:n])
+    m, dropped = _drop_duplicate_patches(Mesh(vertices, [(3k - 2, 3k - 1, 3k) for k in 1:n], [k:k for k in 1:n]))
+    dropped > 0 && @warn "STL solid: $dropped duplicate facets removed"
+    return m
 end
 
 function _stl_binary(data::Vector{UInt8}, n::Integer, scale::Float64)

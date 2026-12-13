@@ -279,13 +279,19 @@ end
     select_pick!(sess, pick_scene(s, far, d))
     @test sess.view.selection[] == ""
 
-    # a beam is picked by its distance on screen, through the projection of a renderer
+    # A beam is picked by its distance on screen, through the projection of a renderer: an
+    # oblique parallel projection along `db`, with the pointer ray 1 mm in front of the beam.
     project(q) = (40 * (q[1] + 0.31 * q[2]), 40 * (q[3] + 0.17 * q[2]))
+    db = normalize(Briareus.Vec3(-0.31, 1.0, -0.17))
     i = 5
     path = scene_layer(s, :beams).paths[i]
-    px = project(path.start + 0.1 * (path.aim - path.start))
-    @test pick_beam(s, px, project) == i && pick_beam(s, (1e5, 1e5), project) === nothing
-    pb = pick_scene(s, o, d; pixel = px, project)
+    on = path.start + 0.1 * (path.aim - path.start)
+    ob = on - db
+    px = project(on)
+    @test pick_beam(s, ob, db, px, project) == i && pick_beam(s, ob, db, (1e5, 1e5), project) === nothing
+    # a beam behind the eye, or beyond the first surface, is not picked
+    @test pick_beam(s, on + db, db, px, project) === nothing && pick_beam(s, ob, db, px, project; depth = 0.5) === nothing
+    pb = pick_scene(s, ob, db; pixel = px, project)
     @test pb.kind === :beam && pb.beam == i && pb.id == picked_beam_id(sess, i)
     bi = sess.beams.beams[][i]
     said = match(r"^(.*), group (.*), port θ ([\d.]+)°, φ ([\d.]+)°$", pick_text(s, pb))
@@ -294,8 +300,17 @@ end
           isapprox(parse(Float64, said[3]), θ; atol = 0.01) && isapprox(parse(Float64, said[4]), mod(φ, 360); atol = 0.01)
     select_pick!(sess, pb)
     @test selected_beams(sess) == [i] || sess.view.selection[] == pb.id
+    # A beam inside the hohlraum, behind the wall along the pointer ray, is hidden by the
+    # wall. The ray runs toward the axis through the beam 0.5 mm before its intercept.
+    inside = path.stop - 0.5 * normalize(path.stop - path.start)
+    n = normalize(Briareus.Vec3(inside[1], inside[2], 0.0))
+    e1 = normalize(cross(n, Briareus.Vec3(0.0, 0.0, 1.0)))
+    flat(q) = (40 * dot(q, e1), 40 * q[3])
+    ow, pw = inside + 20 * n, flat(inside)
+    @test pick_beam(s, ow, -n, pw, flat) !== nothing
+    @test pick_scene(s, ow, -n; pixel = pw, project = flat).id == "comp:hohlraum_wall"
     sess.view.beams[] = :off
-    @test pick_beam(s, px, project) === nothing && pick_scene(s, o, d; pixel = px, project).kind === :surface
+    @test pick_beam(s, ob, db, px, project) === nothing && pick_scene(s, o, d; pixel = px, project).kind === :surface
     sess.view.beams[] = :rays
     select!(sess.view, "")
 

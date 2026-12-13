@@ -207,16 +207,6 @@ export function CadPrepPanel({ onClose }: { onClose?: () => void }) {
         <Info topic="part.cad" />
       </div>
       <p className="muted">{current.note}</p>
-      {reply.text !== "" && <p className="report">{reply.text}</p>}
-      <CadItems items={reply.items} />
-      <CadRoleRows
-        rows={reply.rows}
-        picked={picked}
-        checked={checked}
-        onPick={(name, role) => setPicked({ ...picked, [name]: role })}
-        onCheck={(name, on) => setChecked({ ...checked, [name]: on })}
-      />
-      <ErrorText text={error} />
       <Buttons>
         {current.action !== "" && <Button text={current.action} onClick={() => show(() => session.client.call("br_cad_prep_act", step))} />}
         {step === 1 && (
@@ -224,6 +214,20 @@ export function CadPrepPanel({ onClose }: { onClose?: () => void }) {
         )}
         {last ? <Button text="Close" disabled={onClose === undefined} onClick={() => onClose?.()} /> : <Button text="Next" onClick={() => setStep(step + 1)} />}
       </Buttons>
+      <ErrorText text={error} />
+      {reply.text !== "" && <p className="report">{reply.text}</p>}
+      <CadItems items={reply.items} />
+      <CadRoleRows
+        rows={reply.rows}
+        picked={picked}
+        checked={checked}
+        onPick={(name, role) => {
+          // choosing a role checks the row, so that Assign checked roles assigns it
+          setPicked({ ...picked, [name]: role });
+          setChecked({ ...checked, [name]: true });
+        }}
+        onCheck={(name, on) => setChecked({ ...checked, [name]: on })}
+      />
     </div>
   );
 }

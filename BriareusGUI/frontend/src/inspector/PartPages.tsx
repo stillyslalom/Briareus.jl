@@ -240,7 +240,7 @@ export function CadPrepPrompt() {
   if (!unprepared) return null;
   return (
     <Section id="target.cadprep" title="CAD preparation" help="part.cad">
-      <Note text="The CAD parts have no roles yet. Prepare CAD target splits them into pieces, suggests a role for each part, and previews the fitted curved faces." />
+      <Note text="CAD part roles not assigned" />
       <Buttons>
         <Button primary text="Prepare CAD target…" tip="Split pieces, assign roles, and preview curved-face fits" onClick={() => call("br_open_cad_prep")} />
       </Buttons>

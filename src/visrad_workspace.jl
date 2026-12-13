@@ -20,7 +20,8 @@ Fields: `name`; VisRad's object `type` code and the `kind` Briareus recognizes
 every `key = value` line of the object verbatim; `rotation` and `position` (mm), the
 object frame in the target-chamber frame (`x_chamber = rotation * x_object +
 position`); `mesh`, the surface in the chamber frame (mm) for meshes (one patch per
-VisRad surface element) and `nothing` otherwise; `albedo`, `conversion` (x-ray
+VisRad surface element, without faces that repeat an earlier face with the same
+winding) and `nothing` otherwise; `albedo`, `conversion` (x-ray
 conversion efficiency) and `reflectivity` (laser); the flags `radiosity`, `laser`
 (direct laser deposition) and `visible`; and `color` (RGB in [0, 1]).
 """
@@ -388,7 +389,8 @@ function _vrw_build_objects(blocks, folders)
                 end
                 push!(patches, t0:length(tris))
             end
-            mesh = Mesh(vs, tris, patches)
+            mesh, dropped = _drop_duplicate_patches(Mesh(vs, tris, patches))
+            dropped > 0 && @warn "VisRad object $(blk.name): $dropped duplicate faces removed"
             _vrw_int(p, "Normals in/out", blk.name, 0) != 0 && (mesh = _vrw_flip(mesh))
         end
         for (key, what) in (("Albedo model ID", "albedo"), ("Xray conv. effic. model ID", "x-ray conversion"),

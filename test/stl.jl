@@ -109,6 +109,19 @@ using Printf: @sprintf
         m = read_stl(path; scale = 25.4)
         @test ntri(m) == npatches(m) == 4
         @test m.vertices[7:9] == 25.4 .* [2a, 2c, 2b]
+        # A facet repeated with the same winding, starting at another corner, is removed.
+        # The copy wound the other way is a separate face and remains.
+        dup = joinpath(dir, "duplicates.stl")
+        open(dup, "w") do io
+            print(io, "solid twice\n")
+            facet(io, a, b, c)
+            facet(io, b, d, c)
+            facet(io, b, c, a)
+            facet(io, a, c, b)
+            print(io, "endsolid twice\n")
+        end
+        md = @test_logs (:warn, r"1 duplicate facets removed") read_stl(dup)
+        @test ntri(md) == npatches(md) == 3 && md.triangles == [(1, 2, 3), (4, 5, 6), (10, 11, 12)]
         # an all-empty file is an empty mesh
         e = joinpath(dir, "empty.stl")
         write(e, "solid nothing\nendsolid nothing\n")

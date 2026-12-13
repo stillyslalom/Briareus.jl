@@ -149,25 +149,25 @@ function build_scenario!(sess::DesignSession)
         dr.enclosure[] = enc
         dr.cavity_index[] = index
         dr.scenario[] = s
-        # The build status gives one sentence per line, and the Drive pane shows it beside
+        # The build status puts one item per line, and the Drive pane shows it beside
         # the results.
-        lines = [@sprintf("Built in %s: %d elements, %s", _seconds(dr.build_seconds[]),
-                          nelements(s.target), counted(length(beams), "beam")) *
-                 (enc === nothing ? "" : @sprintf(" (%d of the target's %d elements in the cavity)",
-                                                  count(enc.kept), nelements(t))) * "."]
+        lines = [@sprintf("Built in %s: %s", _seconds(dr.build_seconds[]),
+                          counted(nelements(s.target), "element")) *
+                 (enc === nothing ? "" : @sprintf(" (%d of %d target elements in cavity)",
+                                                  count(enc.kept), nelements(t))) *
+                 ", " * counted(length(beams), "beam") * "."]
         isempty(omit) || push!(lines, counted(length(omit), "part") * " excluded from the drive.")
         cavity !== nothing && enc === nothing &&
-            push!(lines, @sprintf("Computed on the whole target, because the cavity point is in the open (%.0f%% of its rays escape).",
+            push!(lines, @sprintf("Computed on the full target because the cavity point is in open space (%.0f%% of rays escape).",
                                   100escape))
         isempty(held) ||
-            push!(lines, "Outside the cavity, " * _and_list(sort!(String.(held))) *
-                         (length(held) == 1 ? " has" : " have") * " elements for the laser.")
+            push!(lines, "Retained outside cavity for laser deposition: " * join(sort!(String.(held)), ", ") * ".")
         moved === nothing || moved.shell === nothing ||
-            push!(lines, "The cavity point lies inside $(moved.shell), so the cavity is the space around that part.")
+            push!(lines, "Cavity point is inside $(moved.shell), so the cavity is selected outside it.")
         film === nothing ||
-            push!(lines, "$film enclosed the cavity point as a solid pocket, so the cavity excludes it as a translucent film (Properties).")
+            push!(lines, "Excluded $film as a translucent film because it enclosed the cavity point (Properties).")
         enc !== nothing && cavity_sealed(dr) &&
-            push!(lines, "The cavity is a sealed pocket: mark the film that closes it (Properties ▸ Translucent film).")
+            push!(lines, "Cavity is sealed: mark the enclosing film in Properties ▸ Translucent film.")
         enc === nothing || s.model === nothing || push!(lines, _closure_note(leak, out.value.closed))
         s.model === nothing ||
             append!(lines, _balance_note(s.target, out.value.raw, out.value.unbalanced, index))

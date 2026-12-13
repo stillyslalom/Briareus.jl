@@ -683,7 +683,9 @@ beam_id(b::Beam) = "beam:" * b.name
 Return the tree node that a click on beam `i` in the 3D view selects. This is the beam
 node, or the quad node when the quad is split into several beams and its node is
 collapsed in the model tree. A quad remains the unit of pointing and power after it is
-split. Expanding its node in the tree makes its beams individually selectable.
+split. A click on a beam of a selected quad selects the beam, as a second click on a part
+of a CAD assembly selects the part. Expanding the quad's node in the tree also makes its
+beams individually selectable.
 """
 function picked_beam_id(sess, i::Integer)
     bt = sess.beams
@@ -692,7 +694,9 @@ function picked_beam_id(sess, i::Integer)
     g = bt.cluster[][i]
     count(j -> bt.beams[][j].quad == b.quad && bt.cluster[][j] === g, eachindex(bt.beams[])) > 1 || return beam_id(b)
     qid = "quad:" * b.quad * "@" * String(g)
-    return qid in sess.view.expanded[] ? beam_id(b) : qid
+    v = sess.view
+    (qid in v.expanded[] || qid == v.selection[] || qid in v.extra[]) && return beam_id(b)
+    return qid
 end
 
 """

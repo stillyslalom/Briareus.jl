@@ -38,6 +38,10 @@
     # a click on a beam of a split quad selects the quad while its node is closed
     g = String(bt.cluster[][qi[1]])
     @test picked_beam_id(s, qi[1]) == "quad:$q@$g"
+    # and a second click, on a beam of the selected quad, selects the beam
+    select!(s.view, "quad:$q@$g")
+    @test picked_beam_id(s, qi[1]) == "beam:" * bt.beams[][qi[1]].name
+    select!(s.view, "")
     toggle_expanded!(s.view, "quad:$q@$g")
     @test picked_beam_id(s, qi[1]) == "beam:" * bt.beams[][qi[1]].name
     # a group's quads merged, then the rest: the first group's are whole again

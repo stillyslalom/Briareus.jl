@@ -15,12 +15,19 @@ the documentation describes the window, a first session, and every pane.
 ## Install the desktop application
 
 The desktop application contains a compiled Briareus and needs no Julia installation.
-Download the Windows installer or the macOS disk image from the assets of the latest
-BriareusGUI release on the
-[releases page](https://github.com/stillyslalom/Briareus.jl/releases). On Windows, run
-the installer. On macOS, open the disk image and drag Briareus.app into the Applications
-folder. A release without a code signature triggers a warning from Windows SmartScreen or
-macOS Gatekeeper on the first launch, which the system's dialogs allow past.
+Download the build of the latest release for the platform:
+
+- Windows x64: [briareus-windows-x64-setup.exe](https://github.com/stillyslalom/Briareus.jl/releases/latest/download/briareus-windows-x64-setup.exe)
+- macOS on Apple silicon: [briareus-macos-arm64.dmg](https://github.com/stillyslalom/Briareus.jl/releases/latest/download/briareus-macos-arm64.dmg)
+- Linux x64, without an installer: [briareus-linux-x64.tar.gz](https://github.com/stillyslalom/Briareus.jl/releases/latest/download/briareus-linux-x64.tar.gz)
+
+On Windows, run the installer. On macOS, open the disk image and drag Briareus.app into
+the Applications folder. On Linux, unpack the archive and run `Briareus/bin/briareus`,
+which serves the window in the default browser. A release without a code signature
+triggers a warning from Windows SmartScreen or macOS Gatekeeper on the first launch,
+which the system's dialogs allow past. The
+[releases page](https://github.com/stillyslalom/Briareus.jl/releases) lists earlier
+builds.
 
 ## Install the `briareus` command
 
@@ -44,13 +51,16 @@ macOS Gatekeeper on the first launch, which the system's dialogs allow past.
 `briareus` starts a session server, opens the window in the default browser, and stops
 when the last browser tab closes or at Ctrl+C. `briareus design.briar` opens a saved
 session, `--port n` sets the port, and `--no-browser` prints the address without opening
-a browser. A registered release installs the built window page as the Pkg artifact
-`briareus_page`. `BRIAREUS_PAGE` names another page folder, and a development checkout
-serves `frontend/dist`. Without a page, a bare `briareus` reports the missing page. The
+a browser. The registered package contains no window page, so the window needs a page
+folder named by `BRIAREUS_PAGE` or a development checkout, which serves `frontend/dist`.
+Without a page, a bare `briareus` reports the missing page. The
 commands without a window (`talis`, `review-1w`, `roe`, `diff`, `optimize`, and `run`) need no
 page, and `briareus --help` lists them.
 
 ## Open the window from Julia
+
+`briareus()` needs a built window page, as the command does: run it in a development
+checkout, or set `BRIAREUS_PAGE`.
 
 ```julia
 pkg> add BriareusGUI
@@ -372,6 +382,5 @@ the current scene.
 ### Packaging
 
 The release workflow builds the desktop installers and the compiled `briareus` backend
-that they contain from the scripts in `dev/release/`. `dev/release/bind_page.jl` binds
-the built window page as the package artifact, and `dev/release/README.md` describes the
-build.
+that they contain from the scripts in `dev/release/`, and `dev/release/README.md`
+describes the build.

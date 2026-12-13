@@ -33,6 +33,38 @@ function _welded_ids(m::Mesh; tol = 1e-9)
     return ids
 end
 
+# Returns the mesh without the patches that repeat an earlier patch with the same
+# winding, and the number of patches removed. Patches match by their triangles on welded
+# vertices (to `tol` times the extent of the mesh), each triangle rotated to start at its
+# lowest vertex id. A copy wound the other way, as for the two sides of a zero-thickness
+# sheet, is a separate face and remains. Exported CAD can contain every facet of a part
+# twice. Such copies double the part's area, cover each element with a coincident twin,
+# and make every edge non-manifold.
+function _drop_duplicate_patches(m::Mesh; tol = 1e-9)
+    npatches(m) < 2 && return m, 0
+    id = _welded_ids(m; tol)
+    function key(r)
+        tris = NTuple{3,Int}[]
+        for k in r
+            a, b, c = (id[v] for v in m.triangles[k])
+            push!(tris, a <= min(b, c) ? (a, b, c) : b <= c ? (b, c, a) : (c, a, b))
+        end
+        return sort!(tris)
+    end
+    seen = Set{Vector{NTuple{3,Int}}}()
+    keep = [!isempty(r) && (k = key(r); k in seen ? false : (push!(seen, k); true)) for r in m.patches]
+    dropped = count(r -> !isempty(r), m.patches) - count(keep)
+    dropped == 0 && return m, 0
+    tris, patches = NTuple{3,Int}[], UnitRange{Int}[]
+    for (p, r) in enumerate(m.patches)
+        keep[p] || continue
+        t0 = length(tris) + 1
+        append!(tris, m.triangles[r])
+        push!(patches, t0:length(tris))
+    end
+    return Mesh(m.vertices, tris, patches), dropped
+end
+
 """
     connected_pieces(mesh; tol = 1e-9) -> Vector{Mesh}
 

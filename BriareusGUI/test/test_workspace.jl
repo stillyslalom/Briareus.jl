@@ -1203,7 +1203,7 @@ end
     @test all(c -> disk(o, c), fitted(o)) && all(x -> isapprox(x, 1; atol = 1e-9), rowsums(o))
     @test count(==(0), o.index) == sum(c -> length(c.mesh.patches), fitted(o)) &&
           all(k -> k == 0 || 1 <= k <= nelements(ts.target[]), o.index)
-    @test occursin("Apertures fitted to 2 openings close the cavity", Controllers._closure_note(o.leak, o.closed))
+    @test occursin("Cavity closed by 2 fitted apertures", Controllers._closure_note(o.leak, o.closed))
     # With the top hole closed by a part that faces into the cavity, only the bottom hole
     # receives a fitted disk.
     @test add_part!(ts, :disk; name = :leh_top, aperture = true, inward = true, z = 2.0, r1 = 0.6, h = 0.3)
@@ -1216,7 +1216,7 @@ end
     @test o.closed && o.leak.fitted == 0 && o.leak.fraction < Controllers.CAVITY_MAX_LEAK / 4
     @test o.index === nothing || all(>(0), o.index)
     @test all(x -> isapprox(x, 1; atol = 1e-9), rowsums(o))
-    @test occursin("closed by its apertures", Controllers._closure_note(o.leak, o.closed))
+    @test occursin("Cavity closed by apertures", Controllers._closure_note(o.leak, o.closed))
     # The selection drops an aperture part that faces out of the cavity, and the drive fits
     # a disk in its place.
     @test set_part_flag!(ts, part_index(ts, :leh_top), :inward, false)
@@ -1224,9 +1224,9 @@ end
     @test o.closed && o.leak.fitted == 1 && !any(c -> c.part === :leh_top, o.s.target.components)
     # The notes for a cavity that the fit does not close, and no note without a cavity.
     open = (; fraction = 0.04, apertures = false, fitted = 0, fit_leak = 0.02)
-    @test occursin("With apertures fitted to its openings, 2% of its rays leak. Add apertures",
+    @test occursin("Fitted apertures still leak 2%. Add LEH apertures",
                    Controllers._closure_note(open, false))
-    @test occursin("past its apertures", Controllers._closure_note(merge(open, (; apertures = true)), false))
+    @test occursin("past apertures", Controllers._closure_note(merge(open, (; apertures = true)), false))
     @test Controllers._closure_note(merge(open, (; fraction = NaN)), false) == ""
 end
 
@@ -1250,18 +1250,17 @@ end
     q = vec(sum(m.F[rest, rest]; dims = 2))
     @test all(x -> abs(x - 1) < 1e-10 || x == 0, q)
     note = Controllers._balance_note(t, raw, why, nothing)
-    @test only(note) == "$(length(plate)) elements see less than 80% of the cavity, so their view factors are not " *
-                        "balanced. They lie on plate ($(length(plate)))."
+    @test only(note) == "$(length(plate)) elements left unbalanced (view-factor sum <80%): plate ($(length(plate)))."
     # A plate that is larger than a tenth of the enclosure leaves it unbalanced.
     @test edit_part!(ts, part_index(ts, :plate), :r1, "8")
     t = ts.target[]
     m, raw, ok, why = Controllers._closed_model(t, true)
     @test !ok && isempty(raw) && why === :raw_area && m.F == RadiationModel(t; closed = false).F
-    @test occursin("A cavity is not balanced", only(Controllers._balance_note(t, raw, why, nothing)))
+    @test occursin("Cavity left unbalanced", only(Controllers._balance_note(t, raw, why, nothing)))
     # A cavity that its apertures close, but whose balancing fails, is reported as such.
     leak = (; fraction = 0.005, apertures = true, fitted = 3, fit_leak = NaN)
     @test Controllers._closure_note(leak, false) ==
-          "Apertures fitted to 3 openings close the cavity, but its view factors are not balanced (0.5% of the rays leak)."
+          "Cavity closed by 3 fitted apertures (0.5% ray leak). View factors not balanced."
 end
 
 @testset "fitted apertures in a session (no GL)" begin
@@ -1281,7 +1280,7 @@ end
     build_scenario!(s)
     ops = fitted_openings(s.drive)
     @test length(ops) == 2 && occursin("\n2 fitted apertures (", cavity_summary(s.drive))
-    @test occursin("Apertures fitted to 2 openings close the cavity", s.drive.status[])
+    @test occursin("Cavity closed by 2 fitted apertures", s.drive.status[])
     layer = scene_layer(sl, :openings)
     @test length(layer.triangles.positions) == 3 * sum(c -> length(c.mesh.triangles), ops) &&
           length(layer.outlines.positions) == 4 * 96                # two rims of 96 edges
@@ -1339,8 +1338,9 @@ end
     @test all(c -> c.kind === :obstacle, [c for c in st.components if c.part === :shield])
     @test nelements(st) == nelements(t) - length(elements(t, :shield))
     # The build status has one sentence per line.
-    @test "Outside the cavity, foil has elements for the laser." in split(dr.status[], '\n') &&
-          occursin("\nThe cavity is closed by its apertures, and its view factors are balanced", dr.status[])
+    @test "Retained outside cavity for laser deposition: foil." in split(dr.status[], '\n') &&
+          occursin("\nCavity closed by apertures (", dr.status[]) &&
+          occursin("View factors balanced.", dr.status[])
     sum_lines = split(cavity_summary(dr), '\n')
     @test "Outside cavity (laser elements only): foil" in sum_lines &&
           "Outside cavity (obstacles only): shield" in sum_lines
@@ -1359,7 +1359,7 @@ end
     @test drive_stale(s) && dr.result[] === nothing
     build_scenario!(s)
     @test !drive_stale(s) && all(r -> r.held, [r for r in cavity_rows(dr) if r.name in (:foil, :shield)])
-    @test occursin("\nOutside the cavity, foil and shield have elements for the laser.", dr.status[])
+    @test occursin("\nRetained outside cavity for laser deposition: foil, shield.", dr.status[])
     @test power()["shield"] > 1 && nelements(dr.scenario[].target) == nelements(t)
 end
 

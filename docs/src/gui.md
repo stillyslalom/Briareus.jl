@@ -26,11 +26,17 @@ behaves the same way in both.
 ### Desktop application
 
 The desktop application contains a compiled Briareus and needs no Julia installation.
-Download the Windows installer or the macOS disk image from the assets of the latest
-BriareusGUI release on the
-[releases page](https://github.com/stillyslalom/Briareus.jl/releases). On Windows, run
-the installer. On macOS, open the disk image and drag Briareus.app into the Applications
-folder.
+Download the build of the latest release for the platform:
+
+- Windows x64: [briareus-windows-x64-setup.exe](https://github.com/stillyslalom/Briareus.jl/releases/latest/download/briareus-windows-x64-setup.exe)
+- macOS on Apple silicon: [briareus-macos-arm64.dmg](https://github.com/stillyslalom/Briareus.jl/releases/latest/download/briareus-macos-arm64.dmg)
+- Linux x64, without an installer: [briareus-linux-x64.tar.gz](https://github.com/stillyslalom/Briareus.jl/releases/latest/download/briareus-linux-x64.tar.gz)
+
+On Windows, run the installer. On macOS, open the disk image and drag Briareus.app into
+the Applications folder. On Linux, unpack the archive and run `Briareus/bin/briareus`,
+which serves the window in the default browser. The
+[releases page](https://github.com/stillyslalom/Briareus.jl/releases) lists earlier
+builds.
 
 A release without a code signature triggers a warning from Windows SmartScreen or macOS
 Gatekeeper on the first launch. On Windows, choose *More info* and then *Run anyway*. On
@@ -44,9 +50,9 @@ other saved session.
 
 ### The `briareus` command
 
-The `briareus` command runs Briareus from a terminal, either with the window in a browser
-or through one of the windowless commands described below. It needs Julia 1.12.7 or
-later and no further Julia knowledge.
+The `briareus` command runs the windowless commands described below from a terminal.
+With a built window page, it also serves the window in a browser. It needs Julia 1.12.7
+or later and no further Julia knowledge.
 
 1. Install Julia through juliaup. On Windows, run `winget install --id 9NJNWW8PVKMN -e`
    (Julia from the Microsoft Store). On macOS or Linux, run
@@ -77,10 +83,11 @@ so that the address can be opened in any browser. The command stops when the las
 It runs Julia on all threads (`--threads=auto`), and the first start after an update
 compiles for a few minutes.
 
-A registered release installs the built window page with the package as a Pkg artifact.
-The environment variable `BRIAREUS_PAGE` names another page folder, and a development
-checkout serves `BriareusGUI/frontend/dist` after `npm run build`. Without a page, a bare
-`briareus` reports that the page is missing, and the commands without a window still run.
+The registered package contains no window page. A bare `briareus` serves the page in the
+folder that the environment variable `BRIAREUS_PAGE` names, or `BriareusGUI/frontend/dist`
+in a development checkout after `npm run build`. The desktop application and the Linux
+archive contain the page. Without a page, a bare `briareus` reports that the page is
+missing, and the commands without a window still run.
 
 `pkg> app update BriareusGUI` updates the app, and `pkg> app rm BriareusGUI` removes it.
 
@@ -137,8 +144,9 @@ their run time.
 
 ### From Julia
 
-The window opens from any Julia session. Start Julia with several threads
-(`julia -t auto`), so that background jobs leave the window responsive:
+The window opens from any Julia session that finds a built window page, such as a session
+in a development checkout or one with `BRIAREUS_PAGE` set. Start Julia with several
+threads (`julia -t auto`), so that background jobs leave the window responsive:
 
 ```julia
 pkg> add BriareusGUI
@@ -460,8 +468,10 @@ empty when hidden. The context menu and Properties ▸ *Display* set the mode to
 semi-transparent, wireframe, or invisible. A click in the 3D view selects through
 semi-transparent and wireframe components to an opaque component behind them. The 3D
 view draws the outline of the selection over the other parts: the edges that bound it
-and the edges where its surface bends by more than 30°. A small part behind others, such
-as a diagnostic window, therefore remains visible when it is selected.
+and the edges where its surface bends by more than 30°. A faint copy of the selected
+surface is drawn over the other parts as well, which shows a smooth part without such
+edges, such as a sphere. A small part behind others, such as a diagnostic window,
+therefore remains visible when it is selected.
 *Include in calculations* is a separate setting: a component left out is drawn as a gray
 ghost and removed from the target, which becomes an open enclosure, and beams left out
 are switched off. For a part, Properties ▸ *Role and inclusion* sets the laser and x-ray
@@ -640,7 +650,8 @@ suggestion, and a check box. The row's tooltip gives the reason for the suggesti
 click on a row selects the part in the model tree and the 3D view. The check box is
 checked only for an unambiguous suggestion: the only capsule of the target, a wall or
 flush window of the cavity around target chamber center, a sheet with a beam aim point on
-it, or a film without the *Translucent film* setting. *Assign checked roles* assigns the
+it, or a film without the *Translucent film* setting. Choosing a role in a row checks the
+row. *Assign checked roles* assigns the
 role in each checked row as a single undoable edit, fits a sphere to a CAD capsule, and
 applies the *Translucent film* setting to each checked film. When several rows are set to
 *Observed*, the command skips those rows, applies the others, and lists the skipped parts
@@ -758,7 +769,8 @@ preset, and the per-cone or per-quad optimizer all keep one aim point per quad, 
 the beams of a quad apart only from their individual rows.
 
 A click on one beam of a quad in the 3D view selects the quad while its row is collapsed
-in the tree. Rows of whole quads give the power per quad (`Controllers.power_unit`), so a
+in the tree. A second click on a beam of the selected quad selects that beam. Rows of
+whole quads give the power per quad (`Controllers.power_unit`), so a
 split leaves the numbers in the beam table unchanged.
 
 #### Beams page

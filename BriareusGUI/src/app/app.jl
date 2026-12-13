@@ -13,9 +13,10 @@ serves, or `nothing` when none is found. The search order is:
 1. the folder in the environment variable `BRIAREUS_PAGE`;
 2. `share/briareus/page` beside the launcher of a compiled application
    (`dev/release/build.jl` copies the page there);
-3. `frontend/dist` in a development checkout, after `npm run build`;
-4. the artifact `briareus_page` of a registered release, which Pkg installs with the
-   package (`dev/release/bind_page.jl` writes its entry in `Artifacts.toml`).
+3. `frontend/dist` in a development checkout, after `npm run build`.
+
+A registered release of the package contains no page. The desktop application and the
+backend archives of the GUI releases contain one.
 """
 function window_page()
     env = get(ENV, "BRIAREUS_PAGE", "")
@@ -24,17 +25,11 @@ function window_page()
                 joinpath(@__DIR__, "..", "..", "frontend", "dist"))
         isfile(joinpath(dir, "index.html")) && return normpath(dir)
     end
-    toml = Artifacts.find_artifacts_toml(@__FILE__)
-    meta = toml === nothing ? nothing : Artifacts.artifact_meta("briareus_page", toml)
-    if meta !== nothing
-        dir = Artifacts.artifact_path(Base.SHA1(meta["git-tree-sha1"]))
-        isfile(joinpath(dir, "index.html")) && return dir
-    end
     return nothing
 end
 
-const _NO_PAGE = "the window page is missing: build it with `npm run build` in BriareusGUI/frontend, " *
-                 "or set BRIAREUS_PAGE to a folder that contains a built page"
+const _NO_PAGE = "the window page is missing: install the desktop application, build the page with " *
+                 "`npm run build` in BriareusGUI/frontend, or set BRIAREUS_PAGE to a folder that contains a built page"
 
 """
     open_browser(url) -> Bool
