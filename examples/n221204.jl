@@ -8,7 +8,8 @@
 #   julia --project=. -t auto examples/n221204.jl [h capsule_h [runs [transfer [table [shot]]]]]
 #
 # `h`, `capsule_h`: mesh (default 0.28 / 0.16, the standard mesh); `runs`: `all`
-# (default) or `full` (only the full model, e.g. for a fine-mesh confirmation);
+# (default), `full` (only the full model, e.g. for a fine-mesh confirmation), or
+# `setup` (define the benchmark inputs for a separate study without solving or writing CSV);
 # `transfer`: `calibrated` (the default, `joint` for Zylstra's pair below; the two-zone
 # reduced CBET calibrated to PRE 109 Fig. 9, `n221204_cbet()`), `fig9b` (the
 # outer-to-inner transfer that gives PRE 109 Fig. 9b's
@@ -439,6 +440,7 @@ unfolds = Dict{Float64,Any}()
 d1g = dante1(channels = dante1_channels(model = :gaussian))   # the Gaussian fallback, for comparison
 alpha_m = parse(Float64, get(opt, "alpha_m", "0.55"))
 full_lpi = with_pre(cbet, bubble)          # the full model's laser–plasma chain
+if which != "setup"
 function dante_spectral(sol)
     out = Any[]
     E = spectral_edges()
@@ -681,3 +683,4 @@ writedlm(out, vcat(permutedims(header),
                         [r.Tr for (_, r) in runs]..., [first.(r.record) for (_, r) in runs]...,
                         [last.(r.record) for (_, r) in runs]...)), ',')
 println("\nwrote ", out)
+end # which != "setup"

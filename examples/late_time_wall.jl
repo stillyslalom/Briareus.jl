@@ -183,7 +183,8 @@ end
 
 ∫(t, f) = sum((t[k+1] - t[k]) * (f[k] + f[k+1]) / 2 for k in 1:length(t)-1)
 
-mode = get(ARGS, 1, "release")
+# The comparison in dev/hohlraum includes this solver without running a CLI study.
+mode = abspath(PROGRAM_FILE) == (@__FILE__) ? get(ARGS, 1, "release") : nothing
 if mode == "release"
     # `limiter=off`: pure diffusion (as Hammer & Rosen's solution), a sensitivity of the release
     rlim = get(Dict(String.(split(x, '=', limit = 2)) for x in ARGS if occursin('=', x)), "limiter", "on") == "on"
@@ -196,7 +197,7 @@ if mode == "release"
     K = E3[end] / (3.0^a * 2.0^b)
     @printf("ablating wall at constant T: E = %.4f T^%.3f t^%.3f MJ/cm² (Lindl: 5.2e-3 T^3.3 t^0.62; HR k=0: 5.8e-3 T^3.34 t^0.59)\n", K, a, b)
     wall(f) = WallLossAlbedo(; coefficient = b * K / σ1, temperature_exponent = a - 4,
-                             time_exponent = b - 1, range = (-Inf, Inf), t0 = 1e-6, release = f)
+                             time_exponent = b - 1, range = (-Inf, 1.0), t0 = 1e-6, release = f)
     grid = collect(0.05:0.05:9.5)
     k8 = findfirst(≈(8.0), grid)
     closure_flux(f, TD) = (c = Closure(wall(f));
@@ -259,7 +260,7 @@ elseif mode == "rosen"
                     name, t, T, E, Ehr, E / Ehr, 1e3mF, 1e3mhr, mF / mhr)
         end
     end
-else
+elseif !isnothing(mode)
     shot = get(ARGS, 2, "n191118")
     capsule = get(Dict(String.(split(x, '=', limit = 2)) for x in ARGS if occursin('=', x)), "capsule", "1")
     Lh, R = 11.24, 3.2
