@@ -152,6 +152,7 @@ dependencies = [
 name = "briareus-window"
 version = "0.0.0"
 dependencies = [
+ "gdt-cpus",
  "serde",
  "serde_json",
  "tauri",
@@ -1007,6 +1008,18 @@ dependencies = [
  "libc",
  "system-deps 9.0.1",
  "x11",
+]
+
+[[package]]
+name = "gdt-cpus"
+version = "0.2606.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f60f6baf9eb03f64b3b2c0ab79160b535c7460f12252e9965a4a67e22c518c27"
+dependencies = [
+ "bitflags",
+ "libc",
+ "raw-cpuid",
+ "windows",
 ]
 
 [[package]]
@@ -2393,6 +2406,15 @@ name = "r-efi"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
+
+[[package]]
+name = "raw-cpuid"
+version = "11.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "498cd0dc59d73224351ee52a95fee0f1a617a2eae0e7d9d720cc622c73a54186"
+dependencies = [
+ "bitflags",
+]
 
 [[package]]
 name = "raw-window-handle"

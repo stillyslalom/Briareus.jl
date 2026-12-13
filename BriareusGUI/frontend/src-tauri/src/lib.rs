@@ -6,6 +6,7 @@
 //! application's configuration directory and saves pictures through a native dialog.
 //! All state of a design stays in the session server.
 
+use std::ffi::OsString;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -50,7 +51,8 @@ pub fn bundled_server(resources: Option<PathBuf>) -> Option<String> {
 /// With `serve`, a built `briareus` executable runs. `serve` comes from the environment
 /// variable `BRIAREUS_SERVE`, or from the installer's bundled executable otherwise. Without
 /// `serve`, `julia` runs the package in the directory `project`, which takes longer to
-/// start. `design` is a design file to open.
+/// start. `design` is a design file to open. The arguments set no thread count, so the
+/// server reads its thread count from `JULIA_NUM_THREADS` ([`server_threads`]).
 pub fn server_invocation(serve: Option<&str>, julia: &str, project: &str, design: Option<&str>) -> (String, Vec<String>) {
     let (program, mut args) = match serve {
         Some(executable) => (executable.to_string(), Vec::new()),
@@ -58,7 +60,6 @@ pub fn server_invocation(serve: Option<&str>, julia: &str, project: &str, design
             julia.to_string(),
             vec![
                 format!("--project={project}"),
-                "--threads=auto".to_string(),
                 "-e".to_string(),
                 "using BriareusGUI; exit(BriareusGUI._main(ARGS))".to_string(),
             ],
@@ -71,6 +72,32 @@ pub fn server_invocation(serve: Option<&str>, julia: &str, project: &str, design
         args.push(design.to_string());
     }
     (program, args)
+}
+
+/// The value of `JULIA_NUM_THREADS` for the session server, given its value in the
+/// window's environment and the number of performance cores ([`performance_cores`]). A
+/// built `briareus` executable reads its thread count only from this variable and
+/// otherwise runs on one thread. A value set by the user passes through unchanged. When
+/// the variable is unset or empty, the server runs one thread per performance core, or
+/// `auto` (one thread per CPU thread) when the core count is unknown.
+pub fn server_threads(current: Option<OsString>, cores: Option<usize>) -> OsString {
+    match (current.filter(|value| !value.is_empty()), cores.filter(|&n| n > 0)) {
+        (Some(value), _) => value,
+        (None, Some(n)) => OsString::from(n.to_string()),
+        (None, None) => OsString::from("auto"),
+    }
+}
+
+/// The number of physical performance cores that this process may use. On a hybrid CPU,
+/// such as an Intel Core i9-12900K with 8 performance and 8 efficiency cores, the count
+/// excludes the efficiency cores and the second hardware thread of each core. Julia
+/// threads that run BLAS or long loops gain little from either. Each thread also commits
+/// its stack and an OpenBLAS buffer on Windows. The count is at most the number of CPU
+/// threads available to the process, and it is `None` when detection fails.
+fn performance_cores() -> Option<usize> {
+    let cores = gdt_cpus::num_performance_cores().ok()?;
+    let available = std::thread::available_parallelism().map_or(cores, |n| n.get());
+    Some(cores.min(available))
 }
 
 /// The design file on the application's command line: the first argument that is no option.
@@ -180,6 +207,7 @@ fn start_server(server: Arc<Server>, design: Option<String>, bundled: Option<Str
         let (program, args) = server_invocation(serve.as_deref(), &julia, &project, design.as_deref());
         let mut command = Command::new(&program);
         command.args(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        command.env("JULIA_NUM_THREADS", server_threads(std::env::var_os("JULIA_NUM_THREADS"), performance_cores()));
         hide_console(&mut command);
         let mut child = match command.spawn() {
             Ok(child) => child,
@@ -650,6 +678,22 @@ mod tests {
         assert_eq!(args[0], "--project=/checkout/BriareusGUI");
         assert_eq!(args[args.len() - 2..], ["serve", "--exit-on-eof"]);
         assert!(args.contains(&"-e".to_string()));
+        assert!(!args.iter().any(|arg| arg.starts_with("--threads") || arg.starts_with("-t")));
+    }
+
+    #[test]
+    fn sets_the_server_threads() {
+        // one thread per performance core, unless the user sets the variable
+        assert_eq!(server_threads(None, Some(8)), OsString::from("8"));
+        assert_eq!(server_threads(Some(OsString::new()), Some(8)), OsString::from("8"));
+        assert_eq!(server_threads(Some(OsString::from("3")), Some(8)), OsString::from("3"));
+        assert_eq!(server_threads(Some(OsString::from("4,1")), None), OsString::from("4,1"));
+        // `auto` when the core count is unknown
+        assert_eq!(server_threads(None, None), OsString::from("auto"));
+        assert_eq!(server_threads(None, Some(0)), OsString::from("auto"));
+        // this machine's count is positive and at most its CPU threads
+        let cores = performance_cores().expect("the performance cores are detected");
+        assert!(cores >= 1 && cores <= std::thread::available_parallelism().unwrap().get());
     }
 
     #[test]

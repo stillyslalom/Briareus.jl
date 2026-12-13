@@ -35,7 +35,10 @@ Finally it checks their files and the page, and it prints the time of each comma
 turns bundling on and copies `build/Briareus` into the application's resources as
 `backend/`. The Tauri shell starts `backend/bin/briareus serve` when that file exists.
 The environment variable `BRIAREUS_SERVE` names a different `briareus` executable, and
-without either the shell runs `julia` on the checkout's BriareusGUI package. On Windows,
+without either the shell runs `julia` on the checkout's BriareusGUI package. The built
+executable reads its thread count only from `JULIA_NUM_THREADS`. When that variable is
+unset or empty, the shell sets it for the server to the number of physical performance
+cores (8 on a Core i9-12900K, which has 24 CPU threads). On Windows,
 the NSIS installer installs for the current user and needs no administrator rights.
 
 `.github/workflows/Release.yml` runs these steps on Windows x64, macOS arm64, and Linux
