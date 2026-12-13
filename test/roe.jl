@@ -227,7 +227,7 @@ end
     # every pair green: two together
     rg = scan(count_c(2, 3))
     @test all(isempty, rg.caveats) && (b = only(rg.budgets); (b.safe, b.limit) == (6, 2))
-    @test isempty(rg.triples) && occursin("3 or more not scanned", only(rg.budgets).text)
+    @test isempty(rg.triples) && occursin("3 or more unscanned", only(rg.budgets).text)
     # and with the triples scanned: the four triples of four green beams, each scored as
     # the three beams dropped together
     rt = scan(count_c(3, 4); triples = true)
@@ -239,7 +239,7 @@ end
     tri_c = ROECriterion(:tri, ev -> dropped(ev) == [1, 2, 3] ? 3.0 : 1.0; green = 2, amber = 4, measure = :value)
     rte = scan([tri_c]; triples = true)
     @test (b = only(rte.budgets); (b.safe_triples, b.limit, b.triple_exceptions) == (3, 3, [("B1", "B2", "B3")]))
-    @test occursin("Triples that leave green: B1 + B2 + B3.", roe_markdown(rte))
+    @test occursin("Non-green triples: B1 + B2 + B3.", roe_markdown(rte))
     @test occursin("4 triples", sprint(show, rte))
     # a role with a pair that leaves green scans no triples
     @test isempty(scan([ROECriterion(:special, ev -> dropped(ev) == [1, 2] ? 3.0 : 1.0; green = 2, amber = 4,
@@ -340,9 +340,9 @@ end
         md = read(write_roe_markdown(joinpath(dir, "roe.md"), rx; title = "Shot sheet"), String)
         @test startswith(md, "# Shot sheet") && occursin("## Role: backlighter", md)
         @test occursin("up to 2 green beams together, except 1 of 6 pairs", md)
-        @test occursin("Pairs that leave green: B1 + B2.", md) && occursin("| B1 | beam | Auto-Drop |", md)
+        @test occursin("Non-green pairs: B1 + B2.", md) && occursin("| B1 | beam | Auto-Drop |", md)
         @test occursin("B2: amber (special)", md)
-        @test occursin("Ask RI (alone: green)", roe_markdown(ra))
+        @test occursin("Ask RI (single green)", roe_markdown(ra))
         @test count(==('\n'), md) == count(==('\n'), roe_markdown(rx; title = "Shot sheet"))
     end
     @test occursin("4 beams: 0 red, 4 amber, 0 green", sprint(show, ra))

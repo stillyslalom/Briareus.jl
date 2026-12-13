@@ -94,7 +94,7 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
     const lookFrom = (name: string) => void client.call("br_look_from_port", name, "");
     const portList = parsePorts(ports);
     return [
-      { text: "The selected beam, from its port", enabled: ["group", "quad", "beam"].includes(selKind), run: () => void client.call("br_look_along_beam") },
+      { text: "Selected beam from its port", enabled: ["group", "quad", "beam"].includes(selKind), run: () => void client.call("br_look_along_beam") },
       null,
       ...((sights as string[] | null) ?? []).map((sight): MenuItem => {
         const [id, name] = sight.split("\t");
@@ -104,7 +104,7 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
       ...namedPortItems(portList, lookFrom, () => overlays.search(portListPrompt(portList, "Look from a port", lookFrom))),
       null,
       {
-        text: "A port by name or θ, φ…",
+        text: "Port by name or θ, φ…",
         run: () =>
           overlays.askText({
             title: "Look from a port",
@@ -114,7 +114,7 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
           }),
       },
       null,
-      { text: "Clear the diagnostic overlay", run: () => void client.call("br_clear_sight") },
+      { text: "Clear diagnostic overlay", run: () => void client.call("br_clear_sight") },
     ];
   };
   const lookMenu = async (button: HTMLButtonElement) => {
@@ -150,13 +150,13 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
       null,
       ...(sector
         ? [
-            ...(["x", "y", "z"] as const).map((axis): MenuItem => ({ text: `Sector about the ${axis} axis`, checked: cutAxis === axis, run: () => void client.call("br_cut_axis", axis) })),
+            ...(["x", "y", "z"] as const).map((axis): MenuItem => ({ text: `Sector around ${axis} axis`, checked: cutAxis === axis, run: () => void client.call("br_cut_axis", axis) })),
             {
-              text: cutLo === "" && cutHi === "" ? "Sector range along the axis…" : `Sector range along the axis (${cutLo === "" ? "−∞" : cutLo} to ${cutHi === "" ? "∞" : cutHi} mm)…`,
+              text: cutLo === "" && cutHi === "" ? "Sector range along axis…" : `Sector range along axis (${cutLo === "" ? "−∞" : cutLo} to ${cutHi === "" ? "∞" : cutHi} mm)…`,
               run: () =>
                 overlays.askText({
-                  title: "Sector range along the axis",
-                  label: "Lower and upper bound (mm), separated by a comma; an empty bound removes the limit on that side",
+                  title: "Sector range along axis",
+                  label: "Lower and upper bounds in mm, separated by a comma (leave either blank for unbounded)",
                   value: cutLo === "" && cutHi === "" ? "" : `${cutLo}, ${cutHi}`,
                   placeholder: "-1, 1",
                   accept: (text) => void client.call("br_cut_range", ...rangeBounds(text)),
@@ -169,7 +169,7 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
               run: () =>
                 overlays.askText({
                   title: "Plane offset",
-                  label: "Distance along the normal from the plane's point (mm)",
+                  label: "Distance along the normal from the plane origin (mm)",
                   value: formatOffset(cutOffset),
                   accept: (text) => Number.isFinite(Number(text)) && text.trim() !== "" && void client.call("br_cut_offset", Number(text)),
                 }),
@@ -179,12 +179,12 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
               run: () =>
                 overlays.askText({
                   title: "Plane normal",
-                  label: "The side that the cut removes, as a vector x, y, z",
+                  label: "Removed-side normal vector (x, y, z)",
                   value: cutNormal,
                   accept: (text) => void client.call("br_cut_normal", text),
                 }),
             },
-            { text: "Remove the other side", run: () => void client.call("br_cut_plane", "flip") },
+            { text: "Flip cut side", run: () => void client.call("br_cut_plane", "flip") },
           ]),
       null,
       // One line per component would make the menu as long as the parts list, so the components are in a submenu.
@@ -210,7 +210,7 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
   const colorMenu = (): MenuItem[] => [
     ...COLOR_MODES.map(([mode, text]): MenuItem => ({ text, checked: colorBy === mode, run: () => void client.call("br_set_color", mode) })),
     ...(colorBy === "omega1_disposition" || colorBy === "omega1_margin"
-      ? [null, { text: "Show hardware safe by curvature as clear", checked: hideCurved, run: () => void client.call("br_tl_hide_curved", !hideCurved) }]
+      ? [null, { text: "Show curved-safe hardware as clear", checked: hideCurved, run: () => void client.call("br_tl_hide_curved", !hideCurved) }]
       : []),
   ];
 

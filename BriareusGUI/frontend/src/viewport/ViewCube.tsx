@@ -143,10 +143,10 @@ export const ViewCube = forwardRef<HTMLDivElement, ViewCubeProps>(function ViewC
         <button title="Isometric view" onClick={() => onView("iso")}>
           Iso
         </button>
-        <button title="Switch between the perspective and the orthographic projection" onClick={() => onProjection(!ortho)}>
+        <button title="Toggle perspective and orthographic projection" onClick={() => onProjection(!ortho)}>
           {ortho ? "Ortho" : "Persp"}
         </button>
-        <button title="Turntable keeps the chamber's z axis up, and free orbit lets the view roll" onClick={() => onTurntable(!turntable)}>
+        <button title="Turntable locks chamber z vertical; free orbit allows roll" onClick={() => onTurntable(!turntable)}>
           {turntable ? "Turntable" : "Free"}
         </button>
       </div>

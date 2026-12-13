@@ -128,10 +128,10 @@ function omega1_review_html(r::Omega1Review; title::AbstractString = "1ω review
     s = rep.settings
     io = IOBuffer()
     o1 = [x for x in rep.rows if x.rule in _OMEGA1_RULES]
-    lead = string(length(rep.rows), " checks, rules from ", TALIS_SOURCE, ". ", count(x -> x.status === :fail, o1), " 1ω checks fail, ",
-                  count(x -> x.status === :review, o1), " need review and ",
+    lead = string(length(rep.rows), " checks against ", TALIS_SOURCE, ". ", count(x -> x.status === :fail, o1), " 1ω checks fail, ",
+                  count(x -> x.status === :review, o1), " need review, and ",
                   count(x -> x.status === :pass && x.unit === :mm && x.margin < r.threshold, o1),
-                  " pass with less than ", r.threshold, " mm of margin.")
+                  " pass with less than ", r.threshold, " mm margin.")
     println(io, "<h2>Counts</h2>")
     rules = [rule for rule in _TALIS_RULE_ORDER if any(x -> x.rule === rule, rep.rows)]
     n(rule, st) = count(x -> x.rule === rule && x.status === st, rep.rows)
@@ -156,11 +156,11 @@ function omega1_review_html(r::Omega1Review; title::AbstractString = "1ω review
 
     println(io, "<h2>Closest approaches</h2>")
     if isempty(r.items)
-        println(io, "<p>No 1ω check fails, needs review or passes with less than ", r.threshold, " mm of margin.</p>")
+        println(io, "<p>No 1ω check fails, needs review, or passes with less than ", r.threshold, " mm margin.</p>")
     else
-        println(io, "<p class=\"note\">Each drawing is the plane across the 1ω beamlet through the hardware point: ",
-                "the 10% contour of the footprint (solid), the worst-case square that hardware must stay outside ",
-                "(dashed), the cross-section of the hardware (black) and the closest approach with its length.</p>")
+        println(io, "<p class=\"note\">Each drawing shows the plane across the 1ω beamlet through the hardware point. ",
+                "Solid lines trace the 10% footprint contour, dashed lines mark the worst-case clearance square, ",
+                "black segments show the hardware cross-section, and the caliper marks the closest approach.</p>")
     end
     anchor = Dict{Tuple{String,Symbol,Symbol},Int}()
     for (i, it) in enumerate(r.items)
@@ -174,27 +174,27 @@ function omega1_review_html(r::Omega1Review; title::AbstractString = "1ω review
         haskey(images, i) && println(io, "<img alt=\"view of approach ", i, "\" width=\"360\" src=\"",
                                      _xml_escape(images[i]), "\"/>")
         _html_table(io, ["Quantity", "Value"],
-                    [["margin of the row (" * string(row.unit) * ")", _html_num(row.margin, _packet_mm(row.margin))],
-                     ["transverse distance, nominal (mm)", _html_num(a.nominal, _packet_mm(a.nominal))],
-                     ["worst case (mm)", _html_num(a.worst, _packet_mm(a.worst))],
-                     ["required (mm)", _html_num(a.required, _packet_mm(a.required))],
+                    [["Row margin (" * string(row.unit) * ")", _html_num(row.margin, _packet_mm(row.margin))],
+                     ["Nominal transverse distance (mm)", _html_num(a.nominal, _packet_mm(a.nominal))],
+                     ["Worst-case distance (mm)", _html_num(a.worst, _packet_mm(a.worst))],
+                     ["Required clearance (mm)", _html_num(a.required, _packet_mm(a.required))],
                      ["1ω margin (mm)", _html_num(a.margin, _packet_mm(a.margin))],
-                     ["pointing (mm)", _html_num(b.pointing, _packet_mm(b.pointing))],
-                     ["target offset (mm)", _html_num(b.target_offset, _packet_mm(b.target_offset))],
-                     ["hardware tolerance (mm)", _html_num(b.hardware_tolerance, _packet_mm(b.hardware_tolerance))],
-                     ["rule tolerance at the point (mm)", _html_num(b.rotation_tol, _packet_mm(b.rotation_tol))],
-                     ["focus error, effect (mm)", _html_num(b.focus_delta, _packet_mm(b.focus_delta))],
-                     ["beamlet, focal plane (mm)", string(a.beamlet_index, ", ", @sprintf("%+g", a.focus_shift))],
-                     ["hardware point (mm)", _packet_vec(a.x_hw)], ["point of the footprint (mm)", _packet_vec(a.x_beam)],
-                     ["note", row.note]]; sortable = false)
+                     ["Pointing error (mm)", _html_num(b.pointing, _packet_mm(b.pointing))],
+                     ["Target offset (mm)", _html_num(b.target_offset, _packet_mm(b.target_offset))],
+                     ["Hardware tolerance (mm)", _html_num(b.hardware_tolerance, _packet_mm(b.hardware_tolerance))],
+                     ["Rule tolerance at point (mm)", _html_num(b.rotation_tol, _packet_mm(b.rotation_tol))],
+                     ["Focus error effect (mm)", _html_num(b.focus_delta, _packet_mm(b.focus_delta))],
+                     ["Beamlet and focal plane (mm)", string(a.beamlet_index, ", ", @sprintf("%+g", a.focus_shift))],
+                     ["Hardware point (mm)", _packet_vec(a.x_hw)], ["Footprint point (mm)", _packet_vec(a.x_beam)],
+                     ["Note", row.note]]; sortable = false)
         println(io, "</figure>")
     end
 
     if !isempty(rep.reflections)
         println(io, "<h2>Specular reflections</h2>")
-        println(io, "<p class=\"note\">One record per 1ω management row decided on reflection: the reflection that ",
-                "comes closest to an open port, the area of the hardware in the worst-case footprint, and the ",
-                "fraction of the 1ω power of the beam reflected within the required angle of an open port.</p>")
+        println(io, "<p class=\"note\">Each row summarizes a 1ω management check decided on reflection, listing the ",
+                "closest open port, projected hardware area in the worst-case footprint, and fraction of beam 1ω ",
+                "power reflected within the exclusion angle.</p>")
         _html_table(io, ["Beam", "Component", "Angle to port (°)", "Spread (°)", "Worst (°)", "Margin (°)",
                          "Exposed area (mm²)", "Offending area (mm²)", "Reflected fraction", "Point (mm)"],
                     [[x.beam, x.component, _html_num(x.angle; digits = 2), _html_num(x.spread; digits = 2),
@@ -206,9 +206,9 @@ function omega1_review_html(r::Omega1Review; title::AbstractString = "1ω review
     end
 
     if r.disposition !== nothing
-        println(io, "<h2>Disposition of the hardware</h2>")
-        println(io, "<p class=\"note\">The area (mm²) of each checked component under each 1ω verdict, with its ",
-                "most severe verdict and its smallest worst-case margin.</p>")
+        println(io, "<h2>Hardware disposition</h2>")
+        println(io, "<p class=\"note\">Projected surface area (mm²) by 1ω verdict for each checked component, along ",
+                "with its most severe verdict and smallest worst-case margin.</p>")
         _html_table(io, ["Component", "Worst", "Margin (mm)", "Triangles",
                          (replace(string(st), "_" => " ") for st in _DISPOSITION_ORDER)...],
                     [[c.component, _html_chip(c.worst, replace(string(c.worst), "_" => " "); rank = _DISPOSITION_RANK[c.worst]),
@@ -229,7 +229,7 @@ function omega1_review_html(r::Omega1Review; title::AbstractString = "1ω review
                  for x in sort(rep.rows; by = x -> (_talis_rank(x), x.margin))]; id = "checks")
 
     println(io, "<h2>Settings and scope</h2>")
-    println(io, "<details><summary>Settings of the check</summary>")
+    println(io, "<details><summary>Check settings</summary>")
     _html_table(io, ["Setting", "Value"], [[k, _packet_setting(v)] for (k, v) in pairs(s)]; sortable = false)
     println(io, "</details>")
     println(io, "<p>This is a partial assessment. Not evaluated:</p><ul>")
@@ -351,9 +351,9 @@ function roe_html(r::ROEReport, beams::Union{Nothing,AbstractVector{<:Beam}} = n
                   generated = nothing)
     io = IOBuffer()
     nt(t) = count(==(t), r.tiers)
-    lead = string(length(r.units), " units of ", length(r.beams), " beams against ", length(r.criteria),
-                  " criteria: ", nt(:red), " critical, ", nt(:amber), " ask RI, ", nt(:green), " auto-drop. ",
-                  "An outage is a beam or quad at zero power with every other beam as planned.")
+    lead = string(length(r.units), " units across ", length(r.beams), " beams evaluated against ", length(r.criteria),
+                  " criteria: ", nt(:red), " Critical, ", nt(:amber), " Ask RI, and ", nt(:green), " Auto-Drop. ",
+                  "An outage sets a beam or quad to zero power with all other beams unchanged.")
     println(io, "<h2>Criteria</h2>")
     _html_table(io, ["Criterion", "Case", "Measure", "Green ≤", "Amber ≤", "Unit", "Nominal", "Path"],
                 [begin
@@ -376,8 +376,8 @@ function roe_html(r::ROEReport, beams::Union{Nothing,AbstractVector{<:Beam}} = n
     end
     _html_table(io, ["Role", "Kind", "Critical", "Ask RI", "Auto-Drop", "Green units together", "Binding most often"],
                 trows; id = "roles")
-    println(io, "<p class=\"note\">Critical units hold the shot, Ask RI units need approval before the drop, and ",
-            "Auto-Drop units may drop without a request. A unit that is green alone is raised to Ask RI when a pair ",
+    println(io, "<p class=\"note\">Critical units hold the shot, Ask RI units require approval before dropping, and ",
+            "Auto-Drop units may drop without a request. A single-unit green beam or quad is elevated to Ask RI if any pair ",
             "with another green unit is critical.</p>")
     for x in notes
         println(io, "<p class=\"note\">", _xml_escape(x), "</p>")
@@ -400,9 +400,9 @@ function roe_html(r::ROEReport, beams::Union{Nothing,AbstractVector{<:Beam}} = n
             println(io, "<ul>")
             for b in bs
                 print(io, "<li>Budget (", b.kind, "s): ", _xml_escape(b.text), ".")
-                isempty(b.exceptions) || print(io, " Pairs that leave green: ",
+                isempty(b.exceptions) || print(io, " Non-green pairs: ",
                                                _xml_escape(join((a * " + " * c for (a, c) in b.exceptions), ", ")), ".")
-                isempty(b.triple_exceptions) || print(io, " Triples that leave green: ",
+                isempty(b.triple_exceptions) || print(io, " Non-green triples: ",
                                                       _xml_escape(join((join(t, " + ") for t in b.triple_exceptions), ", ")), ".")
                 println(io, "</li>")
             end
@@ -411,7 +411,7 @@ function roe_html(r::ROEReport, beams::Union{Nothing,AbstractVector{<:Beam}} = n
         _html_table(io, ["Unit", "Kind", "Decision", "Binding", "Score", "Green ≤", "Amber ≤",
                          (string(c.name) for c in r.criteria)..., "Companion", "Pair caveats"],
                     [[row.unit, row.kind,
-                      _html_chip(row.tier, row.decision * (row.tier === row.single ? "" : " (alone: $(row.single))");
+                      _html_chip(row.tier, row.decision * (row.tier === row.single ? "" : " (single $(row.single))");
                                  rank = _roe_tier_rank(row.tier)),
                       row.binding, _html_num(row.score, _roe_number(row.score)),
                       _html_num(row.green, _roe_number(row.green)), _html_num(row.amber, _roe_number(row.amber)),
@@ -509,10 +509,10 @@ function roe_default_criteria(s::Scenario, beams::AbstractVector{<:Beam}; foils 
         names = join(unique(t.components[t.elem_comp[e]].part for e in obs), ", ")
         if closed
             append!(criteria, [roe_drive(), roe_mode(2), roe_mode(4), roe_hotspot_velocity()])
-            push!(notes, "The observed elements ($names) close on themselves: drive, P2, P4 and hot-spot velocity.")
+            push!(notes, "The observed elements ($names) close on themselves, so drive, P2, P4, and hot-spot velocity criteria were selected.")
         else
             append!(criteria, [roe_face_flux(), roe_face_nonuniformity(), roe_temperature()])
-            push!(notes, "The observed elements ($names) form an open face: mean flux, nonuniformity and temperature.")
+            push!(notes, "The observed elements ($names) form an open face, so mean flux, nonuniformity, and temperature criteria were selected.")
         end
     end
     fs = foils isa Symbol || foils isa AbstractString ? (Symbol(foils),) : Tuple(Symbol(f) for f in foils)
@@ -520,7 +520,7 @@ function roe_default_criteria(s::Scenario, beams::AbstractVector{<:Beam}; foils 
         append!(criteria, [roe_foil_irradiance(f; name = Symbol(f, :_irradiance)),
                            roe_foil_nonuniformity(f; name = Symbol(f, :_irradiance_rms)),
                            roe_foil_centroid(f; name = Symbol(f, :_centroid))])
-        push!(notes, "Foil $f: absorbed intensity, its nonuniformity and the shift of its centroid.")
+        push!(notes, "Foil $f uses absorbed intensity, nonuniformity, and centroid shift criteria.")
     end
     if isempty(criteria)
         dep = evaluate(s, beams).deposition.element
@@ -535,9 +535,9 @@ function roe_default_criteria(s::Scenario, beams::AbstractVector{<:Beam}; foils 
         sort!(lit; rev = true)
         for (f, p) in first(lit, 4)
             push!(criteria, roe_foil_irradiance(p; name = Symbol(p, :_irradiance)))
-            push!(notes, @sprintf("Part %s absorbs %.0f%% of the deposited power: absorbed intensity.", p, 100f))
+            push!(notes, @sprintf("Part %s absorbs %.0f%% of deposited power, so absorbed intensity was selected.", p, 100f))
         end
-        isempty(criteria) && push!(notes, "The beams deposit power on no part: no criteria.")
+        isempty(criteria) && push!(notes, "Beams do not deposit power on any part, so no criteria were selected.")
     end
     push!(notes, "The criteria and thresholds are engineering defaults chosen from the design, not facility criteria.")
     return (; criteria, notes)

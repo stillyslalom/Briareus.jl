@@ -416,14 +416,14 @@ function br_add_stl(url)
             if n == 1
                 name = String(new[1].name)
                 select!(sh.sess.view, "part:" * name)
-                sh.sess.status[] = "Added $name from $(basename(path)); set its scale (mm per file unit) and position in Properties"
+                sh.sess.status[] = "Added $name from $(basename(path)). Set scale (mm per file unit) and position in Properties."
             else
                 a = new[end]
                 id = part_node_id(a)
                 id in sh.sess.view.expanded[] || toggle_expanded!(sh.sess.view, id)
                 select!(sh.sess.view, id)
-                sh.sess.status[] = "Added $n parts from $(basename(path)), one per solid, in assembly $(a.name); " *
-                                   "set their scale (mm per file unit) and positions in Properties"
+                sh.sess.status[] = "Added $n parts (one per solid) from $(basename(path)) in assembly $(a.name). " *
+                                   "Set scale and positions in Properties."
             end
         end
     end
@@ -510,7 +510,7 @@ end
 const _PART_FLAG_TEXT = Dict(:two_sided => ("two-sided", "one-sided"),
                              :inward => ("radiating side flipped (inside or back)", "radiating side outside or front"),
                              :aperture => ("aperture", "not an aperture"),
-                             :film => ("translucent film, which the drive cavity excludes", "not a translucent film"))
+                             :film => ("translucent film (excluded from drive cavity)", "not a translucent film"))
 # Return the status line for an edit of the parts `names` to the setting `what`, in the
 # form of a role change's line (`Controllers._role_change_text`): the parts and the new
 # setting. When the drive was current before the edit (`current`) and is not after it, the
@@ -518,7 +518,7 @@ const _PART_FLAG_TEXT = Dict(:two_sided => ("two-sided", "one-sided"),
 function _part_edit_text(sess, names, what::AbstractString, current::Bool)
     who = length(names) > 3 ? Controllers.counted(length(names), "part") : Controllers._and_list(String.(names))
     text = who * ": " * what
-    current && !Controllers._drive_current(sess) && (text *= "; the drive is out of date, so compute it again")
+    current && !Controllers._drive_current(sess) && (text *= ". Drive is out of date; compute again.")
     return text
 end
 # Return a frame's name in the menus: the TCC label, or the name of a user frame, part, or
@@ -557,9 +557,9 @@ function _frame_info(sess, p)
     _, θ, φ = coords_of(F.R[:, 3], :spherical)
     nb = count(==(p.name), sess.beams.aim_frame[])
     nu = length(frame_users(sess.target, p.name))
-    use = join(filter(!isempty, [nb == 0 ? "" : nb == 1 ? "1 beam aims in it" : "$nb beams aim in it",
-                                 nu == 0 ? "" : nu == 1 ? "1 part or frame placed in it" : "$nu parts or frames placed in it"]), "; ")
-    return "origin " * Controllers.point_text(F.origin) * @sprintf("; z at θ %.4g°, φ %.4g°", θ, φ) *
+    use = join(filter(!isempty, [nb == 0 ? "" : Controllers.counted(nb, "beam") * " aimed",
+                                 nu == 0 ? "" : Controllers.counted(nu, "part or frame", "parts or frames") * " placed"]), ", ")
+    return "origin " * Controllers.point_text(F.origin) * @sprintf("; z axis θ %.4g°, φ %.4g°", θ, φ) *
            (isempty(use) ? "" : "; " * use)
 end
 # An assembly's line under its name: its members, where its frame is, the beams aimed in it.
@@ -665,7 +665,7 @@ function _step_note(r, k, st)
     t, q = r.fixed[k]
     plural(n, w) = "$n $w" * (n == 1 ? "" : "s")
     note = Briareus.GUIAPI.is_relative_step(st) ? "relative move" :
-           k in r.redundant ? "redundant: fixes nothing new" :
+           k in r.redundant ? "redundant (adds no constraint)" :
            "fixes " * join(filter(!isempty, [t > 0 ? plural(t, "translation") : "",
                                             q > 0 ? plural(q, "rotation") : ""]), ", ")
     mm, deg = r.residuals[k]
@@ -717,7 +717,7 @@ function _step_rows(sess, i)
         end
         st isa Union{OnAxis,Distance} &&
             push!(rows, StepRow(k, "number", "distance", st isa OnAxis ? "Distance along the axis" : "Distance",
-                                st isa OnAxis ? "mm; leave blank for the nearest point on the axis" : "mm",
+                                st isa OnAxis ? "mm (blank = nearest point)" : "mm",
                                 st.distance === nothing ? "" : _num(st.distance), "", 0))
         hasfield(typeof(st), :angle) &&
             push!(rows, StepRow(k, "number", "angle", "Angle", "°", _num(st.angle), "", 0))
@@ -728,9 +728,9 @@ function _step_rows(sess, i)
     end
     r === nothing && return rows, ""
     nt, nr = length(r.free_translation), length(r.free_rotation)
-    note = nt + nr == 0 ? "The steps fix the part's position and orientation." :
-           "Free: $nt translation" * (nt == 1 ? "" : "s") * ", $nr rotation" * (nr == 1 ? "" : "s") *
-           " (the placement fields above set them)."
+    note = nt + nr == 0 ? "Position and orientation are fully constrained by steps." :
+           "Remaining degrees of freedom: " * Controllers.counted(nt, "translation") * ", " *
+           Controllers.counted(nr, "rotation") * " (set by placement fields above)."
     return rows, note
 end
 
@@ -1079,14 +1079,14 @@ function br_remove_selected()
         sess = sh.sess
         r = Controllers.remove_nodes!(sess)
         if isempty(r.removed)
-            sess.status[] = r.ok ? "Nothing to remove; select parts, assemblies, frames, or windows (a piece can be hidden)" :
+            sess.status[] = r.ok ? "Nothing to remove. Select parts, assemblies, frames, or windows (pieces can be hidden)." :
                             "Not removed: " * sess.target.error[]
             return
         end
         n = length(r.removed)
         what = n <= 4 ? join(r.removed, ", ") : "$n items"
         kept = isempty(r.replaced) ? "" :
-               "; " * join(String.(r.replaced), ", ") * (length(r.replaced) == 1 ? " stays in place" : " stay in place")
+               "; " * join(String.(r.replaced), ", ") * (length(r.replaced) == 1 ? " remains in place" : " remain in place")
         sess.status[] = "Removed " * what * kept * (r.ok ? "" : "; " * sess.target.error[])
     end
 end
@@ -1099,7 +1099,7 @@ function br_load_preset(name)
         n, imported = length(sess.beams.beams[]), sess.beams.preset[] === :custom
         load_preset!(sess, p)
         label = get(PRESET_LABELS, p, String(p))
-        sess.status[] = imported && n > 0 ? "Replaced the $n imported beams with $label; undo restores them" :
+        sess.status[] = imported && n > 0 ? "Replaced $n imported beams with $label (undo to restore)." :
                         "Loaded $label"
     end
 end
@@ -1271,8 +1271,8 @@ function br_split_quads(id)
         n = Controllers.split_quads!(bt, idx)
         n == 0 && (sess.status[] = uppercasefirst(bt.error[]); return)
         _reselect_quads!(sh, ids, quads, true)
-        sess.status[] = (n == 1 ? "Split $(quads[1]) into its four beams" : "Split $n quads into their beams") *
-                        " (the quad remains the unit of pointing and power); compute the drive again"
+        sess.status[] = (n == 1 ? "Split $(quads[1]) into four beams" : "Split $n quads into individual beams") *
+                        " (pointing and power remain per quad). Compute the drive again."
     end
 end
 function br_merge_quads(id)
@@ -1285,8 +1285,8 @@ function br_merge_quads(id)
         n = Controllers.merge_quads!(bt, idx)
         n == 0 && (sess.status[] = uppercasefirst(bt.error[]); return)
         _reselect_quads!(sh, ids, quads, false)
-        sess.status[] = (n == 1 ? "Merged $(quads[1]) into one beam" : "Merged $n quads into one beam each") *
-                        "; compute the drive again"
+        sess.status[] = (n == 1 ? "Merged $(quads[1]) into one beam." : "Merged $n quads into one beam each.") *
+                        " Compute the drive again."
     end
 end
 # Session files and undo
@@ -1304,7 +1304,7 @@ end
 function br_save_session(url, refs)
     _with_shell() do sh
         path = isempty(String(url)) ? sh.session_path : _url_to_path(String(url))
-        isempty(path) && throw(ArgumentError("choose a file to save the session to"))
+        isempty(path) && throw(ArgumentError("choose a destination file for the session"))
         save_session(path, sh.sess; embed = !Bool(refs) && !endswith(path, ".toml"))
         sh.session_path = path
     end
@@ -1918,8 +1918,8 @@ function br_look_from_diagnostic(id)
         # the outline of the view and the image it sees, laid over the CAD
         im = view_command!(sh.view, :show_sight, String(id))
         im === nothing && (im = sight_image(sess, String(id)))
-        seen = @sprintf("the observed surface and foils visible over %.3g mm²", im.visible_area)
-        sess.status[] = v.text * "; " * (im.field === :visible ? seen : "image of the " * lowercasefirst(replace(im.label, r" \([^)]*\)$" => "")) * ", " * seen)
+        seen = @sprintf("Visible observed and foil area: %.3g mm².", im.visible_area)
+        sess.status[] = v.text * " " * (im.field === :visible ? seen : "Overlay: " * lowercasefirst(replace(im.label, r" \([^)]*\)$" => "")) * ". " * seen)
     end
 end
 # Return step `step` of the guided preparation of a CAD target (Target ▸ Prepare CAD

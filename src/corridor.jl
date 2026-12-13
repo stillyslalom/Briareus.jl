@@ -66,7 +66,7 @@ function sight_line(def::DiagnosticDefinition; name = def.name, theta = nothing,
                     field_of_view = nothing, center = nothing, distance = nothing, aperture = nothing,
                     through::Bool = false)
     d = def.data
-    need(what) = throw(ArgumentError("diagnostic \"$(def.id)\" does not give $what: pass it as a keyword"))
+    need(what) = throw(ArgumentError("diagnostic \"$(def.id)\" does not specify $what"))
     if theta === nothing || phi === nothing
         los = get(d, "line_of_sight", Dict{String,Any}())
         if haskey(los, "port")
@@ -76,8 +76,9 @@ function sight_line(def::DiagnosticDefinition; name = def.name, theta = nothing,
         end
         theta = something(theta, θ, Some(nothing))
         phi = something(phi, φ, Some(nothing))
-        theta === nothing && need("`theta`")
-        phi === nothing && need("`phi`")
+        theta === nothing && phi === nothing && need("line-of-sight angles")
+        theta === nothing && need("polar angle theta")
+        phi === nothing && need("azimuth phi")
     end
     v = get(d, "view", Dict{String,Any}())
     o = get(d, "optic", Dict{String,Any}())
@@ -88,12 +89,12 @@ function sight_line(def::DiagnosticDefinition; name = def.name, theta = nothing,
         elseif haskey(det, "pixel_um") && haskey(det, "pixels") && haskey(o, "magnification")
             field_of_view = 1e-3 * det["pixel_um"] * maximum(det["pixels"]) / o["magnification"]
         else
-            need("`field_of_view`")
+            need("a field of view")
         end
     end
     if center === nothing
         c = _view_center(v)
-        c isa Symbol && need("`center` as a point (the view is centered on part :$c)")
+        c isa Symbol && need("a fixed center point; its view is centered on part $c")
         center = c
     end
     if distance === nothing
@@ -616,8 +617,8 @@ function corridor_map_svg(m::CorridorMap; size::Integer = 480, tight::Real = 1.0
         println(io, "<text x=\"", f(x + 16), "\" y=\"", f(size + 37.0 + y), "\">", label, "</text>")
         x += width(label)
     end
-    title = sphere ? @sprintf("sphere of %g mm: %.1f%% open", m.radius, 100 * corridor_open_fraction(m)) :
-            @sprintf("plane, ±%g mm: %.1f%% open", m.u[end], 100 * corridor_open_fraction(m))
+    title = sphere ? @sprintf("Sphere (radius %g mm): %.1f%% open", m.radius, 100 * corridor_open_fraction(m)) :
+            @sprintf("Plane (±%g mm): %.1f%% open", m.u[end], 100 * corridor_open_fraction(m))
     println(io, "<text x=\"8.00\" y=\"", f(size + 18.0), "\">", title, "</text>")
     print(io, "</svg>\n")
     return String(take!(io))

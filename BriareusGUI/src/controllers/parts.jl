@@ -274,7 +274,7 @@ function edit_hohlraum_break!(ts::TargetSetup, i::Integer, k::Integer, field::Sy
         field in (:z, :r) || throw(ArgumentError("a break has a height z and a radius r"))
         v = _parse_number(text, String(field))
         field === :z && k in (1, length(s)) &&
-            throw(ArgumentError("the end breaks are at ±length/2: edit the length"))
+            throw(ArgumentError("end breaks are fixed at ±length/2; edit the length instead"))
         s[k] = field === :z ? (v, s[k][2]) : (s[k][1], v)
         return _set_sections!(ts, i, s)
     catch err
@@ -315,7 +315,7 @@ the end breaks stay.
 function remove_hohlraum_break!(ts::TargetSetup, i::Integer, k::Integer)
     try
         p = _section_part(ts, i)
-        1 < k < length(p.sections) || throw(ArgumentError("the end breaks stay: remove an inner break"))
+        1 < k < length(p.sections) || throw(ArgumentError("end breaks cannot be removed; remove an inner break"))
         s = copy(p.sections)
         deleteat!(s, k)
         return _set_sections!(ts, i, s)

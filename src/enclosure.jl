@@ -195,10 +195,9 @@ function _select_elements(t::Target, p::Vec3, R::Float64, threshold::Float64, al
     firsts, escape, back = _point_rays(t, p, R, ε, point_rays)
     seen = filter(>(0), firsts)
     Eref = isempty(seen) ? 0.0 : sum(E[e] for e in seen) / length(seen)
-    Eref > 0 || throw(ArgumentError("the point $(Tuple(p)) sees no element side facing it " *
-                                    "($(round(100back; digits = 1))% of its rays first meet a " *
-                                    "surface from behind): check the point and the surface " *
-                                    "orientation (orient_mesh)"))
+    Eref > 0 || throw(ArgumentError("no element front side is visible from $(Tuple(p)) " *
+                                    "($(round(100back; digits = 1))% of rays first strike a " *
+                                    "back face); check the cavity point and surface orientation"))
     flux = [cand[e] ? E[e] / Eref : NaN for e in 1:N]
     kept = BitVector(cand[e] && (threshold == 0 ? E[e] > 0 : flux[e] >= threshold) for e in 1:N)
     open_area = leak_area = return_area = back_area = 0.0

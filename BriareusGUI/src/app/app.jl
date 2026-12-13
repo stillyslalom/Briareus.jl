@@ -98,7 +98,7 @@ end
 # Run a bare `briareus`: start the server with the page, open the page in the browser,
 # and wait until the last browser tab closes or Ctrl+C.
 function _open_window(c, io::IO = stdout)
-    length(c.files) <= 1 || (println(stderr, "briareus: give at most one design file\n", USAGE); return 1)
+    length(c.files) <= 1 || (println(stderr, "briareus: specify at most one design file\n", USAGE); return 1)
     design = isempty(c.files) ? nothing : c.files[1]
     design === nothing || isfile(design) || (println(stderr, "briareus: no such file: ", design); return 1)
     page = window_page()
@@ -108,7 +108,7 @@ function _open_window(c, io::IO = stdout)
     url = page_url(s)
     opened = c.browser && open_browser(url)
     println(io, opened ? "Briareus is open in the browser at\n  " : "Open Briareus in a browser at\n  ", url)
-    println(io, "It stops when its last browser tab closes, or at Ctrl+C.")
+    println(io, "Stops automatically when the last browser tab closes, or press Ctrl+C.")
     watcher = errormonitor(@async _close_when_unused(s))
     Base.exit_on_sigint(false)
     try

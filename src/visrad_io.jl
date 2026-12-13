@@ -365,7 +365,7 @@ function _vr_merge(recs::Vector)
     aim = isempty(aims) ? nothing : sum(aims) / length(aims)
     if length(aims) > 1
         spread = maximum(norm(a - aim) for a in aims)
-        spread > 1e-3 && @warn "beams of a quad are pointed differently; using their mean aim" quad_beams = [r.name for r in recs] spread_mm = spread
+        spread > 1e-3 && @warn "beams in a quad have different aim points; using their mean aim" quad_beams = [r.name for r in recs] spread_mm = spread
     end
     dfs = [r.defocus for r in recs if r.defocus !== nothing]
     pws = [r.power for r in recs if r.power !== nothing]
@@ -390,7 +390,7 @@ function _vr_spot(raw, tb::Union{Nothing,Beam}, spot_definition, sense)
             occursin(r"uniform"i, raw.model) ? _VR_UNIFORM_ORDER :
             plate !== nothing ? plate.order :
             tb !== nothing ? tb.spot.order :
-            (@warn "no super-Gaussian exponent for beam spot; using n = 2" model = raw.model; 2.0)
+            (@warn "super-Gaussian exponent missing for beam spot; defaulting to n = 2" model = raw.model; 2.0)
     level = raw.level !== nothing ? raw.level :
             spot_definition === :auto ? (plate !== nothing ? plate.level : exp(-1)) :
             _vr_level(spot_definition)
@@ -406,13 +406,13 @@ function _vr_level(s::Symbol)
     s === :e && return exp(-1)
     s === :hwhm && return 0.5
     s === :pct5 && return 0.05
-    throw(ArgumentError("spot_definition must be :auto, :e, :hwhm, :pct5 or a fraction of peak"))
+    throw(ArgumentError("spot_definition must be :auto, :e, :hwhm, :pct5, or a fraction of peak"))
 end
 
 function _vr_update(b::Beam, r, angle_tol, spot_definition, sense)
     if r.theta !== nothing && r.phi !== nothing && angle_tol < Inf
         δ = acosd(clamp(dot(port_vector(r.theta, r.phi), b.port), -1, 1))
-        δ > angle_tol && @warn "VisRad port angles differ from the template beam's" beam = b.name visrad = (r.theta, r.phi) briareus = port_angles(b) deviation_deg = δ
+        δ > angle_tol && @warn "VisRad port angles differ from the template beam port angles" beam = b.name visrad = (r.theta, r.phi) briareus = port_angles(b) deviation_deg = δ
     end
     aim = r.aim === nothing ? b.aim : r.aim
     defocus = r.defocus === nothing ? b.defocus : r.defocus
@@ -423,7 +423,7 @@ end
 
 function _vr_apply(template::AbstractVector{<:Beam}, recs::Dict, absent::Symbol;
                    angle_tol = 0.05, spot_definition = :auto, sense = :beam)
-    absent in (:off, :keep, :error) || throw(ArgumentError("absent must be :off, :keep or :error"))
+    absent in (:off, :keep, :error) || throw(ArgumentError("absent must be :off, :keep, or :error"))
     used = Set{String}()
     members = any(b -> _is_nif_quad(b.name), template) ? _nif_quad_members() : nothing
     out = Beam[]
@@ -435,7 +435,7 @@ function _vr_apply(template::AbstractVector{<:Beam}, recs::Dict, absent::Symbol;
         elseif _is_nif_quad(b.name)
             ks = [_vr_key(n) for n in members[b.name] if haskey(recs, _vr_key(n))]
             if !isempty(ks)
-                length(ks) < 4 && @warn "only $(length(ks)) of 4 beams of quad $(b.name) in the file" beams = ks
+                length(ks) < 4 && @warn "only $(length(ks)) of 4 beams in quad $(b.name) were found in the file" beams = ks
                 union!(used, ks)
                 r = _vr_merge([recs[x] for x in ks])
             end
@@ -739,15 +739,14 @@ function read_visrad_summary(path::AbstractString; template = nothing, absent::S
         if !any(isnothing, tc) && port !== nothing
             aim = s_tc * Vec3(tc...) + something(defocus, 0.0) * port
             if ref !== nothing && norm(aim - ref) > 2e-3 + 1e-3 * norm(ref)
-                @warn "summary row: TC Pt Pos disagrees with Pt Param + focus offset (check units)" beam = name tc_aim = aim param_aim = ref
+                @warn "TC Pt Pos disagrees with Pt Param plus focus offset in summary row (check units)" beam = name tc_aim = aim param_aim = ref
             end
         elseif ref !== nothing
             aim = ref
         else
-            throw(ArgumentError("$path: beam $name is pointed relative to \"$(fld(:refcs))\"; " *
-                                "its chamber position needs the TC Pt Pos columns"))
+            throw(ArgumentError("$path: beam $name is pointed relative to \"$(fld(:refcs))\", so its chamber position requires the TC Pt Pos columns"))
         end
-        lowercase(fld(:dpr)) == "on" && @warn "DPR is on for beam $name; Briareus does not model DPR"
+        lowercase(fld(:dpr)) == "on" && @warn "DPR is enabled for beam $name, and Briareus does not model DPR"
         rot = num(:rot)
         lv = fld(:level)
         pm = match(r"([\d.]+)\s*%", lv)
@@ -763,7 +762,7 @@ function read_visrad_summary(path::AbstractString; template = nothing, absent::S
         recs[k] = (name = name, on = on, theta = θ, phi = φ, aim = aim, defocus = defocus,
                    power = P === nothing ? nothing : (on ? P : 0.0), spot = spot)
     end
-    isempty(timedep) || @warn "time-dependent beams: \"Power\" is the peak of their table (import the power file for the history)" beams = timedep
+    isempty(timedep) || @warn "time-dependent beams use peak table power in the \"Power\" column; import the power file for the full pulse history" beams = timedep
     template === nothing && return _vr_from_records(recs, order, spot_definition, rotation_sense)
     return _vr_apply(template, recs, absent; angle_tol, spot_definition, sense = rotation_sense)
 end
@@ -801,7 +800,7 @@ function write_visrad_summary(path::AbstractString, beams::AbstractVector{<:Beam
             focus = aim + d * direction(b)
             sp = b.spot
             a, bb = _vr_v(sp.a), _vr_v(sp.b)
-            sp.halo > 0 && @warn "spot halo of beam $(b.name) is not representable in VisRad; dropped" maxlog = 1
+            sp.halo > 0 && @warn "spot halo for beam $(b.name) is not representable in VisRad and was omitted" maxlog = 1
             row = Any[cluster(b), b.name, _vr_v(b.power) > 0 ? "On" : "Off", θ, φ,
                       "Target Chamber", "Cartesian", (aim ./ 10)..., d / 10, (focus ./ 10)...,
                       _vr_v(b.power), "Off", profile, 1000 * max(a, bb), 1000 * min(a, bb),
@@ -911,7 +910,7 @@ function read_visrad_powers(path::AbstractString; template = nothing)
         elseif _is_nif_quad(b.name)
             ps = [out[_vr_key(n)] for n in members[b.name] if haskey(out, _vr_key(n))]
             isempty(ps) && continue
-            length(ps) < 4 && @warn "only $(length(ps)) of 4 beams of quad $(b.name) in the power file"
+            length(ps) < 4 && @warn "only $(length(ps)) of 4 beams in quad $(b.name) were found in the power file"
             tt = sort!(unique!(reduce(vcat, (q.t for q in ps))))
             res[Symbol(b.name)] = PulseShape(tt, [sum(q(τ) for q in ps) for τ in tt])
         end

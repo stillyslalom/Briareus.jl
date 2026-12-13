@@ -19,10 +19,10 @@ export function Colorbar({ scale }: { scale: ColorScale }) {
   const openMenu = (event: MouseEvent<HTMLButtonElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const items: MenuItem[] = [
-      { text: "Fit the range to the drawn values", checked: !scale.locked, run: () => void client.call("br_color_limits", "", "") },
-      { text: "Lock the current range", checked: scale.locked, run: () => void client.call("br_color_limits", limitText(low), limitText(high)) },
+      { text: "Auto-fit range", checked: !scale.locked, run: () => void client.call("br_color_limits", "", "") },
+      { text: "Lock current range", checked: scale.locked, run: () => void client.call("br_color_limits", limitText(low), limitText(high)) },
       {
-        text: "Set the range…",
+        text: "Set range…",
         run: () =>
           overlays.askText({
             title: "Color scale range",

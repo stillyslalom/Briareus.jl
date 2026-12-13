@@ -411,7 +411,7 @@ end
     @test set_excluded!(ts, :hohlraum_2_leh_top, true)
     cs = Controllers._closed_cavities(ts)
     @test cs[1].balanced && cs[2].holed && !cs[2].balanced
-    @test occursin("cavity hohlraum_2 not balanced: a piece of its boundary", Controllers._cavities_note(cs))
+    @test occursin("cavity hohlraum_2 is not balanced: a boundary piece", Controllers._cavities_note(cs))
     # a capsule left out leaves its cavity closed
     @test set_excluded!(ts, :hohlraum_2_leh_top, false) && set_excluded!(ts, :capsule_2, true)
     @test closed_design(ts)

@@ -257,15 +257,15 @@ struct HohlraumProfile
         length(z) == length(r) || throw(ArgumentError("a profile needs one radius per break"))
         length(z) >= 2 || throw(ArgumentError("a profile needs at least two breaks"))
         all(>(0), r) || throw(ArgumentError("a profile's radii must be positive"))
-        issorted(z) || throw(ArgumentError("a profile's breaks must go up in z"))
-        z[end] > z[1] || throw(ArgumentError("a profile must have a length"))
+        issorted(z) || throw(ArgumentError("profile breaks must be ordered in increasing z"))
+        z[end] > z[1] || throw(ArgumentError("a profile must have positive length"))
         abs(z[1] + z[end]) <= 1e-12 * (z[end] - z[1]) ||
-            throw(ArgumentError("a profile is centered on its waist: its ends must be at ±length/2"))
+            throw(ArgumentError("a profile must be centered at z = 0, with ends at ±length/2"))
         for i in 1:length(z)-1
             z[i] == z[i+1] && r[i] == r[i+1] && throw(ArgumentError("breaks $i and $(i + 1) coincide"))
         end
         (z[1] == z[2] || z[end-1] == z[end]) &&
-            throw(ArgumentError("a profile's end is its cap, not a step: start and end with a section"))
+            throw(ArgumentError("a profile cannot start or end with a radial step; start and end with an axial section"))
         return new(Float64.(z), Float64.(r))
     end
 end
@@ -535,7 +535,7 @@ function hohlraum(; length::Union{Nothing,Real} = nothing, radius::Union{Nothing
                   profile::Union{Nothing,HohlraumProfile} = nothing)
     if profile !== nothing
         length === nothing && radius === nothing ||
-            throw(ArgumentError("a profile sets the length and the radii: give no length or radius with it"))
+            throw(ArgumentError("cannot specify length or radius together with a profile"))
         secs = _sections(profile)
         if Base.length(secs) == 1 && _section_kind(secs[1]...) === :cylinder
             # one cylindrical section gives the cylindrical hohlraum itself
@@ -546,7 +546,7 @@ function hohlraum(; length::Union{Nothing,Real} = nothing, radius::Union{Nothing
     length = something(length, 9.4)
     radius = something(radius, 2.875)
     if leh_closure isa Symbol
-        leh_closure === :computed || throw(ArgumentError("leh_closure must be :computed, a GapClosure or a LipClosure"))
+        leh_closure === :computed || throw(ArgumentError("leh_closure must be :computed, a GapClosure, or a LipClosure"))
         leh_closure = LipClosure()
     end
     computed = leh_closure isa LipClosure
@@ -865,11 +865,11 @@ function _hohlraum_end(e, key::Symbol; leh_radius, radius, rc, h, nr_cap, nr_leh
     e === nothing && return (; kind = :leh, radius = Float64(leh_radius), nr_cap, nr_leh)
     if e isa Symbol
         e in (:closed, :open) ||
-            throw(ArgumentError("$key must be an LEH radius, :closed or :open, got :$e"))
+            throw(ArgumentError("$key must be an LEH radius, :closed, or :open, got :$e"))
         return (; kind = e, radius = Float64(leh_radius), nr_cap, nr_leh)
     end
-    e isa Real || throw(ArgumentError("$key must be an LEH radius, :closed or :open"))
-    0 < e < radius - rc || throw(ArgumentError("need 0 < $key < radius - corner_radius"))
+    e isa Real || throw(ArgumentError("$key must be an LEH radius, :closed, or :open"))
+    0 < e < radius - rc || throw(ArgumentError("$key must satisfy 0 < $key < radius - corner_radius"))
     r = Float64(e)
     if r != leh_radius && h !== nothing
         nr_cap = max(1, ceil(Int, (radius - rc - r) / h))

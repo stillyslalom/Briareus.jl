@@ -140,8 +140,8 @@ function set_piece_role!(ts::TargetSetup, name::Symbol, role::Symbol)
     p, s = w
     piece_role(p, s) === role && (ts.error[] = ""; return true)
     if !(role in _piece_roles_allowed(p, s))
-        ts.error[] = _piece_aperture(p, s) ? "$name is a transparent aperture, which cannot have a role" :
-                     "only a cap, flat, can be the observed surface: $name is curved"
+        ts.error[] = _piece_aperture(p, s) ? "$name is a transparent aperture and cannot have a role" :
+                     "only a flat cap can be the observed surface; $name is curved"
         return false
     end
     ps = copy(ts.parts[])
@@ -482,7 +482,7 @@ function set_part_roles!(ts::TargetSetup, idx, role::Symbol)
     if !isempty(refused)
         n, why = refused[1]
         more = length(refused) > 1 ? " ($(counted(length(refused) - 1, "other part")) as well)" : ""
-        ts.error[] = "no role changed, since $n cannot take the role$more: $why"
+        ts.error[] = "no roles changed because $n cannot take that role$more: $why"
         return false
     end
     return _commit_roles!(ts, change, role)
@@ -494,7 +494,7 @@ function _role_refusal(p::PartSpec, role::Symbol)
     role === :none && return nothing
     _no_geometry(p) && return "$(_kind_phrase(p.kind)) has no surface, so it cannot have a role"
     p.kind === :hohlraum &&
-        return "the roles of a hohlraum part are set on its pieces, and its wall and caps have the wall role; " *
+        return "hohlraum roles are assigned per piece (wall and caps default to Wall); " *
                "select a piece to change its role"
     shape = try
         _part_shape(p)
@@ -504,13 +504,13 @@ function _role_refusal(p::PartSpec, role::Symbol)
     end
     if role === :observed
         shape === :sphere || shape === :mesh || shape in _FLAT_OBSERVED ||
-            return "the observed surface is a sphere, a flat face (a rectangle or disk), or a CAD part a sphere is fitted to"
+            return "the observed surface must be a sphere, flat face (rectangle or disk), or CAD mesh with a fitted sphere"
         # (a two-sided face faces both ways: not a flat face, `observed_flat`)
-        shape in _FLAT_OBSERVED && p.two_sided && return "the observed face is one-sided: make the part one-sided first"
+        shape in _FLAT_OBSERVED && p.two_sided && return "the observed face must be one-sided; make the part one-sided first"
     end
     role === :foil && !(shape in (:rectangle, :disk, :cylinder, :mesh)) &&
-        return "the backlighter foil is a rectangle, disk, cylinder, or mesh"
-    role === :wall && p.aperture && return "an aperture is transparent: a wall is a surface"
+        return "a backlighter foil must be a rectangle, disk, cylinder, or mesh"
+    role === :wall && p.aperture && return "an aperture is transparent and cannot be a wall"
     return nothing
 end
 

@@ -253,8 +253,8 @@ function _prepulse_schedules(pp, beams, by)
             k = key(bm)
             s = get!(() -> PulseShape([a, b], [v[i], v[i]]), shapes, v[i])
             haskey(d, k) && d[k] !== s &&
-                throw(ArgumentError("the beams of $k carry different prepulses because the unconverted light " *
-                                    "of only some of them participates; retune by beam"))
+                throw(ArgumentError("beams in $k have different prepulses because unconverted light " *
+                                    "participates on only some of them; retune by beam"))
             d[k] = s
         end
         out[c] = d
@@ -608,11 +608,11 @@ function start_irradiance!(sess::DesignSession)
     tm, dr = sess.time, sess.drive
     tm.checking[] && return sess
     src = tm.pulses[]
-    src === nothing && (tm.status[] = "Load a pulse table first (or use N221204's pulse shape)"; return sess)
+    src === nothing && (tm.status[] = "Load a pulse table or published pulse shape first"; return sess)
     ratio, pp = _history_unconverted(sess), _history_prepulse(sess)
     ratio === nothing && pp === nothing &&
-        (tm.status[] = "No unconverted light participates: set a 1ω or 2ω ratio or prepulse (Drive properties) " *
-                       "and enable the beams' 1ω or 2ω dots"; return sess)
+        (tm.status[] = "No unconverted light is enabled; set a 1ω or 2ω ratio or prepulse in Drive properties " *
+                       "and enable 1ω or 2ω on at least one beam"; return sess)
     if !_drive_current(sess)
         tm.check_queued[] = true
         tm.status[] = "Computing the drive first…"
@@ -742,23 +742,23 @@ function irradiance_checks(sess::DesignSession)
           join((@sprintf("%s: %s at %.2f ns%s", x.part, _irr_text(x.peak), x.peak_time,
                          x.specular ? "" : @sprintf(", above %s from %.2f ns", thr, x.crossing))
                 for x in hot if x.peak > 0), "\n")
-    text = ok ? "Specular: every part below " * thr :
+    text = ok ? "Specular: all parts below " * thr :
            @sprintf("Specular: %s reaches %s at %.2f ns", c.part, thr, c.time) *
            (count(x -> !x.specular, r.specular) > 1 ? @sprintf(" (%d parts)", count(x -> !x.specular, r.specular)) : "")
     push!(rows, (; check = :specular, pass = ok, text, tip))
     p = r.preplasma
     if p !== nothing
-        arrive = isinf(p.arrival) ? "the 3ω light stays below it" : @sprintf("3ω arrives at %.2f ns", p.arrival)
+        arrive = isinf(p.arrival) ? "3ω light stays below the threshold" :
+                 @sprintf("3ω light reaches the threshold at %.2f ns", p.arrival)
         text = if p.preplasma
-            isinf(p.arrival) ? @sprintf("Pre-plasma on %s: from %.2f ns (3ω below %s)", r.foil, p.onset, thr) :
-            @sprintf("Pre-plasma on %s: from %.2f ns, %.2f ns before the 3ω light", r.foil, p.onset, p.lead)
+            isinf(p.arrival) ? @sprintf("Pre-plasma on %s from %.2f ns (3ω below %s)", r.foil, p.onset, thr) :
+            @sprintf("Pre-plasma on %s from %.2f ns (%.2f ns before 3ω)", r.foil, p.onset, p.lead)
         else
-            isinf(p.onset) ? "Pre-plasma on $(r.foil): none (below $thr)" :
-            @sprintf("Pre-plasma on %s: none before the 3ω light (%s from %.2f ns)", r.foil, thr, p.onset)
+            isinf(p.onset) ? "No pre-plasma on $(r.foil) (below $thr)" :
+            @sprintf("No pre-plasma on %s before 3ω (%s reached at %.2f ns)", r.foil, thr, p.onset)
         end
         push!(rows, (; check = :preplasma, pass = !p.preplasma,
-                     text, tip = "The unconverted light on $(r.foil) against the arrival of the 3ω light: " *
-                                 "the first time each reaches $thr there; " * arrive))
+                     text, tip = "Compares when unconverted light and 3ω light first reach $thr on $(r.foil) ($arrive)."))
     end
     return rows
 end
@@ -909,7 +909,7 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
                         right = nothing, legend = NamedTuple[], cursor = NaN, empty = msg)
     if chart === :pulses
         src = tm.pulses[]
-        src === nothing && return none("Pulses", "No pulses yet: Pulses ▾ loads a pulse table or a published shape")
+        src === nothing && return none("Pulses", "No pulses loaded. Open Pulses ▾ to load a pulse table or published shape.")
         series = _group_series(sess.beams, src.nodes, τ -> _pulse_beams(src, sess.beams.beams[],
                                                                        sess.beams.enabled[], τ))
         return (; chart, title = "Laser pulses: " * src.label, xlabel = "t (ns)",
@@ -917,8 +917,8 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
                 legend = [_key(s) for s in series], cursor, empty = "")
     elseif chart === :drive
         h === nothing && return none("Drive history", tm.pulses[] === nothing ?
-                                                      "No history yet: load pulses (Pulses ▾), then Run history" :
-                                                      "No history yet: Run history")
+                                                      "No drive history yet. Load pulses from Pulses ▾, then click Run history." :
+                                                      "No drive history yet. Click Run history.")
         f = h.face
         left = [_series(h.label, h.time, h.Tr, _INK)]
         # with several cavities, each one's wall temperature (colored as its wall); one
@@ -957,8 +957,8 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
                 left = (; label = "Tr (eV)", series = left), right = (; label = rlabel, series = right),
                 legend = [_key(s) for s in vcat(left, right)], cursor, empty = "")
     elseif chart === :diagnostics
-        h === nothing && return none("Diagnostics", "No history yet: add diagnostics, then run the drive history (Time tab)")
-        isempty(h.diagnostics) && return none("Diagnostics", "No diagnostic was recorded: add one, then run the drive history again")
+        h === nothing && return none("Diagnostics", "No drive history yet. Add diagnostics, then run the drive history in the Time tab.")
+        isempty(h.diagnostics) && return none("Diagnostics", "No diagnostics were recorded. Add one, then run the drive history again.")
         left = [_series(d.name * " Tr", h.time, d.Tr, _diagnostic_color(j))
                 for (j, d) in enumerate(h.diagnostics) if any(isfinite, d.Tr)]
         right = [_series(d.name * (d.kind === :xray_imager ? " detected" : " intensity"), h.time, d.intensity,
@@ -966,13 +966,13 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
                  for (j, d) in enumerate(h.diagnostics) if any(isfinite, d.intensity)]
         notes = [d.name * ": " * d.note for d in h.diagnostics if !isempty(d.note)]
         isempty(left) && isempty(right) &&
-            return none("Diagnostics", "The target is outside every recorded diagnostic's view: " * join(notes, "; "))
+            return none("Diagnostics", "The target lies outside every recorded diagnostic's view (" * join(notes, "; ") * ").")
         return (; chart, title = "Synthetic diagnostics" * stale, xlabel = "t (ns)",
                 left = (; label = "Tr (eV)", series = left),
                 right = isempty(right) ? nothing : (; label = "Intensity (TW/sr)", series = right),
                 legend = [_key(s) for s in vcat(left, right)], cursor, empty = "")
     elseif chart === :energy
-        h === nothing && return none("Energy", "No history yet: Run history")
+        h === nothing && return none("Energy", "No drive history yet. Click Run history.")
         cc = component_colors(sess.drive.scenario[] === nothing ? sess.target.target[] :
                               sess.drive.scenario[].target)
         # the colors of the first wall and of the observed surface
@@ -989,11 +989,12 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
                 legend = [_key(s) for s in series], cursor, empty = "")
     elseif chart === :irradiance
         r = tm.irradiance[]
-        r === nothing && return none("Irradiance", tm.pulses[] === nothing ? "No checks yet: load pulses (Pulses ▾), then Run checks" :
-                                                   "No checks yet: Run checks")
+        r === nothing && return none("Irradiance", tm.pulses[] === nothing ?
+                                                   "No irradiance checks yet. Load pulses from Pulses ▾, then click Run irradiance checks." :
+                                                   "No irradiance checks yet. Click Run irradiance checks.")
         lit = sort(filter(p -> maximum(p.values; init = 0.0) > 0, r.peaks); by = p -> -maximum(p.values))
         isempty(lit) && r.arrival_peak === nothing &&
-            return none("Irradiance", "The unconverted light reaches no surface of the drive target")
+            return none("Irradiance", "Unconverted light does not reach any surface of the drive target.")
         ts = r.history.time
         lo = r.threshold * _IRRADIANCE_FLOOR
         cc = component_colors(r.history.target)
@@ -1008,12 +1009,12 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
         push!(series, _series("threshold " * _irr_text(r.threshold), [ts[1], ts[end]], [r.threshold, r.threshold],
                               _GRAY; style = :dash))
         st = irradiance_stale(sess) ? " (out of date)" : ""
-        return (; chart, title = "Peak irradiance of the unconverted light" * st, xlabel = "t (ns)",
+        return (; chart, title = "Peak unconverted-light irradiance" * st, xlabel = "t (ns)",
                 left = (; label = "Irradiance (W/cm²)", series), right = nothing,
                 legend = [_key(s) for s in series], cursor, empty = "", scale = :log)
     else
         r = tm.retune[]
-        r === nothing && return none("Retune", "No retune yet: choose Compute ▸ Retune to reference drive")
+        r === nothing && return none("Retune", "No retune yet. Choose Compute ▸ Retune to reference drive.")
         # (each beam's share of its column, for tables read per quad)
         rsh = _pulse_shares(r.beams, r.reference_by, r.unit)
         nsh = _pulse_shares(r.beams, r.by, r.unit)

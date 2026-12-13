@@ -228,7 +228,7 @@ function _retune_setup(q::FoilIrradiance, ref, need_ref::Bool, t::Target)
     yref = nothing
     if need_ref
         get(ref, :deposition, nothing) === nothing &&
-            throw(ArgumentError("the foil's reference needs `deposition`, the reference shot's at each time"))
+            throw(ArgumentError("the foil reference requires a deposition array with one entry per reference time"))
         length(ref.deposition) == length(ref.time) ||
             throw(ArgumentError("the reference has $(length(ref.deposition)) depositions for $(length(ref.time)) times"))
         yref = reduce(hcat, [S * d.element for d in ref.deposition])

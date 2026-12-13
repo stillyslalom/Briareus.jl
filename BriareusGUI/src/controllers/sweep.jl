@@ -514,16 +514,16 @@ function _sweep_inputs(sess)
     values = sweep_values(sw)
     foil = active_foil(ts)
     (sw.los[] || sw.capture[]) && !_has_part(ts.target[], foil) &&
-        throw(ArgumentError("the line of sight and the captured power need the backlighter foil " *
-                            "(a part with the role Backlighter foil)"))
+        throw(ArgumentError("line-of-sight and captured-power checks require a backlighter foil " *
+                            "(assign the Backlighter foil role)"))
     obj = sweep_los_object(sess)
-    sw.los[] && obj === :none && throw(ArgumentError("choose the object the line of sight passes"))
+    sw.los[] && obj === :none && throw(ArgumentError("choose the object that the line of sight crosses"))
     idx = findall(bt.enabled[])
     isempty(idx) && throw(ArgumentError("no beams are enabled"))
     rv = sess.review
     if sw.clearance[]
-        isempty(rv.targets[]) && throw(ArgumentError("choose the components that intercept the beams (Clearance)"))
-        isempty(rv.hardware[]) && throw(ArgumentError("choose hardware to check (Clearance)"))
+        isempty(rv.targets[]) && throw(ArgumentError("choose the components that intercept the beams in Clearance properties"))
+        isempty(rv.hardware[]) && throw(ArgumentError("choose hardware to check in Clearance properties"))
     end
     q = sw.quality[]
     st = sess.optimize
@@ -533,7 +533,7 @@ function _sweep_inputs(sess)
                            evaluations = st.max_evaluations[], spot_radius = sess.drive.spot_radius[]) :
           nothing
     if opt !== nothing
-        isempty(opt.fields) && throw(ArgumentError("free at least one field (Optimization)"))
+        isempty(opt.fields) && throw(ArgumentError("free at least one parameter in Optimization properties"))
         _check_grouping(bt.beams[][idx], opt.by)
     end
     return (; target = ts.target[], frames = part_frames(ts), parts = ts.parts[],

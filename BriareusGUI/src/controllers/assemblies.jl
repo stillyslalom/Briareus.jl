@@ -131,8 +131,8 @@ function _moved_into(parts::AbstractVector{PartSpec}, names, a::Symbol, fr::Abst
         k === nothing && throw(ArgumentError("no part or assembly named $n"))
         p = out[k]
         p.kind === :frame && throw(ArgumentError("$n is a user frame, and frames cannot belong to an assembly"))
-        n in up && throw(ArgumentError(n === a ? "an assembly cannot be put in itself" :
-                                       "$a is inside $n: an assembly cannot be put in itself"))
+        n in up && throw(ArgumentError(n === a ? "an assembly cannot be placed inside itself" :
+                                       "$a is inside $n; an assembly cannot be placed inside itself"))
         p.assembly === a && continue
         q = p.frame === assembly_frame(p.assembly) ? _kept_in(p, assembly_frame(a), fr) : p
         out[k] = _with(q; assembly = a)

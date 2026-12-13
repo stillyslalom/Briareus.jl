@@ -667,7 +667,7 @@ function _refresh_component_props!(sh::Presenter)
         es = li === nothing ? elements(tc, name) : [elements(tc, name); elements(tc, tc.components[li].name)]
         A = sum(tc.elem_area[e] for e in es; init = 0.0)
         what = li !== nothing ?
-               @sprintf("closing entrance hole (rays pass; its outer lip lets x-rays escape until %.3g ns, then re-emits them)",
+               @sprintf("closing entrance hole (open to x-rays until %.3g ns, then re-emitting)",
                         tc.components[li].material.albedo.closure) :
                c.kind === :aperture ? "transparent aperture (rays pass and x-rays escape)" :
                c.two_sided ? "two-sided surface" : "one-sided surface"
@@ -1158,7 +1158,7 @@ function _diag_tip(r)
              "saved with the session"
     lines = [r.id * ", " * origin * (r.public ? "" : ", not public")]
     r.usable || push!(lines, "Cannot be built: " * r.problem)
-    isempty(r.changed) || push!(lines, "Differs from the directories' definition in: " * join(r.changed, ", "))
+    isempty(r.changed) || push!(lines, "Differs from directory definition in " * join(r.changed, ", "))
     return join(lines, "\n")
 end
 
@@ -1276,17 +1276,17 @@ function _refresh_optimize!(sh::Presenter)
     _set!(sh, "optStale", optimize_stale(sh.sess))
     _set!(sh, "optValues", r === nothing ? "" : st.status[])
     _set!(sh, "optClipped", r === nothing ? "" :
-                            "clipped laser power " * _pct(r.before.clipped) * " → " * _pct(r.after.clipped) *
+                            "Clipped laser power " * _pct(r.before.clipped) * " → " * _pct(r.after.clipped) *
                             (isfinite(r.after.capsule_clearance) ?
-                             ", on the capsule " * _pct(r.before.capsule, 3) * " → " * _pct(r.after.capsule, 3) *
-                             @sprintf(", capsule worst-case clearance %.3f → %.3f mm",
+                             "; capsule absorbed power " * _pct(r.before.capsule, 3) * " → " * _pct(r.after.capsule, 3) *
+                             @sprintf("; capsule worst-case clearance %.3f → %.3f mm",
                                       r.before.capsule_clearance, r.after.capsule_clearance) : ""))
     _set!(sh, "optSpot", r === nothing ? "" :
                          r.after.spot !== nothing ?
-                         "spot RMS nonuniformity " * _pct(r.before.spot.rms, 1) * " → " * _pct(r.after.spot.rms, 1) :
+                         "Spot RMS nonuniformity " * _pct(r.before.spot.rms, 1) * " → " * _pct(r.after.spot.rms, 1) :
                          get(r.after, :face, nothing) !== nothing ?
-                         "face RMS nonuniformity " * _pct(r.before.face.rms) * " → " * _pct(r.after.face.rms) *
-                         ", mean flux " * Controllers._wcm2(r.before.face.mean) * " → " *
+                         "Face RMS nonuniformity " * _pct(r.before.face.rms) * " → " * _pct(r.after.face.rms) *
+                         "; mean flux " * Controllers._wcm2(r.before.face.mean) * " → " *
                          Controllers._wcm2(r.after.face.mean) * " W/cm²" : "")
     modes = r === nothing || isempty(r.after.modes) ? ModeRow[] :
             [ModeRow(a.l, _pct(a.epsilon), _pct(a.legendre), _pct(b.epsilon), _pct(a.epsilon))

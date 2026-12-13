@@ -549,7 +549,7 @@ end
         cmd("br_cm_show", true)
         see(:slice, shown() do
             p = c.properties
-            occursin("\"window\":[", p["tlSlice"]) && p["tlSliceText"] != "" && p["cmShown"] && startswith(p["cmText"], "Sphere of 40 mm")
+            occursin("\"window\":[", p["tlSlice"]) && p["tlSliceText"] != "" && p["cmShown"] && startswith(p["cmText"], "Sphere (radius 40 mm")
         end)
         see(:plots, haskey(cmd("plot", "slice"), "window") && haskey(cmd("plot", "corridor"), "fills") &&
                     layer(:corridor)[1]["fields"]["triangles"]["positions"]["length"] > 0)

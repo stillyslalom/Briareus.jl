@@ -13,16 +13,15 @@ Requirements of the TCC Configuration Requirements document that `talis_check` d
 not evaluate, because Briareus has no model of the hardware involved.
 """
 const TALIS_OUT_OF_SCOPE = [
-    "positioner clearance (25 mm inside the CIVS NFOV, i.e. < 120 mm from TCC for TANDM-124 and < 150 mm otherwise; 35 mm outside): needs positioner and diagnostic geometry",
-    "targets to TAS (5 mm above/below, 10 mm radially including insertion/retraction): needs TAS geometry",
-    "TAS withdrawal envelope (cylinder of radius 60 mm for TARPOS 90-239 and TANDM 90-348, 29 mm for C-TARPOS 90-015; target height 38 mm): cylinder axis not specified",
-    "diagnostics to the target shroud swept volume (10 mm): needs shroud geometry",
-    "ARC beams must not intersect a NIF beam footprint on a target feature: ARC not modeled",
+    "positioner clearance (25 mm inside the CIVS NFOV — within 120 mm of TCC for TANDM-124 or 150 mm otherwise — and 35 mm outside), which requires positioner and diagnostic geometry",
+    "target-to-TAS clearance (5 mm axially and 10 mm radially, including insertion and retraction), which requires TAS geometry",
+    "TAS withdrawal envelope (60 mm radius for TARPOS 90-239 and TANDM 90-348, or 29 mm for C-TARPOS 90-015, with a 38 mm target height), whose cylinder axis is not specified",
+    "diagnostic clearance to the target shroud swept volume (10 mm), which requires shroud geometry",
+    "ARC beam intersection with NIF beam footprints on target features, because ARC beams are not modeled",
 ]
 
-const _TALIS_BLOWBY = "TaLIS: configuration must be assessed for blow-by by the backscatter working group"
-const _TALIS_LEH = "LEH clearance (an entrance-hole edge, not hardware): " *
-                   "to be assessed for blow-by by the backscatter working group"
+const _TALIS_BLOWBY = "must be assessed for blow-by by the backscatter working group"
+const _TALIS_LEH = "LEH clearance (entrance-hole edge, not hardware) must be assessed for blow-by by the backscatter working group"
 
 """
     TaLISRow
@@ -144,7 +143,7 @@ function _talis_tol(tolerance, pivot)
     tolerance >= 0 || throw(ArgumentError("tolerance must be ≥ 0 degrees"))
     if pivot isa Symbol
         pivot in (:tcc, :aim, :max) ||
-            throw(ArgumentError("pivot must be :tcc, :aim, :max or a point"))
+            throw(ArgumentError("pivot must be :tcc, :aim, :max, or a point"))
         return _TaLISTol(tand(tolerance), pivot, zero(Vec3))
     end
     return _TaLISTol(tand(tolerance), :point, Vec3(pivot...))
@@ -157,7 +156,7 @@ end
 _pivot_text(τ::_TaLISTol) =
     τ.pivot === :tcc ? "r = distance from TCC" :
     τ.pivot === :aim ? "r = distance from the beam's aim point" :
-    τ.pivot === :max ? "r = larger of the distances from TCC and from the aim point" :
+    τ.pivot === :max ? "r = maximum distance from TCC or the aim point" :
     @sprintf("r = distance from (%.3g, %.3g, %.3g) mm", τ.point...)
 
 """
@@ -476,11 +475,11 @@ function talis_check(t::Target, beams::AbstractVector{<:Beam}; capture,
     notes = String[]
     skipped = [b.name for (b, bl) in zip(vb, bls) if bl === nothing]
     omega1 && !isempty(skipped) && !isempty(o1_idx) &&
-        push!(notes, "1ω rules for beams without a NIF quad name or 1ω offsets: " *
-                     join(first(skipped, 12), ", ") * (length(skipped) > 12 ? ", …" : ""))
-    omega1 || push!(notes, "1ω rules (omega1 = false)")
+        push!(notes, "1ω rules for beams without a NIF quad name or 1ω offsets (" *
+                     join(first(skipped, 12), ", ") * (length(skipped) > 12 ? ", …" : "") * ")")
+    omega1 || push!(notes, "1ω rules (disabled)")
     omega1 && isempty(dg_idx) && any(!isnothing, bls) &&
-        push!(notes, "diagnostics to 1ω light (10 mm at TCC to 25 mm at 1 m): no diagnostics listed")
+        push!(notes, "diagnostics to 1ω light (no diagnostic components listed)")
     any(_is_nif, vb) || push!(notes, "TAS stay-in zone (no NIF beams)")
     settings = (; tolerance = Float64(tolerance), pivot = tol.pivot, pivot_point = tol.point,
                 pivot_text = _pivot_text(tol), transverse = Float64(R),
@@ -533,7 +532,7 @@ function _talis_beam!(rows, refl, t::Target, b::Beam, bl, cx)
         if land == 0
             push!(rows, TaLISRow(b.name, :capture_3w, :none, :fail, -Inf, :mm, -Inf, -Inf,
                                  cx.capture_margin, aim,
-                                 "beam axis misses every capture component; " * _TALIS_BLOWBY))
+                                 "beam axis misses every capture component and " * _TALIS_BLOWBY))
         else
             name = first(cx.cap_idx[land])
             dist10 = x -> envelope_distance(env10, x)[1]
@@ -551,7 +550,7 @@ function _talis_beam!(rows, refl, t::Target, b::Beam, bl, cx)
             worst, θn, ip, steep = _talis_incidence(t, b, env10, hc, cone, cx)
             m = cx.max_incidence - worst
             note = m <= 0 ? _TALIS_BLOWBY : steep === nothing ? "" :
-                   @sprintf("the steepest ray of the f-cone (axis angle + %.2f°) exceeds %g° on %.3g%% of the beam power, over %.3g mm² of the beam cross-section",
+                   @sprintf("steepest ray in the f-cone (axis angle + %.2f°) exceeds %g° on %.3g%% of beam power (%.3g mm² cross-section)",
                             hc, cx.max_incidence, 100 * steep.power, steep.area)
             push!(rows, TaLISRow(b.name, :incidence_3w, name,
                                  m <= 0 ? :fail : steep === nothing ? :pass : :review, m, :deg, worst,
@@ -594,7 +593,7 @@ function _talis_beam!(rows, refl, t::Target, b::Beam, bl, cx)
         else
             push!(rows, TaLISRow(b.name, :clearance_1w, name, :review, m, :mm, worst, nom,
                                  cx.omega1_margin, wp,
-                                 "1ω footprint does not clear: unconverted-light management required (see management_1w)"))
+                                 "1ω footprint does not clear (evaluated by the 1ω management check)"))
             push!(rows, _talis_management!(refl, t, name, cis, b, bl, cx))
         end
     end
@@ -608,7 +607,7 @@ function _talis_beam!(rows, refl, t::Target, b::Beam, bl, cx)
         worst = best + req
         push!(rows, TaLISRow(b.name, :diagnostic_1w, name, best >= 0 ? :pass : :fail,
                              best, :mm, worst, nom, req, wp,
-                             "required clearance 10 mm at TCC → 25 mm at 1 m (linear in distance from TCC)"))
+                             "required clearance varies linearly from 10 mm at TCC to 25 mm at 1 m"))
     end
     return rows
 end
@@ -980,15 +979,15 @@ function _talis_management(t::Target, ci::Integer, b::Beam, bl, cx)
           (kind === :sphere || kind === :dimpled) ? cx.sphere_radius : NaN
     if kind !== :flat && kind !== :unknown && _within(rc, lim)
         what = kind === :dimpled ? "spherical dimple" : string(kind)
-        note = @sprintf("%s radius of curvature %.3g mm ≤ %.3g mm scatters 1ω", what, rc, lim)
+        note = @sprintf("%s curvature radius %.3g mm ≤ %.3g mm scatters 1ω light", what, rc, lim)
         m = max(lim - rc, 0.0)
         # The NIF User Guide (§5.6.2) requires a dimple half-side / radius of at least 0.25.
         if kind === :dimpled && !isfinite(half)
             return TaLISRow(b.name, :management_1w, c.name, :review, m, :mm, rc, rc, lim, aim,
-                            note * "; dimple spacing unknown: give (:dimpled, r, half_side) to check half-side/radius ≥ 0.25 (User Guide §5.6.2)"), nothing
+                            note * ". Dimple spacing is unknown; verify half-side/radius ≥ 0.25 (NIF User Guide §5.6.2)"), nothing
         elseif kind === :dimpled && half / rc < 0.25
             return TaLISRow(b.name, :management_1w, c.name, :review, m, :mm, rc, rc, lim, aim,
-                            note * @sprintf("; dimple half-side/radius %.3g < 0.25 (User Guide §5.6.2: periodicity too short)",
+                            note * @sprintf(". Dimple half-side/radius %.3g is below 0.25; periodicity is too short (NIF User Guide §5.6.2)",
                                             half / rc)), nothing
         end
         return TaLISRow(b.name, :management_1w, c.name, :pass, m, :mm, rc, rc, lim, aim, note), nothing
@@ -1083,27 +1082,27 @@ function _management_scan(t::Target, c::Component, surface::S, g, kind::Symbol, 
     end
     if reached && !isfinite(αw) && !isfinite(scat[1])
         return TaLISRow(b.name, :management_1w, c.name, :pass, Inf, :deg, Inf, Inf, cx.reflection_angle, aim,
-                        "shadowed from the 1ω light by surfaces upstream"), nothing
+                        "shadowed from 1ω light by upstream surfaces"), nothing
     end
     if !isfinite(αw) && isfinite(scat[1])
-        note = @sprintf("%s radius of curvature up to %.3g mm, within the %.3g mm limit, over the lit surface in the footprint scatters 1ω",
-                        varying ? string(kind) : scat[5] ? "fitted" : "mesh estimate (a quarter added) of the",
-                        scat[2], scat[3])
+        prefix = varying ? string(kind) * " curvature radius" :
+                 scat[5] ? "fitted curvature radius" :
+                 "mesh curvature radius (+25% margin)"
+        note = @sprintf("%s over the lit footprint is at most %.3g mm (limit %.3g mm) and scatters 1ω light",
+                        prefix, scat[2], scat[3])
         return TaLISRow(b.name, :management_1w, c.name, :pass, scat[1], :mm, scat[2], scat[2], scat[3],
                         scat[4], note), nothing
     end
     worst = αw
     m = worst - cx.reflection_angle
-    desc = kind === :unknown ? "CAD mesh, excluding the faces that scatter by their curvature" :
-           kind === :flat ? "flat" :
-           varying ? @sprintf("%s radius up to %.3g mm > %.3g mm in the footprint", kind, gentle, cx.cylinder_radius) :
-           @sprintf("%s radius %.3g mm > %.3g mm", kind, rc, lim)
+    desc = kind === :unknown ? "CAD mesh (curved scattering faces excluded)" :
+           kind === :flat ? "flat surface" :
+           varying ? @sprintf("%s curvature radius up to %.3g mm (limit %.3g mm)", kind, gentle, cx.cylinder_radius) :
+           @sprintf("%s curvature radius %.3g mm (limit %.3g mm)", kind, rc, lim)
     status = m > 0 ? :pass : kind === :unknown ? :review : :fail
-    note = m > 0 ? "$desc; specular 1ω reflection clears open quads" :
-           "$desc; specular 1ω reflection within $(cx.reflection_angle)° of an open quad" *
-           @sprintf(" from %.3g of the %.3g mm² of lit specular surface in the footprint (projected along the beam; %.3g mm² on flat faces), %.1f%% of the beam's 1ω light",
-                    offending, exposed, planar, 100 * frac / length(bl)) *
-           ": TaLIS additional review, may not be allowed"
+    note = m > 0 ? "$desc. Specular 1ω reflection clears open quads." :
+           @sprintf("%s. Specular 1ω reflection falls within %g° of an open quad from %.3g of %.3g mm² projected lit area (%.3g mm² flat), intercepting %.1f%% of beam 1ω power.",
+                    desc, cx.reflection_angle, offending, exposed, planar, 100 * frac / length(bl))
     row = TaLISRow(b.name, :management_1w, c.name, status, m, :deg, worst, αn,
                    cx.reflection_angle, wp, note)
     isfinite(αw) || return row, nothing
@@ -1998,7 +1997,7 @@ end
 function _talis_open_ports(spec, beams)
     spec === :nif && return [port_vector(θ, φ) for (_, θ, φ) in NIF_PORTS]
     spec === :beams && return unique([_is_nif(b) ? _nif_quad_port(b.quad) : b.port for b in beams])
-    spec isa Symbol && throw(ArgumentError("open_ports must be :nif, :beams or a list of ports"))
+    spec isa Symbol && throw(ArgumentError("open_ports must be :nif, :beams, or a list of ports"))
     return [x isa Beam ? x.port : normalize(Vec3(x...)) for x in spec]
 end
 
@@ -2020,7 +2019,7 @@ function _talis_stay_in(t::Target, beams, surf, limit, htol)
             m = limit - (e + htol)
             push!(rows, TaLISRow(grp, :tas_stay_in, name, m >= 0 ? :pass : :fail, m,
                                  :mm, e + htol, e, limit, pts[i],
-                                 m >= 0 ? "" : "outside the TAS stay-in zone: may need a different alignment sequence or beam selection"))
+                                 m >= 0 ? "" : "extends outside the TAS stay-in zone and may require a different alignment sequence or beam selection"))
         end
     end
     return rows
@@ -2134,10 +2133,10 @@ function talis_requirement(rule, s)
         return @sprintf("1ω 10%% footprint (%g mm off the 3ω axis) > %g mm from the component",
                         s.omega1_edge, s.omega1_margin)
     rule === :management_1w &&
-        return @sprintf("curvature radius ≤ %g mm (cylinder) or ≤ %g mm (sphere), or specular 1ω > %g° from open ports",
+        return @sprintf("cylinder radius ≤ %g mm, sphere radius ≤ %g mm, or specular 1ω reflection > %g° from open ports",
                         s.cylinder_radius, s.sphere_radius, s.reflection_angle)
-    rule === :diagnostic_1w && return "diagnostics ≥ 10 mm (at TCC) to 25 mm (at 1 m) from 1ω light"
-    rule === :tas_stay_in && return @sprintf("≤ %g mm beyond the extreme aim points (TAS)", s.stay_in)
+    rule === :diagnostic_1w && return "diagnostics ≥ 10 mm at TCC to 25 mm at 1 m from 1ω light"
+    rule === :tas_stay_in && return @sprintf("hardware ≤ %g mm beyond extreme aim points", s.stay_in)
     return string(rule)
 end
 
@@ -2206,7 +2205,7 @@ option, e.g. `CSV.File(path; comment = "#")`.
 function write_talis_csv(path::AbstractString, r::TaLISReport)
     open(path, "w") do io
         println(io, "# TaLIS checks (Briareus talis_check), rules from ", TALIS_SOURCE)
-        println(io, "# partial assessment: the requirements out of scope below are not checked")
+        println(io, "# partial assessment; the out-of-scope requirements listed below are not checked")
         for (k, v) in pairs(r.settings)
             println(io, "# setting ", k, " = ", v isa AbstractVector ? join(v, " ") : v)
         end

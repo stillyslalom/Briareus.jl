@@ -60,7 +60,7 @@ export function PlotChrome({ fileName, status, actions, placement, move }: PlotC
     if (exported === null || exported === undefined) return;
     const extension = PLOT_FORMATS[exported.name];
     const write = (path: string) => void session.client.call("br_export_plot", exported.name, path, exported.key ?? "", exported.frame ?? 0).catch(() => undefined);
-    saveFile({ title: "Export the plot's data", name: `${fileName}.${extension}`, filters: [{ name: FILE_TYPES[extension], extensions: [extension] }] }, write);
+    saveFile({ title: "Export plot data", name: `${fileName}.${extension}`, filters: [{ name: FILE_TYPES[extension], extensions: [extension] }] }, write);
   }, [actions, fileName, saveFile, session]);
 
   const openFile = (event: MouseEvent<HTMLButtonElement>) => {
@@ -107,7 +107,7 @@ export function PlotChrome({ fileName, status, actions, placement, move }: PlotC
         {status.title}
       </span>
       {status.stale && (
-        <span className="plot-stale" title="The design changed after this result; run the analysis again to update the plot">
+        <span className="plot-stale" title="Design changed after this result was computed. Run the analysis again to update.">
           out of date
         </span>
       )}

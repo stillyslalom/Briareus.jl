@@ -256,7 +256,7 @@ function _follow_view_parts!(sess::DesignSession, rn::AbstractDict)
     end
     isempty(moved) && return sess
     _assign!(tm.view_parts, vp)
-    tm.status[] = "Updated the diagnostics for the rename in this session; their definition files are unchanged: " *
+    tm.status[] = "Updated session diagnostic references for renamed parts (definition files unchanged): " *
                   join(moved, ", ")
     return sess
 end

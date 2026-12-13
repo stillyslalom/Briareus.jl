@@ -446,15 +446,15 @@ function cavity_summary(dr::DriveState)
     head = "Cavity around " * point_text(enc.point) *
            @sprintf(": %d of %d elements, %.4g mm², open area %.3g mm²", n, nelements(enc.source), A, enc.open_area)
     sealed = cavity_sealed(dr) ?
-             "\nSealed: nothing escapes, and few components bound it. A thin film modeled as a solid, " *
-             "such as a capsule tent or an entrance-hole window, encloses the point. Select Translucent film " *
+             "\nSealed cavity: no rays escape, and few components bound the pocket. A thin film modeled as a solid " *
+             "(such as a capsule tent or entrance-hole window) likely encloses the point; enable Translucent film " *
              "for that part in Properties." : ""
     lines = [@sprintf("%s: %d of %d elements, %.3g of %.3g mm²", r.name, r.kept, r.elements,
                       r.area_kept, r.area) for r in rows if r.kept > 0]
     held = [String(r.name) for r in rows if r.held]
-    isempty(held) || push!(lines, "Outside the cavity, with elements for the laser: " * join(held, ", "))
+    isempty(held) || push!(lines, "Outside cavity (laser elements only): " * join(held, ", "))
     dropped = [String(r.name) for r in rows if r.kept == 0 && !r.held]
-    isempty(dropped) || push!(lines, "Outside the cavity, as obstacles: " * join(dropped, ", "))
+    isempty(dropped) || push!(lines, "Outside cavity (obstacles only): " * join(dropped, ", "))
     return head * sealed * "\n" * join(lines, "\n")
 end
 
@@ -1213,7 +1213,7 @@ function unconverted_summary(res::DriveResult)
     u === nothing && return ""
     parts = String[]
     for (name, x) in (("1ω", u.omega1), ("2ω", u.omega2))
-        x.delivered > 0 && push!(parts, @sprintf("%s %.4g TW absorbed of %.4g TW", name, x.absorbed, x.delivered))
+        x.delivered > 0 && push!(parts, @sprintf("%s: %.4g of %.4g TW absorbed", name, x.absorbed, x.delivered))
     end
     isempty(u.skipped) || push!(parts, counted(length(u.skipped), "beam") * " without a footprint omitted")
     return _nobreak("unconverted light: " * join(parts, ", "))
@@ -1462,8 +1462,8 @@ function delivered_text(res::DriveResult)
     end
     isempty(colors) && return _nobreak(@sprintf("%.4g TW delivered at 3ω by the enabled beams", P))
     extra = u.omega1.delivered + u.omega2.delivered
-    return _nobreak(@sprintf("%.4g TW delivered: %.4g TW at 3ω from the enabled beams, plus unconverted light of ",
-                             P, P - extra) * join(colors, " and "))
+    return _nobreak(@sprintf("%.4g TW delivered: %.4g TW at 3ω from enabled beams, plus ",
+                             P, P - extra) * join(colors, " and ") * " unconverted")
 end
 
 """
@@ -1524,7 +1524,7 @@ function drive_notes(res::DriveResult; observed::Union{Nothing,Symbol} = nothing
         top = join((component_label(n) * " " * _pct_text(f) for (n, f) in outside[1:min(3, end)]), ", ")
         push!(notes, (; text = _pct_text(lost) * " of the delivered laser power is absorbed on outside faces, " *
                                "which do not radiate: " * top * ". For a one-sided part whose outside faces the " *
-                               "beams, check Two-sided or Flip radiating side in its Properties.",
+                               "beams, enable Two-sided or Flip radiating side in Properties.",
                       short = _pct_text(lost) * " absorbed on outside faces"))
     end
     if roled !== nothing
@@ -1560,31 +1560,31 @@ const _SHIELD_NAMED = 3
 function _shield_note(sh)
     sh === nothing && return nothing
     share = _pct_text(sh.share)
-    fact = "The observed surface receives $share of the walls' mean incident x-ray flux"
+    fact = "The observed surface receives $share of the wall mean incident x-ray flux"
     named = [(p, f) for (p, f) in sh.parts if f >= _SHIELD_MIN_RAYS]
     if isempty(named)
-        return (; text = fact * ", although no part lies between it and the walls. Check that the observed surface " *
+        return (; text = fact * ", although no part lies between it and the walls. Verify that the observed surface " *
                        "radiates toward the walls (Flip radiating side in Properties).",
                 short = "observed flux at $share of the wall flux")
     end
     named = named[1:min(_SHIELD_NAMED, end)]
-    who = _and_list([string(p, " (", _pct_text(f), " of the rays toward the walls)") for (p, f) in named])
+    who = _and_list([string(p, " (", _pct_text(f), " of wall rays)") for (p, f) in named])
     verb = length(named) == 1 ? " lies" : " lie"
     remedy = sh.cavity ?
-             "For a capsule tent or an entrance-hole window, check Translucent film in the part's Properties. To " *
+             "For a capsule tent or entrance-hole window, enable Translucent film in Properties. To " *
              "exclude other hardware from the drive, uncheck Include in laser and x-ray drive." :
-             "To exclude a capsule tent, an entrance-hole window, or other hardware from the drive, uncheck " *
-             "Include in laser and x-ray drive in the part's Properties."
-    return (; text = _nobreak(fact * ", because " * who * verb * " between them. " * remedy),
+             "To exclude capsule tents, entrance-hole windows, or other hardware from the drive, uncheck " *
+             "Include in laser and x-ray drive in Properties."
+    return (; text = _nobreak(fact * " because " * who * verb * " between them. " * remedy),
             short = "observed surface shielded by " * join((String(p) for (p, _) in named), ", "))
 end
 
 # The flux on an element is the view-factor sum of the radiosities that it sees, so zero
 # flux means that every surface in its view has zero radiosity. No surface in its view
 # absorbs laser light or receives x-rays from a surface that absorbs it.
-const _NO_FLUX_NOTE = "The observed surface receives no x-ray flux, because no surface in its view absorbs laser " *
-                      "light or receives x-rays from a surface that does. Check the parts that shield it, and the " *
-                      "radiating side of the heated parts (Two-sided or Flip radiating side in Properties)."
+const _NO_FLUX_NOTE = "The observed surface receives no x-ray flux because no visible surface absorbs laser " *
+                      "light or receives x-rays from a heated surface. Check for shielding parts and verify the " *
+                      "radiating side of heated parts (Two-sided or Flip radiating side in Properties)."
 
 """
     roled_parts(ts::TargetSetup) -> Set{Symbol}

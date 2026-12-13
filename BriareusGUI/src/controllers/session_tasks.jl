@@ -29,8 +29,8 @@ function start_optimize!(sess::DesignSession; spawn::Bool = true)
     foil = active_foil(sess.target)
     if st.objective[] === :irradiance
         _has_part(s.target, foil) ||
-            (st.status[] = "The foil objective needs a foil: a foil target or a part with the role " *
-                           "Backlighter foil (Properties ▸ Role)"; return sess)
+            (st.status[] = "Foil irradiance optimization requires a foil target or a part with the " *
+                           "Backlighter foil role (Properties ▸ Role)"; return sess)
     elseif s.model === nothing
         st.status[] = (st.objective[] === :face ? "Face uniformity" : "Capsule symmetry") *
                       " requires an x-ray drive, but this target's drive is laser only" *
@@ -38,15 +38,14 @@ function start_optimize!(sess::DesignSession; spawn::Bool = true)
         return sess
     elseif st.objective[] === :face
         _observed_flat(s) ||
-            (st.status[] = "The face objective needs a flat observed face: a disk or rectangle part with " *
-                           "the role Observed (Properties ▸ Role)"; return sess)
+            (st.status[] = "Face uniformity optimization requires a flat disk or rectangle part with " *
+                           "the Observed role (Properties ▸ Role)"; return sess)
     elseif isempty(s.observed) || _observed_flat(s)
         _observed_flat(s) &&
-            (st.status[] = "The observed surface is a flat face: choose the objective Observed face uniformity";
+            (st.status[] = "The observed surface is a flat face; choose Observed face uniformity instead";
              return sess)
-        st.status[] = "Capsule symmetry needs a hohlraum with a capsule, or a sphere part with the " *
-                      "role Observed (Properties ▸ Role)" *
-                      (isempty(s.observed) ? "" : ": the observed surface is a flat face")
+        st.status[] = "Capsule symmetry requires a hohlraum with a capsule or a sphere part with the " *
+                      "Observed role (Properties ▸ Role)"
         return sess
     end
     bt = sess.beams

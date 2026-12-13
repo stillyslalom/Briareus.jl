@@ -9,21 +9,21 @@
 const USAGE = """
 usage:
   briareus [design.briar] [--port n] [--no-browser]
-                                              open the window in the default browser; Ctrl+C stops it
+                                              open the application in the default browser (Ctrl+C stops it)
   briareus run script.jl [args...]            run a Julia script with Briareus and the controllers loaded
   briareus serve [design.briar] [--port n] [--exit-on-eof]
-                                              serve the session to local clients; prints the port and the token;
-                                              --exit-on-eof stops the server when the standard input ends
+                                              serve the session to local clients and print the port and token
+                                              (--exit-on-eof stops the server when stdin closes)
   briareus talis <design> --out report.csv [--json]
-                                              the TaLIS checks as CSV (and JSON); exit code 2 when a check fails
+                                              write TaLIS checks as CSV (and JSON); exits with code 2 on failure
   briareus review-1w <design> --out dir/ [--threshold 1.0] [--json]
-                                              the 1ω review packet: HTML, CSV, and one SVG slice per tight pair
-  briareus roe <design> --out dir/ [--json]   the beam rules of engagement: HTML, CSV, Markdown, and port map
+                                              write the 1ω review packet (HTML, CSV, and SVG slices per tight pair)
+  briareus roe <design> --out dir/ [--json]   write beam rules of engagement (HTML, CSV, Markdown, and port map)
   briareus diff <reference> <design> --out dir/ [--json]
-                                              the changes between two designs in parts, beams, TaLIS margins, and physics
+                                              write differences between two designs (parts, beams, TaLIS margins, and physics)
   briareus optimize <design> --out dir/ [--json]
-                                              the optimization saved in the design: the optimized session, its
-                                              pointing as a VisRad SST file, and a copy of the workspace for a workspace
+                                              run the optimization saved in the design and write the optimized session,
+                                              VisRad SST pointing file, and patched .vrw copy (for workspace inputs)
 <design> is a saved session (.briar, .briar.toml) or a VisRad workspace (.vrw).
 """
 
@@ -280,12 +280,12 @@ end
 # One headless command, with its messages on `io`. Returns the exit code.
 function _run_command(c, io::IO = stdout)
     if c.command == "run"
-        isempty(c.files) && (println(stderr, "briareus run: give a script"); return 1)
+        isempty(c.files) && (println(stderr, "briareus run: specify a script"); return 1)
         run_script(c.files[1], c.rest)
         return 0
     end
     if c.command == "serve"
-        length(c.files) <= 1 || (println(stderr, "briareus serve: give at most one design file\n", USAGE); return 1)
+        length(c.files) <= 1 || (println(stderr, "briareus serve: specify at most one design file\n", USAGE); return 1)
         isempty(c.files) || isfile(c.files[1]) || throw(ArgumentError("no such file: $(c.files[1])"))
         wait(serve_command(isempty(c.files) ? nothing : c.files[1], io; port = something(c.port, 0),
                            lifetime = c.exit_on_eof ? stdin : nothing))
@@ -293,17 +293,17 @@ function _run_command(c, io::IO = stdout)
     end
     if c.command == "diff"
         (length(c.files) == 2 && c.out !== nothing) ||
-            (println(stderr, "briareus diff: give two design files and --out\n", USAGE); return 1)
+            (println(stderr, "briareus diff: specify two design files and --out\n", USAGE); return 1)
         names = (basename(c.files[1]), basename(c.files[2]))
         r = diff_command(load_design(c.files[1]), load_design(c.files[2]), c.out; names, c.json,
-                         title = "Design diff: " * names[1] * " against " * names[2])
+                         title = "Design diff: " * names[1] * " vs. " * names[2])
         foreach(x -> println(io, x), r.notes)
         println(io, r.diff)
         foreach(p -> println(io, "wrote ", p), r.paths)
         return 0
     end
     (length(c.files) == 1 && c.out !== nothing) ||
-        (println(stderr, "briareus ", c.command, ": give one design file and --out\n", USAGE); return 1)
+        (println(stderr, "briareus ", c.command, ": specify one design file and --out\n", USAGE); return 1)
     sess = load_design(c.files[1])
     name = basename(c.files[1])
     if c.command == "talis"
@@ -359,11 +359,11 @@ function compare_design(sess::DesignSession, reference::DesignSession)
     end
     n(f) = count(f, d.parts)
     io = IOBuffer()
-    print(io, "Compared with the reference: ", Controllers.counted(n(p -> p.status === :moved), "part"), " moved, ",
+    print(io, "Compared with reference: ", Controllers.counted(n(p -> p.status === :moved), "part"), " moved, ",
           n(p -> p.status === :changed), " changed, ", n(p -> p.status === :removed), " removed, and ",
-          n(p -> p.status === :added), " added; ", Controllers.counted(count(x -> x.status !== :same, d.beams), "beam"),
+          n(p -> p.status === :added), " added. ", Controllers.counted(count(x -> x.status !== :same, d.beams), "beam"),
           " changed")
-    isempty(d.talis) || @printf(io, "; TaLIS: %d newly failing, %d fixed, %d worse, %d improved",
+    isempty(d.talis) || @printf(io, ". TaLIS: %d newly failing, %d fixed, %d worse, and %d improved",
                                 count(x -> x.change === :newly_failing, d.talis), count(x -> x.change === :fixed, d.talis),
                                 count(x -> x.change === :worse, d.talis), count(x -> x.change === :improved, d.talis))
     return (; diff = d, ghost, arrows, text = String(take!(io)))

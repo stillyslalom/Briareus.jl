@@ -5,20 +5,20 @@ import { EditBox } from "./EditBox";
 // Each sortable column has a heading, the presenter's sort key, and the column's meaning
 // for the tooltip.
 const LEADING = [
-  ["On", "enabled", "Whether the row's beams are on"],
-  ["Name", "key", "The group, quad, or beam name"],
-  ["n", "count", "The number of beams in the row"],
-  ["θ / φ (°)", "theta", "Port polar angle and azimuth; a group in both hemispheres gives the angle from the nearer pole"],
-  ["Frame", "aim_frame", "The frame of the aim coordinates"],
+  ["On", "enabled", "Whether the row's beams are enabled"],
+  ["Name", "key", "Group, quad, or beam name"],
+  ["n", "count", "Number of beams in the row"],
+  ["θ / φ (°)", "theta", "Port polar angle and azimuth (measured from the nearer pole for paired hemispheres)"],
+  ["Frame", "aim_frame", "Coordinate frame for aim coordinates"],
 ] as const;
 
 // Each edited column has a heading, the field that an edit sets, its sort key, the
 // column's meaning, and its index into `BeamRow.spread` and `cellText`.
 const EDITED = [
-  ["Aim z", "z", "z", "Aim along the hohlraum axis (mm); mirrored below TCC for a group in both hemispheres", 0],
-  ["Aim r", "r", "r", "Radial aim offset toward the quad's port azimuth (mm)", 1],
-  ["Tangential", "phi", "phi_offset", "Aim offset across the quad's port azimuth, counterclockwise about z (mm)", 2],
-  ["Defocus", "defocus", "defocus", "Distance from the aim point to best focus (mm); positive values place focus beyond the aim", 3],
+  ["Aim z", "z", "z", "Aim along the hohlraum axis in mm (mirrored below TCC for paired hemispheres)", 0],
+  ["Aim r", "r", "r", "Radial aim offset toward the quad port azimuth (mm)", 1],
+  ["Tangential", "phi", "phi_offset", "Aim offset perpendicular to the quad port azimuth, counterclockwise about z (mm)", 2],
+  ["Defocus", "defocus", "defocus", "Distance from aim point to best focus in mm (positive places focus beyond the aim point)", 3],
 ] as const;
 
 // The text of edited column `k` (0 to 3, then 4 for the power).
@@ -30,7 +30,7 @@ function Heading({ label, sortKey, tip }: { label: string; sortKey: string; tip:
   const descending = useProperty("beamSortDesc") ?? false;
   const mark = sort === sortKey ? (descending ? " ▼" : " ▲") : "";
   return (
-    <th className={sort === sortKey ? "sorted" : undefined} title={`${tip}; click to sort the rows (display only)`} onClick={() => void client.call("br_sort_beams", sortKey)}>
+    <th className={sort === sortKey ? "sorted" : undefined} title={`${tip}\nClick to sort (display only)`} onClick={() => void client.call("br_sort_beams", sortKey)}>
       {label + mark}
     </th>
   );
@@ -92,7 +92,7 @@ export function BeamTable() {
               {EDITED.map(([label, , sortKey, tip]) => (
                 <Heading key={sortKey} label={label} sortKey={sortKey} tip={tip} />
               ))}
-              <Heading label={power} sortKey="power" tip={powerUnit === "quad" ? "The 3ω power of each quad, shared by its beams" : powerUnit === "beam" ? "The 3ω power of each beam" : "The 3ω power per quad in rows of whole quads, and per beam otherwise"} />
+              <Heading label={power} sortKey="power" tip={powerUnit === "quad" ? "3ω power per quad, shared across its beams" : powerUnit === "beam" ? "3ω power per beam" : "3ω power per quad for whole-quad rows, or per beam otherwise"} />
             </tr>
           </thead>
           <tbody>

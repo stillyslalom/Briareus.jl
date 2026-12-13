@@ -128,8 +128,8 @@ function _check_table!(issues, file, path, d::AbstractDict, spec::Dict{String,Di
         f = get(spec, k, get(_PROVENANCE_KEYS, k, nothing))
         key = isempty(path) ? k : path * "." * k
         if f === nothing
-            push!(issues, DiagnosticIssue(file, key, "unknown key (allowed: " *
-                                          join(sort(collect(keys(spec))), ", ") * ")", :error))
+            push!(issues, DiagnosticIssue(file, key, "unknown key; allowed keys are " *
+                                          join(sort(collect(keys(spec))), ", "), :error))
         elseif !_check_value(v, f.type)
             push!(issues, DiagnosticIssue(file, key, "must be " * _typename(f.type), :error))
         elseif f.type isa Dict
@@ -505,8 +505,8 @@ function _checked(raws::Dict{String,_Raw}, issues)
         d === nothing && continue
         kind = _diagnostic_kind(d.kind)
         if kind === nothing
-            push!(issues, DiagnosticIssue(d.file, "kind", "unknown kind \"$(d.kind)\" (registered: " *
-                                          join(_diagnostic_kind_names(), ", ") * ")", :error))
+            push!(issues, DiagnosticIssue(d.file, "kind", "unknown kind \"$(d.kind)\"; registered kinds are " *
+                                          join(_diagnostic_kind_names(), ", "), :error))
             continue
         end
         spec = kind.schema
@@ -597,8 +597,9 @@ function _coverage!(issues, d::DiagnosticDefinition)
             t = try TabulatedCurve(f) catch; continue end
             (t.E[1] > 50 || t.E[end] < 20_000) &&
                 push!(issues, DiagnosticIssue(d.file, "channel[$(get(c, "number", "?"))].$k",
-                                              "covers $(t.E[1])–$(t.E[end]) eV, not 50 eV – 20 keV; " *
-                                              (k == "response_csv" ? "zero outside" : "end values held outside"),
+                                              "table spans $(t.E[1])–$(t.E[end]) eV instead of 50 eV–20 keV; " *
+                                              (k == "response_csv" ? "values outside this range are zero" :
+                                               "endpoint values are held outside this range"),
                                               :warning))
         end
     end
@@ -808,14 +809,14 @@ function _mirror(m::AbstractDict, key)
         throw(_KeyedError(key(""), "give kind and angle_deg, or reflectivity_csv"))
     k = Symbol(m["kind"])
     k in (:SiO2, :mlm, :fresnel) ||
-        throw(_KeyedError(key(".kind"), "SiO2, mlm or fresnel (or reflectivity_csv)"))
+        throw(_KeyedError(key(".kind"), "must be SiO2, mlm, or fresnel (or specify reflectivity_csv)"))
     k === :fresnel || all(x -> !haskey(m, x), ("material", "roughness_nm", "density_g_cm3")) ||
-        throw(_KeyedError(key(""), "material, roughness_nm and density_g_cm3 belong to a fresnel mirror"))
+        throw(_KeyedError(key(""), "material, roughness_nm, and density_g_cm3 apply only to fresnel mirrors"))
     k === :mlm && m["angle_deg"] != 1.9 &&
         throw(_KeyedError(key(".angle_deg"),
-                          "the mlm reflectivity is Rubery 2023 Fig. 8a at 1.9°; give reflectivity_csv for another"))
+                          "mlm reflectivity uses Rubery 2023 Fig. 8a at 1.9°; specify reflectivity_csv for other angles"))
     k === :fresnel || return (k, Float64(m["angle_deg"]))
-    haskey(m, "material") || throw(_MissingValue(key(".material"), "a fresnel mirror's material"))
+    haskey(m, "material") || throw(_MissingValue(key(".material"), "missing Fresnel mirror material"))
     mat = Symbol(m["material"])
     try
         _composition(mat)
@@ -832,10 +833,10 @@ function _channel(c::AbstractDict)
     Ω = Float64(c["solid_angle_sr"])
     E0 = get(c, "energy_eV", NaN)
     fov = haskey(c, "field_of_view_mm") ? Float64(c["field_of_view_mm"]) : nothing
-    fov === nothing || fov > 0 || throw(_KeyedError(key("field_of_view_mm"), "a positive diameter, mm"))
+    fov === nothing || fov > 0 || throw(_KeyedError(key("field_of_view_mm"), "must be a positive diameter in mm"))
     if haskey(c, "response_csv")
         for k in ("filters", "grid", "mirror", "cathode", "sensitivity_csv")
-            haskey(c, k) && throw(_KeyedError(key(k), "a channel with response_csv takes no $k"))
+            haskey(c, k) && throw(_KeyedError(key(k), "cannot be combined with response_csv"))
         end
         return _peak_energy(DanteResponse(n, E0; solid_angle = Ω, field_of_view = fov,
                                           response = _curve(c["response_csv"], key("response_csv"); extrapolate = :zero)))
@@ -843,16 +844,16 @@ function _channel(c::AbstractDict)
     filters, tables = _filters(get(c, "filters", Any[]), k -> key("filters" * k))
     mirror = haskey(c, "mirror") ? _mirror(c["mirror"], k -> key("mirror" * k)) : nothing
     if haskey(c, "sensitivity_csv")
-        haskey(c, "cathode") && throw(_KeyedError(key("cathode"), "give cathode or sensitivity_csv, not both"))
+        haskey(c, "cathode") && throw(_KeyedError(key("cathode"), "specify cathode or sensitivity_csv, not both"))
         cathode = _curve(c["sensitivity_csv"], key("sensitivity_csv"))
     else
-        haskey(c, "cathode") || throw(_MissingValue(key("cathode"), "a cathode or sensitivity_csv is required"))
+        haskey(c, "cathode") || throw(_MissingValue(key("cathode"), "missing cathode or sensitivity_csv"))
         cathode = Symbol(c["cathode"])
         haskey(_XRD_FIT, cathode) ||
-            throw(_KeyedError(key("cathode"), "no XRD model for $cathode (Al, Cr, Ni); give sensitivity_csv"))
+            throw(_KeyedError(key("cathode"), "no built-in XRD model for $cathode (Al, Cr, and Ni are supported); specify sensitivity_csv"))
     end
     g = Float64(get(c, "grid", 1.0))
-    0 < g <= 1 || throw(_KeyedError(key("grid"), "an open fraction in (0, 1]"))
+    0 < g <= 1 || throw(_KeyedError(key("grid"), "must be an open fraction in (0, 1]"))
     return _peak_energy(DanteResponse(n, E0; filters, grid = g, mirror, cathode, solid_angle = Ω, tables,
                                       field_of_view = fov))
 end
@@ -889,9 +890,9 @@ function _line_of_sight(d::AbstractDict)
     los = d["line_of_sight"]
     _check_exclusive(los, "line_of_sight")
     haskey(los, "port") || return (los["theta_deg"], los["phi_deg"])
-    haskey(d, "facility") || throw(_MissingValue("facility", "a named port needs the facility whose port table lists it"))
+    haskey(d, "facility") || throw(_MissingValue("facility", "missing facility required to look up named port"))
     lowercase(d["facility"]) == "nif" ||
-        throw(_KeyedError("line_of_sight.port", "no port table for facility \"$(d["facility"])\": give theta_deg and phi_deg"))
+        throw(_KeyedError("line_of_sight.port", "no port table for facility \"$(d["facility"])\"; specify theta_deg and phi_deg"))
     try
         return port_angles(:nif, los["port"])
     catch e
@@ -908,13 +909,13 @@ function _build_xray_power(def::DiagnosticDefinition; kwargs...)
     cs = get(d, "channel", Any[])
     # (A definition without channels builds when the call supplies them, as `dante2()` does.)
     isempty(cs) && !haskey(kwargs, :channels) &&
-        throw(_MissingValue("channel", "no channels: supply [[channel]] tables (extend \"$(def.id)\")"))
+        throw(_MissingValue("channel", "missing [[channel]] tables (extend \"$(def.id)\" to supply channels)"))
     _check_exclusive(v, "view")
     fov = haskey(v, "field_of_view_mm") ? Float64(v["field_of_view_mm"]) : nothing
     fov === nothing && (haskey(v, "center_part") || haskey(v, "center_mm")) &&
-        throw(_KeyedError("view", "a center needs field_of_view_mm"))
+        throw(_KeyedError("view", "view center requires field_of_view_mm"))
     if haskey(v, "center_mm")
-        length(v["center_mm"]) == 3 || throw(_KeyedError("view.center_mm", "three coordinates, mm"))
+        length(v["center_mm"]) == 3 || throw(_KeyedError("view.center_mm", "must contain three coordinates in mm"))
         center = Vec3(Float64.(v["center_mm"])...)
     else
         center = haskey(v, "center_part") ? Symbol(v["center_part"]) : zero(Vec3)
@@ -927,7 +928,7 @@ function _build_xray_power(def::DiagnosticDefinition; kwargs...)
            get(v, "area_open", false) ? :open :
            haskey(v, "area_history_csv") ? _curve(v["area_history_csv"], "view.area_history_csv") : nothing
     area === :open && through === nothing &&
-        throw(_KeyedError("view.area_open", "the open area is that of `through`; give through"))
+        throw(_KeyedError("view.area_open", "requires through to define the open area"))
     kw = (; through, pixels = Int(get(v, "pixels", 400)), channels = isempty(cs) ? nothing : _channels(cs), area,
           field_of_view = fov, center)
     return DanteView(_line_of_sight(d)...; merge(kw, values(kwargs))...)
@@ -1031,13 +1032,13 @@ function _detector(det::AbstractDict)
         end
         return detector
     end
-    throw(_MissingValue("detector", "the detector's absorber and absorber_um, or efficiency_csv"))
+    throw(_MissingValue("detector", "missing detector absorber and absorber_um, or efficiency_csv"))
 end
 
 # the center of the object-plane field (a `view` table)
 function _view_center(v::AbstractDict)
     haskey(v, "center_part") && haskey(v, "center_mm") &&
-        throw(_KeyedError("view.center_mm", "give one of center_part, center_mm"))
+        throw(_KeyedError("view.center_mm", "specify either center_part or center_mm, not both"))
     return haskey(v, "center_part") ? Symbol(v["center_part"]) :
            haskey(v, "center_mm") ? Vec3(Float64.(v["center_mm"])...) : zero(Vec3)
 end
@@ -1045,10 +1046,10 @@ end
 # the mode and gates of the recording (a `recording` table), as keywords of the instrument
 function _recording(rec::AbstractDict, kind)
     mode = Symbol(get(rec, "mode", "integrated"))
-    mode in (:integrated, :gated) || throw(_KeyedError("recording.mode", "$kind records integrated or gated"))
+    mode in (:integrated, :gated) || throw(_KeyedError("recording.mode", "$kind must use integrated or gated recording"))
     if mode === :gated
-        haskey(rec, "times_ns") || throw(_MissingValue("recording.times_ns", "the frames' times"))
-        haskey(rec, "gate_ns") || throw(_MissingValue("recording.gate_ns", "the gate's FWHM"))
+        haskey(rec, "times_ns") || throw(_MissingValue("recording.times_ns", "missing gated frame times"))
+        haskey(rec, "gate_ns") || throw(_MissingValue("recording.gate_ns", "missing gate FWHM"))
     end
     return (; mode, times = Float64.(get(rec, "times_ns", Float64[])), gate = Float64(get(rec, "gate_ns", 0.0)),
             gate_shape = Symbol(get(rec, "gate_shape", "gaussian")))
@@ -1059,7 +1060,7 @@ function _build_xray_imager(def::DiagnosticDefinition; kwargs...)
     o, det = d["optic"], d["detector"]
     v = get(d, "view", Dict{String,Any}())
     rec = get(d, "recording", Dict{String,Any}())
-    o["kind"] == "pinhole" || throw(_KeyedError("optic.kind", "pinhole (the one optic so far)"))
+    o["kind"] == "pinhole" || throw(_KeyedError("optic.kind", "must be pinhole (only pinhole optics are supported)"))
     M = Float64(o["magnification"])
     filters, tables = _filters(d["filters"], k -> "filters" * k)
     mirror = haskey(d, "mirror") ? _mirror(d["mirror"], k -> "mirror" * k) : nothing
@@ -1070,7 +1071,7 @@ function _build_xray_imager(def::DiagnosticDefinition; kwargs...)
     elseif haskey(det, "pixels") && haskey(det, "pixel_um")
         maximum(det["pixels"]) * pixel / M
     else
-        throw(_MissingValue("view.width_mm", "the object-plane field (or the detector's pixels and pixel_um)"))
+        throw(_MissingValue("view.width_mm", "missing object-plane field width (or detector pixels and pixel_um)"))
     end
     kw = (; pinhole = 1e-3 * o["diameter_um"], distance = Float64(o["distance_mm"]), magnification = M,
           width, pixels = Int(get(v, "pixels", 256)), center = _view_center(v),
@@ -1127,37 +1128,39 @@ function _build_radiography(def::DiagnosticDefinition; kwargs...)
     d = def.data
     s, o, det = d["backlighter"], d["optic"], d["detector"]
     v = get(d, "view", Dict{String,Any}())
-    haskey(s, "line") && haskey(s, "line_keV") && throw(_KeyedError("backlighter.line_keV", "give one of line, line_keV"))
+    haskey(s, "line") && haskey(s, "line_keV") &&
+        throw(_KeyedError("backlighter.line_keV", "specify either line or line_keV, not both"))
     line = haskey(s, "line_keV") ? Float64(s["line_keV"]) :
-           haskey(s, "line") ? Symbol(s["line"]) : throw(_MissingValue("backlighter.line", "the backlighter's He-α element"))
+           haskey(s, "line") ? Symbol(s["line"]) :
+           throw(_MissingValue("backlighter.line", "missing backlighter He-α element"))
     line isa Symbol && !haskey(_HEALPHA_KEV, line) &&
-        throw(_KeyedError("backlighter.line", "no He-α line energy for $line; give line_keV"))
+        throw(_KeyedError("backlighter.line", "no built-in He-α line energy for $line; specify line_keV"))
     angular = Symbol(get(s, "angular", "isotropic"))
-    angular in (:isotropic, :lambertian) || throw(_KeyedError("backlighter.angular", "isotropic or lambertian"))
+    angular in (:isotropic, :lambertian) || throw(_KeyedError("backlighter.angular", "must be isotropic or lambertian"))
     kind = o["kind"]
-    kind in ("pinhole", "projection") || throw(_KeyedError("optic.kind", "pinhole or projection"))
+    kind in ("pinhole", "projection") || throw(_KeyedError("optic.kind", "must be pinhole or projection"))
     if kind == "pinhole"
-        haskey(o, "diameter_um") || throw(_MissingValue("optic.diameter_um", "the pinhole's diameter"))
-        haskey(o, "distance_mm") || throw(_MissingValue("optic.distance_mm", "the pinhole's distance from the object"))
+        haskey(o, "diameter_um") || throw(_MissingValue("optic.diameter_um", "missing pinhole diameter"))
+        haskey(o, "distance_mm") || throw(_MissingValue("optic.distance_mm", "missing pinhole distance from object"))
         haskey(o, "magnification") && haskey(det, "distance_mm") &&
-            throw(_KeyedError("optic.magnification", "give one of optic.magnification, detector.distance_mm"))
+            throw(_KeyedError("optic.magnification", "specify either optic.magnification or detector.distance_mm, not both"))
         p = Float64(o["distance_mm"])
         distance = haskey(o, "magnification") ? p * (1 + o["magnification"]) :
                    haskey(det, "distance_mm") ? Float64(det["distance_mm"]) :
-                   throw(_MissingValue("detector.distance_mm", "the detector's distance (or optic.magnification)"))
+                   throw(_MissingValue("detector.distance_mm", "missing detector distance (or optic.magnification)"))
         optic = (; pinhole = 1e-3 * o["diameter_um"], pinhole_distance = p)
     else
         for k in ("diameter_um", "distance_mm", "magnification")
-            haskey(o, k) && throw(_KeyedError("optic." * k, "a point projection has no $k"))
+            haskey(o, k) && throw(_KeyedError("optic." * k, "is not valid for a point projection"))
         end
-        haskey(det, "distance_mm") || throw(_MissingValue("detector.distance_mm", "the detector's distance"))
+        haskey(det, "distance_mm") || throw(_MissingValue("detector.distance_mm", "missing detector distance"))
         distance = Float64(det["distance_mm"])
         optic = (;)
     end
     filters, tables = _filters(d["filters"], k -> "filters" * k)
     detector = _detector(det)
-    haskey(s, "pulse_ns") || throw(_MissingValue("backlighter.pulse_ns", "the backlighter's pulse length"))
-    haskey(v, "width_mm") || throw(_MissingValue("view.width_mm", "the object-plane field"))
+    haskey(s, "pulse_ns") || throw(_MissingValue("backlighter.pulse_ns", "missing backlighter pulse length"))
+    haskey(v, "width_mm") || throw(_MissingValue("view.width_mm", "missing object-plane field width"))
     kw = (; line, distance, optic..., width = Float64(v["width_mm"]), pixels = Int(get(v, "pixels", 128)),
           center = _view_center(v), up = Vec3(Float64.(get(v, "up", [0.0, 0.0, 1.0]))...), filters, tables,
           detector, detector_pixel = 1e-3 * get(det, "pixel_um", 0.0),

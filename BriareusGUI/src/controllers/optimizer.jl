@@ -411,10 +411,10 @@ function _finish_optimize!(st::OptimizeState, out)
         st.evaluations[] = v.evaluations
         st.best[] = v.value
         how = v.reason === :converged ? "Converged" :
-              v.reason === :iterations ? "Reached the iteration limit" :
-              v.reason === :evaluations ? "Reached the evaluation limit; kept the best design" :
-              "Canceled; kept the best design found"
-        st.status[] = how * @sprintf(": objective %s → %s in %s, %s, %s", _sig_or_dash(v.initial_value),
+              v.reason === :iterations ? "Reached iteration limit" :
+              v.reason === :evaluations ? "Reached evaluation limit (kept best design)" :
+              "Canceled (kept best design)"
+        st.status[] = how * @sprintf(": objective %s → %s in %s and %s (%s)", _sig_or_dash(v.initial_value),
                                      _sig_or_dash(v.value), counted(v.iterations, "iteration"),
                                      counted(v.evaluations, "evaluation"), _seconds(v.seconds))
     else

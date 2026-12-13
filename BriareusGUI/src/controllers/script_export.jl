@@ -40,7 +40,7 @@ function _julia_literal(io::IO, x, indent::Int = 0)
     elseif x isa Bool || x isa Integer || x isa AbstractFloat || x === nothing
         print(io, repr(x))
     else
-        throw(ArgumentError("a session state holds a $(typeof(x)), which has no literal form"))
+        throw(ArgumentError("session state contains a $(typeof(x)), which has no literal form"))
     end
     return io
 end

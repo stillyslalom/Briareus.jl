@@ -114,8 +114,8 @@ end
         # The session saves the definitions and the CSV they read.
         file = joinpath(root, "s.briar")
         save_session(file, sess)
-        @test occursin("from outside the built-ins: group_blind, group_dante1_fov", sess.status[]) &&
-              occursin("not public: group_dante1_fov", sess.status[])
+        @test occursin("Includes non-built-in diagnostics: group_blind, group_dante1_fov", sess.status[]) &&
+              occursin("Non-public diagnostics: group_dante1_fov", sess.status[])
         names = zip_names(ZipReader(read(file)))
         h19 = bytes2hex(open(sha256, joinpath(dir, "ch19.csv")))
         @test "diagnostics/$h19.csv" in names
@@ -139,7 +139,7 @@ end
         s2 = DesignSession(resolution = :coarse)
         load_session!(s2, file)
         @test s2.time.diagnostics[] == tm.diagnostics[]
-        @test occursin("differ from the definitions on the search path: group_dante1_fov", s2.status[])
+        @test occursin("differ from the search path: group_dante1_fov", s2.status[])
         r2 = Dict(r.id => r for r in s2.time.catalog[])
         @test r2["group_dante1_fov"].changed == ["view.field_of_view_mm"] && isempty(r2["nif_dante1"].changed)
         @test isempty(diagnostic_diff(Controllers._definition(s2, "group_dante1_fov"), orig))
@@ -207,7 +207,7 @@ end
         _defn(dir, "dante_on_bead", "extends = \"nif_dante1\"\n[view]\nfield_of_view_mm = 3\ncenter_part = \"bead\"\n")
         refresh_diagnostics!(sess)
         set_diagnostic!(sess, "dante_on_bead")
-        @test occursin("The design has no part bead (dante_on_bead's view center part)", sess.status[])
+        @test occursin("Missing diagnostic view parts: bead (view center part for dante_on_bead)", sess.status[])
         @test Controllers._missing_view_parts(sess) == [("dante_on_bead", "center_part", "bead")]
     end
 end

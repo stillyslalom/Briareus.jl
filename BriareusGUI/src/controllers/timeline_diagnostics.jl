@@ -263,8 +263,8 @@ end
 function _view_part_warning(sess::DesignSession)
     miss = _missing_view_parts(sess)
     isempty(miss) && return ""
-    return "The design has no part " * join(["$name ($id's $(get(_VIEW_PART_LABELS, k, k)))" for (id, k, name) in miss], ", ") *
-           ": the diagnostic records nothing (rename the part back, or edit its definition)"
+    return "Missing diagnostic view parts: " * join(["$name ($(get(_VIEW_PART_LABELS, k, k)) for $id)" for (id, k, name) in miss], ", ") *
+           ". Affected diagnostics will not record until the part is restored or the definition is updated."
 end
 
 # The ticked definitions, in the order ticked: `(; id, name, def, note)`, `def` nothing
@@ -659,7 +659,7 @@ A definition that gives no line of sight throws an `ArgumentError`.
 """
 function look_from_diagnostic(sess::DesignSession, id::AbstractString)
     l = _diagnostic_sight(sess, id)
-    l === nothing && throw(ArgumentError("diagnostic $id gives no line of sight"))
+    l === nothing && throw(ArgumentError("diagnostic $id does not define a line of sight"))
     t = sess.target.target[]
     tol = sess.review.errors[][:target_offset]
     rows = sight_intrusions(t, l; tolerance = tol)
@@ -670,17 +670,18 @@ function look_from_diagnostic(sess::DesignSession, id::AbstractString)
     observed = Symbol[r.part for r in rows if holds(r.part)]
     hardware = [r for r in rows if r.intrudes && !(r.part in observed)]
     io = IOBuffer()
-    @printf(io, "Looking from %s (field of view %g mm", l.name, 2 * l.radius)
+    @printf(io, "Looking from %s (FOV %g mm", l.name, 2 * l.radius)
     isfinite(l.distance) && @printf(io, ", pinhole at %g mm", l.distance)
-    print(io, "): ")
-    isempty(observed) || print(io, "observing ", join(observed, ", "), "; ")
+    print(io, "). ")
+    isempty(observed) || print(io, "Observing ", join(observed, ", "), ". ")
     if isempty(hardware)
-        print(io, "no other part within ", tol, " mm of the view")
+        print(io, "No other part within ", tol, " mm of the view")
         rest = [r for r in rows if !(r.part in observed)]
         isempty(rest) || @printf(io, " (nearest %s, %.3g mm)", rest[1].part, rest[1].margin)
+        print(io, ".")
     else
         print(io, join((@sprintf("%s (%.3g mm)", r.part, r.margin) for r in hardware), ", "),
-              length(hardware) == 1 ? " enters" : " enter", " the view within ", tol, " mm")
+              length(hardware) == 1 ? " enters" : " enter", " the view within ", tol, " mm.")
     end
     return (; line = l, intrusions = rows, observed, hardware, text = String(take!(io)))
 end
@@ -707,7 +708,7 @@ image. A definition that gives no line of sight throws an `ArgumentError`.
 """
 function sight_image(sess::DesignSession, id::AbstractString; field = nothing, pixels::Integer = 160)
     l = _diagnostic_sight(sess, id)
-    l === nothing && throw(ArgumentError("diagnostic $id gives no line of sight"))
+    l === nothing && throw(ArgumentError("diagnostic $id does not define a line of sight"))
     pixels >= 2 || throw(ArgumentError("pixels must be ≥ 2"))
     t = sess.target.target[]
     width = min(2 * l.radius, 2.4 * t.scale)
@@ -722,7 +723,7 @@ function sight_image(sess::DesignSession, id::AbstractString; field = nothing, p
     vals = f in DRIVE_FIELDS ? _field_on_target(sess, f) : nothing
     if vals === nothing || !any(isfinite, vals)
         field === nothing || f === :visible ||
-            throw(ArgumentError("the drive gives no $f field on this target: run the drive first"))
+            throw(ArgumentError("no $f field is available on this target; compute the drive first"))
         isempty(marked) && (seen = fill(NaN, size(seen)))
         return (; line = l, camera = cam, values = seen, field = :visible,
                 label = "visible area of the observed surface and foils", unit = "", visible_area)

@@ -161,7 +161,7 @@ const A = BriareusGUI
                 err isa ArgumentError || rethrow()
                 err.msg
             end
-            @test startswith(msg, "the optimization did not run: capsule symmetry needs a hohlraum with a capsule")
+            @test startswith(msg, "the optimization did not run: capsule symmetry requires a hohlraum with a capsule")
 
             # a script: Briareus and the controllers in scope, its arguments in ARGS
             script = joinpath(dir, "s.jl")

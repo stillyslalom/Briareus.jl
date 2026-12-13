@@ -77,7 +77,7 @@ export function RetunePanel() {
       <Row label="Power limit" unit="× reference" tip="Maximum retuned power as a multiple of the reference power">
         <Field value={cap} onChange={setCap} />
       </Row>
-      <Row label="Power change penalty" unit="weight" tip="Penalty weight on power changes from the reference; 0 disables the penalty, and 1e-4 is a typical start">
+      <Row label="Power change penalty" unit="weight" tip="Penalty weight on power changes from the reference (0 disables, 1e-4 is typical)">
         <Field value={stay} onChange={setStay} />
       </Row>
       {holds.length > 1 && (
@@ -118,17 +118,17 @@ export function RetunePanel() {
 const CAD_STEPS = [
   {
     title: "1. Orient and split",
-    note: "CAD mesh parts from STL files and VisRad workspaces. Closed solids are oriented outward, and open sheets face the target center. Multi-body STL parts can be split into separate connected pieces. Click a part to select it.",
+    note: "Inspect CAD mesh parts imported from STL files and VisRad workspaces. Closed solids are oriented outward, and open sheets face target center. Multi-body STL parts can be split into separate connected pieces. Click a part to select it.",
     action: "Split multi-body STL parts",
   },
   {
     title: "2. Detect and assign",
-    note: "Detect cavities, capsules, sheets, and hardware from target geometry. Sheets are suggested as backlighter foils only when an enabled beam aims at them. Suggestions are heuristics: review each checked row, and click a row to select that part.",
+    note: "Detect cavities, capsules, sheets, and hardware from target geometry. Sheets are suggested as backlighter foils only when an enabled beam aims at them. Because suggestions are heuristic, review each checked row and click a row to select that part.",
     action: "Re-detect",
   },
   {
     title: "3. Preview fits",
-    note: "Curved surfaces fitted to parts with assigned roles for the drive calculation.",
+    note: "Review the curved surfaces fitted to parts with assigned roles for the drive calculation.",
     action: "",
   },
 ] as const;

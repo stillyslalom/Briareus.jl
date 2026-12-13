@@ -181,7 +181,7 @@ end
     start_talis!(tl2, ReviewState(), t2, [bl]; spawn = false)
     behind = [j for j in eachindex(t2.tri_area) if t2.components[t2.tri_comp[j]].name === :behind]
     @test Set(disposition_status(tl2, t2)[behind]) == Set([:shadowed])
-    @test startswith(disposition_info(tl2, t2, [bl], first(behind)), "shadowed by surfaces upstream; 1ω margin -")
+    @test startswith(disposition_info(tl2, t2, [bl], first(behind)), "shadowed by upstream surfaces; 1ω margin -")
     @test DISPOSITION_COLORS[:shadowed] == DISPOSITION_COLORS[:clear]
     rows2 = talis_rows(tl2)
     managed(c) = findall(x -> x.rule === :management_1w && x.component === c, rows2)
@@ -335,8 +335,8 @@ end
     # by beam group.
     table = [["Q$(k)T" => :inner for k in 1:8]; ["Q$(k)B" => :outer for k in 1:16]]
     @test beam_summary(["Q10B", "Q9B", "Q2T", "Q9B"], table) == (; text = "Q2T, Q9B, Q10B", detail = "inner: 1 of 8; outer: 2 of 16")
-    @test beam_summary(first.(table[1:8]), table) == (; text = "all 8 beams of inner", detail = "inner: all 8")
-    @test beam_summary(first.(table[9:15]), table) == (; text = "7 of 16 beams of outer", detail = "outer: 7 of 16")
+    @test beam_summary(first.(table[1:8]), table) == (; text = "all 8 beams in inner", detail = "inner: all 8")
+    @test beam_summary(first.(table[9:15]), table) == (; text = "7 of 16 beams in outer", detail = "outer: 7 of 16")
     @test beam_summary(first.(table[3:20]), table) == (; text = "18 beams in 2 groups", detail = "inner: 6 of 8; outer: 12 of 16")
     @test beam_summary(first.(table), table) == (; text = "all 24 beams", detail = "inner: all 8; outer: all 16")
     @test beam_summary(["upper beams"], table) == (; text = "upper beams", detail = "") &&
@@ -388,7 +388,7 @@ end
     start_talis!(sess; spawn = false)
     managed(r) = [x for x in r.rows if x.rule === :management_1w && x.component === :shield]
     fitted = managed(sess.talis.report[])
-    @test length(fitted) > 20 && all(x -> x.status === :pass && occursin("fitted radius", x.note), fitted)
+    @test length(fitted) > 20 && all(x -> x.status === :pass && occursin("fitted curvature radius", x.note), fitted)
     @test all(x -> isapprox(x.worst, 5; rtol = 1e-4), fitted)
     t = sess.target.target[]
     of = [j for j in eachindex(t.tri_area) if t.components[t.tri_comp[j]].name === :shield]
@@ -396,7 +396,7 @@ end
     bare = TaLISState()
     Controllers._assign!(bare.capture, sess.talis.capture[]); Controllers._assign!(bare.hardware, sess.talis.hardware[])
     start_talis!(bare, sess.review, t, active_beams(sess.beams); spawn = false)
-    @test !any(x -> occursin("fitted radius", x.note), managed(bare.report[]))
+    @test !any(x -> occursin("fitted curvature radius", x.note), managed(bare.report[]))
 end
 
 @testset "keep-out map (no GL)" begin
@@ -413,8 +413,8 @@ end
     m = cs.map[]
     ref = corridor_map([b]; sight_lines = sl, radius = 50.0, kw...)
     @test m.margin == ref.margin && m.sources == [(:omega3, "b"), (:omega1, "b"), (:sight, "cam")]
-    @test startswith(cs.status[], "Sphere of 50 mm about TCC: ") && occursin("1 beam, 1 line of sight", cs.status[])
-    @test occursin("widest margin", cs.status[]) && !occursin(" %", cs.status[])
+    @test startswith(cs.status[], "Sphere (radius 50 mm, centered at TCC): ") && occursin("1 beam, 1 line of sight", cs.status[])
+    @test occursin("Widest margin", cs.status[]) && !occursin(" %", cs.status[])
     @test !corridor_stale(cs, rv, tl, [b], sl) && corridor_stale(cs, rv, tl, Beam[], sl) &&
           corridor_stale(cs, rv, tl, [b], SightLine[])
     tl.tolerance[] = 1.0
@@ -442,7 +442,7 @@ end
     dp = corridor_drawing(mp)
     @test (dp.surface, dp.nu, dp.nv, dp.extent) == ("plane", 5, 5, 5.0) && length(dp.fills) == 25
     # the legend explains the shadowed class only on a map with shadows, and each panel has a note
-    @test length(dm.notes) == 2 && dp.notes == ["±5 mm about the point"]
+    @test length(dm.notes) == 2 && dp.notes == ["±5 mm from center"]
     @test [l.class for l in dp.legend] == (occursin('6', dp.fills) ? collect(1:6) : collect(1:5)) &&
           dp.legend[1].label == "3ω light"
     clear_corridor!(cs)
@@ -464,7 +464,7 @@ end
                                                        target = sess.target.target[])
     # the hohlraum stops 3ω light that would cross the sphere beyond it (the 1ω light of
     # those beams still reaches it); without the shadows the margins are the same
-    @test cm.shadows[] && any(==(0x01), cm.map[].shadowed) && occursin("the target shadows keep-outs over ", cm.status[])
+    @test cm.shadows[] && any(==(0x01), cm.map[].shadowed) && occursin("Target shadows keep-outs over ", cm.status[])
     @test corridor_stale(cm, sess.review, sess.talis, active_beams(sess.beams), lines)
     margins = cm.map[].margin
     cm.shadows[] = false
@@ -478,7 +478,7 @@ end
     @test length(corridor_sight_lines(sess)) == 1
     @test corridor_omitted(sess) == ["no_such_camera (not on the diagnostic search path)"]
     show_corridor!(sess)
-    @test endswith(cm.status[], "; omitted without a line of sight: no_such_camera (not on the diagnostic search path)")
+    @test endswith(cm.status[], ". Omitted (no line of sight): no_such_camera (not on the diagnostic search path)")
     @test count(s -> s[1] === :sight, cm.map[].sources) == 1
     sess.time.diagnostics[] = String[]
     @test corridor_stale(cm, sess.review, sess.talis, active_beams(sess.beams), corridor_sight_lines(sess))
@@ -525,7 +525,7 @@ end
     # enters it
     @test any(r -> r.part === :hohlraum && r.intrudes, v.intrusions) && Set(v.observed) == Set([:hohlraum, :capsule])
     @test isempty(v.hardware) && startswith(v.text, "Looking from NIF SXI upper") &&
-          occursin("observing ", v.text) && occursin("no other part within 0.025 mm", v.text)
+          occursin("Observing ", v.text) && occursin("No other part within 0.025 mm", v.text)
     # without a drive, the image is the visible area of the observed surface; with the
     # hohlraum left out, the whole capsule is seen, a disk of its radius
     im = sight_image(sess, "nif_sxi_upper")

@@ -117,7 +117,7 @@ export function TimeBar() {
   return (
     <div className="time-bar">
       <div className="segmented" role="group" aria-label="Drive in the 3D view">
-        <button className={mode === "beams" ? "pressed" : undefined} title="Show the drive at the powers set on the beams" onClick={() => void call("br_time_mode", "beams")}>
+        <button className={mode === "beams" ? "pressed" : undefined} title="Show static drive at current beam powers" onClick={() => void call("br_time_mode", "beams")}>
           Static
         </button>
         <button className={mode === "history" ? "pressed" : undefined} disabled={!usable} title="Show the drive history at the slider time" onClick={() => void call("br_time_mode", "history")}>
@@ -133,7 +133,7 @@ export function TimeBar() {
       <button disabled={!usable} title="Step forward (])" aria-label="Step forward" onClick={() => stepHistory(session, 1)}>
         ▸
       </button>
-      <label className="time-loop" title="Play the history again from the start when it ends">
+      <label className="time-loop" title="Restart playback when the history reaches the end">
         <input type="checkbox" checked={loop} onChange={(event) => setLoop(event.target.checked)} />
         Loop
       </label>
@@ -175,7 +175,7 @@ export function TimeBar() {
         <span className="row-unit">ns</span>
       </label>
       {stale && (
-        <span className="time-stale" title="The design changed after the history ran, so the history no longer matches it">
+        <span className="time-stale" title="Design changed after this drive history was computed">
           History out of date
           <button disabled={running} title="Run the drive history again for this design" onClick={() => void call("br_time_run")}>
             Run again

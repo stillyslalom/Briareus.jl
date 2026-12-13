@@ -27,10 +27,9 @@ the least favorable direction. The tolerance applies to the clearances and the c
 margin, but the 70° incidence limit does not include it.
 """
 const TALIS_TOLERANCE_NOTE =
-    "The tolerance is the component rotated off nominal (target inserted rotated, or " *
-    "assembled off-square), in the least favorable direction; it applies to the " *
-    "clearances and the capture margin, not to the 70° incidence limit. For a " *
-    "component assembled off-square, " *
+    "The tolerance rotates each component off nominal in the least favorable direction " *
+    "to represent insertion or assembly tilt. It applies to clearances and capture " *
+    "margins, not to the 70° incidence limit. For a component assembled off-square, " *
     "set the pivot to its mount."
 
 """
@@ -184,11 +183,11 @@ function edit_talis!(tl::TaLISState, key::Symbol, text)
     try
         if key === :tolerance
             v = _parse_number(text, "the rule tolerance"; nonnegative = true)
-            v < 90 || throw(ArgumentError("the rule tolerance is an angle below 90°"))
+            v < 90 || throw(ArgumentError("the rule tolerance must be below 90°"))
             _assign!(tl.tolerance, v)
         elseif key === :incidence_power
             v = _parse_number(text, "the steep-face power threshold"; nonnegative = true)
-            v <= 100 || throw(ArgumentError("the steep-face power threshold is a percentage of the beam power, at most 100"))
+            v <= 100 || throw(ArgumentError("the steep-face power threshold must be at most 100%"))
             _assign!(tl.incidence_power, v / 100)
         elseif key === :incidence_area
             _assign!(tl.incidence_area, _parse_number(text, "the steep-face area threshold"; nonnegative = true))
@@ -275,7 +274,7 @@ function _finish_talis!(tl::TaLISState, out, g::Integer)
         clear_talis_focus!(tl)
         tl.disposition[] = last(out.value)
         tl.report[] = first(out.value)
-        tl.status[] = @sprintf("Done in %s: ", _seconds(time() - tl.started[])) * talis_brief(tl)
+        tl.status[] = @sprintf("Done in %s. ", _seconds(time() - tl.started[])) * uppercasefirst(talis_brief(tl))
     else
         tl.status[] = "Failed: " * _errmsg(out.err)
     end
@@ -304,7 +303,7 @@ const DISPOSITION_COLORS = Dict(:unchecked => "#D9D9D9", :clear => "#9E9E9E", :t
                                 :review => "#E69F00", :fail => "#D55E00")
 
 # Labels of the 1ω verdicts in the status line and the 3D view's labels.
-const _DISPOSITION_LABELS = Dict(:clear => "clear", :tight => "tight", :shadowed => "shadowed by surfaces upstream",
+const _DISPOSITION_LABELS = Dict(:clear => "clear", :tight => "tight", :shadowed => "shadowed by upstream surfaces",
                                  :curved_safe => "safe by curvature", :specular_clear => "clear by reflection",
                                  :review => "review", :fail => "fail")
 
@@ -336,7 +335,7 @@ setting changes the check.
 """
 function set_disposition_filter!(tl::TaLISState; tight::Real = tl.tight[], hide_curved::Bool = tl.hide_curved[])
     0 <= tight <= DISPOSITION_RANGE ||
-        throw(ArgumentError("the tight threshold is between 0 and $DISPOSITION_RANGE mm"))
+        throw(ArgumentError("the tight threshold must be between 0 and $DISPOSITION_RANGE mm"))
     _assign!(tl.tight, Float64(tight))
     _assign!(tl.hide_curved, hide_curved)
     return tl
@@ -478,7 +477,7 @@ the footprint is closest. With
 target `t`, the part is labeled by [`component_text`](@ref).
 """
 slice_text(sl, t = nothing) =
-    @sprintf("%s / %s: 1ω margin %+.3f mm, in the plane %.2f mm past the 3ω focus (focus %+g mm)", sl.beam,
+    @sprintf("%s / %s: 1ω margin %+.3f mm at %.2f mm past 3ω focus (focus shift %+g mm)", sl.beam,
              t === nothing ? component_label(sl.component) : component_text(t, sl.component), sl.margin, sl.s_star,
              sl.focus_shift)
 
@@ -577,15 +576,17 @@ function talis_focus_text(tl::TaLISState)
     lines = f.surface === nothing ? String[] : copy(f.surface.budget)
     x = f.reflection
     isempty(f.pinch) ||
-        push!(lines, "also within the tight threshold: " *
+        push!(lines, "Other tight beams: " *
                      join((@sprintf("%s %+.3f mm", p.approach.beam, p.approach.margin) for p in f.pinch), ", "))
-    x === nothing ||
-        push!(lines, @sprintf("reflection %.1f° from open port %d (θ %.1f°, φ %.1f°, circled in the 3D view), minus %.1f° normal spread; %.3g of the %.3g mm² of lit specular surface in the footprint reflect within the required angle, with %.3g%% of the beam's 1ω power",
+    if x !== nothing
+        push!(lines, @sprintf("Specular reflection: %.1f° from open port %d (θ %.1f°, φ %.1f°, circled in the 3D view), minus %.1f° normal spread",
                               x.angle, x.port_index, acosd(clamp(x.port[3] / norm(x.port), -1, 1)),
-                              mod(atand(x.port[2], x.port[1]), 360), x.spread, x.offending_area, x.exposed_area,
-                              100 * x.reflected_fraction))
+                              mod(atand(x.port[2], x.port[1]), 360), x.spread))
+        push!(lines, @sprintf("Reflecting area: %.3g of %.3g mm² projected lit area (%.3g%% of beam 1ω power)",
+                              x.offending_area, x.exposed_area, 100 * x.reflected_fraction))
+    end
     (f.cone === nothing || !isempty(f.cone.faces)) ||
-        push!(lines, @sprintf("the cone is not drawn, because its half-angle with the normal spread is %.1f°", f.cone.half_angle))
+        push!(lines, @sprintf("Reflection cone omitted because its half-angle with normal spread is %.1f°.", f.cone.half_angle))
     return join(lines, "\n")
 end
 
@@ -599,7 +600,7 @@ between the hardware and the 1ω contour is the transverse distance of the rule
 ([`grazing_view`](@ref)). Nothing changes without such a row.
 """
 function talis_view!(sess, kind::Symbol)
-    kind in (:daylight, :grazing) || throw(ArgumentError("the view is :daylight or :grazing"))
+    kind in (:daylight, :grazing) || throw(ArgumentError("view must be :daylight or :grazing"))
     f = sess.talis.focus[]
     (f === nothing || f.approach === nothing) && return sess
     v = kind === :daylight ? daylight_view(f.approach) : grazing_view(f.approach)
@@ -768,7 +769,7 @@ The requirements the TaLIS checks leave out, in a line for the report's notes
 (`Briareus.TALIS_OUT_OF_SCOPE` has each one in full, as the CSV export writes them).
 """
 const TALIS_SCOPE_NOTE = "Out of scope: positioner clearance, TAS clearance and withdrawal, " *
-                         "shroud swept volume, ARC beam footprints."
+                         "shroud swept volume, and ARC beam footprints."
 
 """
     talis_notes(tl::TaLISState) -> Vector{NamedTuple}
@@ -791,7 +792,7 @@ function talis_notes(tl::TaLISState)
     if r === nothing
         piv = tl.pivot[]
         txt = piv === :tcc ? "r = distance from TCC" : piv === :aim ? "r = distance from the beam's aim point" :
-              piv === :max ? "r = larger of the distances from TCC and from the aim point" :
+              piv === :max ? "r = maximum distance from TCC or the aim point" :
               @sprintf("r = distance from (%g, %g, %g) mm", tl.pivot_point[]...)
         push!(notes, (; kind = :tolerance,
                       text = @sprintf("Rule tolerance %g° as a lateral allowance r·tan(%g°), %s.",
@@ -802,11 +803,11 @@ function talis_notes(tl::TaLISState)
                       text = @sprintf("Rule tolerance %g° as a lateral allowance r·tan(%g°), %s.",
                                       s.tolerance, s.tolerance, s.pivot_text)))
         push!(notes, (; kind = :settings,
-                      text = @sprintf("Errors, added linearly: transverse %g mm (pointing %g + positioning %g + hardware %g), focus ±%g mm.",
+                      text = @sprintf("Linear error stack: transverse %g mm (pointing %g + positioning %g + hardware %g), focus ±%g mm.",
                                       s.transverse, s.pointing, s.target_offset,
                                       s.hardware_tolerance, s.focus)))
         push!(notes, (; kind = :settings,
-                      text = @sprintf("Incidence on the beam axis; steep faces count from %g%% of the beam power and %g mm² of beam cross-section.",
+                      text = @sprintf("Incidence is evaluated on the beam axis; steep faces count above %g%% of beam power and %g mm² cross-section.",
                                       100 * s.incidence_power, s.incidence_area)))
         for n in r.notes
             push!(notes, (; kind = :skipped, text = "Not evaluated: " * n))

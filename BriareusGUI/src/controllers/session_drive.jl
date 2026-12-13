@@ -165,8 +165,7 @@ function build_scenario!(sess::DesignSession)
         moved === nothing || moved.shell === nothing ||
             push!(lines, "The cavity point lies inside $(moved.shell), so the cavity is the space around that part.")
         film === nothing ||
-            push!(lines, "A pocket sealed by $film (a capsule tent or window modeled as a solid) enclosed the cavity " *
-                         "point, so the cavity excludes $film as a translucent film (Properties).")
+            push!(lines, "$film enclosed the cavity point as a solid pocket, so the cavity excludes it as a translucent film (Properties).")
         enc !== nothing && cavity_sealed(dr) &&
             push!(lines, "The cavity is a sealed pocket: mark the film that closes it (Properties ▸ Translucent film).")
         enc === nothing || s.model === nothing || push!(lines, _closure_note(leak, out.value.closed))
@@ -325,9 +324,9 @@ function _cavities_note(cs; enclosure::Bool = false)
     out = isempty(bal) ? "" : "; view factors balanced per cavity: " * join(bal, ", ")
     for c in cs
         c.balanced && continue
-        out *= "; cavity $(c.name) not balanced: " *
-               (c.holed ? "a piece of its boundary is excluded from calculations" :
-                @sprintf("%.2g%% of its rays leave it (an opening without an aperture, or an open end)", 100c.leak))
+        out *= "; cavity $(c.name) is not balanced: " *
+               (c.holed ? "a boundary piece is excluded from calculations" :
+                @sprintf("%.2g%% of rays escape (missing aperture or open end)", 100c.leak))
     end
     return out
 end
@@ -431,9 +430,8 @@ function _facet_note(t::Target)
     slow = [(c.part, nt[i] / ne[i]) for (i, c) in enumerate(t.components)
             if c.surface === nothing && c.kind === :surface && ne[i] > 0 && nt[i] / ne[i] > SLOW_FACETS_PER_ELEMENT]
     isempty(slow) && return ""
-    return "; slow view factors: " * join((@sprintf("%s (%.0f facets per element)", n, f) for (n, f) in slow), ", ") *
-           ": a curved face tessellated in slivers on the flat path (the drive fits cylinders, cones, and " *
-           "spheres to CAD parts, and this face matches none of them or the fit failed)"
+    return "; slow view factors on " * join((@sprintf("%s (%.0f facets per element)", n, f) for (n, f) in slow), ", ") *
+           ": curved faces were tessellated as flat slivers because no cylinder, cone, or sphere fit matched"
 end
 
 """
@@ -737,7 +735,7 @@ function _drive_needed_text(ts::TargetSetup, held, which::Symbol)
                         length(ns) <= 3 ? "The $(kind)s " * _and_list(String.(ns)) : "$(length(ns)) $(kind)s"
     one(ns, a, b) = length(ns) == 1 ? a : b
     rest = " in the clearance and TaLIS checks without the laser and x-ray drive."
-    then(ns) = which === :drive ? "exclude " * one(ns, "it", "them") * " from the checks before the drive" :
+    then(ns) = which === :drive ? "exclude " * one(ns, "it", "them") * " from checks before excluding " * one(ns, "it", "them") * " from the drive" :
                "include " * one(ns, "it", "them") * " in the drive first"
     out = String[]
     if !isempty(roled)
@@ -911,15 +909,15 @@ Base.@nospecializeinfer function import_visrad_workspace!(
         # names come from VisRad.
         obs = observed_name(ts)
         set_cut!(sess.view; components = [n for n in surface_names(ts.target[]) if n !== obs])
-        sess.status[] = "Imported $file: " * counted(length(parts) - 1, "object") * ", " * counted(length(bs), "beam") *
+        sess.status[] = "Imported $file (" * counted(length(parts) - 1, "object") * ", " * counted(length(bs), "beam") * ")." *
                         (isempty(hidden) ? "" :
-                         "; " * counted(length(hidden), "part") * " hidden (matching VisRad)" *
-                         (hidden_in == 0 ? "" :
-                          ", " * (hidden_in == length(hidden) ? "all" : string(hidden_in)) *
-                          " still included in calculations (choose View ▸ Show all parts to display them)")) *
+                         " " * uppercasefirst(counted(length(hidden), "part")) * " hidden to match VisRad" *
+                         (hidden_in == 0 ? "." :
+                          " (" * (hidden_in == length(hidden) ? "all" : string(hidden_in)) *
+                          " still included in calculations; use View ▸ Show all parts to display).")) *
                         (isempty(far) ? "" :
-                         "; in the clearance and TaLIS checks only, far from target (enable Include in laser " *
-                         "and x-ray drive to add one to the drive): " * join(far, ", ")) *
+                         " Far from target, included in clearance and TaLIS checks only: " * join(far, ", ") *
+                         " (enable Include in laser and x-ray drive to add to drive).") *
                         ucnote * _radiation_note(sess)
         done()
     end
@@ -945,11 +943,11 @@ function _set_visrad_ratio!(dr::DriveState, uc, beams)
         lo, hi = extrema(v[on])
         P = [beams[i].power for i in on]
         r[j] = hi - lo <= 1e-9 * hi ? hi : sum(v[on] .* P) / sum(P)
-        note *= "; $label light on " * counted(length(on), "beam") * " at " *
+        note *= " $label light on " * counted(length(on), "beam") * " at " *
                 (hi - lo <= 1e-9 * hi ? _ratio_pct(r[j]) :
-                 _ratio_pct(lo) * " to " * _ratio_pct(hi) * " (the drive uses the power-weighted mean " *
+                 _ratio_pct(lo) * " to " * _ratio_pct(hi) * " (power-weighted mean " *
                  _ratio_pct(r[j], 3) * ")") *
-                " of the 3ω power"
+                " of 3ω power."
     end
     set_unconverted_ratio!(dr, r[1], r[2])
     return note

@@ -51,12 +51,11 @@ export const pages: HelpPage[] = [
 
             - **Ctrl + click** adds a row to the selection or removes it.
             - **Shift + click** in the tree selects the range from the selected row.
-            - Rows of one kind select together: parts with parts, beams with beams, frames with frames.
             - **Esc**, or a click on empty space in the 3D view, clears the selection.
 
-            The 3D view highlights everything selected. Edits in Properties, right-click commands, and Remove apply to all of it.
+            Selection is restricted to one item kind at a time: parts with parts, beams with beams, and frames with frames. The 3D view highlights everything selected. Edits in Properties, right-click commands, and Remove apply to all selected items.
 
-            With several parts selected, Properties shows the settings that every part has. A setting whose value differs among the parts shows **—**.`) },
+            With several parts selected, Properties shows the settings that every part has. A setting whose value differs among the parts shows **mixed**.`) },
         { key: "start.keys", title: "Mouse and keys",
           tip: "Navigation and keyboard shortcuts",
           text: md(`
@@ -81,7 +80,7 @@ export const pages: HelpPage[] = [
             - Ctrl + S, Ctrl + Shift + S, Ctrl + O: save, save as, open a session.
             - Ctrl + R: compute the drive.
             - [ and ]: step the drive history back and forward.
-            - Ctrl + B, Ctrl + I, Ctrl + J: collapse or expand the left, right, and bottom panes. Shift + Space: all of them.
+            - Ctrl + B, Ctrl + I, Ctrl + J: collapse or expand the left, right, and bottom panes. Shift + Space collapses or expands all panes.
             - F1: open Help in a separate window.
 
             In the Ctrl + K search, physics terms such as *intensity*, *Tr*, or *P2* also find the matching commands.`) },
@@ -90,7 +89,7 @@ export const pages: HelpPage[] = [
           text: md(`
             With **View ▸ Turntable orbit**, the view orbits about the chamber's z axis, which stays vertical on the screen. It is on by default.
 
-            Switched off, the view rotates freely about the screen's axes and can roll. Switching it back on levels the view so that z points up again.`) },
+            When turned off, the view rotates freely about the screen axes and can roll. Turning it back on levels the view so that z points up again.`) },
         { key: "start.files", title: "Sessions and exports",
           tip: "Saving the design and writing results",
           text: md(`
@@ -125,11 +124,11 @@ export const pages: HelpPage[] = [
 
             **OMEGA**
 
-            - *Backlighter foil*: a foil 6 mm from a sphere that stands in for the main target.
+            - *Backlighter foil*: a foil 6 mm from a sphere that represents the main target.
 
-            **Empty** starts with no parts; build the target from the Insert menu.
+            **Empty** starts with no parts. Use the **Insert** menu to add parts.
 
-            The dimensions are illustrative mock-ups; no facility uses these designs. Imported beams are kept.`) },
+            The dimensions are illustrative mock-ups and do not represent any facility design. Imported beams are preserved.`) },
         { key: "target.insert", title: "Inserting parts",
           tip: "Insert adds a part, window, assembly, or frame",
           text: md(`
@@ -147,8 +146,8 @@ export const pages: HelpPage[] = [
             Select parts, assemblies, frames, or windows, then right-click ▸ **Remove** (or press Delete). Everything selected is removed as a single undoable edit, and Undo restores it.
 
             - An assembly is removed with its contents.
-            - Parts placed in a removed part's frame keep their positions and move to the next frame up. For example, a capsule whose hohlraum is removed is placed at TCC.
-            - Beams that aimed in a removed frame keep their aim points.
+            - Parts placed in a removed part's frame retain their positions and move to the parent frame. For example, a capsule whose hohlraum is removed is placed at TCC.
+            - Beams aimed in a removed frame retain their aim points.
             - A hohlraum's pieces (wall, caps, entrance holes) cannot be removed; hide them or change the hohlraum's ends instead.`) },
         { key: "target.mesh", title: "Mesh",
           tip: "Element sizes: accuracy against time",
@@ -159,7 +158,7 @@ export const pages: HelpPage[] = [
             - **Standard**: about 0.1%, a few seconds.
             - **Fine**: converged, tens of seconds.
 
-            The capsule element size sets the accuracy of P4. A part can set a different element size in its properties.`) }
+            The capsule element size sets the accuracy of P4. Each part can override the global element size in its Properties.`) }
     ] },
     { key: "assembly", title: "Assemblies", items: [
         { key: "assembly.intro", title: "Assemblies",
@@ -179,7 +178,7 @@ export const pages: HelpPage[] = [
 
             - **New assembly from selection** groups the selected parts.
             - **Move into assembly…** moves them to another assembly or to the top level. Their positions in space do not change.
-            - **Ungroup** removes the assembly and keeps its members.
+            - **Ungroup** removes the assembly and preserves its members.
             - **Rename…** renames a part, assembly, or frame, and updates every reference to it.
             - **Remove** removes everything selected.
 
@@ -234,7 +233,7 @@ export const pages: HelpPage[] = [
         { key: "frames.axes", title: "Frame axes",
           tip: "x red, y green, z blue",
           text: md(`
-            The 3D view draws the axes of the selected frame: x red, y green, z blue, with its name at the origin.
+            The 3D view draws the selected frame's axes (x in red, y in green, and z in blue) with its name at the origin.
 
             **Draw axes in the 3D view** shows a frame's axes even when the frame is not selected.`) }
     ] },
@@ -276,15 +275,15 @@ export const pages: HelpPage[] = [
 
             **Relations** constrain the part:
 
-            - *Coincident*: its origin at a point of a frame.
-            - *On axis*: its origin on a frame's axis.
-            - *Concentric*: on the axis, with its z along it.
-            - *Distance*: at a distance from a point.
-            - *Facing*: its z toward a point.
-            - *Parallel*: its z along an axis.
-            - *Roll*: its x at an angle from an axis.
+            - *Coincident*: places the origin at a frame point.
+            - *On axis*: places the origin on a frame axis.
+            - *Concentric*: places the origin on the axis and aligns the local z axis with it.
+            - *Distance*: places the origin at a specified distance from a point.
+            - *Facing*: points the local z axis toward a point.
+            - *Parallel*: aligns the local z axis with a frame axis.
+            - *Roll*: sets the local x axis angle relative to a reference axis.
 
-            **Offset** and **Rotate** are plain moves on top.
+            **Offset** and **Rotate** apply additional translations or rotations after the constraints.
 
             The placement fields set whatever the steps leave free. The note under the steps lists the coordinates that are still free. A step that contradicts an earlier one is rejected; reorder or remove one of them.`) },
         { key: "part.role", title: "Role",
@@ -297,9 +296,9 @@ export const pages: HelpPage[] = [
             - **Wall**: a re-emitting surface that counts toward the wall temperature.
             - **None**: plain hardware.
 
-            A CAD capsule keeps its name, and the calculations use a sphere fitted to it. A foil is a flat part, cylinder, or mesh. A design can have an observed capsule and a foil together.
+            A CAD capsule retains its name while calculations use a sphere fitted to it. A foil is a flat part, cylinder, or mesh. A design can have an observed capsule and a foil together.
 
-            With several parts selected, a role applies to all of them as a single undoable edit, and **Observed** is not offered. The status line names the part that lost the observed role.
+            With several parts selected, a role applies to all of them as a single undoable edit, and **Observed** is not offered. The status line reports the part that lost the observed role.
 
             A part excluded from the calculations loses its role until it is included again.`) },
         { key: "part.include", title: "Inclusion in the calculations",
@@ -314,7 +313,7 @@ export const pages: HelpPage[] = [
 
             A part with both boxes cleared is drawn as a gray ghost. **Include in calculations** in the model tree's context menu sets both boxes together.
 
-            A hohlraum part or a part with a role cannot be in the checks without the drive. For such a part, set the role to **None** first, or clear the checks box before the drive box. A part in the checks only returns to the drive when it gets a role.`) },
+            Hohlraum parts and parts with an assigned role cannot be included in checks while excluded from the drive. Set **Role** to **None** first, or clear the checks box before clearing the drive box. A part excluded from the drive is re-included automatically if a role is assigned.`) },
         { key: "part.hohlraum", title: "Hohlraum parts",
           tip: "A hohlraum along its z axis, in pieces",
           text: md(`
@@ -336,11 +335,11 @@ export const pages: HelpPage[] = [
         { key: "part.windows", title: "Diagnostic windows",
           tip: "A patch or hole in the hohlraum wall",
           text: md(`
-            A diagnostic window sits in the hohlraum wall at azimuth φ and height z.
+            A diagnostic window is placed in the hohlraum wall at azimuth φ and height z.
 
-            - **Round** or rectangular.
-            - **Closed**: a wall patch with a separate albedo and conversion.
-            - **Open**: a hole through which light and x-rays escape.
+            - **Shape**: round or rectangular.
+            - **Closed**: a wall patch with separate albedo and conversion.
+            - **Open**: an opening through which laser light and x-rays escape.
 
             **Insert ▸ Diagnostic window** adds a closed 1 mm window at the midplane, at the first free azimuth.`) },
         { key: "part.leh_closure", title: "Closing entrance holes",
@@ -348,8 +347,8 @@ export const pages: HelpPage[] = [
           text: md(`
             With **Closing entrance holes** on, each hole has an open radius for x-rays, and the lip outside that radius closes during the pulse:
 
-            - before the closure time, the lip lets x-rays out;
-            - over the closure duration, it becomes plasma that re-emits like the wall.
+            - before the closure time, the lip transmits x-rays;
+            - over the closure duration, it transitions to wall-like plasma re-emission.
 
             Laser light passes throughout. The drive history models the closure over time.
 
@@ -375,11 +374,11 @@ export const pages: HelpPage[] = [
         { key: "part.visrad", title: "VisRad objects",
           tip: "Objects imported from a VisRad workspace",
           text: md(`
-            Objects from an imported VisRad workspace keep VisRad's grid unless given an element size. Each object is placed in chamber coordinates, so its position fields show 0. The **Geometry** section shows the object's location and size.
+            Objects from an imported VisRad workspace retain VisRad's grid unless given an element size. Each object is placed in chamber coordinates, so its position fields show 0. The **Geometry** section shows the object's location and size.
 
             Mounting hardware far from the target is only drawn after an import. In Properties, select **Include in laser and x-ray drive** or **Include in clearance and TaLIS checks** to use such a part in those calculations.
 
-            An object that VisRad hides is hidden after the import. Hiding changes only the drawing, so a hidden object that VisRad includes in its calculations is still in the calculations. The status line gives the number of such objects, and **View ▸ Show all parts** draws them.`) },
+            An object that VisRad hides is hidden after the import. Hiding changes only the drawing, so a hidden object that VisRad includes in its calculations is still in the calculations. The status line reports the number of such objects, and **View ▸ Show all parts** draws them.`) },
         { key: "part.geometry", title: "Geometry",
           tip: "The part's center and size in chamber coordinates",
           text: md(`
@@ -418,7 +417,7 @@ export const pages: HelpPage[] = [
             - **NIF**, **OMEGA**: loads the facility's beams. The Diagnostics tab lists its instruments, and the TaLIS rules apply to NIF only.
             - **OMEGA EP**, **Other**: no built-in beams. The beam table is emptied; import one with **File ▸ Import beam table**.
 
-            Imported beams are kept when the facility changes.`) },
+            Imported beams are preserved when the facility changes.`) },
         { key: "beams.nodes", title: "Groups, quads, and beams",
           tip: "A row edits all the beams under it",
           text: md(`
@@ -435,15 +434,15 @@ export const pages: HelpPage[] = [
             The **Beams** tab has one row per cone, quad, or beam; choose which with **Rows**. Edit a cell to set that value on every beam in the row.
 
             - **On**: whether the row's beams fire.
-            - **θ / φ**: the port angles. A quad row gives its quad's port, and a group row gives the mean polar angle.
-            - **Frame**: the frame in which the aim points are given.
+            - **θ / φ**: the port angles. A quad row shows its quad's port, and a group row shows the mean polar angle.
+            - **Frame**: the frame in which the aim points are defined.
             - **Aim z**, **Aim r**, **Tangential**: the aim point in mm, with r and the tangential offset measured in the quad's port azimuth.
             - **Defocus**: the distance from the aim point to best focus (mm).
-            - **TW/quad** or **TW/beam**: the power. NIF rows give the power per quad.
+            - **TW/quad** or **TW/beam**: the power. NIF rows show the power per quad.
 
-            A group in both hemispheres gives the polar angle from the nearer pole and aim z mirrored below TCC. A group in one hemisphere gives its true polar angle and signed aim z.
+            A group in both hemispheres shows the polar angle from the nearer pole and aim z mirrored below TCC. A group in one hemisphere shows its true polar angle and signed aim z.
 
-            A group cell whose quads differ is empty and shows **mixed**; its tooltip gives the range. An edit sets every beam in the row.
+            A group cell whose quads differ is empty and shows **mixed**, with its tooltip showing the range. An edit sets every beam in the row.
 
             Click a heading to sort. Sorting changes the display only.`) },
         { key: "beams.preset", title: "Presets",
@@ -466,7 +465,7 @@ export const pages: HelpPage[] = [
         { key: "beams.pointing", title: "Pointing",
           tip: "Aim offsets, defocus, and power of the selection",
           text: md(`
-            Each field shows the value that the selected quads share. A field whose quads differ is empty and shows **mixed**; its tooltip gives the range. An edit sets that field on every selected beam and leaves the other fields unchanged, and the status bar reports the previous range.
+            Each field shows the value shared by the selected quads. A field whose quads differ is empty and shows **mixed**, with its tooltip showing the range. Editing sets that field on every selected beam without changing other fields, and the status bar reports the previous range.
 
             **Aim z** is the signed aim z when the beams are in one hemisphere. For beams in both hemispheres, it is mirrored below TCC, so one value describes a symmetric cone.
 
@@ -476,7 +475,7 @@ export const pages: HelpPage[] = [
           text: md(`
             **x, y, z** point every selected beam at one spot, in the coordinates of the **aim frame**.
 
-            Beams aimed in a part's frame move with the part. Choosing another aim frame leaves the aim point in place. **Aim at the frame's center** moves it to the frame's origin.`) },
+            Beams aimed in a part's frame move with the part. Choosing another aim frame leaves the aim point in place. **Aim at frame center** moves it to the frame's origin.`) },
         { key: "beams.group", title: "Groups",
           tip: "Named sets of beams edited together",
           text: md(`
@@ -518,7 +517,7 @@ export const pages: HelpPage[] = [
 
             - no part with the **Observed** role
             - no x-ray flux on the observed surface
-            - an observed surface shielded from the walls, with less than 10% of their mean flux; the note lists the parts in between
+            - an observed surface shielded from the walls (receiving less than 10% of their mean flux), listing the obstructing parts
             - more than 20% of the laser power absorbed on outside faces or by parts without a role
             - more than 20% of the laser power missing every surface
 
@@ -531,9 +530,9 @@ export const pages: HelpPage[] = [
         { key: "drive.cavity", title: "Cavity",
           tip: "Limit the drive to the surfaces around a point",
           text: md(`
-            With **Cavity around a point**, the x-ray drive is computed on the surfaces that bound the free space around that point. The outer faces and mounting hardware of a CAD assembly get no x-ray elements. They still block beams and lines of sight.
+            With **Cavity around a point**, the x-ray drive is computed on the surfaces that bound the free space around that point. The outer faces and mounting hardware of a CAD assembly receive no x-ray elements, though they still block beams and lines of sight.
 
-            A part outside the cavity keeps its elements when it has the observed or foil role, or when a beam is aimed at it. A backlighter foil then shows its laser deposition.
+            A part outside the cavity retains its elements when it has the observed or foil role, or when a beam is aimed at it. A backlighter foil then shows its laser deposition.
 
             Thin films drawn as solids, such as a capsule tent or an LEH window, would enclose the point. Select **Translucent film** on those parts.
 
@@ -551,7 +550,7 @@ export const pages: HelpPage[] = [
           text: md(`
             The wall temperature is the radiation temperature that corresponds to the mean x-ray flux on a hohlraum's wall pieces.
 
-            A target with several hohlraums has one per hohlraum: choose which to show. The drive history charts each.`) },
+            A target with several hohlraums displays one wall temperature per hohlraum; choose which hohlraum to display. The drive history charts all of them.`) },
         { key: "drive.modes", title: "Capsule modes",
           tip: "εₗ: the drive asymmetry at mode l",
           text: md(`
@@ -581,7 +580,7 @@ export const pages: HelpPage[] = [
             - **Pulse table (CSV)…** loads a CSV file with power in TW against time in ns (column \`time_ns\`) and one column per cone, quad, or beam.
             - **Published shapes** scales a published NIF pulse to the beams, each reaching its power at the peak.
 
-            A cone column or quad column gives the power **per quad**, shared by the quad's beams, so the pulses fire the same whether quads are split or not. Switch the box beside Pulses ▾ to **TW per beam** if the table gives each beam's power.
+            A cone column or quad column specifies power **per quad**, shared across the quad's beams, so pulses deliver the same power whether quads are split or merged. Switch the selector beside Pulses ▾ to **TW per beam** if the table specifies per-beam power.
 
             The chart shows the power of each group and the total. **Run history** then computes the drive at each time.`) },
         { key: "time.drive", title: "Drive history",
@@ -633,7 +632,7 @@ export const pages: HelpPage[] = [
             2. Press **Add ▾** and pick an instrument. It appears as a chip.
             3. Run the drive history (Time tab).
 
-            The list shows the instruments for the session's facility. **✕** on a chip stops recording that instrument. A dimmed instrument cannot be built, and its tooltip gives the reason.`) },
+            The list shows the instruments for the session's facility. **✕** on a chip stops recording that instrument. A dimmed instrument cannot be built, and its tooltip shows the reason.`) },
         { key: "diagnostics.config", title: "Configurations",
           tip: "Right-click a chip to change its configuration",
           text: md(`
@@ -641,7 +640,7 @@ export const pages: HelpPage[] = [
 
             Right-click or double-click its chip to choose another configuration.
 
-            A configuration marked * was saved with the session and differs from the one in the diagnostic directories. **Use the directories' definition** switches to the one in the directories.`) },
+            A configuration marked * was saved with the session and differs from the directory definition. **Use directory definition** switches to the directory copy.`) },
         { key: "diagnostics.chart", title: "X-ray power",
           tip: "Each recorded diagnostic's Tr and intensity",
           text: md(`
@@ -651,12 +650,12 @@ export const pages: HelpPage[] = [
         { key: "diagnostics.images", title: "X-ray imagers",
           tip: "Images recorded in the drive history",
           text: md(`
-            Each recorded imager gives:
+            Each recorded imager produces:
 
             - an image **at the cursor**, detected at the cursor time;
             - its **recording**: one time-integrated image, or one frame per gate.
 
-            Click an entry to open it in the Diagnostics plot tab, where it can be zoomed and tracks the time cursor.`) },
+            Click an entry to open it in the Diagnostics plot tab, which supports zooming and tracks the time cursor.`) },
         { key: "diagnostics.folders", title: "Diagnostic directories",
           tip: "Directories that contain diagnostic definitions",
           text: md(`
@@ -683,7 +682,7 @@ export const pages: HelpPage[] = [
           text: md(`
             Each mode's weight multiplies its squared amplitude. A weight of 0 ignores the mode.
 
-            The penalties for clipped, missed, and direct light use a weight of 10 on the squared power fraction. A weight of 1 on the drive gives priority to the drive shape, and smaller drive weights give lost light more weight.`) },
+            The penalties for clipped, missed, and direct light use a weight of 10 on the squared power fraction. A drive weight of 1 prioritizes drive shape, while smaller drive weights increase the penalty on lost light.`) },
         { key: "optimize.results", title: "Results",
           tip: "Before and after, and each parameter",
           text: md(`
@@ -707,7 +706,7 @@ export const pages: HelpPage[] = [
         { key: "clearance.errors", title: "Envelope and errors",
           tip: "The beam envelope and the error set",
           text: md(`
-            The envelope is each spot's contour at the given fraction of its peak, grown along the beam's cone. With **wings**, the far field counts too.
+            The envelope is each spot's contour at the specified fraction of its peak, swept along the beam cone. Enabling **Far-field wings** includes the far-field halo and scatter.
 
             The errors add linearly. The TaLIS checks use the same errors and sampling.`) },
         { key: "clearance.results", title: "Results",
@@ -721,7 +720,7 @@ export const pages: HelpPage[] = [
             - **Review**: the peak intensity exceeds 10⁹ W/cm², or a beam deposits more than 0.001% of its power.
             - **Pass**: the light stays below both review thresholds, even where the envelope overlaps the component.
 
-            The line below a component gives the threshold that set its status. The power share counts the beam core and halo. It leaves out the far-angle scatter floor of the wings, which adds to the power and peak intensity columns.
+            The line below a component states the threshold that set its status. The power share includes the beam core and halo and excludes the far-angle scatter floor of the wings, which still contributes to the power and peak intensity columns.
 
             - Click a line to list its beams.
             - Click a component name or a beam list to select those items in the model tree and the 3D view.
@@ -753,7 +752,7 @@ export const pages: HelpPage[] = [
         { key: "talis.intro", title: "The checks",
           tip: "NIF's target-configuration rules, per beam",
           text: md(`
-            The TaLIS checks apply NIF's target-configuration rules to each enabled beam: 3ω capture, incidence and clearance, 1ω clearance and unconverted light, and the TAS stay-in zone.
+            The TaLIS checks apply NIF's target-configuration rules to each enabled beam: 3ω capture, incidence, and clearance, 1ω clearance and unconverted light, and the TAS stay-in zone.
 
             Each check uses the worst case over the clearance check's errors plus the rule tolerance.`) },
         { key: "talis.capture", title: "Capture surface",
@@ -791,7 +790,7 @@ export const pages: HelpPage[] = [
 
             Each face of a CAD part is judged on the surface fitted to it. A curved face, such as a dimple or a stalk, scatters when its fitted radius is within the limit. A flat face is checked as a mirror.
 
-            The reason of a management finding gives the lit area that reflects toward a quad and the reflected share of the beam's 1ω light. It also gives the reflecting area on flat faces. A reflection toward a quad from a CAD part is a review and not a failure.`) },
+            A management finding states the projected lit area that reflects toward a quad, the reflecting flat-face area, and the intercepted share of beam 1ω power. A reflection toward a quad from a CAD part is marked for review rather than failure.`) },
         { key: "talis.tolerance", title: "Rule tolerance",
           tip: "A rotation of the component, as a lateral allowance",
           text: md(`
@@ -826,7 +825,7 @@ export const pages: HelpPage[] = [
         { key: "talis.scope", title: "Out of scope",
           tip: "Requirements these checks do not cover",
           text: md(`
-            These requirements of the TCC Configuration Requirements are not checked, because the hardware involved is not modeled:
+            The following items from the TCC Configuration Requirements are not evaluated because the relevant hardware is not modeled:
 
             - positioner clearance inside and outside the CIVS field of view;
             - targets to the TAS, and the TAS withdrawal envelope;
@@ -856,15 +855,15 @@ export const pages: HelpPage[] = [
             - The second TANDM port: 90-124, the User Guide's text name, or P90-123, its name in the port table. Briareus treats them as one port, an identification inferred from the angles.
             - NIF quads: Q31B. Other beam ports: the beam's name.
 
-            **Look from ▾** lists the NIF manipulator ports (DIM and TANDM), and **Other port…** searches all 110 diagnostic ports by name or angle. **A port by name or θ, φ…** accepts a name or two angles. In **Cut settings…**, **Port name** sets the line of sight.`) },
+            **Look from ▾** lists the NIF manipulator ports (DIM and TANDM), and **Other port…** searches all 110 diagnostic ports by name or angle. **Port by name or θ, φ…** accepts a name or two angles. In **Cut settings…**, **Port name** sets the line of sight.`) },
         { key: "view.display", title: "Display modes",
           tip: "Opaque, semi-transparent, wireframe, or hidden",
           text: md(`
-            A component is drawn opaque, semi-transparent, or as a wireframe, or it is hidden. Set the mode in the component's properties or its right-click menu.
+            Each component can be drawn opaque, semi-transparent, or wireframe, or hidden. Set the mode in the component's properties or its right-click menu.
 
             The display mode changes only the drawing. **Include in calculations** sets whether the calculations use a component. For a part, Properties sets the drive and the checks separately.
 
-            A hidden component that the calculations use shows **hidden** in the Model Tree; type *hidden* in the tree's search box to list them. **View ▸ Show all parts** draws every hidden component opaque.
+            Hidden components included in calculations are marked **hidden** in the Model Tree. Type *hidden* in the tree's search box to filter for them. **View ▸ Show all parts** draws every hidden component opaque.
 
             **Fit** and the standard views frame the drawn parts only. A selected hidden part is highlighted faintly.`) },
         { key: "view.image", title: "Maps and images",

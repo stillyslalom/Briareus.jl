@@ -330,7 +330,7 @@ end
     # boxes instead of at its bottom, and the status line repeats it.
     cmd(() -> P.br_part_include("drive", false))
     refusal = "The hohlraum part hohlraum cannot be in the clearance and TaLIS checks without the laser and " *
-              "x-ray drive. Exclude it from the checks before the drive."
+              "x-ray drive. Exclude it from checks before excluding it from the drive."
     @test shown("partIncludeError") == refusal && s.status[] == refusal && shown("targetError") == "" &&
           shown("partInDrive") && shown("partInChecks")
     # A change of the selection clears the message.
@@ -397,7 +397,7 @@ end
     @test role(:rectangle_1) === :foil && role(:sphere_1) === :wall && startswith(s.status[], "Only one part can be observed")
     cmd(() -> P.br_part_role(index(:foil)))
     @test role(:sphere_1) === :wall && role(:rectangle_2) === :wall &&
-          s.status[] == "No role changed, since sphere_1 cannot take the role: the backlighter foil is a rectangle, disk, cylinder, or mesh."
+          s.status[] == "No roles changed because sphere_1 cannot take that role: a backlighter foil must be a rectangle, disk, cylinder, or mesh."
     # The status line reports the part that loses the observed role.
     cmd(() -> P.br_select("part:sphere_1"))
     cmd(() -> P.br_part_role(index(:observed)))
@@ -466,16 +466,16 @@ end
     # Without the drive's cavity, a film does not change the drive, so the status line
     # reports only the part and the setting.
     cmd(() -> P.br_part_film(true))
-    @test s.status[] == "$cap: translucent film, which the drive cavity excludes" && !drive_stale(s)
+    @test s.status[] == "$cap: translucent film (excluded from drive cavity)" && !drive_stale(s)
     # A flag that rebuilds the target makes the drive out of date, and the status line
     # reports that state.
     cmd(() -> P.br_part_flag("inward", true))
-    @test s.status[] == "$cap: radiating side flipped (inside or back); the drive is out of date, so compute it again" &&
+    @test s.status[] == "$cap: radiating side flipped (inside or back). Drive is out of date; compute again." &&
           drive_stale(s)
     # A field edit that changes the geometry of a computed drive reports the new value.
     build_scenario!(s)
     cmd(() -> P.br_edit_part("r1", "0.8"))
-    @test s.status[] == "$cap: Radius 0.8 mm; the drive is out of date, so compute it again"
+    @test s.status[] == "$cap: Radius 0.8 mm. Drive is out of date; compute again."
 end
 
 @testset "presenter: titles and frames in the default design (no window)" begin
@@ -670,7 +670,7 @@ end
         @test sh.shown["preset"] == "custom" && !("custom" in sh.shown["presetKeys"])
         P.br_load_preset("nif_quads")
         P.tick!(sh)
-        @test s.status[] == "Replaced the 192 imported beams with NIF quads (48); undo restores them"
+        @test s.status[] == "Replaced 192 imported beams with NIF quads (48) (undo to restore)."
         @test sh.shown["preset"] == "nif_quads" && length(s.beams.beams[]) == 48
         P.br_load_preset("nif_beams")
         @test s.status[] == "Loaded NIF beams (192)"

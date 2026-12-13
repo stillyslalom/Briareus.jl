@@ -23,12 +23,12 @@ export interface PlotSpec {
 export const PLOTS = [
   { id: "flux_map", title: "Flux Map", kind: "image", domains: ["drive", "time", "beams", "tree"], empty: "No flux map yet. Compute the drive first." },
   { id: "foil_map", title: "Foil Map", kind: "image", domains: ["drive", "time", "beams", "tree"], empty: "No foil map yet. Assign the Backlighter foil role to a part, then compute the drive." },
-  { id: "xray_image", title: "X-Ray Image", kind: "image", domains: ["drive", "time", "view"], empty: "No x-ray image yet. Choose View ▸ Render from current view." },
+  { id: "xray_image", title: "X-Ray Image", kind: "image", domains: ["drive", "time", "view"], empty: "No x-ray image yet. Choose View ▸ Render from current view in this pane (or Compute ▸ X-ray image from current view)." },
   { id: "time_chart", title: "Time Charts", kind: "chart", domains: ["time", "drive", "beams", "optimize", "tree"], empty: "" },
   { id: "diagnostics", title: "Diagnostics", kind: "chart", domains: ["time", "drive"], empty: "" },
   { id: "sweep_chart", title: "Placement Sweep", kind: "chart", domains: ["sweep"], empty: "" },
   { id: "slice", title: "1ω Slice", kind: "drawing", domains: ["talis"], empty: "No slice yet. Click a 1ω row in the TaLIS report first." },
-  { id: "corridor", title: "Keep-Out Map", kind: "drawing", domains: ["review", "talis"], empty: "No keep-out map yet. Select Show the keep-out map in the Clearance properties." },
+  { id: "corridor", title: "Keep-Out Map", kind: "drawing", domains: ["review", "talis"], empty: "No keep-out map yet. Select Show keep-out map in Clearance properties." },
   { id: "roe_ports", title: "Port Map", kind: "drawing", domains: ["view"], empty: "No port map yet. Click Scan outages in the Beams properties first." },
 ] as const satisfies readonly PlotSpec[];
 

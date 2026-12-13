@@ -243,9 +243,9 @@ the current presenter. An unknown name throws an `ArgumentError`.
 """
 function handle_request(sh::Presenter, view::ServerView, request)
     name = get(request, "call", nothing)
-    name isa AbstractString || throw(ArgumentError("a request names a command in \"call\""))
+    name isa AbstractString || throw(ArgumentError("request must specify a string command in \"call\""))
     args = get(request, "args", Any[])
-    args isa AbstractVector || throw(ArgumentError("the \"args\" of a request are a list"))
+    args isa AbstractVector || throw(ArgumentError("request \"args\" must be an array"))
     arg(i, default) = length(args) >= i ? args[i] : default
     if Symbol(name) in COMMANDS
         f = getfield(@__MODULE__, Symbol(name))

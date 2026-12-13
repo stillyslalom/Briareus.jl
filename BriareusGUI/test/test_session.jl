@@ -98,7 +98,7 @@ end
     start_optimize!(sess; spawn = false)
     r = st.result[]
     @test r isa OptimizeResult && r.completed && !st.running[]
-    @test occursin(r"^(Converged|Reached the iteration limit)", st.status[])
+    @test occursin(r"^(Converged|Reached iteration limit)", st.status[])
     @test length(r.names) == 8 && r.names[1] == "inner23.z"
     @test r.value <= r.initial_value
     @test all(r.lower .<= r.x .<= r.upper)
@@ -146,7 +146,7 @@ end
     # the foil objective needs a foil
     set_objective!(st, :irradiance)
     start_optimize!(sess; spawn = false)
-    @test occursin("needs a foil", st.status[])
+    @test occursin("requires a foil", st.status[])
     set_objective!(st, :legendre)
 
     # cancel only sets the flag the core callback returns
@@ -167,7 +167,7 @@ end
     @test !rc.completed && rc.reason === :callback && rc.evaluations == 1
     @test first(seen) == 1                                   # progress reached `deliver`
     @test rc.value ≈ rc.initial_value                        # the start is the best so far
-    @test rc.x ≈ rc.x0 && occursin("Canceled; kept the best design", st.status[])
+    @test rc.x ≈ rc.x0 && occursin("Canceled (kept best design)", st.status[])
     @test task_status(sess, :optimize)[1] === :attention
 
     scen = sess.drive.scenario[]
@@ -387,11 +387,11 @@ end
     without = " in the clearance and TaLIS checks without the laser and x-ray drive."
     @test !set_part_included!(s, [:capsule, :hohlraum, :rectangle_1], :drive, false) && isempty(s.drive.omitted[]) &&
           s.target.error[] == "The part capsule has a role, so it cannot be" * without *
-                              " Set Role to None first, or exclude it from the checks before the drive." *
-                              " The hohlraum part hohlraum cannot be" * without * " Exclude it from the checks before the drive." &&
+                              " Set Role to None first, or exclude it from checks before excluding it from the drive." *
+                              " The hohlraum part hohlraum cannot be" * without * " Exclude it from checks before excluding it from the drive." &&
           s.status[] == s.target.error[]
     @test !set_part_included!(s, [:hohlraum], :drive, false) && isempty(s.drive.omitted[]) &&
-          s.target.error[] == "The hohlraum part hohlraum cannot be" * without * " Exclude it from the checks before the drive."
+          s.target.error[] == "The hohlraum part hohlraum cannot be" * without * " Exclude it from checks before excluding it from the drive."
     @test set_part_included!(s, [:capsule], :checks, false) && isempty(s.target.error[])
     set_part_included!(s, [:capsule], :drive, false)
     @test :capsule in s.target.excluded[]
@@ -595,7 +595,7 @@ end
     @test r.before.spot !== nothing && r.after.spot !== nothing
     set_objective!(st, :legendre)
     start_optimize!(sess; spawn = false)
-    @test occursin("needs a hohlraum", st.status[])
+    @test occursin("requires a hohlraum", st.status[])
 
     # Back on a hohlraum, the NIF quads return.
     @test new_target!(sess, :hohlraum)
@@ -663,7 +663,7 @@ end
     res = dr.result[]
     @test res.mean_flux == 0 && flux_map_reason(res; observed = observed_name(ts)) == ""
     @test shorts() == ["no flux on the observed surface"]
-    @test occursin("no surface in its view absorbs laser light", only(notes()).text)
+    @test occursin("no visible surface absorbs laser light", only(notes()).text)
     status = task_status(sess, :drive)
     @test !any(s -> occursin("NaN", s), (drive_summary(res), drive_summary(res; short = true), status[2]))
     @test status[1] === :attention && endswith(status[2], "; no flux on the observed surface")
@@ -676,7 +676,7 @@ end
     # Unconverted light adds to the delivered power.
     set_participation!(bt, [k], 1, true)
     set_unconverted_ratio!(dr, 0.05, 0.0)
-    @test occursin("plus unconverted light of", delivered_text(dr.result[]))
+    @test occursin("unconverted", delivered_text(dr.result[]))
 end
 
 @testset "a note on an observed capsule shielded from the walls (no GL)" begin
@@ -697,7 +697,7 @@ end
     @test sh !== nothing && sh.share < SHIELD_FLUX_SHARE && first(sh.parts) == (:tent, 1.0) && !sh.cavity
     n = only(n for n in notes() if startswith(n.short, "observed surface shielded"))
     @test n.short == "observed surface shielded by tent" &&
-          occursin(r"^The observed surface receives .+% of the walls' mean incident x-ray flux, because tent \(100\.0% of the rays toward the walls\) lies between them\. To exclude a capsule tent",
+          occursin(r"^The observed surface receives .+% of the wall mean incident x-ray flux because tent \(100\.0% of wall rays\) lies between them\. To exclude capsule tents",
                    n.text)
     @test task_status(sess, :drive)[1] === :attention
 end

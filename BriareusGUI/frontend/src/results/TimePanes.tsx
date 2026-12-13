@@ -60,7 +60,7 @@ export function TimeResults({ dock }: { dock: DockviewApi }) {
           Pulses ▾
         </button>
         {unit !== "" && (
-          <select value={unit === "beam" ? "beam" : "quad"} title="The power unit of the table's cone and quad columns" onChange={(event) => call("br_time_unit", event.target.value)}>
+          <select value={unit === "beam" ? "beam" : "quad"} title="Power unit for cone and quad columns" onChange={(event) => call("br_time_unit", event.target.value)}>
             <option value="quad">TW per quad</option>
             <option value="beam">TW per beam</option>
           </select>
@@ -110,7 +110,7 @@ export function TimeResults({ dock }: { dock: DockviewApi }) {
               ))}
             </ul>
           )}
-          {checksStale && texts.length > 0 && <p className="warning-text">Inputs changed since</p>}
+          {checksStale && texts.length > 0 && <p className="warning-text">Inputs changed since last run</p>}
         </section>
       </div>
     </div>
@@ -146,7 +146,7 @@ export function DiagnosticsResults({ dock }: { dock: DockviewApi }) {
     menuAt(
       event,
       choices.length === 0
-        ? [{ text: "No instrument of this kind for this facility", enabled: false, run: () => undefined }]
+        ? [{ text: "No instruments of this kind for this facility", enabled: false, run: () => undefined }]
         : choices.map((row) => ({ text: row.name, checked: row.ticked, enabled: row.usable || row.ticked, run: () => call("br_diag_record", row.name, !row.ticked) })),
     );
 
@@ -158,7 +158,7 @@ export function DiagnosticsResults({ dock }: { dock: DockviewApi }) {
     menuAt(event, [
       ...configs,
       ...(configs.length > 0 ? [null] : []),
-      { text: "Use the directories' definition", enabled: row.changed, run: () => call("br_diag_use_path", row.id) },
+      { text: "Use directory definition", enabled: row.changed, run: () => call("br_diag_use_path", row.id) },
       { text: "Stop recording", run: () => call("br_time_diagnostic", row.id, false) },
       null,
       { text: "About configurations", run: () => openHelp("diagnostics.config") },
@@ -183,7 +183,7 @@ export function DiagnosticsResults({ dock }: { dock: DockviewApi }) {
           <span
             key={row.id}
             className={row.usable && !row.foreign ? "diag-chip" : "diag-chip muted"}
-            title={`${row.foreign ? "An instrument of another facility\n" : ""}${row.tip}${row.configIds.includes("|") ? "\nRight-click for its configurations" : ""}`}
+            title={`${row.foreign ? "Instrument from another facility\n" : ""}${row.tip}${row.configIds.includes("|") ? "\nRight-click for configurations" : ""}`}
             onContextMenu={(event) => chipMenu(event, row)}
             onDoubleClick={(event) => chipMenu(event, row)}
           >
@@ -204,7 +204,7 @@ export function DiagnosticsResults({ dock }: { dock: DockviewApi }) {
                 <Info topic="diagnostics.chart" />
               </h3>
               <Note text={empty} />
-              {empty === "" && <Button text="Waveforms" tip="Open the recorded x-ray power against time as a plot tab" onClick={() => openPlot(dock, "diagnostics", { chart: undefined })} />}
+              {empty === "" && <Button text="Waveforms" tip="Open recorded x-ray power waveforms in a plot tab" onClick={() => openPlot(dock, "diagnostics", { chart: undefined })} />}
             </>
           )}
           {category === "xray_imager" && (
@@ -233,7 +233,7 @@ export function DiagnosticsResults({ dock }: { dock: DockviewApi }) {
               )}
             </>
           )}
-          {category === "radiography" && <Note text="Radiography definitions can be added, but a drive history records nothing for them yet." />}
+          {category === "radiography" && <Note text="Radiography definitions can be added, but drive histories do not record them yet." />}
         </div>
         <div className="results-side">
           <h3>

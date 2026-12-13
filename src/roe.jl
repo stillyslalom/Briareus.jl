@@ -516,12 +516,12 @@ Base.@nospecializeinfer function _roe_scan(@nospecialize(cases), criteria::Abstr
     allunique(names) || throw(ArgumentError("beam names must be unique"))
     for c in cs
         String[b.name for b in c.beams] == names ||
-            throw(ArgumentError("case :$(c.name) has other beams than case :$(cs[1].name)"))
+            throw(ArgumentError("case :$(c.name) has different beams from case :$(cs[1].name)"))
     end
     case_of = Int[]
     for c in crit
         j = c.case === :default ? 1 : findfirst(x -> x.name === c.case, cs)
-        j === nothing && throw(ArgumentError("criterion :$(c.name) names the unknown case :$(c.case)"))
+        j === nothing && throw(ArgumentError("criterion :$(c.name) references unknown case :$(c.case)"))
         push!(case_of, j)
     end
     base = Any[c.f(cs[j].nominal) for (c, j) in zip(crit, case_of)]
@@ -667,7 +667,7 @@ function roe_outage(r::ROEReport, @nospecialize(cases), @nospecialize(drop))
             throw(ArgumentError("case :$(first(cs[j])) must be a (scenario, beams) tuple"))
         b2 = collect(Beam{Float64}, sb[2])
         String[b.name for b in b2] == r.beams ||
-            throw(ArgumentError("case :$(first(cs[j])) has other beams than the report"))
+            throw(ArgumentError("case :$(first(cs[j])) has different beams from the report"))
         for (b, f) in zip(bs, fs)
             b2[b] = remake(b2[b]; power = _roe_left(b2[b].power, f))
         end
@@ -712,17 +712,17 @@ function _roe_budgets(us::Vector{ROEUnit}, tiers::Vector{Symbol}, singles::Vecto
         word = string(kind, "s")
         npossible = length(green) * (length(green) - 1) ÷ 2
         limit, text = if isempty(green)
-            0, "no $kind drops without a request"
+            0, "no $kind may drop without a request"
         elseif length(green) == 1
-            1, "the one green $kind may drop without a request"
+            1, "the single green $kind may drop without a request"
         elseif length(ok) < npossible
             1, "1 green $kind at a time ($(length(ok)) of $npossible pairs scanned)"
         elseif safe == 0
-            1, "1 green $kind at a time (every pair of green $word leaves green)"
+            1, "1 green $kind at a time (no pair of green $word remains green)"
         elseif safe == length(ok)
-            2, "up to 2 green $word together (all $safe pairs stay green; 3 or more not scanned)"
+            2, "up to 2 green $word together (all $safe pairs remain green, 3 or more unscanned)"
         else
-            2, "up to 2 green $word together, except $(length(ok) - safe) of $(length(ok)) pairs (3 or more not scanned)"
+            2, "up to 2 green $word together, except $(length(ok) - safe) of $(length(ok)) pairs (3 or more unscanned)"
         end
         push!(out, ROEBudget(role, kind, length(green), length(ok), safe, 0, 0, limit, exceptions,
                              NTuple{3,String}[], text))
@@ -754,11 +754,11 @@ function _roe_triple_budgets(budgets::Vector{ROEBudget}, us::Vector{ROEUnit}, ti
         exc = [Tuple(us[i].name for i in o.units)::NTuple{3,String} for o in ts if o.tier !== :green]
         word = string(b.kind, "s")
         limit, text = if safe == n
-            3, "up to 3 green $word together (all $n triples stay green; 4 or more not scanned)"
+            3, "up to 3 green $word together (all $n triples remain green, 4 or more unscanned)"
         elseif safe == 0
-            2, "up to 2 green $word together (all $(b.safe) pairs stay green; each of the $n triples leaves green)"
+            2, "up to 2 green $word together (all $(b.safe) pairs remain green, but all $n triples exceed green)"
         else
-            3, "up to 3 green $word together, except $(n - safe) of $n triples (4 or more not scanned)"
+            3, "up to 3 green $word together, except $(n - safe) of $n triples (4 or more unscanned)"
         end
         ROEBudget(b.role, b.kind, b.green, b.pairs, b.safe, n, safe, limit, b.exceptions, exc, text)
     end

@@ -263,7 +263,7 @@ function set_cut!(v::ViewState; kind = v.cut_kind[], azimuth = v.cut_azimuth[], 
                   axis = v.cut_axis[], range = v.cut_range[], components = v.cut_components[])
     kind in CUT_KINDS || throw(ArgumentError("the cut kind must be one of $CUT_KINDS"))
     0 < width <= 360 || throw(ArgumentError("the cut width must be in (0, 360] degrees"))
-    axis in (:x, :y, :z) || throw(ArgumentError("the cut axis must be :x, :y or :z"))
+    axis in (:x, :y, :z) || throw(ArgumentError("the cut axis must be :x, :y, or :z"))
     lo, hi = Float64.(range)
     lo < hi || throw(ArgumentError("the cut range must have lo < hi"))
     _assign!(v.cut_kind, Symbol(kind))
@@ -288,7 +288,7 @@ plane from a line of sight ([`set_cut_line!`](@ref)). Unspecified settings are k
 function set_cut_plane!(v::ViewState; normal = nothing, angles = nothing, point = v.cut_point[],
                         offset = v.cut_shift[])
     normal === nothing || angles === nothing ||
-        throw(ArgumentError("the cut plane's normal is a vector or angles, not both"))
+        throw(ArgumentError("specify the cut plane normal as a vector or as angles, not both"))
     n = angles !== nothing ? port_vector(Float64.(Tuple(angles))...) :
         normal === nothing ? Vec3(v.cut_normal[]...) :
         normal isa Symbol ? _axis_vector(normal) : Vec3(Float64.(Tuple(normal))...)
@@ -319,7 +319,7 @@ function _axis_vector(a::Symbol)
     a === :x && return Vec3(1, 0, 0)
     a === :y && return Vec3(0, 1, 0)
     a === :z && return Vec3(0, 0, 1)
-    throw(ArgumentError("an axis is :x, :y or :z"))
+    throw(ArgumentError("axis must be :x, :y, or :z"))
 end
 
 "The cut plane's offset (mm) along its normal from its point `cut_point`."

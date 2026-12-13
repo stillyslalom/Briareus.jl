@@ -115,9 +115,9 @@ function roe_markdown(r::ROEReport; title::AbstractString = "Beam rules of engag
             b.role === role && (kind === nothing || b.kind === kind) || continue
             println(io, "- Budget (", b.kind, "s): ", b.text, ".")
             isempty(b.exceptions) ||
-                println(io, "  Pairs that leave green: ", join((a * " + " * c for (a, c) in b.exceptions), ", "), ".")
+                println(io, "  Non-green pairs: ", join((a * " + " * c for (a, c) in b.exceptions), ", "), ".")
             isempty(b.triple_exceptions) ||
-                println(io, "  Triples that leave green: ", join((join(t, " + ") for t in b.triple_exceptions), ", "), ".")
+                println(io, "  Non-green triples: ", join((join(t, " + ") for t in b.triple_exceptions), ", "), ".")
         end
         println(io)
         println(io, "| Unit | Kind | Decision | Binding | Score | Green ≤ | Amber ≤ | ",
@@ -126,7 +126,7 @@ function roe_markdown(r::ROEReport; title::AbstractString = "Beam rules of engag
         for row in rows
             row.role === role || continue
             comp = row.companion === nothing ? "" : string(row.companion, ": ", row.companion_tier)
-            raised = row.tier === row.single ? "" : " (alone: $(row.single))"
+            raised = row.tier === row.single ? "" : " (single $(row.single))"
             println(io, "| ", row.unit, " | ", row.kind, " | ", row.decision, raised, " | ", row.binding,
                     " | ", _roe_number(row.score), " | ", _roe_number(row.green), " | ",
                     _roe_number(row.amber), " | ", join((_roe_number(s) for s in values(row.scores)), " | "),

@@ -116,7 +116,7 @@ function serve_session(sess::DesignSession; port::Integer = 0,
                        tick::Real = 1 / 60, page::Union{Nothing,AbstractString} = nothing)
     isempty(token) && throw(ArgumentError("a session server needs a token"))
     page === nothing || isfile(joinpath(page, "index.html")) ||
-        throw(ArgumentError("the window page folder $page holds no index.html"))
+        throw(ArgumentError("window page directory $page does not contain index.html"))
     queue = Channel{Any}(Inf)
     restore = (sess.deliver[], sess.spawn[])
     presenter = Presenter(sess; queue)
@@ -226,7 +226,7 @@ function _respond(s::SessionServer, request, path::AbstractString, query)
         request.method == "GET" || return _text_response(405, "this server accepts only GET requests")
         return _page_file(s.page, path)
     end
-    _authorized(s, request, query) || return _text_response(401, "the token is missing or wrong")
+    _authorized(s, request, query) || return _text_response(401, "missing or invalid token")
     request.method == "GET" || return _text_response(405, "this server accepts only GET requests")
     if startswith(path, "/layer/")
         name = Symbol(path[8:end])

@@ -123,7 +123,7 @@ end
     # the checks land the beams on the wall and the capsule, the caps are LEH edges
     @test :hohlraum_wall in sess.review.targets[] && :capsule in sess.review.targets[]
     @test :hohlraum_cap_top in sess.review.hardware[] && :hohlraum_cap_top in sess.talis.hardware[]
-    @test !set_part_role!(ts, part_index(ts, :hohlraum), :wall) && occursin("wall role", ts.error[])
+    @test !set_part_role!(ts, part_index(ts, :hohlraum), :wall) && occursin("default to Wall", ts.error[])
     # The pieces are named separately, and the part stands for all of them.
     names = component_names(ts.target[])
     @test :hohlraum in names && :hohlraum_wall in names && :hohlraum_wall in surface_names(ts.target[])

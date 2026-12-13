@@ -20,7 +20,7 @@ function statusClass(status: string): string {
 
 /** The tooltip of a link that selects a group's beams: the count per beam group, when the presenter gives it. */
 function beamsTip(detail: string): string {
-  return detail === "" ? "Select these beams in the model tree and the 3D view" : `${detail}; click to select these beams`;
+  return detail === "" ? "Select these beams in the model tree and 3D view" : `${detail}\nClick to select these beams`;
 }
 
 /** The checkbox that also lists the groups that pass, with their number. */
@@ -96,7 +96,7 @@ function ResultBar({ summary, help, stale, progress = "", children }: { summary:
       <Info topic={help} />
       {progress !== "" && <span className="muted">{progress}</span>}
       <span className="results-bar-fill" />
-      {stale && <span className="warning-text" title="The design or the settings changed since this result">Out of date</span>}
+      {stale && <span className="warning-text" title="Design or settings changed since this result was computed">Out of date</span>}
       {children}
     </div>
   );
@@ -209,8 +209,8 @@ export function DriveResults({ dock }: { dock: DockviewApi }) {
       <div className="results-bar">
         {pending !== "" && <span className="muted">{pending}</span>}
         <span className="results-bar-fill" />
-        <Button text="Flux map" tip="Open the map of the incident x-ray flux as a plot tab" onClick={() => openPlot(dock, "flux_map")} />
-        {hasFoil && <Button text="Foil map" tip="Open the map of the laser irradiance on the active foil as a plot tab" onClick={() => openPlot(dock, "foil_map")} />}
+        <Button text="Flux map" tip="Open incident x-ray flux map in a plot tab" onClick={() => openPlot(dock, "flux_map")} />
+        {hasFoil && <Button text="Foil map" tip="Open laser irradiance map for the active foil in a plot tab" onClick={() => openPlot(dock, "foil_map")} />}
       </div>
       {notes.map((note) => (
         <Note key={note} text={note} tone="warning" />
@@ -240,7 +240,7 @@ export function DriveResults({ dock }: { dock: DockviewApi }) {
         {cavityNames.length > 0 && (
           <Block title="Hohlraum wall" help="drive.walls">
             {cavityNames.length > 1 && (
-              <select value={cavityIndex} title="The hohlraum whose wall temperature is shown" onChange={(event) => call("br_drive_cavity", Number(event.target.value))}>
+              <select value={cavityIndex} title="Select hohlraum for wall temperature" onChange={(event) => call("br_drive_cavity", Number(event.target.value))}>
                 {cavityNames.map((name, index) => (
                   <option key={name} value={index}>
                     {name}
@@ -385,9 +385,9 @@ export function ClearanceResults({ dock }: { dock: DockviewApi }) {
   return (
     <div className="results">
       <ResultBar summary={brief} help="clearance.results" stale={stale} progress={running ? `Checked ${done} of ${total} beams` : ""}>
-        <PassingToggle count={settledCount(groups)} checked={showPassing} tip="Also list the components that every beam clears" onToggle={setShowPassing} />
-        <Button text="Keep-out map" tip="Open the keep-out map as a plot tab" onClick={() => openPlot(dock, "corridor")} />
-        <Button text="Export CSV…" disabled={running} tip="Write every beam and component row to a CSV file" onClick={exportCsv} />
+        <PassingToggle count={settledCount(groups)} checked={showPassing} tip="Include components cleared by all beams" onToggle={setShowPassing} />
+        <Button text="Keep-out map" tip="Open keep-out map in a plot tab" onClick={() => openPlot(dock, "corridor")} />
+        <Button text="Export CSV…" disabled={running} tip="Write all beam-component rows to a CSV file" onClick={exportCsv} />
       </ResultBar>
       {!open && <Note text="Every beam clears every checked component." />}
       {(open || showPassing) && (
@@ -397,7 +397,7 @@ export function ClearanceResults({ dock }: { dock: DockviewApi }) {
           rows={rows}
           owner={owner}
           showSettled={showPassing}
-          groupName={(group, index) => <SelectLink text={group.component} tip="Select this component in the model tree and the 3D view" onSelect={() => call("br_rv_select", index, "component")} />}
+          groupName={(group, index) => <SelectLink text={group.component} tip="Select this component in the model tree and 3D view" onSelect={() => call("br_rv_select", index, "component")} />}
           rowName={(row) => row.beam}
           groupTip={(group) => (group.worst === "–" ? "No hardware point before the intercept" : undefined)}
           columns={[
@@ -457,7 +457,7 @@ export function SweepResults({ dock }: { dock: DockviewApi }) {
   return (
     <div className="results">
       <ResultBar summary={title} help="sweep.results" stale={stale}>
-        <Button text="Chart" tip="Open the chart of minimum clearance against step as a plot tab" onClick={() => openPlot(dock, "sweep_chart")} />
+        <Button text="Chart" tip="Open minimum clearance chart in a plot tab" onClick={() => openPlot(dock, "sweep_chart")} />
         <Button text="Apply step" disabled={!applicable} tip="Move the part to the selected step as a single undoable edit" onClick={() => call("br_sw_apply", selected)} />
       </ResultBar>
       {running && <progress className="task-progress" value={done} max={Math.max(1, total)} />}
@@ -513,7 +513,7 @@ export function TalisResults({ dock }: { dock: DockviewApi }) {
   const open = findings.some((finding) => !isSettled(finding.status));
   const tolerance = notes.filter((note) => note.kind === "tolerance");
   const others = notes.filter((note) => note.kind !== "tolerance");
-  const selectComponent = "Select this component in the model tree and the 3D view";
+  const selectComponent = "Select this component in the model tree and 3D view";
   if (!hasReport) {
     return (
       <EmptyResult
@@ -532,21 +532,21 @@ export function TalisResults({ dock }: { dock: DockviewApi }) {
         <PassingToggle
           count={settledCount(findings)}
           checked={showPassing}
-          tip="Also list the findings that pass and the deferred 1ω clearance checks"
+          tip="Include passing findings and deferred 1ω clearance checks"
           onToggle={setShowPassing}
         />
-        <label className="results-toggle" title="With a 1ω row selected, also draw the nearest side of every other beam whose 1ω margin to the same part is below the tight threshold">
+        <label className="results-toggle" title="Show nearest sides of other beams with tight 1ω margin to the selected part">
           <input type="checkbox" checked={pinch} onChange={(event) => call("br_tl_pinch", event.target.checked)} />
           Pinch
         </label>
         <Button
           text="Daylight view"
           disabled={!approach}
-          tip="Look down the 1ω beamlet of the selected row in orthographic projection; the gap between the hardware and the contour is the rule's transverse distance"
+          tip="Orthographic view down the selected 1ω beamlet showing the transverse clearance gap"
           onClick={() => call("br_tl_view", "daylight")}
         />
-        <Button text="Grazing view" disabled={!approach} tip="Look along the nearest side of the selected row's 1ω beamlet, with the beam running up the view" onClick={() => call("br_tl_view", "grazing")} />
-        <Button text="1ω slice" disabled={slice === ""} tip="Open the plane across the selected row's 1ω beamlet as a plot tab" onClick={() => openPlot(dock, "slice")} />
+        <Button text="Grazing view" disabled={!approach} tip="Orthographic view along the nearest side of the selected 1ω beamlet" onClick={() => call("br_tl_view", "grazing")} />
+        <Button text="1ω slice" disabled={slice === ""} tip="Open a cross-section plot across the selected 1ω beamlet" onClick={() => openPlot(dock, "slice")} />
         <Button text="Export CSV…" disabled={running} tip="Write every check to a CSV file" onClick={exportCsv} />
       </ResultBar>
       {focus >= 0 && <Note text={sliceText} />}
@@ -562,7 +562,7 @@ export function TalisResults({ dock }: { dock: DockviewApi }) {
               {rule.fail > 0 && <span className="status-fail">{rule.fail} fail, </span>}
               {rule.review > 0 && <span className="status-review">{rule.review} review, </span>}
               {rule.deferred > 0 && (
-                <span className="muted" title="The 1ω management check of the same beam and part determines the outcome of these checks">
+                <span className="muted" title="Outcome is determined by the 1ω management check for the same beam and part">
                   {rule.deferred} deferred,{" "}
                 </span>
               )}

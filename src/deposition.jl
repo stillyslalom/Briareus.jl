@@ -704,7 +704,7 @@ function _deposit(op::DepositionOperator, beams::AbstractVector{<:Beam}, split,
                   absorption::Union{Nothing,Real} = nothing)
     length(beams) == length(op.ports) || throw(DimensionMismatch("beam count changed"))
     for (b, p) in zip(beams, op.ports)
-        b.port == p || throw(ArgumentError("beam $(b.name) port differs from the operator's"))
+        b.port == p || throw(ArgumentError("beam $(b.name) port differs from the deposition operator port"))
     end
     absorption === nothing || 0 < absorption <= 1 ||
         throw(ArgumentError("absorption must be in (0, 1], got $absorption"))
@@ -814,7 +814,7 @@ function _deposit_sets(op::DepositionOperator, sets::Vector{Vector{Beam{T}}},
         length(beams) == length(op.ports) || throw(DimensionMismatch("beam count changed"))
     end
     for (b, p) in zip(b1, op.ports)
-        b.port == p || throw(ArgumentError("beam $(b.name) port differs from the operator's"))
+        b.port == p || throw(ArgumentError("beam $(b.name) port differs from the deposition operator port"))
     end
     t = op.target
     ne, nc, nb, nk = nelements(t), length(t.components), length(b1), length(sets)

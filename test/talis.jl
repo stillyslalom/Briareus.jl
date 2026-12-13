@@ -97,8 +97,8 @@
     # circle of radius ρ in the profile exp(−ρ⁴) contains erf((ρ/a)²) of the power, so
     # the power lies between the values for ρ10 and the largest radius ρ(0).
     note = inc(66.5).note
-    pw = parse(Float64, match(r"on ([0-9.e+-]+)% of the beam power", note)[1]) / 100
-    ar = parse(Float64, match(r"over ([0-9.e+-]+) mm²", note)[1])
+    pw = parse(Float64, match(r"on ([0-9.e+-]+)% of beam power", note)[1]) / 100
+    ar = parse(Float64, match(r"\(([0-9.e+-]+) mm² cross-section\)", note)[1])
     ρφ(φ) = ρ10 / (1 - abs(cos(φ)) * tand(66.5) / 16)
     erfq(u) = 2 / sqrt(π) * sum(exp(-(u * (i - 0.5) / 1000)^2) for i in 1:1000) * u / 1000
     @test erfq((ρ10 / 0.3)^2) - 0.005 <= pw <= erfq((ρφ(0.0) / 0.3)^2) + 0.005
@@ -198,7 +198,7 @@
     @test xm.offending_area ≈ 16 rtol = 1e-12
     @test xt.exposed_area ≈ 16 * cosd(45) rtol = 1e-12
     @test xt.offending_area == 0 && abs(dot(xt.reflected, k)) < 1e-12
-    @test occursin("from 16 of the 16 mm² of lit specular surface", mg.note) && occursin("16 mm² on flat faces", mg.note)
+    @test occursin("from 16 of 16 mm² projected lit area", mg.note) && occursin("(16 mm² flat)", mg.note)
     # The reflected 1ω power, against the uniform 22 mm square of the beamlet: the plate
     # takes 16/22² of it in the focal plane; 100 mm upstream the square is wider by the
     # cone to the focus 460 mm beyond. A plate over the whole square, with mesh lines on
@@ -329,7 +329,7 @@
     @test dimpled((:dimpled, 1.0, 0.25)).status === :pass
     @test dimpled((:dimpled, 1.0, 0.1)).status === :review
     du = dimpled((:dimpled, 1.0))
-    @test du.status === :review && occursin("spacing unknown", du.note)
+    @test du.status === :review && occursin("spacing is unknown", du.note)
     ub = Component(:ball, translate(sphere_mesh(6.0; ntheta = 24, nphi = 48), 12.0 * ô), gold())   # no surface tag
     @test trow(talis_check(Target(ub), [bl]; capture = (), open_ports = [-k]), :management_1w, :ball).status === :review
     # A mesh without a surface is judged on the surfaces fitted to its faces. A bare 1.5 mm
@@ -339,7 +339,7 @@
     bare(m) = Component(:stalk, transform(m, hcat(ô, k, cross(ô, k)), 9.0 * ô), gold())
     rod(rad) = cylinder_mesh(rad, -3.0, 3.0; nz = 6, nphi = 24, inward = false)
     mb = trow(talis_check(Target(bare(rod(1.5))), [bl]; capture = (), open_ports = [-k]), :management_1w, :stalk)
-    @test mb.status === :pass && mb.unit === :mm && occursin("fitted radius", mb.note)
+    @test mb.status === :pass && mb.unit === :mm && occursin("fitted curvature radius", mb.note)
     @test mb.worst ≈ 1.5 rtol = 1e-9
     @test mb.margin ≈ 0.5 rtol = 1e-9
     @test trow(talis_check(Target(bare(rod(2.5))), [bl]; capture = (), open_ports = [-k]), :management_1w, :stalk).status === :review
@@ -353,7 +353,7 @@
     # least and largest radii of curvature, b²/a and a²/b.
     oval = (m = rod(1.0); Mesh([Vec3(1.1 * v[1], v[2], v[3]) for v in m.vertices], m.triangles, m.patches))
     mo = trow(talis_check(Target(bare(oval)), [bl]; capture = (), open_ports = [-k]), :management_1w, :stalk)
-    @test mo.status === :pass && mo.unit === :mm && occursin("fitted radius", mo.note)
+    @test mo.status === :pass && mo.unit === :mm && occursin("fitted curvature radius", mo.note)
     @test 1.0^2 / 1.1 < mo.worst < 1.1^2 / 1.0
     # Two flat strips that meet at 15° may be facets of a curved face, and neither counts as
     # a flat face. The same holds for a flat strip beside an unfitted facet. Faces that meet
@@ -392,12 +392,12 @@
     sheet(m) = Target(Component(:sheet, transform(m, Rm, 10.0 * ô), gold()))
     r5 = talis_check(sheet(dimples(5.0, 1.5)), [bl]; prism...)
     m5 = trow(r5, :management_1w, :sheet)
-    @test m5.status === :pass && m5.unit === :mm && occursin("fitted radius", m5.note)
+    @test m5.status === :pass && m5.unit === :mm && occursin("fitted curvature radius", m5.note)
     @test m5.worst ≈ 5 rtol = 1e-9
     @test isempty(r5.reflections)
     r6 = talis_check(sheet(dimples(6.0, 1.5)), [bl]; prism...)
     m6d = trow(r6, :management_1w, :sheet)
-    @test m6d.status === :review && m6d.unit === :deg && occursin("; 0 mm² on flat faces", m6d.note)
+    @test m6d.status === :review && m6d.unit === :deg && occursin("(0 mm² flat)", m6d.note)
     flange = translate(rectangle_mesh(2.0, 2.0; nu = 3, nv = 3), Vec3(0, 6.5, 0))
     rtab = talis_check(sheet(merge_meshes(dimples(5.0, 1.5), flange)), [bl]; prism...)
     mtab = trow(rtab, :management_1w, :sheet)
@@ -406,7 +406,7 @@
     @test mtab.worst ≈ α - 1.0 atol = 1e-6
     @test xtab.exposed_area ≈ 4 rtol = 1e-12
     @test xtab.offending_area ≈ 4 rtol = 1e-12
-    @test occursin("from 4 of the 4 mm²", mtab.note) && occursin("; 4 mm² on flat faces", mtab.note)
+    @test occursin("from 4 of 4 mm² projected lit area", mtab.note) && occursin("(4 mm² flat)", mtab.note)
     d5 = omega1_disposition(sheet(merge_meshes(dimples(5.0, 1.5), flange)), [bl]; prism.open_ports, prism.omega1_focus,
                             prism.lens_distance)
     @test count(==(:curved_safe), d5.status) == 9 * 128 && count(==(:review), d5.status) == 18
@@ -416,9 +416,9 @@
     raw5 = transform(dimples(5.0, 1.5; n = 4), Rm, 10.0 * ô)
     fine5 = Target(Component(:sheet, remesh_mesh(raw5; size = 0.4), gold()))
     mref = trow(talis_check(fine5, [bl]; prism..., references = Dict(:sheet => raw5)), :management_1w, :sheet)
-    @test mref.status === :pass && occursin("fitted radius", mref.note)
+    @test mref.status === :pass && occursin("fitted curvature radius", mref.note)
     @test mref.worst ≈ 5 rtol = 1e-9
-    @test !occursin("fitted radius", trow(talis_check(fine5, [bl]; prism...), :management_1w, :sheet).note)
+    @test !occursin("fitted curvature radius", trow(talis_check(fine5, [bl]; prism...), :management_1w, :sheet).note)
     # A stalk and a flat flange in one mesh: the stalk scatters, and the flange, edge-on
     # to the beam, reflects it forward, far from the port behind. Judged as a single unknown
     # surface, the ruling of the stalk that faces the beam sent the item to review.
@@ -750,9 +750,9 @@ end
     @test req(:clearance_3w) == "1% contour > 0.5 mm from the component"
     @test req(:clearance_1w) == "1ω 10% footprint (1.25 mm off the 3ω axis) > 3 mm from the component"
     @test req(:management_1w) ==
-          "curvature radius ≤ 4 mm (cylinder) or ≤ 2.5 mm (sphere), or specular 1ω > 10° from open ports"
-    @test req(:diagnostic_1w) == "diagnostics ≥ 10 mm (at TCC) to 25 mm (at 1 m) from 1ω light"
-    @test req(:tas_stay_in) == "≤ 6 mm beyond the extreme aim points (TAS)"
+          "cylinder radius ≤ 4 mm, sphere radius ≤ 2.5 mm, or specular 1ω reflection > 10° from open ports"
+    @test req(:diagnostic_1w) == "diagnostics ≥ 10 mm at TCC to 25 mm at 1 m from 1ω light"
+    @test req(:tas_stay_in) == "hardware ≤ 6 mm beyond extreme aim points"
     @test req(:other) == "other"
     # a report prints the requirement of each rule it checked, from its settings
     b = Beam("b"; theta = 0, phi = 0, power = 1.0, spot = SuperGaussianSpot(0.3; order = 4.0), fnumber = 8.0)

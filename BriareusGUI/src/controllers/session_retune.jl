@@ -223,8 +223,8 @@ function _retune_level(kind::Symbol, text::AbstractString)
 end
 
 # The status shown when a drive has no quantity for the retune to keep constant.
-const _RETUNE_NONE = "The retune keeps an observed surface's x-ray drive or a backlighter foil's laser " *
-                     "irradiance constant: observe a part (Properties ▸ Role), or make one a backlighter foil"
+const _RETUNE_NONE = "Retuning matches an observed surface's x-ray drive or a backlighter foil's laser " *
+                     "irradiance. Assign the Observed or Backlighter foil role to a part in Properties ▸ Role."
 
 # A face's statistics per step of a drive history recorded with `_face_stats`.
 _finite_max(x) = maximum(filter(isfinite, x); init = 0.0)
@@ -381,8 +381,8 @@ function retune_to_reference!(sess::DesignSession, table::AbstractString, out::A
                                           v.kind === :face ? "face" : "foil spot", rms(v.before), rms(v.after),
                                           rms(v.reference), Δ(v.before), Δ(v.after), basename(out))
         end
-        sess.status[] = "Wrote the retuned pulses to " * basename(out) *
-                        (loaded ? "; loaded them into the session (Undo restores the previous pulses)" : "")
+        sess.status[] = "Wrote retuned pulses to " * basename(out) *
+                        (loaded ? " and loaded them into the session." : ".")
     end)
     return sess
 end

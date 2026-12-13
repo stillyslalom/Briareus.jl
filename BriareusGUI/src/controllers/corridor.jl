@@ -80,7 +80,7 @@ function update_corridor!(cs::CorridorState, rv::ReviewState, tl::TaLISState, be
     m = corridor_map(bs; sight_lines = sl, target = t, where..., kw...)
     cs.inputs[] = (bs, sl, where, kw, t)
     text = corridor_text(m; tight = tl.tight[])
-    isempty(omitted) || (text *= "; omitted without a line of sight: " * join(omitted, ", "))
+    isempty(omitted) || (text *= ". Omitted (no line of sight): " * join(omitted, ", "))
     cs.status[] = uppercasefirst(text)
     cs.map[] = m
     return cs
@@ -124,26 +124,26 @@ function corridor_text(m::CorridorMap; tight::Real = 1.0)
     n(class) = count(s -> first(s) === class, m.sources)
     io = IOBuffer()
     vec(v) = join((@sprintf("%g", x) for x in v), ", ")
-    m.surface === :sphere ? @printf(io, "sphere of %g mm about TCC", m.radius) :
+    m.surface === :sphere ? @printf(io, "sphere (radius %g mm, centered at TCC)", m.radius) :
     @printf(io, "plane through (%s) mm, normal (%s), ±%g mm", vec(m.origin), vec(m.axes[3]), m.u[end])
-    @printf(io, ": %.1f%% open, %.1f%% with more than %g mm of margin",
+    @printf(io, ": %.1f%% open (%.1f%% with >%g mm margin)",
             100 * corridor_open_fraction(m), 100 * corridor_open_fraction(m; margin = tight), tight)
     if any(!iszero, m.shadowed)
         # Share of the surface where the hardware shadows a keep-out, and the extra open
         # share that this shadowing leaves.
         w = m.surface === :sphere ? [sind(θ) for θ in m.u, _ in m.v] : ones(size(m.margin))
         part = sum(w[m.shadowed .!= 0]) / sum(w)
-        @printf(io, "; the target shadows keep-outs over %.1f%%, leaving %.1f%% more open", 100 * part,
+        @printf(io, ". Target shadows keep-outs over %.1f%% (+%.1f%% open)", 100 * part,
                 100 * (corridor_open_fraction(m; shadowed = true) - corridor_open_fraction(m)))
     end
     best, at = findmax(m.margin)
     if isfinite(best) && best > 0 && m.surface === :sphere
-        @printf(io, "; widest margin %.1f mm (%.1f°) at θ %.0f°, φ %.0f°", best, angular_margin(m)[at], m.u[at[1]],
+        @printf(io, ". Widest margin %.1f mm (%.1f°) at θ %.0f°, φ %.0f°", best, angular_margin(m)[at], m.u[at[1]],
                 m.v[at[2]])
     elseif isfinite(best) && best > 0
-        @printf(io, "; widest margin %.1f mm at (%.1f, %.1f) mm in the plane", best, m.u[at[1]], m.v[at[2]])
+        @printf(io, ". Widest margin %.1f mm at (%.1f, %.1f) mm in plane", best, m.u[at[1]], m.v[at[2]])
     end
-    print(io, "; ", counted(n(:omega3), "beam"), all(isinf, m.omega1) ? "" : " with 1ω footprints", ", ",
+    print(io, ". ", counted(n(:omega3), "beam"), all(isinf, m.omega1) ? "" : " with 1ω footprints", ", ",
           counted(n(:sight), "line of sight", "lines of sight"))
     return String(take!(io))
 end
@@ -218,7 +218,7 @@ function corridor_drawing(m::CorridorMap; tight::Real = 1.0)
     cls = corridor_fills(m; tight)
     extent = m.surface === :plane ? Float64(m.u[end]) : 0.0
     legend = [(; class = k, label) for (k, label) in enumerate(_CORRIDOR_CLASSES) if k < 6 || any(==(6), cls)]
-    notes = m.surface === :plane ? [@sprintf("±%g mm about the point", extent)] :
+    notes = m.surface === :plane ? [@sprintf("±%g mm from center", extent)] :
             ["θ < 90° (φ = 0 to the right)", "θ > 90°"]
     return (; surface = String(m.surface), nu = length(m.u), nv = length(m.v), extent, fills = join(cls), legend, notes)
 end

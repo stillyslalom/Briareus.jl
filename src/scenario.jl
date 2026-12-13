@@ -291,14 +291,14 @@ end
 # match in order, and so must their envelope ratios under the VisRad profile. A mismatch
 # throws an `ArgumentError`.
 function _check_operator(op::DepositionOperator, beams)
-    fail(why) = throw(ArgumentError("the parameterization's beams $why the deposition operator's: " *
-                                    "give deposition_kw to rebuild it"))
-    length(beams) == length(op.ports) || fail("are $(length(beams)), not the $(length(op.ports)) of")
-    all(i -> beams[i].port == op.ports[i], eachindex(beams)) || fail("enter through other ports than")
+    fail(why) = throw(ArgumentError("the parameterization beams do not match the deposition operator ($why); " *
+                                    "rebuild the operator with deposition_kw"))
+    length(beams) == length(op.ports) || fail("$(length(beams)) beams versus $(length(op.ports))")
+    all(i -> beams[i].port == op.ports[i], eachindex(beams)) || fail("different ports")
     all(i -> cone_directions(beams[i], length(op.dirs[i]))[1] == op.dirs[i], eachindex(beams)) ||
-        fail("have other f-cone directions (f-numbers) than")
+        fail("different f-cone directions or f-numbers")
     op.profile === nothing || [_vr_envelope(op.profile, b) for b in beams] == op.envelope ||
-        fail("have other VisRad envelope ratios than")
+        fail("different VisRad envelope ratios")
     return nothing
 end
 

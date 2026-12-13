@@ -184,7 +184,7 @@ function edit_review!(rv::ReviewState, key::Symbol, text)
     try
         if key === :peak_fraction
             v = _parse_number(text, "the contour level"; positive = true)
-            v < 1 || throw(ArgumentError("the contour level is a fraction of the peak, below 1"))
+            v < 1 || throw(ArgumentError("the contour level must be a fraction of peak below 1"))
             _assign!(rv.peak_fraction, v)
         elseif haskey(rv.errors[], key)
             v = _parse_number(text, get(_REVIEW_ERROR_LABELS, key, "the error"); nonnegative = true)
@@ -389,7 +389,7 @@ function clearance_reason(rv::ReviewState, f)
     xs = [rows[i] for i in f.members]
     if f.status === :pass
         return minimum(x -> x.clearance, xs) < 0 ?
-               "The worst-case envelope overlaps the component, but the intensity and the power on it stay below the review thresholds." :
+               "The worst-case envelope overlaps the component, but peak intensity and intercepted power remain below the review thresholds." :
                ""
     end
     th = r.thresholds
@@ -446,8 +446,8 @@ function beam_summary(names, groups = ())
     text = n <= 6 ? join(names, ", ") :
            n == length(group) ? string("all ", n, " beams") :
            length(gs) > 1 ? string(n, " beams in ", length(gs), " groups") :
-           n == size[gs[1]] ? string("all ", n, " beams of ", gs[1]) :
-           string(n, " of ", size[gs[1]], " beams of ", gs[1])
+           n == size[gs[1]] ? string("all ", n, " beams in ", gs[1]) :
+           string(n, " of ", size[gs[1]], " beams in ", gs[1])
     return (; text, detail)
 end
 

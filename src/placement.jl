@@ -389,8 +389,7 @@ function _apply_steps(name::Symbol, f::Frame, steps::AbstractVector{<:PlacementS
                 what = dmm > _PLACE_TOL[1] ? @sprintf("moves it by %.4g mm", dmm) :
                        @sprintf("turns it by %.4g°", ddeg)
                 throw(ArgumentError("frame $name: $(_step_label(k, s)) conflicts with " *
-                                    "$(_step_label(j, steps[j])), which it undoes ($what); " *
-                                    "steps apply in order"))
+                                    "$(_step_label(j, steps[j])) ($what); placement steps apply in order"))
             end
         end
         nt, nr = _extend!(T, tf), _extend!(Rb, rf)

@@ -391,7 +391,7 @@ end
     s4 = DesignSession(resolution = :coarse)
     load_session!(s4, g)
     @test all(p -> p.file == other, filter(p -> p.kind === :mesh, s4.target.parts[])) && isempty(s4.cad_changed[])
-    @test occursin("changed after the save: other.stl", s4.status[])
+    @test occursin("changed on disk since save (loaded from disk): other.stl", s4.status[])
 end
 
 @testset "x-ray image (no GL)" begin
@@ -683,13 +683,13 @@ end
     u = unconverted_ratios(s)
     @test u.omega1 ≈ [0.05 / 0.9, 0, 0] && u.omega2 ≈ [0, 0.02 / 0.93, 0]
     # The ratios print as percentages of the 3ω power, 0.05/0.9 as 5.6%.
-    @test occursin("1ω light on 1 beam at 5.6% of the 3ω power", s.status[]) &&
-          occursin("2ω light on 1 beam at 2.2% of the 3ω power", s.status[])
+    @test occursin("1ω light on 1 beam at 5.6% of 3ω power", s.status[]) &&
+          occursin("2ω light on 1 beam at 2.2% of 3ω power", s.status[])
     # beams whose fractions differ: the mean weighted by the 3ω power
     uc = (; ratio = (; omega1 = [0.1, 0.2, 0.0], omega2 = [0.0, 0.0, 0.0]))
     note = Controllers._set_visrad_ratio!(s.drive, uc, [(; power = 1.0), (; power = 3.0), (; power = 2.0)])
     @test s.drive.unconverted_ratio[][1] ≈ (0.1 + 0.6) / 4 && s.drive.unconverted_ratio[][2] ≈ r2
-    @test occursin("10% to 20% (the drive uses the power-weighted mean 17.5%)", note)
+    @test occursin("10% to 20% (power-weighted mean 17.5%)", note)
 end
 
 @testset "comparison with the deposition a VisRad workspace saves (no GL)" begin
@@ -852,7 +852,7 @@ end
     @test display_mode(s.view, :Rectangle_0) === :invisible && display_mode(s.view, :Marker) === :invisible
     @test display_mode(s.view, :CAD_0) === :opaque && display_mode(s.view, :Cyl_Hohlraum_0_wall) === :opaque
     @test :Rectangle_0 in component_names(ts.target[]) && !(:Marker in component_names(ts.target[]))
-    @test occursin("; 2 parts hidden (matching VisRad), 1 still included in calculations (choose View ▸ Show all parts to display them)",
+    @test occursin("2 parts hidden to match VisRad (1 still included in calculations; use View ▸ Show all parts to display).",
                    s.status[])
     # The model tree marks the hidden foil, and not the hidden marker, which the
     # calculations exclude.
@@ -921,7 +921,7 @@ end
     @test ts.parts[][i].name === :Rectangle_0 && part_role(ts.parts[][i]) === :foil &&
           active_foil(ts) === :Rectangle_0 && :Rectangle_0 in component_names(ts.target[])
     @test !set_part_role!(ts, part_index(ts, :Cyl_Hohlraum_0), :observed)      # not a sphere
-    @test occursin("is a sphere", ts.error[])
+    @test occursin("must be a sphere", ts.error[])
     # A CAD capsule keeps its name and its place in the parts, and the sphere fitted to
     # its file facets is its component in the calculations.
     np = length(ts.parts[])
@@ -1071,7 +1071,7 @@ end
     @test length(big.mesh.triangles) == 100_000 && npatches(big.mesh) == 100_000
     @test s.drive.omitted[] == Set([:BIG_CAD]) && !part_in_drive(s, :BIG_CAD) && part_in_checks(s, :BIG_CAD)
     @test :BIG_CAD in s.talis.hardware[] && :BIG_CAD in s.review.hardware[]
-    @test occursin("in the clearance and TaLIS checks only", s.status[]) && occursin("BIG_CAD", s.status[])
+    @test occursin("included in clearance and TaLIS checks only", s.status[]) && occursin("BIG_CAD", s.status[])
     @test !occursin("laser only", s.status[])
     @test endswith(target_summary(ts), "$(nelements(ts.target[]) - 100_000) elements, 100000 facets in the checks only")
     @test t1 < 60
@@ -1266,8 +1266,8 @@ end
     @test "Outside the cavity, foil has elements for the laser." in split(dr.status[], '\n') &&
           occursin("\nThe cavity is closed by its apertures, and its view factors are balanced", dr.status[])
     sum_lines = split(cavity_summary(dr), '\n')
-    @test "Outside the cavity, with elements for the laser: foil" in sum_lines &&
-          "Outside the cavity, as obstacles: shield" in sum_lines
+    @test "Outside cavity (laser elements only): foil" in sum_lines &&
+          "Outside cavity (obstacles only): shield" in sum_lines
     cut = power()
     @test keys(cut) == keys(whole) && all(k -> isapprox(cut[k], whole[k]; rtol = 1e-9, atol = 1e-9), keys(whole))
     # The drive balances the cavity's view factors and leaves the foil's rows raw.

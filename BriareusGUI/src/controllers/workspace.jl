@@ -544,13 +544,13 @@ function save_session(path::AbstractString, sess::DesignSession; embed::Bool = !
         end
         mv(tmp, path; force = true)            # an interrupted save leaves the old file
         mb = sum(filesize, values(blobs); init = 0) / 2^20
-        sess.status[] = "Saved the session to $(basename(path))" *
-                        (isempty(blobs) ? "" : " with " * counted(length(blobs), "CAD file") * @sprintf(" (%.1f MB)", mb)) *
+        sess.status[] = "Saved session to $(basename(path))" *
+                        (isempty(blobs) ? "" : " (" * counted(length(blobs), "CAD file") * @sprintf(", %.1f MB)", mb)) *
                         _diagnostics_note(state)
     else
         open(io -> _write_toml(io, state), path, "w")
-        sess.status[] = "Saved the session to $(basename(path))" *
-                        (isempty(blobs) ? "" : " (CAD files by path, not embedded)") *
+        sess.status[] = "Saved session to $(basename(path))" *
+                        (isempty(blobs) ? "" : " (CAD files referenced by path)") *
                         _diagnostics_note(state)
     end
     return path
@@ -561,8 +561,8 @@ function _diagnostics_note(state)
     defs = get(state, "diagnostic_definitions", Dict())
     other = sort([id for (id, e) in defs if e["origin"] != "builtin"])
     private = sort([id for (id, e) in defs if !get(e["definition"], "public", true)])
-    return (isempty(other) ? "" : "; with diagnostic definitions from outside the built-ins: " * join(other, ", ")) *
-           (isempty(private) ? "" : "; not public: " * join(private, ", "))
+    return (isempty(other) ? "" : ". Includes non-built-in diagnostics: " * join(other, ", ")) *
+           (isempty(private) ? "" : ". Non-public diagnostics: " * join(private, ", "))
 end
 
 # Resolve a saved CAD reference to the file that the session uses: the embedded copy when
@@ -640,13 +640,12 @@ function load_session!(sess::DesignSession, path::AbstractString)
     ondisk = setdiff(changed, copies)
     listed(fs) = join(basename.(cad_source.(Ref(sess), fs)), ", ")
     sess.cad_changed[] = copies
-    sess.status[] = "Loaded the session from $(basename(path))" *
-                    (isempty(copies) ? "" : "; CAD changed on disk after the save, so the design uses " *
-                                             "the saved copies of " * listed(copies)) *
-                    (isempty(ondisk) ? "" : "; CAD read from disk, changed after the save: " * listed(ondisk)) *
-                    (isempty(differ) ? "" : "; the session uses its saved diagnostic definitions, which differ " *
-                                            "from the definitions on the search path: " * join(differ, ", ")) *
-                    (isempty(bad) ? "" : "; saved diagnostic definitions that no longer build: " * join(bad, ", "))
+    parts_msg = ["Loaded session from $(basename(path))."]
+    isempty(copies) || push!(parts_msg, "CAD changed on disk since save; using saved copies of " * listed(copies) * ".")
+    isempty(ondisk) || push!(parts_msg, "CAD changed on disk since save (loaded from disk): " * listed(ondisk) * ".")
+    isempty(differ) || push!(parts_msg, "Using saved diagnostic definitions that differ from the search path: " * join(differ, ", ") * ".")
+    isempty(bad) || push!(parts_msg, "Saved diagnostic definitions failed to build: " * join(bad, ", ") * ".")
+    sess.status[] = join(parts_msg, " ")
     return sess
 end
 

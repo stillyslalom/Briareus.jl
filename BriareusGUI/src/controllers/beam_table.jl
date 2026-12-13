@@ -905,8 +905,8 @@ function _apply_visrad!(bt::BeamTable, read, path::AbstractString)
     end
     set_beams!(bt, bs; preset = bt.preset[], enabled = en, cluster = bt.cluster[],
                aim_frame = bt.aim_frame[], unconverted = bt.unconverted[])
-    noff > 0 && pushfirst!(warns, (noff == 1 ? "1 beam of the table is" : "$noff beams of the table are") *
-                                  " off or absent in $(basename(path)): disabled (power kept)")
+    noff > 0 && pushfirst!(warns, (noff == 1 ? "1 table beam is off or absent in $(basename(path)) and was disabled (power retained)" :
+                                   "$noff table beams are off or absent in $(basename(path)) and were disabled (power retained)"))
     bt.warnings[] = warns
     bt.path[] = String(path)
     return bt

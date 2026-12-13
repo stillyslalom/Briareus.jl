@@ -175,7 +175,7 @@ function _cad_role_tip(x, ncapsules::Integer, central::Bool, beams::Bool)
         central && return "Set into the wall of cavity $(x.cavity) (such as a window or plug); suggested as a wall"
         return "Set into the wall of cavity $(x.cavity), detected from a part center; confirm whether it is a wall"
     elseif x.kind === :leh
-        return "Borders an entrance hole of cavity $(x.cavity); checked as an entrance-hole edge, no role suggested"
+        return "Borders an entrance hole of cavity $(x.cavity); checked as an entrance-hole edge (no role suggested)"
     elseif x.role === :wall
         central && return "Bounds cavity $(x.cavity) surrounding target chamber center; suggested as a wall"
         return "Bounds cavity $(x.cavity), detected from a part center; confirm whether it is a cavity wall"

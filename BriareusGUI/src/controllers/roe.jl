@@ -205,10 +205,10 @@ function roe_port_drawing(rs::ROEState, t = nothing)
     tiers = [(; tier = String(t), label = meaning[t]) for t in (:green, :amber, :red, :none) if any(m -> m.tier === t, ms)]
     notes = ["Each disk is one $unit. Its color is the outage tier if that $unit is lost."]
     any(m -> !(m.beam in (:none, m.tier)), ms) &&
-        push!(notes, "An inner dot's color is the outage tier if only one beam of the quad is lost.")
+        push!(notes, "An inner dot's color shows the outage tier when one beam in the quad is lost.")
     push!(notes, "Disks with a thick outline are in the hypothetical outage.")
     badges = unique((m.badge, m.role) for m in ms if !isempty(m.badge))
-    isempty(badges) || push!(notes, "Each badge is an abbreviation for the part where most of the light is absorbed: " *
+    isempty(badges) || push!(notes, "Each badge abbreviates the part absorbing the most light: " *
                                     _word_list([string(b, " for ", part(r)) for (b, r) in badges]) * ".")
     return (; marks = [(; name = String(m.name), x = m.x, y = m.y, upper = m.hemisphere === :upper,
                         tier = String(m.tier), beam = String(m.beam), picked = m.picked,

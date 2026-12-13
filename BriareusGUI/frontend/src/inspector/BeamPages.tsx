@@ -40,8 +40,8 @@ export function TargetPage() {
       {parts === 0 && <Note text="The target is empty. Insert a part below, or start from a ready-made target." />}
       <Section id="target.mesh" title="Mesh" help="target.mesh">
         <ChoiceRow label="Preset" options={RESOLUTIONS} value={resolution} onPick={(value) => call("br_set_resolution", value)} />
-        <TextRow label="Element size" value={h} unit="mm (walls, caps, parts)" tip="The largest element side, unless a part sets another" onCommit={(text) => call("br_edit_mesh", "h", text)} />
-        <TextRow label="Capsule element size" value={capsuleH} unit="mm" tip="The element size on capsule spheres, which sets the accuracy of P4" onCommit={(text) => call("br_edit_mesh", "capsule_h", text)} />
+        <TextRow label="Element size" value={h} unit="mm (walls, caps, parts)" tip="Maximum element side length unless overridden per part" onCommit={(text) => call("br_edit_mesh", "h", text)} />
+        <TextRow label="Capsule element size" value={capsuleH} unit="mm" tip="Element size on capsule spheres (sets P4 accuracy)" onCommit={(text) => call("br_edit_mesh", "capsule_h", text)} />
       </Section>
       <Section id="target.insert" title="Insert" help="target.insert">
         <Buttons>
@@ -132,9 +132,9 @@ export function BeamsPage() {
         </Buttons>
       </Section>
       <Section id="beams.display" title="Display" help="beams.display">
-        <ChoiceRow label="Draw beams as" tip="Draw the beams as rays or volumes, or hide them; calculations are unaffected" options={BEAM_STYLES} value={style} onPick={(value) => call("br_beam_style", value)} />
+        <ChoiceRow label="Draw beams as" tip="Draw beams as rays or volumes, or hide them (calculations are unaffected)" options={BEAM_STYLES} value={style} onPick={(value) => call("br_beam_style", value)} />
         <ChoiceRow label="Color beams by" tip="Cone, status in the latest check, or outage tier" options={BEAM_COLORS} value={color} onPick={(value) => call("br_beam_color", value)} />
-        <TextRow label="Drawn length" value={length} unit="mm before the aim" tip="Leave empty for an automatic length" onCommit={(text) => call("br_beam_length", text)} />
+        <TextRow label="Drawn length" value={length} unit="mm before aim point" tip="Leave blank for automatic length" onCommit={(text) => call("br_beam_length", text)} />
       </Section>
       <Section id="beams.outages" title="Outages">
         <Buttons>
@@ -176,8 +176,8 @@ function LightMatrix({ matrix, live, mixedOn, selection, call }: { matrix: strin
               : "The beams are on"
             : `${name} light in the drive`
           : harmonic === 2
-            ? "Draw the beams (drawing only)"
-            : `Draw the ${name} footprint`;
+            ? "Draw 3ω beams"
+            : `Draw ${name} footprint`;
     return (
       <input
         key={at}
@@ -286,16 +286,16 @@ export function BeamPage() {
         <LightMatrix matrix={matrix} live={live} mixedOn={on === 2} selection={selection} call={call} />
       </Section>
       <Section id="beam.pointing" title="Pointing" help="beams.pointing">
-        <TextRow label="Aim z" value={z} unit={mirrored ? "mm, mirrored below TCC" : "mm"} {...mixed(0, mirrored ? "The aim along the hohlraum axis, mirrored for the lower beams" : "The aim along the hohlraum axis")} onCommit={edit("z")} />
-        <TextRow label="Aim r" value={r} unit="mm toward the port azimuth" {...mixed(1, "The radial aim offset in the port azimuth (on NIF, the quad's azimuth)")} onCommit={edit("r")} />
-        <TextRow label="Tangential offset" value={phi} unit="mm, counterclockwise" {...mixed(2, "The aim offset across that azimuth")} onCommit={edit("phi")} />
-        <TextRow label="Defocus" value={defocus} unit="mm, + beyond the aim" {...mixed(3, "The distance from the aim point to best focus; positive values place focus beyond the aim")} onCommit={edit("defocus")} />
-        <TextRow label="Power" value={power} unit={perQuad ? "TW per quad" : "TW per beam"} {...mixed(4, perQuad ? "The 3ω power of each selected quad, shared by its beams" : "The 3ω power of each selected beam")} onCommit={edit("power")} />
+        <TextRow label="Aim z" value={z} unit={mirrored ? "mm, mirrored below TCC" : "mm"} {...mixed(0, mirrored ? "Aim along the hohlraum axis (mirrored for lower beams)" : "Aim along the hohlraum axis")} onCommit={edit("z")} />
+        <TextRow label="Aim r" value={r} unit="mm toward port azimuth" {...mixed(1, "Radial aim offset toward the port azimuth (quad azimuth on NIF)")} onCommit={edit("r")} />
+        <TextRow label="Tangential offset" value={phi} unit="mm, counterclockwise" {...mixed(2, "Aim offset perpendicular to the port azimuth")} onCommit={edit("phi")} />
+        <TextRow label="Defocus" value={defocus} unit="mm (+ beyond aim point)" {...mixed(3, "Distance from aim point to best focus (positive places focus beyond the aim point)")} onCommit={edit("defocus")} />
+        <TextRow label="Power" value={power} unit={perQuad ? "TW per quad" : "TW per beam"} {...mixed(4, perQuad ? "3ω power per quad, shared across its beams" : "3ω power per beam")} onCommit={edit("power")} />
       </Section>
       <Section id="beam.aim" title="Aim point" help="beams.aim">
         <ChoiceRow
           label="Aim frame"
-          tip="The frame of the aim point; the beams move with this frame"
+          tip="Coordinate frame for the aim point (beams move with this frame)"
           options={indexOptions(aimChoices)}
           value={String(aimFrame)}
           placeholder={MIXED}
@@ -305,7 +305,7 @@ export function BeamPage() {
         <TextRow label="y" value={aimY} unit="mm" {...mixed(6, aimTip)} onCommit={edit("aim_y")} />
         <TextRow label="z" value={aimZ} unit="mm" {...mixed(7, aimTip)} onCommit={edit("aim_z")} />
         <Buttons>
-          <Button text="Aim at the frame's center" disabled={aimFrame < 0} tip="Point the beams at the frame's origin" onClick={() => call("br_aim_at_frame")} />
+          <Button text="Aim at frame center" disabled={aimFrame < 0} tip="Point selected beams at the aim frame origin" onClick={() => call("br_aim_at_frame")} />
         </Buttons>
         <ErrorText text={error} />
       </Section>

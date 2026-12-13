@@ -186,7 +186,7 @@ export function PortMapPlot({ actions, report, empty }: PlotBodyProps) {
     actions.current = {
       svg: () => (svg.current === null ? null : svgOfElement(svg.current)),
       exported: () => (marks === null ? null : { name: "roe_ports" }),
-      viewItems: () => [{ text: "Clear the hypothetical outage", enabled: outage !== "", run: () => void session.client.call("br_roe_clear") }],
+      viewItems: () => [{ text: "Clear hypothetical outage", enabled: outage !== "", run: () => void session.client.call("br_roe_clear") }],
     };
   });
   const layout = marks !== null ? portLayout(marks, size.width, size.height) : null;
@@ -244,9 +244,9 @@ export function PortMapPlot({ actions, report, empty }: PlotBodyProps) {
           ))}
         </div>
       )}
-      {marks !== null && <div className="plot-note">{hover !== "" ? hover : outage !== "" ? outage : "Click a port to add it to the hypothetical outage, and click it again to remove it."}</div>}
+      {marks !== null && <div className="plot-note">{hover !== "" ? hover : outage !== "" ? outage : "Click a port to toggle it in the hypothetical outage."}</div>}
       {marks !== null && scores.length > 0 && (
-        <div className="outage-scores" title="Scores of the selected units for each criterion; the criterion in bold sets the outage tier">
+        <div className="outage-scores" title="Criterion scores for selected units (bold criterion sets the outage tier)">
           <table className="result-table">
             <thead>
               <tr>

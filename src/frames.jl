@@ -431,7 +431,7 @@ function _resolve_frames(defs, base::AbstractDict)
         haskey(pending, name) || throw(ArgumentError("no frame named $name"))
         if name in path
             loop = path[findfirst(==(name), path):end]
-            throw(ArgumentError("frames placed in each other in a loop: " *
+            throw(ArgumentError("frame placement loop: " *
                                 join(string.([loop; name]), " → ")))
         end
         push!(path, name)

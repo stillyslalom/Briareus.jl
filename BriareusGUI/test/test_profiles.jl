@@ -48,7 +48,7 @@
     @test edit_hohlraum_break!(ts2, 1, 2, :z, "-3.0")
     @test ts2.parts[][1].sections[2:3] == [(-3.0, 2.875), (0.0, 3.1)]
     @test !edit_hohlraum_break!(ts2, 1, 1, :z, "-4.0") && occursin("length", ts2.error[])
-    @test !edit_hohlraum_break!(ts2, 1, 2, :z, "0.5") && occursin("go up", ts2.error[])
+    @test !edit_hohlraum_break!(ts2, 1, 2, :z, "0.5") && occursin("increasing z", ts2.error[])
     @test !edit_hohlraum_break!(ts2, 1, 2, :r, "-1")
     @test add_hohlraum_break!(ts2, 1)
     q = ts2.parts[][1]

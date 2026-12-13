@@ -1120,12 +1120,12 @@ so a row that uses them does not take the constant power (with a warning).
 function write_visrad_workspace(path::AbstractString, template::AbstractString,
                                 beams::AbstractVector{<:Beam}; angle_tol = 0.05, overwrite::Bool = false)
     _vrw_is_json(template) &&
-        throw(ArgumentError("template $template is a JSON workspace; the writer patches VisRad's text format (save the template from VisRad before computing it, or as text)"))
+        throw(ArgumentError("template $template is a JSON workspace; export requires VisRad's text workspace format (save the template from VisRad as text before computing it)"))
     if isfile(path) && !overwrite
-        why = _vrw_is_json(path) ? "a JSON workspace (VisRad saves computed workspaces so)" :
-              _vrw_has_results(path) ? "a workspace with VisRad's computed results" : nothing
+        why = _vrw_is_json(path) ? "a JSON workspace (VisRad's computed workspace format)" :
+              _vrw_has_results(path) ? "a workspace with VisRad computed results" : nothing
         why === nothing ||
-            throw(ArgumentError("$path is $why, which exists nowhere else; write elsewhere, or pass overwrite = true"))
+            throw(ArgumentError("$path is $why and would be overwritten; choose a different path or enable overwrite"))
     end
     ws = read_visrad_workspace(template)
     frames = Dict(o.name => (o.rotation, o.position) for o in ws.objects)
@@ -1141,15 +1141,15 @@ function write_visrad_workspace(path::AbstractString, template::AbstractString,
         b, r = byname[name], rows[name]
         θ, φ = port_angles(b)
         (abs(θ - r.theta) <= angle_tol && abs(mod(φ - r.phi + 180, 360) - 180) <= angle_tol) ||
-            throw(ArgumentError("beam $name: port (θ $θ, φ $φ) differs from the workspace's ($(r.theta), $(r.phi))"))
+            throw(ArgumentError("beam $name port (θ $θ, φ $φ) differs from workspace port ($(r.theta), $(r.phi))"))
         (r.mode_blue != 0 || r.energy_norm != 0) &&
-            @warn "beam $name: VisRad uses a power table or energy normalization for it; its constant power is written but not used"
+            @warn "beam $name uses a VisRad power table or energy normalization; the written constant power will be ignored"
         R, t = _vrw_frame_of(r.ref, n -> get(frames, n, nothing))
         p = transpose(R) * (Vec3(_vr_v.(b.aim)) - t) / 10
         P = _vr_v(b.power)
         mult = _vrw_blue_fraction(r) * (r.use_mult_blue != 0 ? r.mult_blue : 1.0) *
                (r.random_used ? r.random_mult : 1.0)
-        mult > 0 || throw(ArgumentError("beam $name: the workspace's power multiplier (or blue fraction) is zero"))
+        mult > 0 || throw(ArgumentError("beam $name has a zero power multiplier or blue fraction in the workspace"))
         new = Dict(:method => 2, :geometry => 0, :p1 => p[1], :p2 => p[2], :p3 => p[3],
                    :focus => _vr_v(b.defocus) / 10, :on_blue => P > 0 ? 1 : 0,
                    :power_blue => P > 0 ? P / mult : r.power_blue)

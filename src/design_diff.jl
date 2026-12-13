@@ -290,27 +290,27 @@ function design_diff_html(d::DesignDiff; title::AbstractString = "Design diff", 
     keep(v, f) = unchanged ? v : filter(f, v)
     n(v, f) = count(f, v)
     println(io, "<h2>Summary</h2>")
-    _html_table(io, ("", "differ", "of"),
-                [("parts", n(d.parts, x -> x.status !== :same), length(d.parts)),
-                 ("beams", n(d.beams, x -> x.status !== :same), length(d.beams)),
+    _html_table(io, ("Section", "Changed", "Total"),
+                [("Parts", n(d.parts, x -> x.status !== :same), length(d.parts)),
+                 ("Beams", n(d.beams, x -> x.status !== :same), length(d.beams)),
                  ("TaLIS rows", n(d.talis, x -> x.change !== :same), length(d.talis)),
                  ("TaLIS rows newly failing", n(d.talis, x -> x.change === :newly_failing), length(d.talis)),
                  ("TaLIS rows fixed", n(d.talis, x -> x.change === :fixed), length(d.talis))]; sortable = false)
     ps = keep(d.parts, x -> x.status !== :same || x.material)
     println(io, "<h2>Parts</h2>")
     if isempty(ps)
-        println(io, "<p>No part differs.</p>")
+        println(io, "<p>No parts differ.</p>")
     else
-        _html_table(io, ("part", "change", "shift (mm)", "distance (mm)", "largest vertex displacement (mm)", "material"),
+        _html_table(io, ("Part", "Change", "Shift (mm)", "Distance (mm)", "Largest vertex displacement (mm)", "Material"),
                     [(string(x.part), string(x.status), _packet_vec(x.shift), _html_num(x.distance, _packet_mm(x.distance)),
                       _html_num(x.displacement, _packet_mm(x.displacement)), x.material ? "changed" : "") for x in ps]; id = "parts")
     end
     bs = keep(d.beams, x -> x.status !== :same)
     println(io, "<h2>Beams</h2>")
     if isempty(bs)
-        println(io, "<p>No beam differs.</p>")
+        println(io, "<p>No beams differ.</p>")
     else
-        _html_table(io, ("beam", "change", "aim shift (mm)", "distance (mm)", "power (TW)", "defocus (mm)"),
+        _html_table(io, ("Beam", "Change", "Aim shift (mm)", "Distance (mm)", "Power (TW)", "Defocus (mm)"),
                     [(x.beam, x.status === :changed ? join(x.changes, ", ") : string(x.status), _packet_vec(x.aim_shift),
                       _html_num(x.distance, _packet_mm(x.distance)),
                       @sprintf("%.4g to %.4g", x.power...), @sprintf("%.3f to %.3f", x.defocus...)) for x in bs]; id = "beams")
@@ -319,10 +319,10 @@ function design_diff_html(d::DesignDiff; title::AbstractString = "Design diff", 
         ts = sort(keep(d.talis, x -> x.change !== :same); by = x -> (_DIFF_CHANGE_RANK[x.change], x.delta))
         println(io, "<h2>TaLIS margins</h2>")
         if isempty(ts)
-            println(io, "<p>No row changed.</p>")
+            println(io, "<p>No rows changed.</p>")
         else
-            _html_table(io, ("change", "rule", "beam", "component", d.names[1], d.names[2], "margin " * d.names[1],
-                             "margin " * d.names[2], "delta", "unit"),
+            _html_table(io, ("Change", "Rule", "Beam", "Component", d.names[1], d.names[2], "Margin " * d.names[1],
+                             "Margin " * d.names[2], "Delta", "Unit"),
                         [(_html_chip(get(_DIFF_CHANGE_CLASS, x.change, "none"), replace(string(x.change), "_" => " ");
                                      rank = _DIFF_CHANGE_RANK[x.change]),
                           string(x.rule), x.beam, string(x.component), string(x.status[1]), string(x.status[2]),
@@ -333,11 +333,11 @@ function design_diff_html(d::DesignDiff; title::AbstractString = "Design diff", 
     if !isempty(d.physics)
         println(io, "<h2>Physics</h2>")
         g(x) = isfinite(x) ? @sprintf("%.5g", x) : string(x)
-        _html_table(io, ("role", "quantity", d.names[1], d.names[2], "delta", "unit"),
+        _html_table(io, ("Role", "Quantity", d.names[1], d.names[2], "Delta", "Unit"),
                     [(x.role, x.quantity, _html_num(x.a, g(x.a)), _html_num(x.b, g(x.b)), _html_num(x.delta, g(x.delta)), x.unit)
                      for x in d.physics]; id = "physics")
     end
-    return _html_document(title, String(take!(io)); lead = string(d.names[1], " against ", d.names[2]), generated)
+    return _html_document(title, String(take!(io)); lead = string(d.names[1], " vs. ", d.names[2]), generated)
 end
 
 function _diff_data(d::DesignDiff)

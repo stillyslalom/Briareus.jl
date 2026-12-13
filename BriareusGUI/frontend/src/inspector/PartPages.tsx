@@ -92,19 +92,19 @@ function MoveAlong({ what, call, triadHelp }: { what: string; call: Call; triadH
           <Choice options={indexOptions(frames)} value={String(frame)} tip="The frame that defines the move axis" onPick={(_, index) => call("br_move_frame", index)} />
         </span>
       </Row>
-      <Row label="by" tip="The step of each click, and of the placement triad's snapped moves">
+      <Row label="by" tip="Step size for nudge buttons and snapped triad moves">
         <span className="inline">
           <EditBox className="short" value={step} onCommit={(text) => call("br_move_step", text)} />
           <span className="row-unit">mm</span>
-          <button type="button" className="square" title={`Move ${what} back along the axis (one edit)`} onClick={() => call("br_nudge_part", -1)}>
+          <button type="button" className="square" title={`Move ${what} back along the axis`} onClick={() => call("br_nudge_part", -1)}>
             −
           </button>
-          <button type="button" className="square" title={`Move ${what} forward along the axis (one edit)`} onClick={() => call("br_nudge_part", 1)}>
+          <button type="button" className="square" title={`Move ${what} forward along the axis`} onClick={() => call("br_nudge_part", 1)}>
             +
           </button>
         </span>
       </Row>
-      <ChoiceRow label="Triad axes" help="part.triad" tip="The axes for the placement triad's moves and rotations" options={indexOptions(triadAxesLabels)} value={String(triadAxes)} onPick={(_, index) => call("br_triad_axes", index)} />
+      <ChoiceRow label="Triad axes" help="part.triad" tip="Coordinate axes for triad translations and rotations" options={indexOptions(triadAxesLabels)} value={String(triadAxes)} onPick={(_, index) => call("br_triad_axes", index)} />
     </>
   );
 }
@@ -346,9 +346,9 @@ export function PartPage() {
           <FieldRows fields={fields} section="material" call={call} />
           {surface && <CheckRow label="Two-sided" tip="Both sides radiate and absorb" checked={twoSided} mixed={mixed("partTwoSided")} disabled={aperture && !mixed("partAperture")} onToggle={(on) => call("br_part_flag", "two_sided", on)} />}
           {surface && (
-            <CheckRow label="Flip radiating side" tip="A one-sided part then radiates and absorbs on its inside or back, not its outside or front" checked={inward} mixed={mixed("partInward")} onToggle={(on) => call("br_part_flag", "inward", on)} />
+            <CheckRow label="Flip radiating side" tip="Reverse the radiating and absorbing face of a one-sided part" checked={inward} mixed={mixed("partInward")} onToggle={(on) => call("br_part_flag", "inward", on)} />
           )}
-          {surface && <CheckRow label="Aperture" tip="Rays pass through an aperture, and its flux is the escaping flux" checked={aperture} mixed={mixed("partAperture")} onToggle={(on) => call("br_part_flag", "aperture", on)} />}
+          {surface && <CheckRow label="Aperture" tip="Transparent aperture: rays pass through, and flux is escaping flux" checked={aperture} mixed={mixed("partAperture")} onToggle={(on) => call("br_part_flag", "aperture", on)} />}
         </Section>
       )}
       <Section id="part.role" title="Role and inclusion" help="part.include">
@@ -356,7 +356,7 @@ export function PartPage() {
           <ChoiceRow
             label="Role"
             help="part.role"
-            tip={one ? "How the analyses treat the part; only one part at a time can be Observed" : "How the analyses treat the parts; select one part to make it Observed"}
+            tip={one ? "Analysis role for this part (only one part can be Observed)" : "Analysis role for these parts (select a single part to set Observed)"}
             options={indexOptions(roles, roleAllowed)}
             value={pick(role, mixed("partRole"))}
             placeholder={MIXED}
@@ -364,11 +364,11 @@ export function PartPage() {
           />
         )}
         {one && role === 2 && foils.length > 1 && (
-          <CheckRow label="Active foil" tip="The drive and optimization results refer to this foil" checked={foils[activeFoil] === name} onToggle={(on) => on && call("br_active_foil", foils.indexOf(name))} />
+          <CheckRow label="Active foil" tip="Use this foil for drive and optimization statistics" checked={foils[activeFoil] === name} onToggle={(on) => on && call("br_active_foil", foils.indexOf(name))} />
         )}
-        {surface && <CheckRow label="Translucent film" tip="A capsule tent or LEH window; the drive cavity excludes it" checked={film} mixed={mixed("partFilm")} onToggle={(on) => call("br_part_film", on)} />}
-        <CheckRow label="Include in laser and x-ray drive" tip="The laser deposition and the x-ray drive use the part" checked={inDrive} mixed={mixed("partInDrive")} onToggle={(on) => call("br_part_include", "drive", on)} />
-        <CheckRow label="Include in clearance and TaLIS checks" tip={aperture && !mixed("partAperture") ? "The checks use surfaces only, not apertures" : "The beam clearance check and the TaLIS rules use the part"} checked={inChecks} mixed={mixed("partInChecks")} disabled={aperture && !mixed("partAperture")} onToggle={(on) => call("br_part_include", "checks", on)} />
+        {surface && <CheckRow label="Translucent film" tip="Exclude a capsule tent or LEH window from the drive cavity" checked={film} mixed={mixed("partFilm")} onToggle={(on) => call("br_part_film", on)} />}
+        <CheckRow label="Include in laser and x-ray drive" tip="Include this part in laser deposition and x-ray drive" checked={inDrive} mixed={mixed("partInDrive")} onToggle={(on) => call("br_part_include", "drive", on)} />
+        <CheckRow label="Include in clearance and TaLIS checks" tip={aperture && !mixed("partAperture") ? "Checks apply to surfaces only, not apertures" : "Include this part in beam clearance and TaLIS checks"} checked={inChecks} mixed={mixed("partInChecks")} disabled={aperture && !mixed("partAperture")} onToggle={(on) => call("br_part_include", "checks", on)} />
         {includeError !== "" && (
           <p className="note error-text" role="alert">
             {includeError}
@@ -394,7 +394,7 @@ export function PartPage() {
       )}
       <ErrorText text={error} />
       <Buttons>
-        <Button text={count > 1 ? `Remove ${count} selected` : "Remove part"} tip="Undo restores it" onClick={() => call("br_remove_selected")} />
+        <Button text={count > 1 ? `Remove ${count} selected` : "Remove part"} tip={count > 1 ? "Undo restores the removed items" : "Undo restores the removed part"} onClick={() => call("br_remove_selected")} />
         <Info topic="target.remove" />
       </Buttons>
     </>
@@ -535,18 +535,18 @@ export function WindowPage() {
       <Note text={info} help="part.windows" />
       {row !== undefined && (
         <Section id="window.shape" title="Position and shape">
-          <TextRow label="Azimuth φ" value={row.phi} unit="° from +x" tip="The azimuth of the window's center, from the part's +x" onCommit={edit("phi")} />
-          <TextRow label="Center z" value={row.z} unit="mm" tip="The height of the window's center along the axis" onCommit={edit("z")} />
-          <CheckRow label="Round" tip="A disk on the unrolled wall, or a rectangle when unchecked" checked={row.round} onToggle={(on) => call("br_window_round", number, on)} />
-          <TextRow label={row.round ? "Diameter" : "Width"} value={row.width} unit={row.round ? "mm" : "mm of arc"} tip={row.round ? "The diameter on the wall" : "The width along the circumference"} onCommit={edit("width")} />
-          {!row.round && <TextRow label="Height" value={row.height} unit="mm along z" tip="The height along the hohlraum axis" onCommit={edit("height")} />}
+          <TextRow label="Azimuth φ" value={row.phi} unit="° from +x" tip="Azimuth of the window center from the part's +x axis" onCommit={edit("phi")} />
+          <TextRow label="Center z" value={row.z} unit="mm" tip="Height of the window center along the axis" onCommit={edit("z")} />
+          <CheckRow label="Round" tip="Disk on the unrolled wall (rectangle when unchecked)" checked={row.round} onToggle={(on) => call("br_window_round", number, on)} />
+          <TextRow label={row.round ? "Diameter" : "Width"} value={row.width} unit={row.round ? "mm" : "mm of arc"} tip={row.round ? "Window diameter on the wall" : "Window width along the circumference"} onCommit={edit("width")} />
+          {!row.round && <TextRow label="Height" value={row.height} unit="mm along z" tip="Window height along the hohlraum axis" onCommit={edit("height")} />}
         </Section>
       )}
       {row !== undefined && (
         <Section id="window.material" title="Material">
-          <CheckRow label="Open" tip="An open window is a hole for laser light and x-rays; a closed window is a wall patch"checked={row.open} onToggle={(on) => call("br_window_open", number, on)} />
-          <TextRow label="Albedo" value={row.albedo} unit="fraction re-emitted" disabled={row.open} tip="The fraction of the incident x-ray flux that is re-emitted" onCommit={edit("albedo")} />
-          <TextRow label="Conversion" value={row.conversion} unit="laser to x-ray" disabled={row.open} tip="The fraction of the absorbed laser power that is converted to x-rays" onCommit={edit("conversion")} />
+          <CheckRow label="Open" tip="Open windows transmit laser light and x-rays; closed windows act as wall patches" checked={row.open} onToggle={(on) => call("br_window_open", number, on)} />
+          <TextRow label="Albedo" value={row.albedo} unit="fraction re-emitted" disabled={row.open} tip="Re-emitted fraction of incident x-ray flux" onCommit={edit("albedo")} />
+          <TextRow label="Conversion" value={row.conversion} unit="laser to x-ray" disabled={row.open} tip="Fraction of absorbed laser power converted to x-rays" onCommit={edit("conversion")} />
         </Section>
       )}
       <Section id="part.display" title="Display">
