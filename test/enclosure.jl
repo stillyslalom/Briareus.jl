@@ -316,6 +316,27 @@ end
     @test row(off, :foil).role === :none && row(off, :foil).aims == 0 && row(off, :capsule).role === :observed
 end
 
+@testset "suggested roles: halfraums open toward one package" begin
+    au = gold()
+    # Each halfraum is a cylinder of radius 1.5 mm and length 2 mm, open toward the package
+    # and closed at the other end by a face with an entrance hole of radius 0.75 mm. From
+    # its center, the open end subtends 1 − cos(atan 1.5) of the sphere's two hemispheres
+    # and the entrance hole 1 − cos(atan 0.75), so the halfraum alone encloses
+    # (cos(atan 1.5) + cos(atan 0.75))/2 ≈ 0.68 of the rays, under `enclosed`. The package
+    # is one solid disk 0.1 mm from both open ends, and it closes each cavity.
+    half(s) = merge_meshes(cylinder_mesh(1.5, min(0.1s, 2.1s), max(0.1s, 2.1s); nz = 6, nphi = 32, inward = true),
+                           annulus_mesh(0.75, 1.5, 2.1s; nr = 2, nphi = 32, up = s < 0))
+    pkg = merge_meshes(cylinder_mesh(1.6, -0.05, 0.05; nz = 1, nphi = 32, inward = false),
+                       disk_mesh(1.6, 0.05; nr = 2, nphi = 32, up = true), disk_mesh(1.6, -0.05; nr = 2, nphi = 32, up = false))
+    t = Target([Component(:upper, half(1), au), Component(:lower, half(-1), au), Component(:package, pkg, au)])
+    r = cad_roles(t)
+    row(p) = r.parts[findfirst(x -> x.part === p, r.parts)]
+    @test all(p -> abs(row(p).enclosed - (cosd(atand(1.5)) + cosd(atand(0.75))) / 2) < 0.03, (:upper, :lower))
+    # Target chamber center lies in the package, and each halfraum's center gives its cavity.
+    @test sort([c.walls for c in r.cavities]) == [[:lower, :package], [:package, :upper]]
+    @test all(p -> row(p).role === :wall, (:upper, :lower, :package)) && row(:upper).cavity != row(:lower).cavity
+end
+
 @testset "suggested roles: wall patches, entrance-hole washers, and films" begin
     au = gold()
     # A hohlraum in two halves, each a cylinder with an end face, and a 0.2 mm band flush

@@ -41,6 +41,11 @@ using Briareus: RadiationSolution
     @test h.cavity_Tr[:all] == h.wall_Tr
     # Without `cavities` the history is unchanged.
     @test isempty(h0.cavity_Tr) && all(k -> k === :cavity_Tr || isequal(h0[k], h[k]), keys(h))
+    # Walls given as element indices, as for the faces of a CAD solid inside its cavity,
+    # give the same temperatures as the named walls.
+    hi = run(; wall = [own(:a); own(:b)], cavities = [:a => own(:a), :b => own(:b)])
+    @test hi.cavity_Tr[:a] == h.cavity_Tr[:a] && hi.cavity_Tr[:b] == h.cavity_Tr[:b] && hi.wall_Tr == h.wall_Tr
+    @test_throws ArgumentError run(; cavities = [:a => [0]])
     # `wall_temperature` on one solution
     sol = solve(m, deposit(op, q))
     @test wall_temperature(sol, walls(:b)...) ≈ Tr(sol.H, own(:b)) rtol = 1e-12

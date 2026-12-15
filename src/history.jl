@@ -30,14 +30,15 @@ with time- and temperature-dependent albedos, and the following records are kept
   which is the state that the retune of a flat face holds ([`FaceFlux`](@ref));
   otherwise `nothing`
 - `wall_Tr`, `wall_albedo` — area-weighted mean incident-flux temperature and albedo
-  of the `wall` components
+  of the `wall` components. `wall` can also be a vector of element indices.
 - `cavity_Tr` — per cavity of `cavities` (pairs `name => wall names`, e.g.
   `[:upper => (:upper_wall, :upper_cap_top), :lower => (:lower_wall, :lower_cap_bottom)]`
   for two halfraums), the temperature of the area-weighted mean incident flux on the
   wall components of that cavity ([`wall_temperature`](@ref) of the solution of each
   step), keyed by cavity name; empty without `cavities` (the default). The walls of a
   cavity are named one by one, since grouping by part would also include the entrance
-  holes of a hohlraum.
+  holes of a hohlraum. A cavity can also be a pair `name => element indices`, for a CAD
+  solid whose outer faces lie outside the cavity (the elements that `enclosure` keeps).
 - `escaped` — power (TW) through each aperture, and `transmitted` through each
   thin-foil (`BurnthroughAlbedo`) and closing-gap (`GapClosure`) component, as in
   `energy_balance` (by default the fraction `s T` of the flux on each burned-through
@@ -361,8 +362,8 @@ Base.@nospecializeinfer function _init_history_state(
     min_step > 0 || throw(ArgumentError("min_step must be positive"))
     issorted(times) || throw(ArgumentError("times must be sorted"))
     obs = elements(t, (observe isa Symbol ? (observe,) : observe)...)
-    we = elements(t, wall...)
-    # the wall elements of each cavity (`cavities` maps names to wall names)
+    we = _wall_elements(t, wall)
+    # the wall elements of each cavity (`cavities` maps names to wall names or elements)
     cavity_elems = _cavity_elements(t, cavities)
     weights = _TargetCache(tg -> ylm_weights(tg, obs; lmax))
     N = nelements(t)

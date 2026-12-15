@@ -404,11 +404,17 @@ end
                                (1 => (:on_red => 1, :on_green => 1, :use_mult_red => 1, :mult_red => 2.0),
                                 2 => (:rg_model => 1, :on_red => 1, :power_red => 0.3, :power_green => 0.2),
                                 3 => (:rg_model => 3, :on_green => 1, :on_blue => 0))))
-    wu = @test_logs (:warn, r"without 3ω power") match_mode = :any read_visrad_workspace(pu) |> visrad_unconverted
+    wu = read_visrad_workspace(pu) |> visrad_unconverted
     wsu = read_visrad_workspace(pu)
     @test [b.power for b in wsu.beams] ≈ [0.9, 1.0, 0.0]
     @test wu.power.omega1 ≈ [2 * 0.05, 0.3, 0.0] && wu.power.omega2 ≈ [0.05, 0.0, 0.05 * wsu.rows[3].power_blue]
-    @test wu.ratio.omega1 ≈ [0.1 / 0.9, 0.3, 0.0] && wu.ratio.omega2 ≈ [0.05 / 0.9, 0.0, 0.0]
+    # B121 fires no 3ω light, and its green fraction of the blue power (model 3) is its ratio.
+    @test wu.ratio.omega1 ≈ [0.1 / 0.9, 0.3, 0.0] && wu.ratio.omega2 ≈ [0.05 / 0.9, 0.0, 0.05]
+    @test wu.on.omega1 == [true, true, false] && wu.on.omega2 == [true, false, true]
+    # Under the absolute model, a beam without 3ω power has no ratio for its green power.
+    pz = vrfile("dark.vrw", lit(synthetic_workspace(), (3 => (:rg_model => 1, :on_green => 1, :on_blue => 0, :power_green => 0.2),)))
+    wz = @test_logs (:warn, r"without 3ω power") match_mode = :any read_visrad_workspace(pz) |> visrad_unconverted
+    @test wz.power.omega2[3] ≈ 0.2 && wz.ratio.omega2[3] == 0 && wz.on.omega2[3]
     # a quad of a template collects its beams
     wq = visrad_unconverted(read_visrad_workspace(pu; template = nif_quads()))
     iq = findfirst(b -> b.name == "Q11T", nif_quads())

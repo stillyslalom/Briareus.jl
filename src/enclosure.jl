@@ -905,8 +905,14 @@ from within its material.
   its front, ignoring capsules and apertures. The points tried are `points` (target
   chamber center by default) and the center of the bounding box of each part that
   encloses that center from the front, such as each halfraum of a pair. Points whose
-  cavities have the same walls give one cavity. The walls of a cavity, suggested
-  `:wall`, are the parts that at least 5% of its rays reach before any other part.
+  cavities have the same walls give one cavity. The last points are the centers of the
+  other parts that half of the rays from their center reach from the front, such as a
+  halfraum with an entrance hole at one end and an opening toward the package at the
+  other. Such a point gives a cavity only when its part bounds no cavity found before,
+  and when the walls of each earlier cavity that shares a wall with it hide the point. A
+  pocket in a hohlraum wall, visible from the wall opposite its opening, is therefore part
+  of the hohlraum's cavity. The walls of a cavity, suggested `:wall`, are the parts that at least 5%
+  of its rays reach before any other part.
 - A part that is visible from the cavity center, and whose visible face continues the
   cavity walls within `opening` (mm), is a patch, such as a window or a plug set into the
   wall, suggested `:wall`. A part that touches the walls and whose visible face borders
@@ -991,6 +997,21 @@ function cad_roles(t::Target; points = [(0.0, 0.0, 0.0)], rays::Integer = 512, e
     capsules = Set(r.part for r in rows if r.kind === :capsule)
     cavities = NamedTuple{(:center, :enclosed, :walls),Tuple{Vec3,Float64,Vector{Symbol}}}[]
     tries = vcat([Vec3(x...) for x in points], [r.center for r in rows if r.kind === :wall])
+    # A halfraum with an entrance hole at one end and open toward the package at the other
+    # can enclose less than `enclosed` of its center by itself. The search therefore also
+    # tries the center of each part that half of the rays reach from the front, after the
+    # other points. Such a point gives a cavity only when its part bounds no cavity found
+    # before, so the center of one half of a hohlraum does not repeat the hohlraum's
+    # cavity. The point must also be hidden from the walls of each earlier cavity that
+    # shares a wall with it (from the points where that cavity's rays intersect them), so
+    # a pocket in a hohlraum wall is not a separate cavity.
+    loose = [r for r in rows if r.kind === :hardware && r.enclosed >= 0.5 && r.front >= 0.5]
+    function visible(a, b)
+        L = norm(b - a)
+        L > 0 || return true
+        k, s = first_hit(a, (b - a) / L, tri -> !(partof[tri] in capsules))
+        return k == 0 || s >= L
+    end
     # Return the closed shell around `o`, ignoring the parts in `seen`, when the shell is
     # at nearly one distance in every direction. Return `nothing` when no such shell exists.
     function shell_at(o, seen)
@@ -1054,18 +1075,27 @@ function cad_roles(t::Target; points = [(0.0, 0.0, 0.0)], rays::Integer = 512, e
     end
     # The cavity search ignores holders as it ignores capsules.
     union!(capsules, holders)
-    for o in tries
+    hits = Vector{Vec3}[]                            # the wall points of each cavity's rays
+    for (i, o) in enumerate(vcat(tries, [r.center for r in loose]))
+        i > length(tries) && any(c -> loose[i-length(tries)].part in c.walls, cavities) && continue
         counts = Dict{Symbol,Int}()
         nfront = 0
+        pts = Vec3[]
         for d in dirs
-            k, _ = first_hit(o, d, tri -> !(partof[tri] in capsules))
+            k, s = first_hit(o, d, tri -> !(partof[tri] in capsules))
             (k == 0 || !facing(d, k)) && continue
             nfront += 1
             counts[partof[k]] = get(counts, partof[k], 0) + 1
+            push!(pts, o + (1 - 1e-6) * s * d)
         end
         nfront >= enclosed * rays || continue
         walls = sort!([p for (p, n) in counts if n >= 0.05 * rays])
-        any(c -> c.walls == walls, cavities) || push!(cavities, (; center = o, enclosed = nfront / rays, walls))
+        any(c -> c.walls == walls, cavities) && continue
+        i > length(tries) && any(eachindex(cavities)) do j
+            !isdisjoint(cavities[j].walls, walls) && any(p -> visible(p, o), hits[j])
+        end && continue
+        push!(cavities, (; center = o, enclosed = nfront / rays, walls))
+        push!(hits, pts)
     end
     # The patches and entrance-hole edges of each cavity, among the parts that neither
     # bound a cavity nor are capsules, holders, or foils with aim points on them.

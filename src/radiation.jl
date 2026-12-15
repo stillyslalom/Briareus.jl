@@ -1276,15 +1276,25 @@ function _wall_temperature(sol::RadiationSolution, es::AbstractVector{<:Integer}
 end
 
 # Returns the wall elements of each cavity of `cavities` as `name => elements`. The
-# cavities are pairs `name => wall names`, with a name or a collection of names, and the
-# cavity names must be unique.
+# cavities are pairs `name => walls` (`_wall_elements`), and the cavity names must be
+# unique.
 function _cavity_elements(t::Target, cavities)
     out = Pair{Symbol,Vector{Int}}[]
     for c in cavities
-        c isa Pair || throw(ArgumentError("a cavity is a pair name => wall names"))
-        ns = last(c) isa Symbol ? (last(c),) : Tuple(last(c))
-        push!(out, Symbol(first(c)) => elements(t, ns...))
+        c isa Pair || throw(ArgumentError("a cavity must be a pair name => wall names or element indices"))
+        push!(out, Symbol(first(c)) => _wall_elements(t, last(c)))
     end
     allunique(first.(out)) || throw(ArgumentError("cavity names must be unique"))
     return out
+end
+
+# Returns the elements of the walls `w`: a component or part name, a collection of names,
+# or a vector of element indices of `t`.
+function _wall_elements(t::Target, w)
+    w isa Symbol && return elements(t, w)
+    if w isa AbstractVector{<:Integer}
+        all(e -> 1 <= e <= nelements(t), w) || throw(ArgumentError("wall element index out of range"))
+        return collect(Int, w)
+    end
+    return elements(t, Tuple(w)...)
 end

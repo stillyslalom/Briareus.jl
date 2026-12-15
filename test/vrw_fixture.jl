@@ -1,20 +1,32 @@
 # A synthetic VisRad workspace for the tests (core and GUI): object blocks and beam rows
 # in the layout VisRad 20/21 writes, copied from real workspaces with made-up names.
 #
-#   synthetic_workspace(; meshes = ()) -> String (the file's text)
+#   synthetic_workspace(; meshes = (), beams = nothing, defaults = true) -> String (the file's text)
+#   cad_object(name, mesh) -> the `meshes` entry of a CAD object with the facets of `mesh` (mm)
+#   halfraum_shell(; kw...) -> Mesh, a closed halfraum shell with one entrance hole (mm)
 
 # The CAD object is a centered right tetrahedron in cm, with outward counterclockwise
 # faces and 0-based node indices.
 const TETRA_NODES = [Tuple(v .- 0.025) for v in [(0.0, 0.0, 0.0), (0.1, 0.0, 0.0), (0.0, 0.1, 0.0), (0.0, 0.0, 0.1)]]
 const TETRA_FACES = [(0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3)]
 
-function synthetic_workspace(; meshes = ())
+function synthetic_workspace(; meshes = (), beams = nothing, defaults::Bool = true)
     # A workspace in the layout VisRad 20/21 writes (Workspace Format ID 11), with
     # object blocks and beam rows copied from real workspaces: the primitive hohlraum
     # + foil of a VisRad 21.0.0 file, a CAD mesh placed through a reference cone, and
     # NIF beam rows. Lengths are cm in the file. `meshes`: further CAD objects after
     # these, `(name, nodes, faces, position)` (cm; nodes relative to the position,
-    # 0-based faces), placed in the chamber frame.
+    # 0-based faces), placed in the chamber frame. `defaults = false` leaves out the
+    # objects above, so the file contains the `meshes` only.
+    #
+    # `beams` replaces the three beam rows by rows built from named tuples with the fields
+    # `name`, `cluster`, `theta` and `phi` (port, degrees), `aim` (p1, p2, p3 of pointing
+    # method 2), `geometry` (0 Cartesian, 1 cylindrical (r, z, φ), 2 spherical; angles in
+    # radians, as VisRad stores them), `ref` (the reference frame), `power` (3ω, TW), and
+    # `red` (whether the red cone is on; color model 2 puts 5% of the total power in it,
+    # which is 1/18 of the 3ω power). A beam
+    # with power 0 has its blue cone on and no power, as in a workspace whose drive beams
+    # the user powers later. Every spot is round, 300 µm across, with super-Gaussian order 2.
     function vobj(io, name, type; pos = (0, 0, 0), geom = 0, angles = (0, 0, 0),
                   lengths = zeros(6), pts = (0, 0, 0), ref = "Target Chamber", albedo = 0.7,
                   include = 1, mesh = nothing)
@@ -32,7 +44,7 @@ function synthetic_workspace(; meshes = ())
         println(io, "   Normals in/out                 = 0")
         println(io, "   Red value                      = 1\n   Green value                    = 0.5\n   Blue value                     = 0")
         println(io, "   Object visibility              = 1")
-        println(io, "   Reference coord. system type   = ", ref == "Target Chamber" ? 0 : 1)
+        println(io, "   Reference coord. system type   = ", ref == "Target Chamber" ? 0 : startswith(ref, "P ") ? 2 : 1)
         println(io, "   Reference coord. system name   = ", ref)
         println(io, "   Set position of ID             = 0")
         println(io, "   Coord. sys. geometry type      = ", geom)
@@ -73,35 +85,68 @@ function synthetic_workspace(; meshes = ())
         "    $id     $θ     $φ    769.500      0      0.000      1.380     20.755     0.137     0.137     0.455     0.500      $method      0.000000      0   $(p[1])    $(p[2])    $(p[3])    $focus    $rg      $on      0      0      0      0      0      0      0      0      1.000     0.050     0.050    1.0000      0    1.000      0      0      0    1.00000    1.00000    1.00000     $model      0  $major      1  $minor    0.00000      0     $rotid         $n    1.53645    0.40000      0"
     io = IOBuffer()
     println(io, "Workspace Format ID  = 11\n[Header Data]:\n   Format ID = 4\n   VisRad Version_21.0.0\n[End Header Data]\n")
-    println(io, "[Target Component Data]:\n   Format ID = 2\n#\n# File format ID:  29\n#\nNumber of View Factor Objects =  5\n")
-    vobj(io, "Rectangle_0", 4; pos = (0.1, 0, 0), angles = (90, 0, 0), lengths = [0.4, 0.4, 0, 360, 180, 0], pts = (10, 10, 0))
-    vobj(io, "Cyl_Hohlraum_0", 5; pos = (-0.4, 0, 0), lengths = [0.255, 0.935, 0.152, 0, 180, 0], pts = (11, 12, 4))
-    vobj(io, "CAD_ref", 11; pos = (0, 0, 0.2), angles = (0, 90, 0), lengths = [0.01, 0, 0.02, 360, 180, 0], include = 0)
-    vobj(io, "CAD_0", 13; pos = (0.1, 0, 0), ref = "CAD_ref", albedo = 0.5, mesh = (tn, tf))
-    vobj(io, "Marker", 1; pos = (0.32, 90, 150), geom = 2, lengths = [0.1, 0, 360, 0, 180, 0], pts = (10, 10, 0), include = 0)
+    nobj = (defaults ? 5 : 0) + length(meshes)
+    println(io, "[Target Component Data]:\n   Format ID = 2\n#\n# File format ID:  29\n#\nNumber of View Factor Objects =  $nobj\n")
+    if defaults
+        vobj(io, "Rectangle_0", 4; pos = (0.1, 0, 0), angles = (90, 0, 0), lengths = [0.4, 0.4, 0, 360, 180, 0], pts = (10, 10, 0))
+        vobj(io, "Cyl_Hohlraum_0", 5; pos = (-0.4, 0, 0), lengths = [0.255, 0.935, 0.152, 0, 180, 0], pts = (11, 12, 4))
+        vobj(io, "CAD_ref", 11; pos = (0, 0, 0.2), angles = (0, 90, 0), lengths = [0.01, 0, 0.02, 360, 180, 0], include = 0)
+        vobj(io, "CAD_0", 13; pos = (0.1, 0, 0), ref = "CAD_ref", albedo = 0.5, mesh = (tn, tf))
+        vobj(io, "Marker", 1; pos = (0.32, 90, 150), geom = 2, lengths = [0.1, 0, 360, 0, 180, 0], pts = (10, 10, 0), include = 0)
+    end
     for (name, nodes, faces, pos) in meshes
         vobj(io, name, 13; pos, mesh = (nodes, faces))
     end
-    println(io, """
-      Begin Target Component Directory Structure:
+    if defaults
+        println(io, """
+          Begin Target Component Directory Structure:
 
-        Target Components
-          Number of target components = 2
-            Cyl_Hohlraum_0
-            Marker
-          Number of child folders = 2
-            Foil
-              Number of target components = 1
-                Rectangle_0
-              Number of child folders = 0
-            CAD
+            Target Components
               Number of target components = 2
-                CAD_ref
-                CAD_0
-              Number of child folders = 0
+                Cyl_Hohlraum_0
+                Marker
+              Number of child folders = 2
+                Foil
+                  Number of target components = 1
+                    Rectangle_0
+                  Number of child folders = 0
+                CAD
+                  Number of target components = 2
+                    CAD_ref
+                    CAD_0
+                  Number of child folders = 0
 
-      End Target Component Directory Structure
-
+          End Target Component Directory Structure
+        """)
+    else
+        println(io, "  Begin Target Component Directory Structure:\n\n    Target Components\n",
+                "      Number of target components = ", length(meshes))
+        foreach(m -> println(io, "        ", m[1]), meshes)
+        println(io, "      Number of child folders = 0\n\n  End Target Component Directory Structure\n")
+    end
+    # The beam rows: the three rows below, or rows built from `beams` by column name on the
+    # template of the first row.
+    rows = if beams === nothing
+        [("B113", "Ring_050", row(1, 52.382, 37.056, 2, (-0.024500, 0.037750, 0.590500), "-0.010000", 1, 52, "620.00000", "360.00000", "4.50000"), "Target Chamber"),
+         ("B111", "Ring_050", row(2, 52.382, 42.284, 2, (0.0, 0.0, 0.0), "0.000000", 1, 0, "300.00000", "300.00000", "2.00000"; rotid = "R1", rg = 0), "CAD_0"),
+         ("B121", "Ring_045", row(5, 46.888, 59.624, 0, (0.1, 0.2, 0.3), "0.000000", 0, 51, "640.00000", "370.00000", "4.80000"), "Target Chamber")]
+    else
+        cols = collect(Briareus._VRW_BEAM_COLUMNS)
+        template = row(1, 0.0, 0.0, 2, (0.0, 0.0, 0.0), "0.000000", 1, 0, "300.00000", "300.00000", "2.00000")
+        map(enumerate(beams)) do (k, b)
+            f = collect(String, split(template))
+            insert!(f, findfirst(==(:rot_id), cols), "")              # blank in the file
+            set!(c, v) = (f[findfirst(==(c), cols)] = string(v))
+            set!(:port, k); set!(:theta, b.theta); set!(:phi, b.phi)
+            set!(:geometry, b.geometry); set!(:p1, b.aim[1]); set!(:p2, b.aim[2]); set!(:p3, b.aim[3])
+            # color model 2: the power column is the total, and the red cone takes 5% of it
+            set!(:power_blue, b.power / 0.9); set!(:on_red, Int(b.red))
+            deleteat!(f, findfirst(==(:rot_id), cols))
+            (b.name, b.cluster, "    " * join(f, "     "), b.ref)
+        end
+    end
+    clusters = unique(r[2] for r in rows)
+    println(io, """
     [End Target Component Data]
 
     [Laser Beam Data]:
@@ -112,13 +157,8 @@ function synthetic_workspace(; meshes = ())
     use random beam pwr mult      =  0
 
     Cluster Names:
-    Ring_050
-    Ring_045
-    """)
-    for (name, cl, r, ref) in (
-            ("B113", "Ring_050", row(1, 52.382, 37.056, 2, (-0.024500, 0.037750, 0.590500), "-0.010000", 1, 52, "620.00000", "360.00000", "4.50000"), "Target Chamber"),
-            ("B111", "Ring_050", row(2, 52.382, 42.284, 2, (0.0, 0.0, 0.0), "0.000000", 1, 0, "300.00000", "300.00000", "2.00000"; rotid = "R1", rg = 0), "CAD_0"),
-            ("B121", "Ring_045", row(5, 46.888, 59.624, 0, (0.1, 0.2, 0.3), "0.000000", 0, 51, "640.00000", "370.00000", "4.80000"), "Target Chamber"))
+    """ * join(clusters, "\n") * "\n")
+    for (name, cl, r, ref) in rows
         println(io, "Laser Beam Name   =  ", name, "\nCluster Name      = ", cl, "\n", r)
         println(io, "Ref. Coord. Sys.:  ", ref, "\nD toward Port ID:  P   0 -   0\nPulse Shape Name:  ")
         println(io, "  GraphicsItems format ID    = 8\n   Rotation angle       = 0.00000")
@@ -126,6 +166,35 @@ function synthetic_workspace(; meshes = ())
     end
     println(io, "[End Laser Beam Data]\n\n[Diagnostic Port Data]:\n[End Diagnostic Port Data]")
     return String(take!(io))
+end
+
+# The `meshes` entry of `synthetic_workspace` for a CAD object with the facets of `mesh`
+# (mm, chamber frame). VisRad centers a CAD object's nodes on its bounding-box centroid,
+# which becomes the object's position.
+function cad_object(name, mesh)
+    lo = reduce((a, b) -> min.(a, b), mesh.vertices)
+    hi = reduce((a, b) -> max.(a, b), mesh.vertices)
+    c = (lo + hi) / 20                                          # cm
+    nodes = [Tuple(round.(v / 10 - c; digits = 9)) for v in mesh.vertices]
+    faces = [t .- 1 for t in mesh.triangles]
+    return (name, nodes, faces, Tuple(c))
+end
+
+# A halfraum shell as CAD models it, a closed solid (mm): a cylindrical wall of inner
+# radius `ri` and outer radius `ro` from its open end at `z0` to the end wall at `z1`,
+# which is `t` thick with an entrance hole of radius `rl`, on the axis through `(x, y)`.
+# The open end faces -z, or +z with `down = true` (the shell mirrored in z = 0). Every
+# face points out of the material.
+function halfraum_shell(; ri, ro, rl, z0, z1, t, x = 0.0, y = 0.0, down = false, nphi = 24, nz = 6)
+    m = merge_meshes(cylinder_mesh(ri, z0, z1; nz, nphi, inward = true),
+                     cylinder_mesh(ro, z0, z1 + t; nz, nphi, inward = false),
+                     annulus_mesh(rl, ri, z1; nr = 2, nphi, up = false),
+                     annulus_mesh(rl, ro, z1 + t; nr = 2, nphi, up = true),
+                     cylinder_mesh(rl, z1, z1 + t; nz = 1, nphi, inward = true),
+                     annulus_mesh(ri, ro, z0; nr = 1, nphi, up = false))
+    flip(v) = down ? Briareus.Vec3(v[1], v[2], -v[3]) : v
+    tris = down ? [(a, c, b) for (a, b, c) in m.triangles] : m.triangles
+    return Mesh([flip(v) + Briareus.Vec3(x, y, 0) for v in m.vertices], tris, m.patches)
 end
 
 # The [Power Source Data] section VisRad writes after computing the power sources, in
