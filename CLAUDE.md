@@ -122,9 +122,13 @@ of runtests.jl's outer `@testset` (one top-level expression: its locals live to 
   leaks P0 into P2 at 0.5%.
 - Deposition sums the best-focus profile over the f-cone directions; the moment-matched
   `intensity` is for envelopes only (wrong shape far from focus).
-- Large radiation models (> 10k elements: `Float32Matrix`; > 15k: `HMatrix`) are never
-  densified or factored: go through `mul!`/`*`. `RadiationModel{M}` is parametric, so
-  loop over `m.F` only behind a function barrier.
+- A `RadiationModel` computes hierarchical view factors (`HMatrix`) by default.
+  `storage = Float64` is the dense reference for validation, and `Float32Matrix` is opt-in
+  only (not precompiled). Storage and solver are independent: a model up to
+  `LARGE_MODEL[]` (10k) elements factors the dense expansion of its radiosity matrix, and
+  a larger one is never densified or factored. Go through `mul!`/`*`, and never index
+  `m.F` element by element (an `HMatrix` entry searches the blocks). `RadiationModel{M}`
+  is parametric, so loop over `m.F` only behind a function barrier.
 - `Component.part` names the user's part (CAD fits split parts into pieces); name-taking
   APIs go through `parts`/`part_pieces`, and rebuilding a `Component` must pass `c.part`.
 - Calibrated tables and constants (VisRad beam profiles, wall loss and re-emission, CBET,

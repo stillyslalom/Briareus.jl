@@ -111,7 +111,7 @@ view-factor and ICF terms (P2/P0, LEH, cone fraction, and CBET).
 - **Deposition**: Power-conserving differentiable quadrature operator, checked against an
   energy-conserving ray trace.
 - **Radiation**: Occluded view factors and gray or multigroup radiosity with Marshak wall
-  loss and re-emission, using Float32 or hierarchical matrices above 10⁴ elements.
+  loss and re-emission, using hierarchical view-factor matrices.
 - **Analysis**: Legendre and real spherical-harmonic moments integrated over exact facet
   solid angles, energy balance, and synthetic x-ray and laser images.
 - **Optimization**: Bounded L-BFGS-B with ForwardDiff gradients for aim, defocus, power,

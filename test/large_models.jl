@@ -63,20 +63,23 @@ end
     F64 = view_factors(t)
     F32 = view_factors(t; storage = Float32)
     @test F32 isa Float32Matrix && F32.data == Float32.(F64)
-    m = RadiationModel(t)                                   # small, so dense Float64 with LU
+    m = RadiationModel(t; storage = Float64)                # small, so the solver is LU
     @test m.F isa Matrix{Float64} && !m.iterative
-    mi = RadiationModel(t; solver = :iterative)             # Float64, iterative
+    mi = RadiationModel(t; storage = Float64, solver = :iterative)
     @test mi.F isa Matrix{Float64} && mi.iterative && mi.F == m.F
-    m32 = RadiationModel(t; storage = Float32)              # Float32 ⇒ iterative
+    m32 = RadiationModel(t; storage = Float32, solver = :iterative)
     @test m32.F isa Float32Matrix && m32.iterative
     @test sprint(show, m32) == "RadiationModel($N elements, Float32, iterative)"
-    # the automatic threshold
+    # The storage does not set the solver: a small Float32 model factors its matrix.
+    m32d = RadiationModel(t, m32.F)
+    @test !m32d.iterative && sprint(show, m32d) == "RadiationModel($N elements, Float32)"
+    # the automatic solver above the threshold, whatever the storage
     old = Briareus.LARGE_MODEL[]
     try
         Briareus.LARGE_MODEL[] = N - 1
         ma = RadiationModel(t)
-        @test ma.F isa Float32Matrix && ma.iterative && ma.F == m32.F
-        @test RadiationModel(t; storage = Float64).iterative          # Float64 above it
+        @test ma.F isa HMatrix && ma.iterative
+        @test RadiationModel(t, m32.F).iterative && RadiationModel(t; storage = Float64).iterative
         @test !RadiationModel(t; storage = Float64, solver = :direct).iterative
     finally
         Briareus.LARGE_MODEL[] = old
@@ -101,6 +104,7 @@ end
     @test rel(si.B, s.B) <= 1e-10 && rel(si.H, s.H) <= 1e-10
     @test si.B ≈ si.source .+ si.albedo .* si.H rtol = 1e-11    # the GMRES residual
     @test rel(s32.H, s.H) <= 1e-7
+    @test rel(solve(m32d, dep; time = 2.0).H, s32.H) <= 1e-10      # LU of the widened matrix
     a, a32 = legendre_moments(s.H, t, cap; lmax = 4), legendre_moments(s32.H, t, cap; lmax = 4)
     @test abs(a32[1] / a[1] - 1) < 1e-7
     @test abs(a32[3] / a32[1] - a[3] / a[1]) < 1e-7 && abs(a32[5] / a32[1] - a[5] / a[1]) < 1e-7

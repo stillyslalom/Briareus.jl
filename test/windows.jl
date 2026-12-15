@@ -152,8 +152,10 @@ end
     q = [remake(b; aim = (0.0, 0.0, sign(b.port[3]) * (b.group in (:inner23, :inner30) ? 3.3 : 5.0)))
          for b in nif_quads()]
     kw = (; nz = 16, nphi = 24, capsule_ntheta = 12, capsule_nphi = 24)
+    # The view factors are dense, because the cluster tree of the default storage lacks
+    # the symmetry.
     capsule_modes(t) = flux_ylm(evaluate(Scenario(t, q; observe = :capsule,
-                                                  viewfactor_kw = (; closed = true)), q); lmax = 4)
+                                                  viewfactor_kw = (; closed = true, storage = Float64)), q); lmax = 4)
     oddm(c) = maximum(abs(c[mode_index(l, m)]) for l in 1:4 for m in -l:l if isodd(m)) / c[1]
     c0 = capsule_modes(hohlraum(; kw...))
     global windowless_modes = c0                  # (the same beams and mesh as below)
@@ -354,7 +356,7 @@ end
          for b in nif_quads()]
     kwc = (; nz = 16, nphi = 24, capsule_ntheta = 12, capsule_nphi = 24)
     capsule_modes(t) = flux_ylm(evaluate(Scenario(t, q; observe = :capsule,
-                                                  viewfactor_kw = (; closed = true)), q); lmax = 4)
+                                                  viewfactor_kw = (; closed = true, storage = Float64)), q); lmax = 4)
     oddm(c) = maximum(abs(c[mode_index(l, m)]) for l in 1:4 for m in -l:l if isodd(m)) / c[1]
     c0 = windowless_modes                         # diagnostic windows' (same q, mesh)
     cp = capsule_modes(hohlraum(; kwc..., windows = [WallWindow(phi = 78, diameter = d, open = true),

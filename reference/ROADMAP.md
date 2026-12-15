@@ -1008,8 +1008,17 @@ phases of a pulse (the public example is the pointing-design tutorial,
     cavity's `:sampled` build, ≲ 7% of it); GPU mat-vecs (≲ 25% end to end; not worth
     CUDA.jl yet) ("H-matrix visibility certificates", "Prism certificates for the waist
     gap"); a cheaper predictor for ACA give-ups (~20% of assembly) and near-field
-    quadrature reuse; an `HMatrix` has no direct solve; `storage = Float64` densifies an
-    `HMatrix` without warning; `Keyframes` build a deposition operator at every time.
+    quadrature reuse; `storage = Float64` densifies an `HMatrix` without warning;
+    `Keyframes` build a deposition operator at every time. *Solver by right-hand sides*
+    (2026-12-13): below `LARGE_MODEL[]` a hierarchical model factors for every solve, but
+    unpreconditioned GMRES is faster for one right-hand side at every size measured (at
+    5k elements a solve takes 0.05 s against 0.44 s, and a 6-step history 0.43 s against
+    1.43 s), and LU is faster only for many (the full flux response, 0.2 s against 11 s).
+    `solve` and `drive_history` could iterate while `flux_response` factors. *A grazing
+    pair*: one capsule–wall pair of the 15.3k hohlraum is hidden in the dense matrix and
+    visible in the `HMatrix` at every `tol` (entry 1e-5, 9e-6 of that element's flux),
+    against the claim that certificates decide as the ray does ("Storage and solver as
+    separate choices").
 33. **Code health** *(survey; cleanup of 2026-11-25)*. GUI radiography is untested (it
     records nothing yet). `TabulatedCurve` interpolates as v₁ + w (v₂ − v₁), not through
     `_interp`: switching changes its values at the last bit, so it waits for a change that

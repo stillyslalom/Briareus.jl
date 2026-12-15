@@ -333,6 +333,10 @@ targets.
 
 ## Large radiation models (2026-10-24) *derived*
 
+> **Superseded in part (2026-12-13).** No default selects Float32 storage any longer, and
+> the storage no longer sets the solver ("Storage and solver as separate choices
+> (2026-12-13)"). `Float32Matrix` remains as `storage = Float32`.
+
 ROADMAP "Scale". The goal is to make 1e4–5e4-element radiation models (the fine hohlraum
 preset, remeshed CAD) practical on a laptop (Ryzen 9 4900HS, 4 threads of 8 used, 16 GB,
 another job sharing the machine). Workload, as a design session runs it: the GUI NIF
@@ -567,6 +571,10 @@ with them, ACA ~45% (half of it on blocks that give up), dense leaves ~30%, leaf
 > **Superseded in part (2026-10-25).** The default `tol` is now **1e-6** and the cluster
 > tree splits by surface first ("The H-matrix's N^1.5 remainder (2026-10-25)"); the
 > thresholds below (`HMATRIX_MODEL[]` 15,000, Float32 from 10,000) are unchanged.
+>
+> **Superseded (2026-12-13).** `HMATRIX_MODEL[]` is removed: `RadiationModel` computes an
+> `HMatrix` at every size, and `LARGE_MODEL[]` sets only the solver ("Storage and solver
+> as separate choices (2026-12-13)").
 
 Above 15,000 elements `RadiationModel` takes the HMatrix (2× faster and 5× smaller at
 17.6k, moments within 1e-8); 10–15k stays Float32 (1.8× faster and 3.4× smaller at
@@ -1730,3 +1738,108 @@ was unbalanced and is now balanced: its capsule's mean flux +0.33%.
   Tr 267.7287 → 267.7388 eV. Shock tube, coarse: observed face −7.6e-6, wall Tr 311.3656 →
   311.3661 eV; standard: +5.1e-6, 311.2444 → 311.2443 eV. Flat-facet references (Monte
   Carlo, `open_fraction`) no longer lose the rim cracks' share.
+
+## Storage and solver as separate choices (2026-12-13) *derived*
+
+Three paths existed by element count: dense Float64 with LU up to 10k, dense Float32 with
+GMRES from 10k to 15k, and the `HMatrix` with GMRES above. The measurements below compare
+them over their whole range. Machine: i9-12900K, 8 threads, Julia 1.13.3, with the GUI
+window and idle Julia sessions open. Script: the session's scratchpad `bench.jl`, one
+process per mesh, warmed on a coarse target. Workload: `hohlraum(; h, capsule_h)` with a
+`WallLossAlbedo` wall, 48 NIF quads aimed at z = ±4; view factors, closure, a
+temperature-dependent solve at 2 ns, a 6-step `drive_history`, the 5-row moment response,
+a `Scenario` with its 62-row response, and the full capsule response. Times are single
+runs.
+
+### Float32 against the `HMatrix` in the old Float32 range
+
+| Case | N | assembly F32 / H | stored F32 / H | F x F32 / H | solve F32 / H | H per element, max: F32 / H |
+|---|---|---|---|---|---|---|
+| hohlraum 0.2/0.09 | 10,272 | 4.49 / 1.25 s | 402 / 84 MiB | 6.7 / 2.1 ms | 0.28 / 0.14 s | 1.0e-8 / 1.3e-7 |
+| hohlraum 0.17/0.09 | 13,184 | 7.77 / 1.95 s | 663 / 118 MiB | 10.5 / 3.5 ms | 0.49 / 0.22 s | — / 1.9e-7 |
+| hohlraum 0.155/0.08 | 15,260 | 10.1 / 2.29 s | 888 / 147 MiB | 12.0 / 3.5 ms | 0.58 / 0.25 s | — / 8.6e-6 |
+| bored cavity 0.2/0.07, `:sampled` | 10,008 | 23.1 / 6.37 s | 382 / 82 MiB | 5.6 / 2.1 ms | 0.53 / 0.18 s | 1.0e-7 / 8.5e-8 |
+| remeshed CAD cavity 0.17/0.07, `:sampled` | 9,069 | 36.2 / 32.9 s | 314 / 107 MiB | 4.4 / 2.9 ms | 0.29 / 0.20 s | 1.4e-8 / 7.2e-8 |
+
+Errors are relative to dense Float64 with LU, or to Float32 where that reference was not
+run (13.2k and 15.3k). The capsule a₀, P2/P0, and P4/P0 agree to 2e-8 or better in every
+row. Float32 is nowhere faster, smaller, or needed for accuracy. The 8.6e-6 at 15.3k is
+one capsule–wall pair at grazing incidence, hidden in the dense matrix (entry 0) and
+visible in the `HMatrix` (entry 1.0e-5) at `tol` 1e-6 and 1e-7. Two capsule elements and
+one wall element are off by more than 1e-6, and the rest by less than 1.5e-7. The cause is
+not found (ROADMAP "Scale").
+
+### Dense Float64 against the `HMatrix` below 10k
+
+LU = dense Float64 with LU (the old default), H = `HMatrix` with GMRES.
+
+| N | 576 | 2,180 | 3,500 | 5,012 | 10,272 |
+|---|---|---|---|---|---|
+| assembly, LU / H | 0.04 / 0.03 s | 0.32 / 0.15 s | 0.68 / 0.26 s | 1.31 / 0.50 s | 4.56 / 1.25 s |
+| stored F, LU / H | 2.5 / 0.5 MiB | 36 / 7.4 MiB | 94 / 17 MiB | 192 / 30 MiB | 805 / 84 MiB |
+| solve, first, LU / H | 0.03 / 0.00 s | 0.10 / 0.01 s | 0.20 / 0.02 s | 0.47 / 0.05 s | 2.59 / 0.14 s |
+| solve, repeated, LU / H | — | 0.03 / 0.01 s | 0.08 / 0.02 s | 0.13 / 0.04 s | 0.50 / 0.15 s |
+| history, 6 steps, LU / H | 0.07 / 0.05 s | 0.44 / 0.15 s | 1.09 / 0.27 s | 2.12 / 0.43 s | — |
+| 62-row response (`Scenario` less its operator), LU / H | — | — | — | 0.43 / 0.66 s | — |
+| full capsule response (980 rows at 5k), LU / H | — | — | — | 0.2 / 10.7 s | — |
+| flux gradient through 12 duals, LU / H | — | — | — | 13 / 133 ms | — |
+| H per element, max (median), H against LU | 3.2e-9 (5.5e-10) | 3.0e-8 (3.4e-10) | 9.2e-8 (2.1e-9) | 1.2e-7 (3.5e-9) | 1.3e-7 (6.3e-9) |
+
+The `HMatrix` is assembled faster and stored smaller at every size, and one right-hand
+side is solved faster by unpreconditioned GMRES on it than by a cached LU (about 39
+iterations against 8 preconditioned ones, each with a product 4× cheaper and no
+triangular solves). LU wins only for many right-hand sides: 1.5× on the 62 moment rows,
+and 45× on the full response, where its cost per extra row is a level-3 triangular solve
+against about 39 products. No element count separates the storages. The solver is the
+choice that depends on the work.
+
+### The solver threshold on one hierarchical model
+
+Both solvers on the same `HMatrix` at 10,272 elements, just above `LARGE_MODEL[]`:
+
+| 10,272 elements | LU | GMRES |
+|---|---|---|
+| solve, first / repeated | 2.71 / 0.34 s | 0.12 / 0.19 s |
+| history, 6 steps | 5.77 s | 1.01 s |
+| 5-row response | 2.42 s | 0.12 s |
+| `Scenario`, first / albedo unchanged | 3.43 / 1.11 s | 2.14 / 2.13 s |
+| flux gradient through 12 duals, first | 26 ms | 412 ms |
+| full capsule response, 2,880 rows | 1.5 s | 73 s |
+| cached factorization | 805 MiB | none |
+
+At 5,012 elements the same comparison gave LU 0.78 s against 1.07 s for a first
+`Scenario`. The two solvers therefore break even near 10k on a first scenario with 62
+response rows: the 2.3 s factorization costs as much as the 62 GMRES solves. LU remains
+far ahead for full responses at any size where its factorizations fit in memory, and
+GMRES for single solves at every size. `LARGE_MODEL[]` stays at 10,000, where a cached
+factorization is 0.8 GB and the model caches up to two.
+
+### What changed
+
+1. **Storage and solver are independent.** `RadiationModel(...; storage, solver)`:
+   `solver = :auto` is LU up to `LARGE_MODEL[]` (10k) and GMRES above for every storage. A
+   hierarchical model with LU factors the dense radiosity matrix that its blocks expand
+   to (`_hdense_matrix`: 0.11 s at 5k and 0.43 s at 10k, against 0.3 s and 2.3 s for the
+   factorization). `flux_response` reads observed rows from the blocks
+   (`_hrows_transposed`, 10 ms for 391 rows at 5k) where products with unit vectors took
+   0.5 s for 980 rows. `Matrix(H)` uses the same expansion and matches the products to
+   2e-16.
+2. **The `HMatrix` is the default storage at every size.** `storage = Float64` computes
+   the dense matrix for validation, and `storage = Float32` remains without a default
+   that selects it. `HMATRIX_MODEL[]` is removed. At 5k a hierarchical model with LU
+   against dense Float64 with LU: assembly 0.48 against 1.32 s, first solve 0.44 against
+   0.48 s, history 1.43 against 1.82 s, `Scenario` 0.78 against 0.74 s, flux gradient
+   14 against 14 ms.
+3. **Precompile workload.** The Float32 model is removed, and the hierarchical model with
+   small leaves now takes the iterative solver explicitly.
+
+**Changed results.** Every default model below 10k elements moves from dense Float64 to
+the `HMatrix`: capsule moments by at most 2e-8 and the flux on an element by 1e-7 or less
+in the table above. Reciprocity stays exact and balanced rows sum to one within 1.2e-12.
+Symmetry-forbidden modes of a symmetric hohlraum are no longer at round-off, since the
+cluster tree does not have the target symmetry. Tests and tutorials that check round-off
+identities request `storage = Float64`. Models between 10k and 15k move from Float32 to
+the `HMatrix` at the errors of the first table.
+
+**Not done.** Single right-hand sides below 10k still go through LU on a default model,
+although GMRES is 3–10× faster there (ROADMAP "Scale", "Solver by right-hand sides").

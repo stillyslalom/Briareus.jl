@@ -80,7 +80,7 @@ Options of the operators pass through two named tuples:
   - `closed`, the closure correction, by default the declaration of the target that
     `hohlraum` makes;
   - `F`, given view factors, e.g. those of a target that differs only in its materials;
-  - `storage`, one of `Float64`, `Float32` or `:hmatrix`;
+  - `storage`, hierarchical by default, or `Float64` for dense view factors;
   - `solver`, `visibility` (`:centroid` or `:sampled`), `visibility_grid`, `level` and
     `near`.
 

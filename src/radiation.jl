@@ -41,10 +41,12 @@ _FactorCache() = _FactorCache(ReentrantLock(), Vector{Float64}[], _LUF[],
 const FACTOR_CACHE_SIZE = 2
 
 """
-    RadiationModel(target; F = view_factors(target), closed, min_closure = 0, kwargs...)
+    RadiationModel(target; F = nothing, closed, min_closure = 0, storage = :auto,
+                   solver = :auto, kwargs...)
 
 Target plus view factors, which is everything needed to solve for x-ray fluxes given
-laser deposition. `kwargs` pass through to `view_factors`. `closed = true`, for elements
+laser deposition. The model computes the view factors unless `F` is given, and `kwargs`
+pass through to `view_factors`. `closed = true`, for elements
 (apertures included) that form a closed enclosure, removes discretization closure
 error with `enforce_closure!`. View-factor rows sum to one only to about 1e-3, and
 multiple bounces at high albedo amplify that leak or excess. At α = 0.925, a 5e-4 shift
@@ -71,17 +73,24 @@ the albedo vector (the two most recently used), so `solve` and `flux_response` w
 unchanged albedos skip the factorization. The cache is thread-safe. Do not mutate `F`
 after the first solve (or call `Briareus.empty_cache!(model)` after mutating it).
 
-Large models, with more than `Briareus.LARGE_MODEL[]` = 10,000 elements by default,
-store the view factors they compute in a [`Float32Matrix`](@ref). Above
-`Briareus.HMATRIX_MODEL[]` = 15,000 they use a hierarchical [`HMatrix`](@ref)
-(`storage = :auto`; `Float64`, `Float32` or `:hmatrix` select a storage). Large models
-are solved by GMRES without factorizations (`solver = :auto`; `:direct` or `:iterative`
-select a solver). The storage of a given `F` is kept unless `storage` names another, and an
-`HMatrix` is solved only iteratively. Each GMRES iteration is one product with `F`
+`storage` selects the form of the view factors that the model computes. The default
+(`:auto` or `:hmatrix`) is a hierarchical [`HMatrix`](@ref), which needs less time and
+several times less memory than a dense matrix. Its entries are stored in single
+precision, and its far blocks are compressed to a relative tolerance of 1e-6. Against
+dense view factors, the capsule flux moments change by about 1e-8 and the incident flux
+on an element by about 1e-7. `storage = Float64` computes the dense matrix of
+`view_factors(target)`, which is the reference for validation, and `storage = Float32`
+computes a dense [`Float32Matrix`](@ref). A given `F` keeps its storage unless `storage`
+selects another.
+
+`solver` selects the radiosity solver, independently of the storage. `:direct` factors
+the dense radiosity matrix, at 8N² bytes per cached factorization for N elements, and
+then solves many right-hand sides cheaply, as a flux response requires. `:iterative`
+solves by GMRES without factorizations. Each iteration is one product with `F`
 accumulated in Float64, so iterative solves reach the same relative residual (1e-12) as
-the preconditioned ones. Float32 storage changes the capsule moments by about 1e-8
-relative. `RadiationModel(target, F;
-solver = :auto)` wraps a given matrix as is.
+direct ones. The default `:auto` is direct up to `Briareus.LARGE_MODEL[]` = 10,000
+elements and iterative above. `RadiationModel(target, F; solver = :auto)` wraps a given
+matrix as is.
 """
 struct RadiationModel{M<:AbstractMatrix{Float64}}
     target::Target
@@ -92,10 +101,7 @@ struct RadiationModel{M<:AbstractMatrix{Float64}}
         solver in (:auto, :direct, :iterative) ||
             throw(ArgumentError("solver must be :auto, :direct or :iterative, got :$solver"))
         F = F isa Union{Float32Matrix,_OperatorMatrix} ? F : convert(Matrix{Float64}, F)
-        F isa _OperatorMatrix && solver === :direct &&
-            throw(ArgumentError("hierarchical view factors (HMatrix) are solved iteratively only"))
-        iterative = solver === :iterative ||
-                    (solver === :auto && (F isa Union{Float32Matrix,_OperatorMatrix} || size(F, 1) > LARGE_MODEL[]))
+        iterative = solver === :iterative || (solver === :auto && size(F, 1) > LARGE_MODEL[])
         return new{typeof(F)}(t, F, _FactorCache(), iterative)
     end
 end
@@ -103,24 +109,13 @@ end
 """
     Briareus.LARGE_MODEL[]
 
-Element count above which `RadiationModel` stores the view factors it computes in
-Float32 (`storage = :auto`) and solves iteratively (`solver = :auto`), 10,000 by
-default. A dense Float64 model stores the view factors and up to two LU
-factorizations, 24N² bytes (6 GB at 16k elements, 38 GB at 40k). The large path needs
-4N² bytes and a Krylov basis.
+Element count above which `RadiationModel` solves iteratively by default
+(`solver = :auto`), 10,000. A direct model caches LU factorizations of the dense
+radiosity matrix. Each factorization is 8N² bytes, or 0.8 GB at 10,000 elements and
+13 GB at 40,000, and costs 2N³/3 operations. An iterative model needs only products with
+the view factors and a Krylov basis.
 """
 const LARGE_MODEL = Ref(10_000)
-
-"""
-    Briareus.HMATRIX_MODEL[]
-
-Element count above which `RadiationModel` computes hierarchical view factors
-([`HMatrix`](@ref), `storage = :auto`), 15,000 by default. At 17.6k elements (the fine
-hohlraum preset), hierarchical view factors are assembled in half the time of the
-Float32 matrix and use a fifth of its memory. They change the capsule moments by about
-1e-8.
-"""
-const HMATRIX_MODEL = Ref(15_000)
 
 function RadiationModel(t::Target; F = nothing, closed = nothing, min_closure::Real = 0,
                         storage = :auto, solver::Symbol = :auto, kwargs...)
@@ -131,7 +126,7 @@ function RadiationModel(t::Target; F = nothing, closed = nothing, min_closure::R
     closed = cavities !== nothing
     if F === nothing
         N = nelements(t)
-        st = storage === :auto ? (N > HMATRIX_MODEL[] ? :hmatrix : N > LARGE_MODEL[] ? Float32 : Float64) : storage
+        st = storage === :auto ? :hmatrix : storage
         F = view_factors(t; storage = st, kwargs...)
     elseif storage === :hmatrix && !(F isa HMatrix)
         throw(ArgumentError("storage = :hmatrix computes the view factors: pass no F"))
@@ -395,14 +390,19 @@ function _radiosity_lu(m::RadiationModel, α::Vector{Float64})
     end
 end
 
-# I - diag(α) F, in one allocation.
-function _radiosity_matrix(F::Matrix{Float64}, α::Vector{Float64})
-    M = F .* (.-α)
+# Returns I - diag(α) F as a dense Float64 matrix, which the factorization overwrites. Each
+# storage expands `diag(r) F` in one allocation (`_row_scaled`).
+function _radiosity_matrix(F::AbstractMatrix{Float64}, α::Vector{Float64})
+    M = _row_scaled(F, .-α)
     for i in axes(M, 1)
         M[i, i] += 1
     end
     return M
 end
+_row_scaled(F::Matrix{Float64}, r::Vector{Float64}) = F .* r
+_row_scaled(F::Float32Matrix, r::Vector{Float64}) = F.data .* r
+_row_scaled(F::HMatrix, r::Vector{Float64}) = _hdense_matrix(F, r)
+_row_scaled(F::AbstractMatrix{Float64}, r::Vector{Float64}) = Matrix{Float64}(F) .* r
 
 # Iterative radiosity solves. An albedo iterate differs from the last by a small δα, and
 # a history step from the previous one by a small change of α (and, on a moving target,
@@ -439,7 +439,7 @@ end
 # system, starting from x0. Returns `nothing` when the true residual does not reach
 # rtol‖b‖ within maxiter iterations. The iteration restarts from the last iterate if
 # roundoff in the recurrence stops it short of that residual.
-_gmres_radiosity(F::Matrix{Float64}, α::Vector{Float64}, P::_LUF, b::Vector{Float64},
+_gmres_radiosity(F::AbstractMatrix{Float64}, α::Vector{Float64}, P::_LUF, b::Vector{Float64},
                  x0::Vector{Float64}; kwargs...) =
     _gmres((y, x) -> _radiosity_mul!(y, F, α, x), P, b, x0; kwargs...)
 
@@ -1190,9 +1190,13 @@ function flux_response(m::RadiationModel, observed::AbstractVector{<:Integer}; t
     return R
 end
 
-# F[observed, :]ᵀ (an HMatrix by products with unit vectors)
+# Returns F[observed, :]ᵀ. An `HMatrix` reads the rows from its blocks, and other
+# operators, or repeated rows, take products with unit vectors.
 _rows_transposed(F::AbstractMatrix, observed) = Matrix(transpose(view(F, observed, :)))
-function _rows_transposed(F::_OperatorMatrix, observed)
+_rows_transposed(F::HMatrix, observed) =
+    allunique(observed) ? _hrows_transposed(F, observed) : _unit_products(F, observed)
+_rows_transposed(F::_BlendedExchange, observed) = _unit_products(F, observed)
+function _unit_products(F::AbstractMatrix{Float64}, observed)
     E = zeros(size(F, 1), length(observed))
     for (k, i) in enumerate(observed)
         E[i, k] = 1.0

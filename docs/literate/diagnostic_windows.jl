@@ -340,10 +340,14 @@ end
 
 # The code below also runs a two-window case for the 2.5 µm foil with its gap, with the
 # second window opposite the first at φ = 270°. This case has a different geometry, so it
-# needs separate view factors and a separate deposition operator.
+# needs separate view factors and a separate deposition operator. Its model requests
+# dense double-precision view factors (`storage = Float64`), so that the cancellation
+# between the two windows, shown further below, holds within round-off. The default
+# hierarchical storage rounds each factor to single precision, which would limit the
+# cancellation to about nine digits.
 
 tpair = build(windows(2.5; gap = 0.05, at = (φw, φw + 180)))
-pair = history(RadiationModel(tpair; closed = true), DepositionOperator(tpair, quads), times)
+pair = history(RadiationModel(tpair; closed = true, storage = Float64), DepositionOperator(tpair, quads), times)
 
 # The hohlraum without windows is the reference. `rebase` solves it at every time step of
 # every windowed run, so each difference below compares results at identical times.

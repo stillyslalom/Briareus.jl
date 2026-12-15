@@ -46,7 +46,9 @@ using Briareus, LinearAlgebra, Test
     q = [remake(b; aim = (0.0, 0.0, sign(b.port[3]) * (b.group in (:inner23, :inner30) ? 3.3 : 4.4)))
          for b in nif_quads()]
     tq = hohlraum(; kw..., nz = 16, nphi = 24, corner_radius = rc, nr_corner = 3)
-    sc = Scenario(tq, q; observe = :capsule)
+    # The view factors are dense, because the cluster tree of the default storage lacks
+    # the symmetry.
+    sc = Scenario(tq, q; observe = :capsule, viewfactor_kw = (; storage = Float64))
     cf = flux_ylm(evaluate(sc, q); lmax = 4)
     forbidden = [(l, m) for l in 0:4 for m in -l:l if (m >= 0 ? isodd(l + m) : iseven(l + m))]
     @test maximum(abs(cf[mode_index(l, m)]) for (l, m) in forbidden) < 1e-10 * cf[1]

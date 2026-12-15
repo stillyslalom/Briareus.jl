@@ -9,10 +9,9 @@ A dense matrix stored in Float32 that behaves as a Float64 matrix. Indexing retu
 stored value widened, and products with Float64 vectors and matrices (`*`, `mul!`, also
 transposed) accumulate in Float64. A product is therefore exactly the Float64 product
 with the matrix `Float64.(A.data)`, and the only error against a Float64 original is the
-rounding of each entry (relative ≤ 2⁻²⁴ ≈ 6e-8). The type halves the memory of a
-view-factor matrix. It is used by `view_factors(target; storage = Float32)`, and by
-`RadiationModel` by default for more than `Briareus.LARGE_MODEL[]` elements (research
-notes, "Large radiation models").
+rounding of each entry (relative ≤ 2⁻²⁴ ≈ 6e-8). The type halves the memory of a dense
+view-factor matrix. `view_factors` and `RadiationModel` return it only for
+`storage = Float32`, and no default selects it.
 
 Matrix–vector products are threaded over row blocks (column blocks when transposed) and
 are memory-bound. Matrix–matrix products widen column panels of the matrix to Float64

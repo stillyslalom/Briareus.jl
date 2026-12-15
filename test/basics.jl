@@ -1158,12 +1158,13 @@ end
     @test ylm_matrix(c, 4) ≈ ylm_moments(f, t, es; lmax = 4)
 
     # In the NIF hohlraum the quad set is D2-symmetric, so cos-type modes with l+m odd and
-    # sin-type modes with l+m even vanish. Dropping a bundle breaks the symmetry.
+    # sin-type modes with l+m even vanish. Dropping a bundle breaks the symmetry. The view
+    # factors are dense, because the cluster tree of the default storage lacks the symmetry.
     th = hohlraum(nz = 16, nphi = 24, capsule_ntheta = 12, capsule_nphi = 24)
     q = [remake(b; aim = (0.0, 0.0, sign(b.port[3]) * (b.group in (:inner23, :inner30) ? 3.3 : 5.0)))
          for b in nif_quads()]
     p = GroupPointing(q; by = :quad, fields = (:power,))
-    sc = Scenario(th, p; observe = :capsule)
+    sc = Scenario(th, p; observe = :capsule, viewfactor_kw = (; storage = Float64))
     cf = flux_ylm(evaluate(sc, q); lmax = 4)
     forbidden = [(l, m) for l in 0:4 for m in -l:l if (m >= 0 ? isodd(l + m) : iseven(l + m))]
     @test maximum(abs(cf[mode_index(l, m)]) for (l, m) in forbidden) < 1e-10 * cf[1]
@@ -1226,7 +1227,7 @@ end
                 aperture(:port, port; surface = SphereSurface(2.0)))
     b = Beam("B"; theta = 0, phi = 0, power = 1.0, spot = omega_spot(:SG4), fnumber = 6.7, aim = (0.3, 0.0, -1.0))
     dep = raytrace_deposition(ts, [b]; nspot = 31)
-    sol = solve(RadiationModel(ts), dep)
+    sol = solve(RadiationModel(ts; storage = Float64), dep)   # dense: the check is at round-off
     w = elements(ts, :wall)
     A, Aw = sum(ts.elem_area), sum(ts.elem_area[w])
     exact = 0.7 * sum(dep.element[w]) / (A - 0.5 * Aw)

@@ -9,10 +9,11 @@ preserving reciprocity.
 Wall albedo can be constant, tabulated in time, or given by the Marshak wall-loss
 scaling [`WallLossAlbedo`](@ref), which iterates to self-consistency with the local
 radiation temperature. [`flux_response`](@ref) precomputes the linear map from
-deposition to capsule flux, so optimizers never re-solve the radiosity. Large models
-are never densified. Above 10⁴ elements, the view factors are stored as a
-[`Float32Matrix`](@ref) with iterative solves, and above 1.5 × 10⁴ elements as an
-[`HMatrix`](@ref). [`spectral_solve`](@ref) adds multigroup radiosity around a gray
+deposition to capsule flux, so optimizers never re-solve the radiosity. A
+[`RadiationModel`](@ref) stores its view factors as a hierarchical [`HMatrix`](@ref) by
+default, and `storage = Float64` selects the dense matrix for validation. Up to 10⁴
+elements the model factors its radiosity matrix, and above that it solves iteratively
+and is never densified. [`spectral_solve`](@ref) adds multigroup radiosity around a gray
 solution, including the laser-produced gold M-band.
 
 [`drive_history`](@ref) tracks the drive in time from a [`PulseShape`](@ref) per cone,

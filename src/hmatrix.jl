@@ -2,22 +2,22 @@
 # cluster pairs of uniform visibility are low rank, by adaptive cross approximation on
 # the exact pair kernel. Storage and assembly then grow as N^1.3–1.5 on a hohlraum,
 # against N² for a dense matrix; the shadow edges of the capsule and the near field stay
-# dense. Only products are offered (`mul!` with F and Fᵀ), which is all that the
-# iterative radiosity path uses.
+# dense. The iterative radiosity path uses only products (`mul!` with F and Fᵀ), and the
+# direct path factors the dense radiosity matrix that the blocks expand to.
 
 """
     HMatrix
 
 View factors in hierarchical form, from `view_factors(target; storage = :hmatrix)` and
-by default from `RadiationModel` above `Briareus.HMATRIX_MODEL[]` elements. The form
-stores the symmetric exchange matrix `G = diag(A) F` (`Gᵢⱼ = Aᵢ Fᵢⱼ`), once per
-unordered pair so that reciprocity is exact, partitioned over a cluster tree of the
-elements. Then `F = diag(A)⁻¹ S G S` with a diagonal balancing `S`, and
-`enforce_closure!` updates only `S`. The type is an `AbstractMatrix{Float64}`.
-Products with Float64 vectors and matrices (`*`, `mul!`, also transposed, and with dual
-vectors) accumulate in Float64, which is all that the iterative radiosity path uses.
-Indexing one entry searches the blocks, for inspection only, and `Matrix(H)` expands
-the matrix by products with the identity.
+by default from `RadiationModel`. The form stores the symmetric exchange matrix
+`G = diag(A) F` (`Gᵢⱼ = Aᵢ Fᵢⱼ`), once per unordered pair so that reciprocity is exact,
+partitioned over a cluster tree of the elements. Then `F = diag(A)⁻¹ S G S` with a
+diagonal balancing `S`, and `enforce_closure!` updates only `S`. The type is an
+`AbstractMatrix{Float64}`. Products with Float64 vectors and matrices (`*`, `mul!`, also
+transposed, and with dual vectors) accumulate in Float64, and the iterative radiosity
+solver uses nothing else. `Matrix(H)` expands the blocks to a dense matrix, as the direct
+solver does for its factorization. Indexing one entry searches the blocks and is meant
+for inspection only, so elementwise operations on an `HMatrix` are slow.
 
 Clusters split the elements by the surface they lie on (the curved surface of a
 component, or the component). They then bisect the centroids along the longest axis of
@@ -73,10 +73,12 @@ a candidate for low rank, decided block by block:
 Near pairs are dense (Float32), with the same entries as `view_factors` (`_vf_pair`).
 Blocks whose entries are all zero are not stored.
 
-On the hohlraum presets (10–29k elements) the default `tol = 1e-6` changes the capsule
-moments by ≤ 1e-8 and the incident flux by ≤ 2e-6 relative per element against the
-Float32 matrix or a tighter `HMatrix`. These bounds are Briareus measurements, not
-guarantees.
+On hohlraums of 600 to 29,000 elements, the default `tol = 1e-6` changes the capsule
+moments by at most 2e-8 and the incident flux on an element by 1e-7 to 1e-6 relative
+against dense view factors or a tighter `HMatrix`. A pair at grazing incidence on the
+capsule can be visible in one form and hidden in the other, which changed the flux on one
+element of a 15,000-element hohlraum by 9e-6. These figures are Briareus measurements,
+not guarantees.
 """
 struct HMatrix <: AbstractMatrix{Float64}
     n::Int
@@ -141,20 +143,103 @@ function Base.getindex(H::HMatrix, i::Int, j::Int)
     return H.scale[i] * _hentry(H, ip[i], ip[j]) * H.scale[j] / H.area[i]
 end
 
-Base.Matrix(H::HMatrix) = _expand(H)
-function _expand(H::AbstractMatrix{Float64})
-    n = size(H, 1)
-    M = Matrix{Float64}(undef, n, n)
-    for c0 in 1:256:n
-        cols = c0:min(c0 + 255, n)
-        E = zeros(n, length(cols))
-        for (k, j) in enumerate(cols)
-            E[j, k] = 1.0
+# Returns the exchange matrix G in tree order, summed block by block as the products sum
+# it. A block off the diagonal also contributes its transpose.
+function _hexchange(H::HMatrix)
+    G = zeros(H.n, H.n)
+    for (r0, c0, D) in H.dense
+        rows, cols = r0:r0+size(D, 1)-1, c0:c0+size(D, 2)-1
+        view(G, rows, cols) .+= D
+        r0 == c0 || (view(G, cols, rows) .+= transpose(D))
+    end
+    for (r0, c0, U, V) in H.lowrank
+        rows, cols = r0:r0+size(U, 1)-1, c0:c0+size(V, 1)-1
+        P = Float64.(U) * transpose(Float64.(V))
+        view(G, rows, cols) .+= P
+        view(G, cols, rows) .+= transpose(P)
+    end
+    for (rs, cs, D) in H.scattered
+        @inbounds for (b, q) in enumerate(cs), (a, p) in enumerate(rs)
+            G[p, q] += D[a, b]
+            G[q, p] += D[a, b]
         end
-        M[:, cols] .= H * E
+    end
+    for (rs, cs, U, V) in H.lowrank_index
+        P = Float64.(U) * transpose(Float64.(V))
+        @inbounds for (b, q) in enumerate(cs), (a, p) in enumerate(rs)
+            G[p, q] += P[a, b]
+            G[q, p] += P[a, b]
+        end
+    end
+    return G
+end
+
+# Returns F = A⁻¹ S G S in element order, with each row scaled by `row` (`_radiosity_matrix`).
+function _hdense_matrix(H::HMatrix, row::AbstractVector{Float64} = ones(H.n))
+    G = _hexchange(H)
+    ip, s, A = H.iperm, H.scale, H.area
+    M = Matrix{Float64}(undef, H.n, H.n)
+    Threads.@threads for j in 1:H.n
+        q, sj = ip[j], s[j]
+        @inbounds for i in 1:H.n
+            M[i, j] = row[i] * s[i] * G[ip[i], q] * sj / A[i]
+        end
     end
     return M
 end
+
+# Returns F[observed, :]ᵀ (n × k) from the blocks that contain the observed rows, without
+# products. `observed` has no repeated element.
+function _hrows_transposed(H::HMatrix, observed::AbstractVector{<:Integer})
+    n, k = H.n, length(observed)
+    col = zeros(Int, n)                          # output column of each tree position
+    for (c, e) in enumerate(observed)
+        col[H.iperm[e]] = c
+    end
+    T = zeros(n, k)                              # T[q, c] = G[position of observed[c], q]
+    for (r0, c0, D) in H.dense
+        rows, cols = r0:r0+size(D, 1)-1, c0:c0+size(D, 2)-1
+        for (a, p) in enumerate(rows)
+            (c = col[p]) == 0 || (view(T, cols, c) .+= view(D, a, :))
+        end
+        r0 == c0 && continue
+        for (b, q) in enumerate(cols)
+            (c = col[q]) == 0 || (view(T, rows, c) .+= view(D, :, b))
+        end
+    end
+    for (r0, c0, U, V) in H.lowrank
+        rows, cols = r0:r0+size(U, 1)-1, c0:c0+size(V, 1)-1
+        for (a, p) in enumerate(rows)
+            (c = col[p]) == 0 || mul!(view(T, cols, c), V, Float64.(view(U, a, :)), 1.0, 1.0)
+        end
+        for (b, q) in enumerate(cols)
+            (c = col[q]) == 0 || mul!(view(T, rows, c), U, Float64.(view(V, b, :)), 1.0, 1.0)
+        end
+    end
+    for (rs, cs, D) in H.scattered
+        @inbounds for (b, q) in enumerate(cs), (a, p) in enumerate(rs)
+            (c = col[p]) == 0 || (T[q, c] += D[a, b])
+            (c = col[q]) == 0 || (T[p, c] += D[a, b])
+        end
+    end
+    for (rs, cs, U, V) in H.lowrank_index
+        @inbounds for (b, q) in enumerate(cs), (a, p) in enumerate(rs)
+            (cp, cq) = (col[p], col[q])
+            cp == 0 && cq == 0 && continue
+            g = _hlr_entry(U, V, a, b)
+            cp == 0 || (T[q, cp] += g)
+            cq == 0 || (T[p, cq] += g)
+        end
+    end
+    ip, s, A = H.iperm, H.scale, H.area
+    X = Matrix{Float64}(undef, n, k)
+    for (c, o) in enumerate(observed), e in 1:n
+        X[e, c] = s[o] * T[ip[e], c] * s[e] / A[o]
+    end
+    return X
+end
+
+Base.Matrix(H::HMatrix) = _hdense_matrix(H)
 Base.Matrix{Float64}(H::HMatrix) = Matrix(H)
 Float32Matrix(H::HMatrix) = Float32Matrix(Matrix{Float32}(Matrix(H)))
 
@@ -1190,8 +1275,9 @@ end
 const _OperatorMatrix = Union{HMatrix,_BlendedExchange}
 
 Base.size(B::_BlendedExchange) = size(B.F0)
-Base.Matrix(B::_BlendedExchange) = _expand(B)
-Base.Matrix{Float64}(B::_BlendedExchange) = _expand(B)
+Base.Matrix(B::_BlendedExchange) =
+    B.scale .* (B.c0 .* Matrix{Float64}(B.F0) .+ B.c1 .* Matrix{Float64}(B.F1)) .* B.scale'
+Base.Matrix{Float64}(B::_BlendedExchange) = Matrix(B)
 Base.getindex(B::_BlendedExchange, i::Int, j::Int) =
     B.scale[i] * (B.c0[i] * B.F0[i, j] + B.c1[i] * B.F1[i, j]) * B.scale[j]
 Base.copy(B::_BlendedExchange) = _BlendedExchange(B.F0, B.F1, B.c0, B.c1, copy(B.scale))

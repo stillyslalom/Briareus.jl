@@ -42,17 +42,24 @@
     @test rel(ForwardDiff.value.(yd), M * x) < 1e-12
     @test rel([ForwardDiff.partials(d)[2] for d in yd], M * x .^ 2) < 1e-12
 
-    # The model is balanced through products, using only the scaling, and is iterative.
-    m = RadiationModel(t; F, closed = true)                   # dense Float64, LU (≡ RadiationModel(t))
-    mh = RadiationModel(t; storage = :hmatrix, kw...)
+    # The model is balanced through products, using only the scaling.
+    m = RadiationModel(t; F, closed = true)                   # dense Float64 with LU
+    mh = RadiationModel(t; solver = :iterative, kw...)        # hierarchical by default
     @test mh.F isa HMatrix && mh.iterative
     @test sprint(show, mh) == "RadiationModel($N elements, hierarchical, iterative)"
     @test maximum(abs, closure_error(mh.F)) < 1e-10
     @test mh.F.lowrank === H.lowrank || mh.F.lowrank == H.lowrank
     Gh = A .* Matrix(mh.F)
     @test maximum(abs.(Gh .- Gh')) <= 1e-12 * maximum(abs, Gh)
-    @test_throws ArgumentError RadiationModel(t; storage = :hmatrix, solver = :direct)
     @test_throws ArgumentError RadiationModel(t; F = m.F, storage = :hmatrix)
+    # The storage does not set the solver. Below Briareus.LARGE_MODEL[] elements a
+    # hierarchical model factors its expanded radiosity matrix.
+    md = RadiationModel(t, mh.F)
+    @test !md.iterative && sprint(show, md) == "RadiationModel($N elements, hierarchical)"
+    @test Briareus._radiosity_matrix(mh.F, fill(0.9, N)) ≈ I - 0.9 .* Matrix(mh.F) rtol = 1e-14
+    obs = unique([elements(t, :capsule)[1:7:end]; 1; N])
+    @test Briareus._rows_transposed(mh.F, obs) ≈ Briareus._unit_products(mh.F, obs) rtol = 1e-13
+    @test Briareus._rows_transposed(mh.F, [obs; 1]) == Briareus._unit_products(mh.F, [obs; 1])
     @test_throws ArgumentError view_factors(t; tol = 1e-6)          # H-matrix keywords only
     @test RadiationModel(t; F = mh.F, storage = Float64, closed = false).F ≈ Matrix(mh.F)
 
@@ -61,6 +68,10 @@
     cap = elements(t, :capsule)
     s, sh = solve(m, dep; time = 2.0), solve(mh, dep; time = 2.0)
     @test rel(sh.H, s.H) < 1e-5
+    # The direct and iterative solvers agree on one matrix to the GMRES residual.
+    sd = solve(md, dep; time = 2.0)
+    @test rel(sd.H, sh.H) < 1e-9 && !isempty(md.cache.keys) && isempty(mh.cache.keys)
+    @test rel(flux_response(md, obs; albedo = sd.albedo), flux_response(mh, obs; albedo = sd.albedo)) < 1e-9
     a, ah = legendre_moments(s.H, t, cap; lmax = 4), legendre_moments(sh.H, t, cap; lmax = 4)
     @test abs(ah[1] / a[1] - 1) < 1e-5
     @test abs(ah[3] / ah[1] - a[3] / a[1]) < 1e-5 && abs(ah[5] / ah[1] - a[5] / a[1]) < 1e-5
@@ -77,18 +88,21 @@
     f(mod) = p -> sum(solve(mod, (1 .+ p[1] .* z .+ p[2] .* z .^ 2) .* dep.element; albedo = α).H[cap])
     @test rel(ForwardDiff.gradient(f(mh), [0.1, 0.2]), ForwardDiff.gradient(f(m), [0.1, 0.2])) < 1e-5
 
-    # The automatic choice above Briareus.HMATRIX_MODEL[] is checked on a coarse target,
-    # so only the storage is checked.
+    # The automatic storage is hierarchical at every size, the automatic solver is
+    # iterative above Briareus.LARGE_MODEL[] elements, and each keyword selects another.
     ts = hohlraum(; h = 1.2, capsule_h = 0.6, wall)
-    old = Briareus.HMATRIX_MODEL[]
+    ms = RadiationModel(ts)
+    @test ms.F isa HMatrix && !ms.iterative
+    @test RadiationModel(ts; storage = Float64).F isa Matrix{Float64}
+    @test RadiationModel(ts; storage = Float32).F isa Float32Matrix
+    old = Briareus.LARGE_MODEL[]
     try
-        Briareus.HMATRIX_MODEL[] = nelements(ts) - 1
-        @test RadiationModel(ts).F isa HMatrix
-        @test RadiationModel(ts; storage = Float32).F isa Float32Matrix
+        Briareus.LARGE_MODEL[] = nelements(ts) - 1
+        @test RadiationModel(ts, ms.F).iterative && !RadiationModel(ts, ms.F; solver = :direct).iterative
+        @test RadiationModel(ts; storage = Float64).iterative
     finally
-        Briareus.HMATRIX_MODEL[] = old
+        Briareus.LARGE_MODEL[] = old
     end
-    @test RadiationModel(ts).F isa Matrix{Float64}
 end
 
 # Rows that a facing test cut, refined over the column tree into indexed low-rank blocks:
@@ -396,8 +410,8 @@ end
           wall = Material(:Au; albedo = 0.9, conversion = 0.8))
     build = moving_hohlraum(WallMotion(speed = 0.1); radius = 2.875, kw...)
     quads = nif_quads()[1:8]
-    kd = Keyframes(build, [0.0, 4.0], quads)
-    kh = Keyframes(build, [0.0, 4.0], quads; viewfactor_kw = (; storage = :hmatrix, eta = 1.0, leaf = 16))
+    kd = Keyframes(build, [0.0, 4.0], quads; viewfactor_kw = (; storage = Float64))
+    kh = Keyframes(build, [0.0, 4.0], quads; viewfactor_kw = (; eta = 1.0, leaf = 16, solver = :iterative))
     md, mh = model_at(kd, 2.5), model_at(kh, 2.5)
     @test mh.iterative && sprint(show, mh) == "RadiationModel($(nelements(mh.target)) elements, hierarchical, iterative)"
     M = Matrix(mh.F)

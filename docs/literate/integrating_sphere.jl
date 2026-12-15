@@ -89,7 +89,7 @@ function sphere_solution(target)
     A = sum(target.elem_area)
     f = sum(target.elem_area[elements(target, :port)]) / A
     H_exact = η * sum(dep.element[wall]) / A / (1 - α * (1 - f))
-    model = RadiationModel(target)
+    model = RadiationModel(target; storage = Float64)
     return (; target, dep, wall, A, f, H_exact, model, solution = solve(model, dep))
 end
 curved = sphere_solution(curved_target)
@@ -100,7 +100,9 @@ flat = sphere_solution(flat_target)
 #
 # [`RadiationModel`](@ref) computes the view factors between all elements, and
 # [`solve`](@ref) returns the radiosity ``B`` and the incident flux ``H`` on every
-# element. The plot below shows the relative error in the incident flux on each wall
+# element. This comparison at round-off uses `storage = Float64`, the dense
+# double-precision view factors. The default hierarchical storage rounds each factor to
+# single precision, which would limit the agreement to about ``10^{-8}``. The plot below shows the relative error in the incident flux on each wall
 # element against the element's angular distance from the heated-spot center. Its
 # logarithmic scale covers the errors from both calculations. Elements where the curved
 # calculation is exact to the last bit appear at ``10^{-17}``.

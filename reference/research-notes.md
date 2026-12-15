@@ -75,6 +75,7 @@ View factors, meshes, visibility and the H-matrix.
 - [Per-cavity balancing (2026-11-03) *derived*](notes/viewfactors_hmatrix.md#per-cavity-balancing-2026-11-03-derived)
 - [Line-of-sight power on partly hidden elements (2026-11-03) *derived*](notes/viewfactors_hmatrix.md#line-of-sight-power-on-partly-hidden-elements-2026-11-03-derived)
 - [Entrance holes at the caps' azimuthal count (2026-11-03) *derived*](notes/viewfactors_hmatrix.md#entrance-holes-at-the-caps-azimuthal-count-2026-11-03-derived)
+- [Storage and solver as separate choices (2026-12-13) *derived*](notes/viewfactors_hmatrix.md#storage-and-solver-as-separate-choices-2026-12-13-derived)
 
 ### [notes/hohlraum_dynamics.md](notes/hohlraum_dynamics.md)
 
@@ -230,8 +231,9 @@ callout in the section states which).
   flat facets); Balancing on the curved path against a continuum Monte Carlo
   (2026-10-22); Default capsule mesh and visibility
   (2026-10-22) *decision*.
-- Large radiation models (2026-10-24); Hierarchical view factors (2026-10-24) (*in
-  part*: `tol`); The H-matrix's N^1.5 remainder (2026-10-25); H-matrix near field: zero
+- Large radiation models (2026-10-24) (*in part*: Float32 by default); Hierarchical view
+  factors (2026-10-24) (*in part*: `tol`, thresholds); Storage and solver as separate
+  choices (2026-12-13); The H-matrix's N^1.5 remainder (2026-10-25); H-matrix near field: zero
   blocks and cut rows (2026-10-26; vectorized sector contour; contiguous quadrature, dropped); H-matrix visibility certificates (2026-10-27); Prism certificates for the waist gap
   (2026-10-26); Deposition-operator rays
   and sliver view factors (2026-10-25); Compile latency (2026-10-25); Closure on bored,
@@ -316,7 +318,7 @@ callout in the section states which).
 | `enforce_closure!` `min_closure`; GUI `CAVITY_MIN_CLOSURE`, `CAVITY_MAX_RAW` | 0 (every row balanced); the drive 0.8, and no balancing when raw rows cover more than 10% of a cavity's area | Fitted apertures on CAD cavities ("Rows left raw") || `curved_components` / CAD `fit` | fit on with `remesh`, `minfraction` 1e-3 | "Fitting CAD by default" (`minfraction`) and "Parts of fitted CAD" (fit on), under CAD import |
 | `read_step` meshing, `step_components` | `size` 0.5 mm, `angle` 30°, `minsize` size/10, no size carried from edges; `minfraction` 0 | "STEP import", under CAD import |
 | GUI `_CAD_CAVITY_ESCAPE`, `_CAD_CAVITY_SHARE`; `cad_roles` further cavity points | at most 0.5 of the rays escape, at least 0.25 of the wall part's area selected; centers of parts that 0.5 of the rays reach from the front | CAD halfraums away from TCC |
-| `LARGE_MODEL[]`, `HMATRIX_MODEL[]`, `HMATRIX_DEFAULTS` | 10,000; 15,000; `tol` 1e-6, η 1, leaf 48, maxrank 32 | Large radiation models; Hierarchical view factors; The H-matrix's N^1.5 remainder (`tol`) |
+| `RadiationModel` storage and solver, `LARGE_MODEL[]`, `HMATRIX_DEFAULTS` | `HMatrix` at every size; LU up to 10,000 elements and GMRES above; `tol` 1e-6, η 1, leaf 48, maxrank 32 | Storage and solver as separate choices; Hierarchical view factors; The H-matrix's N^1.5 remainder (`tol`) |
 | `nif_mband()` | outer 0.20, inner 0.042; materials Au and DU (its gold liner) | Spectral radiosity, M-band and a synthetic Dante §2; Per-cone M-band in the drive history (materials) |
 | `mband_albedo` α_M | 0.55, thermalized | Laser-spot spectrum (recalibration); Spectral radiosity, M-band and a synthetic Dante §2 (first calibration) |
 | `drive_history` `mband` (`MBandSplit`) | `nif_mband()`; edges [0, 1.8 keV, ∞], thermalized, α_M 0.55 (`mband_albedo`) | Per-cone M-band in the drive history ("On by default") |

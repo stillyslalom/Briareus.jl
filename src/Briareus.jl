@@ -252,12 +252,9 @@ include("gui_api.jl")
         sol = solve(s.model, ev.deposition)
         energy_balance(sol)
         legendre_moments(sol.H, t, s.observed; lmax = 4)
-        # the large-model path (Float32 storage, iterative solves) on the same elements
-        ml = RadiationModel(t; F = s.model.F, storage = Float32, closed = false)
-        energy_balance(solve(ml, ev.deposition))
-        flux_response(ml, s.observed; weights = s.moment_weights)
-        # hierarchical view factors (the default above Briareus.HMATRIX_MODEL[] elements)
-        mh = RadiationModel(t; storage = :hmatrix, leaf = 16, closed = true)
+        # Small leaves give this coarse target low-rank blocks, and the iterative solver is
+        # the default above Briareus.LARGE_MODEL[] elements.
+        mh = RadiationModel(t; leaf = 16, closed = true, solver = :iterative)
         energy_balance(solve(mh, ev.deposition))
         flux_response(mh, s.observed; weights = s.moment_weights)
         clearance(t, quads[1:2]; targets = (:wall,), nspot = 5, nangles = 4)

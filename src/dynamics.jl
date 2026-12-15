@@ -246,7 +246,7 @@ function model_at(kf::Keyframes, τ::Real)
         A0, A1, A = m0.target.elem_area, m1.target.elem_area, t.elem_area
         F = _interpolate_exchange(m0.F, m1.F, A0, A1, A, w)
         kf.closed === nothing || enforce_closure!(F, A; cavities = kf.closed)
-        m = RadiationModel(t, F)
+        m = RadiationModel(t, F; solver = m0.iterative ? :iterative : :direct)
         kf.between[] = (Float64(τ), m)
         return m
     end

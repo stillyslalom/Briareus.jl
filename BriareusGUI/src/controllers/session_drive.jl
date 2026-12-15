@@ -345,15 +345,12 @@ const RADIATION_MAX_ELEMENTS = Ref(0)
 """
     radiation_size(t::Target) -> (; elements, bytes, limit, feasible)
 
-Return whether the drive can include the x-ray radiation of `t`. The storage depends on
-the element count `N`.
-
-- Up to `Briareus.LARGE_MODEL[]` elements (10⁴), the model keeps dense view factors with
-  their radiosity factorizations, three `N × N` Float64 matrices (24 N² bytes).
-- Up to `Briareus.HMATRIX_MODEL[]` elements (1.5 × 10⁴), the model uses dense Float32
-  view factors with factorization-free iterative solves (4 N² bytes).
-- Above that, the model uses hierarchical view factors (`HMatrix`), budgeted at
-  250 N^1.5 bytes, which is 2.5 × their storage on a hohlraum.
+Return whether the drive can include the x-ray radiation of `t`. The model stores
+hierarchical view factors (`HMatrix`), budgeted at 250 N^1.5 bytes for `N` elements,
+which is 2.5 × their storage on a hohlraum. Up to `Briareus.LARGE_MODEL[]` elements
+(10⁴), the model also factors its dense radiosity matrix, and the budget adds three
+`N × N` Float64 matrices (24 N² bytes) for the factorizations. Above that, the model
+solves iteratively without factorizations.
 
 `bytes` must fit in half of this machine's memory, and `limit` is the largest element
 count that fits, about 160,000 elements on 32 GB. When
@@ -369,23 +366,22 @@ function radiation_size(N::Integer)
     RADIATION_MAX_ELEMENTS[] > 0 &&
         return (; elements = N, bytes, limit = RADIATION_MAX_ELEMENTS[], feasible = N <= RADIATION_MAX_ELEMENTS[])
     mem = 0.5 * Sys.total_memory()
-    # The largest count that fits, on the cheapest storage path that reaches it.
-    large, hmat = Briareus.LARGE_MODEL[], Briareus.HMATRIX_MODEL[]
+    # The largest count that fits. An iterative model above `LARGE_MODEL[]` needs less
+    # memory than a direct model just below it.
+    large = Briareus.LARGE_MODEL[]
     nh = floor(Int, (mem / _HMATRIX_BYTES)^(2 / 3))
-    limit = nh > hmat ? nh :
-            (n32 = floor(Int, sqrt(mem / 4)); n32 > large ? min(n32, hmat) : min(large, floor(Int, sqrt(mem / 24))))
+    limit = nh > large ? nh : min(large, floor(Int, sqrt(mem / 24)))
     return (; elements = N, bytes, limit, feasible = bytes <= mem)
 end
 
 # Return the byte count of a radiation model with N elements (see `radiation_size`). The
-# model is dense Float64 with two LU factors up to `LARGE_MODEL[]`, Float32 up to
-# `HMATRIX_MODEL[]`, and a hierarchical matrix above that, budgeted as `_HMATRIX_BYTES`
-# N^1.5. On a hohlraum, hierarchical storage grows as N^1.5, with 92 MB at 10.5k elements
-# and 409 MB at 28.6k. The budget is 2.5 × that storage, to cover assembly and Krylov
-# bases (research notes, "Hierarchical view factors").
+# hierarchical view factors are budgeted as `_HMATRIX_BYTES` N^1.5. On a hohlraum, their
+# storage grows as N^1.5, with 92 MB at 10.5k elements and 409 MB at 28.6k, and the budget
+# is 2.5 × that storage, to cover assembly and Krylov bases (research notes, "Hierarchical
+# view factors"). A direct model, up to `LARGE_MODEL[]` elements, adds 24 N² bytes for
+# the dense expansion and two factorizations of its radiosity matrix.
 _radiation_bytes(N::Integer) =
-    N > Briareus.HMATRIX_MODEL[] ? _HMATRIX_BYTES * Float64(N)^1.5 :
-    (N > Briareus.LARGE_MODEL[] ? 4.0 : 24.0) * Float64(N)^2
+    _HMATRIX_BYTES * Float64(N)^1.5 + (N > Briareus.LARGE_MODEL[] ? 0.0 : 24.0 * Float64(N)^2)
 const _HMATRIX_BYTES = 250.0
 
 _gb(x) = x >= 2^30 ? @sprintf("%.0f GB", x / 2^30) : @sprintf("%.0f MB", x / 2^20)

@@ -83,10 +83,14 @@ quads = aimed.(nif_quads(power = 8.0))
 # ports, the view factors, the linear response of the incident capsule flux to the power
 # absorbed on each element, and the capsule mode weights. The scenario's parameterization,
 # a [`GroupPointing`](@ref), gives each cone an axial aim `z`, a radial displacement `r`,
-# and a power, which the cone's quads share in both hemispheres.
+# and a power, which the cone's quads share in both hemispheres. The scenario requests
+# dense double-precision view factors (`storage = Float64`), so that the symmetry checks
+# below hold within round-off. The default hierarchical storage rounds each factor to
+# single precision and groups the elements without regard to the port symmetry, so those
+# checks would hold only to about nine digits.
 
 cones = GroupPointing(quads; fields = (:z, :r, :power))
-by_cone = Scenario(target, cones; observe = :capsule)
+by_cone = Scenario(target, cones; observe = :capsule, viewfactor_kw = (; storage = Float64))
 start = flux_ylm(evaluate(by_cone, quads); lmax = 4)
 show_modes(label, c) = @printf("%-26s ε₁ %6.3f%%  ε₂ %6.3f%%  ε₃ %6.3f%%  ε₄ %6.3f%%  drive %.4f\n",
                                label, (100 * mode_amplitude(c, l) for l in 1:4)..., c[1] / start[1])
@@ -300,7 +304,8 @@ end
 # of its default point count and change the modes in the fourth digit.
 
 scenario = Scenario(target, GroupPointing(designed; by = :quad, fields = (:power,));
-                    observe = :capsule, deposition_kw = (; resolution = 0.6, reach = 0.5, level = 0))
+                    observe = :capsule, model = by_cone.model,
+                    deposition_kw = (; resolution = 0.6, reach = 0.5, level = 0))
 reference = evaluate(scenario, designed)
 design = flux_ylm(reference; lmax = 4)
 M = influence_matrix(scenario, designed; lmax = 4)
