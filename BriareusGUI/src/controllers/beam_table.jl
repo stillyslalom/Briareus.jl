@@ -765,7 +765,8 @@ end
 Set `field` (one of [`BEAM_FIELDS`](@ref)) of every beam in `row` of
 [`beam_rows`](@ref) (with grouping `by`) from text-field text. Only that field
 changes. The power is in the row's unit ([`power_unit`](@ref)): per quad, shared equally
-among the quad's beams, or per beam. A rejected value sets `error` and returns `false`.
+among the quad's beams, or per beam. A positive power also enables the row's disabled
+beams, as [`edit_beam_set!`](@ref) does. A rejected value sets `error` and returns `false`.
 """
 function edit_beams!(bt::BeamTable, row::Integer, field::Symbol, text; by::Symbol = bt.by[])
     field in BEAM_FIELDS || throw(ArgumentError("beam field must be one of $BEAM_FIELDS"))
@@ -775,6 +776,7 @@ function edit_beams!(bt::BeamTable, row::Integer, field::Symbol, text; by::Symbo
         1 <= row <= length(p.keys) || throw(ArgumentError("no beam-table row $row"))
         if field === :power
             mem = p.members[row]
+            v > 0 && !all(bt.enabled[][mem]) && set_set_enabled!(bt, mem, true)
             _unit_power(bt, mem) == v || _set_aims!(bt, _with_unit_power!(copy(bt.beams[]), bt, mem, v))
             bt.error[] = ""
             return true
@@ -1110,8 +1112,10 @@ Set `field` (one of [`SET_FIELDS`](@ref)) of every beam in `idx` from text: a
 [`BEAM_FIELDS`](@ref) value as a group edit does (only that field changes), or one
 coordinate of the aim point (`:aim_x`, `:aim_y`, `:aim_z`, mm) in the frame the beams
 aim in (the chamber when they aim in different frames), which every beam of the set then
-shares, as VisRad points a cluster at a reference point. A rejected value sets `error`
-and returns `false`.
+shares, as VisRad points a cluster at a reference point. A positive power also enables
+the disabled beams of the set, since a beam given power is meant to fire. An imported
+VisRad workspace, for example, disables the beams that it gives no power. A rejected value
+sets `error` and returns `false`.
 """
 function edit_beam_set!(bt::BeamTable, idx, field::Symbol, text)
     field in SET_FIELDS || throw(ArgumentError("beam field must be one of $SET_FIELDS"))
@@ -1120,6 +1124,7 @@ function edit_beam_set!(bt::BeamTable, idx, field::Symbol, text)
         v = _parse_number(text, _BEAM_FIELD_LABELS[field]; nonnegative = field === :power)
         bs = copy(bt.beams[])
         if field === :power
+            v > 0 && !all(bt.enabled[][idx]) && set_set_enabled!(bt, idx, true)
             _unit_power(bt, idx) == v && (bt.error[] = ""; return true)
             _with_unit_power!(bs, bt, idx, v)
         elseif field in BEAM_FIELDS

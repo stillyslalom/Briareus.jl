@@ -169,6 +169,7 @@ Target construction, frames, the GUI and compile latency.
 - [Cavity selection: contact trimming, kept parts and obstacles (2026-12-11) *derived*](notes/gui_cad.md#cavity-selection-contact-trimming-kept-parts-and-obstacles-2026-12-11-derived)
 - [Foil faces, curved foils, and films in open pockets (2026-12-11) *derived*](notes/gui_cad.md#foil-faces-curved-foils-and-films-in-open-pockets-2026-12-11-derived)
 - [Fitted apertures on CAD cavities (2026-12-12) *derived*](notes/gui_cad.md#fitted-apertures-on-cad-cavities-2026-12-12-derived)
+- [CAD halfraums away from TCC (2026-12-14) *derived*](notes/gui_cad.md#cad-halfraums-away-from-tcc-2026-12-14-derived)
 
 ### [notes/optimization_repointing.md](notes/optimization_repointing.md)
 
@@ -314,6 +315,7 @@ callout in the section states which).
 | `enforce_closure!` divergence test; GUI drive aperture fit | throws when a row ends more than 1e-3 from closed; the drive fits apertures when the parts leave more than `CAVITY_MAX_LEAK` and uses them within it | Fitted apertures on CAD cavities |
 | `enforce_closure!` `min_closure`; GUI `CAVITY_MIN_CLOSURE`, `CAVITY_MAX_RAW` | 0 (every row balanced); the drive 0.8, and no balancing when raw rows cover more than 10% of a cavity's area | Fitted apertures on CAD cavities ("Rows left raw") || `curved_components` / CAD `fit` | fit on with `remesh`, `minfraction` 1e-3 | "Fitting CAD by default" (`minfraction`) and "Parts of fitted CAD" (fit on), under CAD import |
 | `read_step` meshing, `step_components` | `size` 0.5 mm, `angle` 30°, `minsize` size/10, no size carried from edges; `minfraction` 0 | "STEP import", under CAD import |
+| GUI `_CAD_CAVITY_ESCAPE`, `_CAD_CAVITY_SHARE`; `cad_roles` further cavity points | at most 0.5 of the rays escape, at least 0.25 of the wall part's area selected; centers of parts that 0.5 of the rays reach from the front | CAD halfraums away from TCC |
 | `LARGE_MODEL[]`, `HMATRIX_MODEL[]`, `HMATRIX_DEFAULTS` | 10,000; 15,000; `tol` 1e-6, η 1, leaf 48, maxrank 32 | Large radiation models; Hierarchical view factors; The H-matrix's N^1.5 remainder (`tol`) |
 | `nif_mband()` | outer 0.20, inner 0.042; materials Au and DU (its gold liner) | Spectral radiosity, M-band and a synthetic Dante §2; Per-cone M-band in the drive history (materials) |
 | `mband_albedo` α_M | 0.55, thermalized | Laser-spot spectrum (recalibration); Spectral radiosity, M-band and a synthetic Dante §2 (first calibration) |

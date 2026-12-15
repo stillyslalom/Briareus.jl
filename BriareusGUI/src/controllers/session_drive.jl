@@ -474,6 +474,7 @@ function _request_evaluation!(sess::DesignSession)
     beams = display_beams(sess.beams)
     ratio = unconverted_ratios(sess)
     cavities = cavity_walls(sess.target)
+    cad = _cad_walls(sess.target)
     # The check for a shielded observed surface uses the wall components and the cavity
     # setting.
     walls = wall_components(sess.target, sess.target.target[])
@@ -481,7 +482,7 @@ function _request_evaluation!(sess::DesignSession)
     g = (dr.eval_generation[] += 1)
     dr.evaluating[] = true
     runner = _runner(sess.spawn, sess.deliver)
-    runner(() -> _evaluate_drive(s, beams, lookup, radius; ratio, foil, cavities, walls, cavity), function (out)
+    runner(() -> _evaluate_drive(s, beams, lookup, radius; ratio, foil, cavities, cad, walls, cavity), function (out)
         g == dr.eval_generation[] || return
         dr.evaluating[] = false
         if out.err === nothing
@@ -498,7 +499,8 @@ end
     drive_cavity(sess::DesignSession) -> Union{Symbol,Nothing}
 
 Return the cavity whose wall temperature the Drive panel shows. A cavity is a hohlraum
-part ([`cavity_walls`](@ref)). The function returns the cavity chosen with
+part ([`cavity_walls`](@ref)) or a CAD part with the wall role that bounds a cavity
+([`DriveResult`](@ref)). The function returns the cavity chosen with
 [`set_drive_cavity!`](@ref) if the latest drive has it, or otherwise the cavity that
 contains the observed surface ([`observed_cavity`](@ref)), or otherwise the first cavity.
 It returns `nothing` before a drive with a cavity. The choice affects only the display,
@@ -517,14 +519,14 @@ end
 """
     set_drive_cavity!(sess::DesignSession, name::Symbol) -> Bool
 
-Show the wall temperature of cavity `name` (a hohlraum part in the calculations,
-[`cavity_walls`](@ref)) in the Drive panel ([`drive_cavity`](@ref)). Any other name sets
-the drive status and returns `false`. The choice affects only the display, so it is
-neither saved with the session nor undone.
+Show the wall temperature of cavity `name` in the Drive panel ([`drive_cavity`](@ref)).
+The cavity is a hohlraum part in the calculations ([`cavity_walls`](@ref)) or a CAD part
+with the wall role. Any other name sets the drive status and returns `false`. The choice
+affects only the display, so it is neither saved with the session nor undone.
 """
 function set_drive_cavity!(sess::DesignSession, name::Symbol)
-    if !(name in first.(cavity_walls(sess.target)))
-        sess.drive.status[] = "$name is not a hohlraum part in the calculations"
+    if !(name in first.(cavity_walls(sess.target)) || name in _cad_walls(sess.target))
+        sess.drive.status[] = "$name is neither a hohlraum part nor a wall part in the calculations"
         return false
     end
     _assign!(sess.drive.wall_cavity, name)
@@ -767,6 +769,47 @@ function _far_objects(objs, beams)
                                     maximum(norm, o.mesh.vertices) > reach]
 end
 
+# Return the first surface triangle of target `t` along the ray `o + s d` (s > 0) that
+# belongs to no part in `pass`, or 0 when there is none. Apertures are transparent.
+function _first_surface(t::Target, o::Vec3, d::Vec3, pass)
+    lift = 1e-6 * t.scale
+    for _ in 1:64
+        s, tri = Briareus.closest_hit(t.bvh, o, d, Inf)
+        tri == 0 && return 0
+        c = t.components[t.tri_comp[tri]]
+        (c.kind === :aperture || c.part in pass) || return Int(tri)
+        o += (s + lift) * d
+    end
+    return 0
+end
+
+# Return the fraction of 512 directions (a Fibonacci lattice) from point `p` along which
+# rays meet no surface of target `t` outside the parts `pass`.
+function _escape_fraction(t::Target, p, pass = ())
+    n = 512
+    golden = 2π / MathConstants.golden^2           # the golden angle
+    open = count(0:n-1) do k
+        z = 1 - (2k + 1) / n
+        r = sqrt(1 - z^2)
+        _first_surface(t, Vec3(p...), Vec3(r * cos(k * golden), r * sin(k * golden), z), pass) == 0
+    end
+    return open / n
+end
+
+# Return the names of the firing beams (power above 0) whose axis, the line through the
+# aim point along the beam direction, meets no surface of target `t` outside the parts
+# `pass`. Such a beam delivers its power to nothing, which usually means an aim point
+# that was read or placed wrong.
+function _missing_beams(t::Target, beams, pass = ())
+    out = String[]
+    for b in beams
+        b.power > 0 || continue
+        k = normalize(direction(b))
+        _first_surface(t, b.aim - 10 * t.scale * k, k, pass) == 0 && push!(out, b.name)
+    end
+    return out
+end
+
 """
     import_visrad_workspace!(sess::DesignSession, path; include = o -> o.radiosity || o.laser,
                              checks_only = :far, spawn = sess.spawn[], done = () -> nothing)
@@ -782,9 +825,10 @@ Replace the design with the target and beams of a VisRad workspace
   assembly frame is at TCC, and the objects are placed in it, so moving the assembly
   moves all of them.
 - Workspace beams are grouped by their VisRad clusters and enabled where VisRad
-  delivers power.
+  delivers power. A power edit enables a disabled beam ([`edit_beam_set!`](@ref)).
 - Beams whose red (1ω) or green (2ω) cone is on in VisRad participate with that light
-  ([`set_participation!`](@ref)). The drive's unconverted ratios
+  ([`set_participation!`](@ref)). This includes beams without 3ω power in VisRad, which
+  carry the light once they are given power. The drive's unconverted ratios
   ([`set_unconverted_ratio!`](@ref)) are set to the workspace fractions
   (`visrad_unconverted`), so the 1ω checks and the unconverted deposition run on the
   beams that VisRad lights. Where the fractions differ between beams, the drive uses
@@ -798,6 +842,13 @@ so a hidden object that VisRad includes stays in the calculations, and `status` 
 how many hidden parts do. The workspace becomes the template for
 [`export_visrad_workspace`](@ref). The drive deposits with the VisRad beam model and the
 workspace parameters (`visrad_profile`), and [`set_beam_model!`](@ref) switches back.
+
+The drive of a CAD workspace runs on the cavity around TCC ([`set_cavity!`](@ref)) when
+the target encloses TCC. For a target offset from TCC, such as two halfraums beside a
+backlighter, it runs on the whole target, and each cavity that wall parts bound reports
+its temperature ([`DriveResult`](@ref)). `status` also names the firing beams whose axis
+intersects no part, which points to a wrong aim point, and counts the beams disabled for
+lack of power.
 
 CAD workspaces include shields and mounting hardware, with parts of 10⁵ facets that
 reach tens of mm from the target. In the drive, these parts would account for most of
@@ -891,18 +942,29 @@ Base.@nospecializeinfer function import_visrad_workspace!(
         isempty(hide) || set_display!(sess.view, hide, :invisible)
         bs = ws.beams
         # Beams with a VisRad red (1ω) or green (2ω) cone participate with that light, at
-        # the workspace fraction of the 3ω power.
+        # the workspace fraction of the 3ω power. A beam without 3ω power in VisRad, which
+        # the import disables, keeps its cones, so it carries that light once it is given
+        # power. A beam that VisRad fires with a cone on at zero power does not participate.
         uc = visrad_unconverted(ws)
+        lit(on, r, b) = on && (r > 0 || b.power <= 0)
         set_beams!(sess.beams, bs; preset = :custom, enabled = [b.power > 0 for b in bs],
                    cluster = Symbol[b.group for b in bs],
-                   unconverted = [(a > 0, b > 0) for (a, b) in zip(uc.ratio.omega1, uc.ratio.omega2)])
+                   unconverted = [(lit(uc.on.omega1[i], uc.ratio.omega1[i], b), lit(uc.on.omega2[i], uc.ratio.omega2[i], b))
+                                  for (i, b) in enumerate(bs)])
         ucnote = _set_visrad_ratio!(sess.drive, uc, bs)
         sess.beams.path[] = path
         sess.visrad_source[] = path
         # A CAD assembly's drive runs on its cavity around TCC, which excludes outer faces
-        # and mounting hardware from the view factors.
-        set_cavity!(sess.drive, any(o -> o.kind === :mesh, ws.objects); point = (0.0, 0.0, 0.0),
-                    films = Symbol[])
+        # and mounting hardware from the view factors. When TCC lies in open space, as for
+        # a target offset from it, the drive uses the whole target instead, and each
+        # cavity that wall parts bound reports its temperature (`_cad_cavities`).
+        t = ts.target[]
+        pass = Set{Symbol}(Symbol.(far))
+        cad = any(o -> o.kind === :mesh, ws.objects)
+        offset = cad && t !== nothing && _escape_fraction(t, zero(Vec3), pass) > CAVITY_MAX_ESCAPE
+        set_cavity!(sess.drive, cad && !offset; point = (0.0, 0.0, 0.0), films = Symbol[])
+        misses = t === nothing ? String[] : _missing_beams(t, bs, pass)
+        dark = count(b -> b.power <= 0, bs)
         # Deposit with the VisRad beam model, using the workspace envelopes and focal length.
         set_beam_model!(sess.drive, :visrad; profile)
         # VisRad workspaces list every port, so draw only firing beams when most beams are off.
@@ -920,6 +982,16 @@ Base.@nospecializeinfer function import_visrad_workspace!(
                         (isempty(far) ? "" :
                          " Far from target, included in clearance and TaLIS checks only: " * join(far, ", ") *
                          " (enable Include in laser and x-ray drive to add to drive).") *
+                        (isempty(misses) ? "" :
+                         " " * uppercasefirst(counted(length(misses), "firing beam")) *
+                         (length(misses) == 1 ? " intersects" : " intersect") * " no part: " *
+                         join(first(misses, 8), ", ") * (length(misses) > 8 ? ", …" : "") *
+                         ". Check the aim points.") *
+                        (0 < dark < length(bs) ?
+                         " " * uppercasefirst(counted(dark, "beam")) * " without VisRad power " *
+                         (dark == 1 ? "is" : "are") * " disabled. Setting a power enables " *
+                         (dark == 1 ? "it." : "them.") : "") *
+                        (offset ? " Target chamber center is in open space, so the drive uses the whole target." : "") *
                         ucnote * _radiation_note(sess)
         done()
     end
@@ -943,7 +1015,9 @@ function _set_visrad_ratio!(dr::DriveState, uc, beams)
         on = findall(>(0), v)
         isempty(on) && continue
         lo, hi = extrema(v[on])
+        # Beams that VisRad does not fire weigh equally among themselves.
         P = [beams[i].power for i in on]
+        sum(P) > 0 || (P = ones(length(on)))
         r[j] = hi - lo <= 1e-9 * hi ? hi : sum(v[on] .* P) / sum(P)
         note *= " $label light on " * counted(length(on), "beam") * " at " *
                 (hi - lo <= 1e-9 * hi ? _ratio_pct(r[j]) :

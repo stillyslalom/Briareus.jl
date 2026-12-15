@@ -23,9 +23,10 @@ const CAD_PREP_LABELS = Dict(:split => "1. Orient and split", :detect => "2. Det
 Return one row `(; index, name, source, file, facets, pieces)` per CAD mesh part of the
 design. These parts are the STL parts (kind `:mesh`, `source = :stl`) and the CAD meshes
 of an imported VisRad workspace (`source = :visrad`). The row gives the part index, name,
-source file, and facet count. For an STL part, `pieces` is the number of connected pieces
+source file, and facet count. `pieces` is the number of connected pieces
 (`Briareus.connected_pieces`, with vertices welded), which [`split_cad_part!`](@ref)
-separates. A VisRad mesh is not split, and its `pieces` is 0. As in meshing
+separates. A VisRad CAD object often contains several bodies, such as two halfraums and
+the package between them, so its pieces are counted in the same way. As in meshing
 (`Briareus.orient_mesh`), the facets of each part face out of a closed solid, or toward
 the target center for an open sheet. A part that cannot be loaded gives
 `facets = pieces = 0`.
@@ -38,7 +39,8 @@ function cad_prep_rows(ts::TargetSetup)
             if p.kind === :visrad
                 o = _visrad_object(p.file, p.object)
                 o.kind === :mesh || continue
-                (o.mesh === nothing ? 0 : npatches(o.mesh), 0)
+                o.mesh === nothing ? (0, 0) :
+                    (npatches(o.mesh), occursin('#', p.object) ? 1 : length(_visrad_pieces(p.file, o)))
             else
                 m = _stl_facets(p.file, p.object, p.values[:scale])
                 occursin('#', p.object) ? (npatches(m), 1) : (npatches(m), length(_stl_pieces(p.file, p.object, m)))
@@ -56,26 +58,31 @@ end
 """
     split_cad_part!(ts::TargetSetup, i) -> Bool
 
-Replace STL part `i` by one part per connected piece of its facets, as a multi-body CAD
-export would give them: each named `<part>_<k>` (made unique), with the placement, size,
-scale and flags of the part, as members of a new assembly named after the part in the
-assembly of the part. A piece keeps no role, so roles are given afterward
-([`apply_cad_roles!`](@ref)). A part of one piece, a part other parts are placed in and
-anything the geometry rejects leave the design as it was, set `error` and return
-`false`.
+Replace CAD part `i`, an STL part or a VisRad CAD mesh, by one part per connected piece
+of its facets, as a multi-body CAD export would give them. Each piece is named
+`<part>_<k>` (made unique) and has the placement, size, scale, materials, and flags of
+the part. The pieces become members of a new assembly that is named after the part and
+placed in the part's assembly. A piece has no role, so assign roles afterward
+([`apply_cad_roles!`](@ref)). The pieces of a part excluded from the calculations are
+excluded too. A part of one piece, a part that other parts are placed in, and a split
+that the geometry rejects leave the design unchanged, set `error`, and return `false`.
 """
 function split_cad_part!(ts::TargetSetup, i::Integer)
     _check_part_index(ts, i)
     ps = ts.parts[]
     p = ps[i]
     try
-        p.kind === :mesh || throw(ArgumentError("only STL parts can be split into pieces"))
+        cad = p.kind === :mesh || (p.kind === :visrad && _visrad_object(p.file, p.object).kind === :mesh)
+        cad || throw(ArgumentError("only CAD parts (STL files and VisRad CAD meshes) can be split into pieces"))
         occursin('#', p.object) && throw(ArgumentError("$(p.name) is already a single piece"))
         ownedby(f) = Symbol(first(split(String(f), '.'; limit = 2))) === p.name     # a piece frame's part
         any(q -> q !== p && (ownedby(q.frame) || any(st -> any(ownedby, Briareus.GUIAPI.step_references(st)), q.steps)), ps) &&
             throw(ArgumentError("other parts are placed in $(p.name); move them to another parent frame first"))
-        m = _stl_facets(p.file, p.object, p.values[:scale])
-        n = length(_stl_pieces(p.file, p.object, m))
+        n = if p.kind === :mesh
+            length(_stl_pieces(p.file, p.object, _stl_facets(p.file, p.object, p.values[:scale])))
+        else
+            length(_visrad_pieces(p.file, _visrad_object(p.file, p.object)))
+        end
         n > 1 || throw(ArgumentError("$(p.name) is a single connected piece and cannot be split"))
         taken = setdiff(union(Set(all_component_names(ts)), (q.name for q in ps), keys(part_frames(ts))),
                         (p.name,))
@@ -86,7 +93,9 @@ function split_cad_part!(ts::TargetSetup, i::Integer)
                         foil = false, observed = false, wall = false) for k in 1:n]
         new = vcat(ps[1:i-1], pieces, ps[i+1:end],
                    [PartSpec(:assembly; name = asm, frame = assembly_frame(p.assembly), assembly = p.assembly)])
-        return _try_build!(ts; parts = new)
+        ex = ts.excluded[]
+        p.name in ex || return _try_build!(ts; parts = new)
+        return _try_build!(ts; parts = new, excluded = union(setdiff(ex, (p.name,)), (q.name for q in pieces)))
     catch err
         err isa ArgumentError || rethrow()
         ts.error[] = _errmsg(err)

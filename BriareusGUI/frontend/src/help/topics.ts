@@ -364,7 +364,7 @@ export const pages: HelpPage[] = [
 
             **Target ▸ Prepare CAD target** opens beside Properties and works on STL parts and VisRad CAD meshes in three steps:
 
-            1. **Orient and split**: lists the mesh parts and splits multi-body STL parts into connected pieces.
+            1. **Orient and split**: lists the mesh parts and splits multi-body parts into connected pieces. A VisRad CAD object often contains several bodies, such as two halfraums and the package between them.
             2. **Detect and assign**: suggests a role for each part and assigns the roles in the checked rows.
             3. **Preview fits**: lists the curved surfaces fitted to parts with assigned roles.
 
@@ -554,7 +554,9 @@ export const pages: HelpPage[] = [
           text: md(`
             The wall temperature is the radiation temperature that corresponds to the mean x-ray flux on a hohlraum's wall pieces.
 
-            A target with several hohlraums displays one wall temperature per hohlraum; choose which hohlraum to display. The drive history charts all of them.`) },
+            A CAD part with the **Wall** role that bounds a cavity, such as a halfraum shell split from a CAD assembly, also has a wall temperature, named after the part. It uses only the faces inside the cavity, not the outer faces of the solid.
+
+            A target with several cavities displays one wall temperature per cavity; choose which one to display. The drive history charts all of them.`) },
         { key: "drive.modes", title: "Capsule modes",
           tip: "εₗ: the drive asymmetry at mode l",
           text: md(`

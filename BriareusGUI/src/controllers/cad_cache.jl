@@ -341,12 +341,30 @@ function _visrad_workspace(file::AbstractString)
     return _cached(() -> read_visrad_workspace(file), _VRW_CACHE, key)
 end
 
+# The workspace object that a VisRad part names: object `name`, or connected piece `k` of
+# the CAD mesh `name` for "name#k" (`connected_pieces`, in their order), as
+# `split_cad_part!` names a piece. A piece is the object with only the facets of that
+# piece, so it keeps the object's placement and materials.
 function _visrad_object(file::AbstractString, object::AbstractString)
+    name, piece = occursin('#', object) ? split(object, '#'; limit = 2) : (object, "")
     ws = _visrad_workspace(file)
-    i = findfirst(o -> o.name == object, ws.objects)
-    i === nothing && throw(ArgumentError("no object $object in $(basename(file))"))
-    return ws.objects[i]
+    i = findfirst(o -> o.name == name, ws.objects)
+    i === nothing && throw(ArgumentError("no object $name in $(basename(file))"))
+    o = ws.objects[i]
+    isempty(piece) && return o
+    (o.kind === :mesh && o.mesh !== nothing) || throw(ArgumentError("$name in $(basename(file)) is not a CAD mesh"))
+    ps = _visrad_pieces(file, o)
+    j = tryparse(Int, piece)
+    (j !== nothing && 1 <= j <= length(ps)) || throw(ArgumentError("$(basename(file)) has no piece $object"))
+    return VisRadObject(String(object), o.type, o.kind, o.folder, o.params, o.rotation, o.position, ps[j],
+                        o.albedo, o.conversion, o.reflectivity, o.radiosity, o.laser, o.visible, o.color)
 end
+
+# The connected pieces of CAD object `o` of a VisRad workspace, found once per file version.
+const _VRW_PIECES = _LRU{Tuple{String,Float64,Int64,String},Vector{Mesh}}(_CAD_FILES_KEPT)
+
+_visrad_pieces(file::AbstractString, o::VisRadObject) =
+    _cached(() -> connected_pieces(o.mesh), _VRW_PIECES, (abspath(file), mtime(file), filesize(file), o.name))
 
 # An STL part's mesh: its file's facets (a whole file, or solid `object` of a
 # multi-solid file) scaled to mm, oriented (`orient_mesh`: closed solids face out of

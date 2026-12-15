@@ -627,9 +627,11 @@ of a target fabrication export in three steps. A click on a part in any step sel
 the part in the model tree and the 3D view.
 
 1. *Orient and split* lists the CAD mesh parts, from STL files and from an imported
-   VisRad workspace, with their facets. For an STL part, it also counts the connected
-   pieces ([`connected_pieces`](@ref)) and splits a part with several pieces into one
-   part per piece, as members of an assembly named after the original part.
+   VisRad workspace, with their facets. It also counts the connected pieces of each part
+   ([`connected_pieces`](@ref)) and splits a part with several pieces into one part per
+   piece, as members of an assembly named after the original part. A VisRad CAD object
+   often contains several bodies, such as two halfraums and the package between them.
+   Hardware that is in the clearance and TaLIS checks only is not split.
 2. *Detect and assign* suggests roles from the geometry ([`cad_roles`](@ref)). It
    identifies the cavities with the parts that bound them, a closed and nearly spherical
    shell as the observed capsule, a sheet that an enabled beam aims at as a backlighter
@@ -637,7 +639,9 @@ the part in the model tree and the 3D view.
    when another part encloses it. Of nested closed shells, such as a capsule in a tent or
    holder, the innermost one is the capsule, and a thin shell around it, such as a tent,
    is a translucent film. Cavity detection searches from the target center and from the
-   center of each enclosing part, so it finds each halfraum of a pair. A window or plug
+   center of each enclosing part, so it finds each halfraum of a pair. It also searches
+   from the center of a part that is open toward a package, such as a halfraum whose
+   package closes it. A window or plug
    set flush into a cavity wall is suggested as a wall. A part that borders an entrance
    hole, such as an entrance-hole washer, is an LEH edge without a suggested role.
    Without enabled beams, every sheet is suggested as a foil.
@@ -683,7 +687,13 @@ sphere fitted to a CAD capsule.
   capsule modes and the foil spot, and *Foil map* opens the foil's map.
 - *Wall* marks a re-emitting cavity surface. The surface enters the drive history's wall
   temperature, and the clearance and TaLIS checks treat it as a surface that intercepts
-  the beams, as they treat a hohlraum part's wall.
+  the beams, as they treat a hohlraum part's wall. When a CAD part with this role bounds
+  a cavity, such as a halfraum shell split from a CAD assembly, the Drive tab shows a
+  wall temperature named after the part. The drive selects the free space around the
+  part's center ([`Briareus.enclosure`](@ref)), and the cavity walls are the selected
+  wall-part faces that see that center. The outer faces of a closed CAD solid therefore
+  do not lower the temperature, and neither does a neighboring volume that the free
+  space reaches through a narrow gap.
 - *Translucent film* leaves the part out of the drive cavity (see CAD workspaces and
   large targets below).
 
@@ -1496,8 +1506,14 @@ the beams that the workspace switched off are not drawn (View ▸ Beams ▸ Show
 are off).
 
 When a VisRad workspace with CAD parts is imported, its drive runs on the cavity around
-the target chamber center. The *Cavity* section of the Drive page switches the cavity on
-or off and sets its point ([`Briareus.enclosure`](@ref)). The x-ray drive is computed on
+the target chamber center. When the target leaves the center in open space, as for a
+pair of halfraums beside it, the drive runs on the whole target, and each cavity that
+wall parts bound reports its wall temperature. The import status also names the firing beams whose
+axis intersects no part, and it counts the beams that the workspace gives no power. The
+import disables those beams, and entering a power enables them.
+
+The *Cavity* section of the Drive page switches the cavity on or off and sets its point
+([`Briareus.enclosure`](@ref)). The x-ray drive is computed on
 the elements that bound the free space around the point. The outer faces of the assembly
 stay in the drive as obstacles without elements, so beams and lines of sight still meet
 them, and the laser power table lists the light on them as a loss of their part. A part

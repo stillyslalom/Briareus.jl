@@ -266,6 +266,12 @@ cavity_walls(ts::TargetSetup) =
     Pair{Symbol,Vector{Symbol}}[p.name => _hohlraum_walls(p) for p in ts.parts[]
                                 if p.kind === :hohlraum && !(p.name in ts.excluded[])]
 
+# Return the parts in the calculations that have the wall role and are not hohlraum parts,
+# such as the pieces of a CAD assembly, in part order. The drive reports a wall temperature
+# for each cavity that they bound (`_cad_cavities`).
+_cad_walls(ts::TargetSetup) =
+    Symbol[p.name for p in ts.parts[] if p.wall && p.kind !== :hohlraum && !(p.name in ts.excluded[])]
+
 """
     observed_cavity(ts::TargetSetup) -> Union{Symbol,Nothing}
 

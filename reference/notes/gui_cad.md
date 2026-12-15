@@ -733,3 +733,48 @@ holes of radius 1.55 mm at z = ±4.77 mm, and a mount 0.3 mm outside the waist.
   covers about 91% of each hohlraum half with curved faces. The drive then fits two
   openings, leaks 0.8%, and leaves 943 rows raw, most of them still on the two slot
   parts, so the copies did not cause the raw rows.
+
+## CAD halfraums away from TCC (2026-12-14) *derived*
+
+Two facility VisRad workspaces (local validation files outside the repository) carry
+each target as one CAD object of several bodies: two halfraum shells, a package between
+them, washers, and a tube. One of them places the pair beside target chamber center
+(TCC), with TCC in open space, and gives its drive beams no power. The GUI test
+`test_cad_workflow.jl` builds a public mock-up of the same layout. Every threshold
+below is an engineering default, and no facility criterion sets it.
+
+- **Splitting.** `connected_pieces` splits the object into its bodies. The shells come
+  out as separate pieces with their inner and outer faces, so a CAD wall part is a
+  closed solid.
+- **Cavity walls.** The mean flux on every face of a closed shell mixes its outer faces,
+  which see the chamber, with its inner faces, and on the workspace it lowered the wall
+  temperature by about a third. The drive therefore selects each CAD wall part's cavity with `enclosure`
+  from the center of the part's bounding box and keeps the selected faces of the wall
+  parts. A part qualifies when at most half of the rays escape (`_CAD_CAVITY_ESCAPE`,
+  the `CAVITY_MAX_ESCAPE` of the drive's cavity) and the selection contains at least a
+  quarter of the part's area (`_CAD_CAVITY_SHARE`). A center in solid material, as for
+  the package, gives no cavity. The selection can pass a narrow gap: on the workspace,
+  the selection from one halfraum passed the gap at its open end into the tube beside
+  it, and the tube walls lowered that halfraum's temperature by about a fifth. The
+  cavity walls are therefore the selected faces that see the part's center. A later
+  part whose center the walls of an earlier cavity see, such as a ring at a halfraum's
+  entrance hole, adds its faces to that cavity. In the mock-up, each cavity's mean flux
+  is within 6% of a uniform-flux energy balance.
+- **Role suggestion.** `cad_roles` tried cavity points only at the centers of parts that
+  enclose 75% of the rays from their center. A halfraum with an entrance hole at one end
+  and an opening toward the package at the other encloses less, 0.69 in the mock-up, and
+  just under 0.75 on the workspace. The search now also tries the center of each part that half of the
+  rays reach from the front. Such a point gives a cavity only when its part bounds no
+  earlier cavity, which excludes the halves of one hohlraum, and when the earlier
+  cavities that share a wall hide it. The second test uses the points where the earlier
+  cavity's rays meet its walls, since the shield of the test hohlraum hides a wall
+  pocket from the cavity center. With the package, each mock-up halfraum encloses 0.90
+  of its center.
+- **Cavity at TCC.** The import computes the cavity around TCC unless more than half of
+  the rays from TCC escape (512 rays, apertures and checks-only parts passed through).
+  On the second workspace, TCC lies inside a closed package beside the halfraum. The
+  import keeps the cavity there, and no beam reaches it, so a drive note reports a
+  cavity without flux.
+- **1ω participation.** Drive beams without power in the workspace still have their red
+  cones on. Participation now follows the cone flags, and the ratio of such a beam comes
+  from the workspace's fraction color model, or from the mean ratio of the firing beams.

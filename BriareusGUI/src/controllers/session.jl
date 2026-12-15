@@ -582,7 +582,8 @@ function task_status(sess::DesignSession, task::Symbol)
         dr.result[] === nothing &&
             return (:attention, isempty(dr.status[]) ? "No evaluation" : String(first(split(dr.status[], '\n'))))
         brief = drive_summary(dr.result[]; short = true)
-        notes = drive_notes(dr.result[]; observed = observed_name(sess.target), roled = roled_parts(sess.target))
+        notes = drive_notes(dr.result[]; observed = observed_name(sess.target), roled = roled_parts(sess.target),
+                            cavity = dr.enclosure[] !== nothing)
         isempty(notes) && return (:ok, brief)
         return (:attention, join([brief; [n.short for n in notes]], "; "))
     elseif task === :optimize

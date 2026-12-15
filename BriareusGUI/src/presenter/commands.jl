@@ -1948,7 +1948,7 @@ function br_cad_prep(step)
             isempty(rows) && return reply("No CAD mesh parts loaded. Choose Insert ▸ Mesh from STL file… or " *
                                           "File ▸ Import VisRad workspace… to add one.")
             detail(r) = r.file * ", " * Controllers.counted(r.facets, "facet") * ", " *
-                        (r.source === :visrad ? "VisRad object" : Controllers.counted(r.pieces, "piece"))
+                        (r.source === :visrad ? "VisRad object, " : "") * Controllers.counted(r.pieces, "piece")
             return reply("", Dict{String,Any}[], [item(sess.target, r.name, detail(r)) for r in rows])
         elseif k == 1
             s = suggest_cad_roles(sess)
@@ -1972,8 +1972,9 @@ function br_cad_prep(step)
     end
 end
 # Run the action of step `step` of the CAD preparation and return the step again
-# (`br_cad_prep`). Step 0 splits every STL part of several pieces, and step 1 detects the
-# roles again.
+# (`br_cad_prep`). Step 0 splits every CAD part of several pieces that the drive uses, and
+# step 1 detects the roles again. Hardware in the clearance and TaLIS checks only is not
+# split, since its pieces would enter the drive.
 function br_cad_prep_act(step)
     sh = current_presenter()
     sh === nothing && return br_cad_prep(step)
@@ -1982,11 +1983,11 @@ function br_cad_prep_act(step)
     if k == 0
         n = 0
         for r in reverse(cad_prep_rows(sess.target))          # from the last, so the indices hold
-            r.pieces > 1 || continue
+            r.pieces > 1 && part_in_drive(sess, r.name) || continue
             split_cad_part!(sess.target, r.index) ? (n += 1) :
                 (sess.status[] = "Could not split part: " * sess.target.error[])
         end
-        n > 0 && (sess.status[] = "Split " * Controllers.counted(n, "STL part") * " into pieces")
+        n > 0 && (sess.status[] = "Split " * Controllers.counted(n, "CAD part") * " into pieces")
         _mark!(sh.dirty)
     end
     return br_cad_prep(k)

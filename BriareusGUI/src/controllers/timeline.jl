@@ -375,8 +375,9 @@ function start_history!(sess::DesignSession)
     runner = _runner(sess.spawn, sess.deliver)
     wall = Tuple(wall_names(sess.target))
     cavities = cavity_walls(sess.target)
+    cad = _cad_walls(sess.target)
     runner(() -> _history_job(s, beams, enabled, src, times; diags, progress, cancel, key, wall, light,
-                              cavities),
+                              cavities, cad),
            function (out)
         g == tm.generation[] || return
         tm.running[] = false
@@ -412,16 +413,22 @@ _tr_label(h::DriveHistory) = h.label in ("Capsule Tr", "Face Tr") ? "Tr" : lower
 # scenario's target give the history's wall temperature, and the observed surface gives it
 # otherwise. `light` contains the unconverted-light keywords of `drive_history`
 # (`_light_kw`), and is empty for none. `cavities` lists the hohlraum part walls
-# (`cavity_walls`) for the per-step wall temperature of each cavity.
+# (`cavity_walls`), and `cad` the CAD wall parts (`_cad_walls`), for the per-step wall
+# temperature of each cavity (`_drive_cavities`). When the CAD wall parts bound cavities,
+# the history's wall temperature is that of the walls of every cavity, which leaves out the
+# outer faces of the CAD solids.
 function _history_job(s::Scenario, beams, enabled, src, times; diags = NamedTuple[],
                         progress = k -> nothing, cancel = Threads.Atomic{Bool}(false), key = nothing,
-                        wall = (), light = (;), cavities = ())
+                        wall = (), light = (;), cavities = (), cad = ())
     t0 = time()
     t = s.target
     names = component_names(t)
     observe = _observed_parts(s)
     walls = Tuple(n for n in wall if n in names)
     wall = isempty(walls) ? observe : walls
+    cavs = _drive_cavities(s, cavities, cad)
+    cadcav = length(cavs) > count(c -> first(c) in first.(cavities), cavs)
+    cadcav && (wall = sort!(unique!(reduce(vcat, last.(cavs)))))
     views = _diagnostic_views(diags, names)
     A = t.elem_area
     aperture = [t.components[t.elem_comp[e]].kind === :aperture for e in 1:nelements(t)]
@@ -446,7 +453,6 @@ function _history_job(s::Scenario, beams, enabled, src, times; diags = NamedTupl
         # drive does (`_face_stats`).
         return flat ? merge(rec, (; face = _face_stats(s, sol))) : rec
     end
-    cavs = _drive_cavities(s, cavities)
     # an observed piece of a part (a hohlraum's cap): the energy budget keeps it apart from
     # the part's other pieces (`per_component`); a whole part keeps the budget by part
     per_component = any(o -> !any(c -> c.part === o, t.components), observe)
@@ -477,7 +483,7 @@ function _history_job(s::Scenario, beams, enabled, src, times; diags = NamedTupl
         # incident flux on every surface.
         face = nothing
         legendre = Matrix{Float64}(undef, 0, length(h.time))
-        if isempty(walls)
+        if isempty(walls) && !cadcav
             surf = findall(!, aperture)
             As = A[surf]
             Tr = [radiation_temperature(sum(Float64.(r.incident[surf]) .* As) / sum(As) / to_Wcm2(1.0))
@@ -928,7 +934,8 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
                                   sess.drive.scenario[].target)
             walls = Dict(cavity_walls(sess.target))
             for (k, c) in enumerate(h.cavities)
-                w = get(walls, c.name, Symbol[])
+                # A CAD cavity is named after its wall part, whose color it takes.
+                w = get(walls, c.name, [c.name])
                 color = isempty(w) ? part_color(k) : get(cc, first(w), part_color(k))
                 push!(left, _series(String(c.name) * " wall Tr", h.time, c.Tr, color; style = :dot))
             end

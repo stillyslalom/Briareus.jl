@@ -1129,7 +1129,8 @@ function _refresh_drive!(sh::Presenter)
     if !isequal(get(sh.shown, "_driveNotes", nothing), (res, obs, roled))
         sh.shown["_driveNotes"] = (res, obs, roled)
         _set!(sh, "driveNotes", res === nothing ? String[] :
-                                String[n.text for n in drive_notes(res; observed = obs, roled)])
+                                String[n.text for n in drive_notes(res; observed = obs, roled,
+                                                                   cavity = sess.drive.enclosure[] !== nothing)])
         _set!(sh, "fluxMapEmpty", flux_map_reason(res; observed = obs))
         _set!(sh, "driveSurfaceMean", res === nothing ? "" : surface_mean_text(res))
     end

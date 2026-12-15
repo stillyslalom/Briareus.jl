@@ -980,9 +980,21 @@ phases of a pulse (the public example is the pointing-design tutorial,
     that benefits);
     the first import's commit tick (1.5 s) and first field coloring and selection (0.2 s
     each); the CAD capsule's remesh (1.0–2.0 s, now clustering); a "fit the hohlraum
-    template to CAD parts" action, which would give a CAD hohlraum piece roles and a
-    per-cavity Tr. Confirm in the window that the foil objective moves with one shared
-    `FramePointing` (frames phase 1 should have fixed the stuck case), then drop it.
+    template to CAD parts" action, which would give a CAD hohlraum piece roles (a CAD wall
+    part already reports the Tr of the cavity it bounds). Confirm in the window that the foil
+    objective moves with one shared `FramePointing` (frames phase 1 should have fixed the
+    stuck case), then drop it. *Split CAD parts* (2026-12-14): the VisRad comparison
+    matches objects by name, so it skips the pieces of a split VisRad object; splitting a
+    part that is in the checks only puts its pieces in the drive (the split action skips
+    such parts); a piece of an object whose name is not an identifier, such as one that
+    starts with digits, is named `piece_<name>_<k>`. A CAD cavity's walls are the faces
+    that see the wall part's center, so wall area hidden from that point, such as a pocket
+    behind a shield, is left out of the cavity's mean flux. *A sealed package at TCC*: the import computes the
+    cavity around TCC whenever rays from TCC mostly meet the target, which includes a
+    closed package beside a halfraum. No beam reaches such a cavity, so its wall reads
+    0 eV, and the drive notes say to clear the cavity. Rays from TCC cannot tell such a
+    package from a capsule in a hohlraum. Tracing the firing beams into the cavity
+    could make the choice at import.
 31. **GUI requests.** Clipping volumes; an x-ray image that follows the camera; adaptive
     refinement of the radiation mesh where deposition varies fastest. *An imager along
     the view* (user review, 2026-11-13): Compute ▸ X-ray image along the view as a

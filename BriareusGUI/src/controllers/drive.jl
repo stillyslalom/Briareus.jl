@@ -41,11 +41,15 @@ share when it takes part: `(; omega1, omega2)`, each `(; absorbed, delivered,
 conversion)` (TW, and its x-ray conversion relative to 3ω), and `skipped`, the beams
 without a footprint; see [`set_unconverted_ratio!`](@ref)) and `face` (a flat observed
 face's incident x-ray flux over the whole face, `(; mean, peak, low, rms)` in W/cm² and
-the RMS nonuniformity, or `nothing`) and `cavities` (per cavity of the design,
-[`cavity_walls`](@ref), whose walls the drive's target has: `(; name, flux, Tr)`, the
-area-weighted mean incident x-ray flux on the wall pieces of that hohlraum part in TW/mm²
-and its radiation temperature in eV, core `wall_temperature`; empty without a radiation
-model or a hohlraum part). `foil_map` is the active foil's map ([`foil_map`](@ref)), or
+the RMS nonuniformity, or `nothing`) and `cavities` (per cavity of the design whose walls
+the drive's target has: `(; name, flux, Tr)`, the area-weighted mean incident x-ray flux
+on the cavity's walls in TW/mm² and its radiation temperature in eV; empty without a
+radiation model or a cavity). A hohlraum part's cavity ([`cavity_walls`](@ref)) has its
+wall pieces as walls. A CAD part with the wall role that bounds a cavity, such as a
+halfraum shell split from a CAD assembly, gives a cavity named after the part. Its walls
+are the elements of the CAD wall parts that face the free space around the part's center
+(core `enclosure`), so the outer faces of a closed CAD solid do not count. `foil_map` is
+the active foil's map ([`foil_map`](@ref)), or
 `nothing` without a foil. `shielding` describes an observed surface whose mean flux is
 below [`SHIELD_FLUX_SHARE`](@ref) of the walls' mean incident flux, `(; share, parts,
 cavity)`: the ratio of the two fluxes, the parts that rays from the surface toward the
@@ -1263,11 +1267,13 @@ end
 # goes through the scenario's linear response with the equivalent 3ω power P₃ + Σ c P_c.
 # This is exact, because that response contains only intensity-independent conversions.
 #
-# `walls` lists the wall components (`wall_components`), and `cavity` is whether the drive
-# runs on a cavity. Both serve the check for a shielded observed surface (`_shielding`).
+# `cavities` lists the hohlraum cavities (`cavity_walls`), and `cad` the CAD wall parts
+# (`_cad_walls`), for the per-cavity wall temperatures (`_cavity_rows`). `walls` lists the
+# wall components (`wall_components`), and `cavity` is whether the drive runs on a cavity.
+# Both serve the check for a shielded observed surface (`_shielding`).
 function _evaluate_drive(s::Scenario, beams, lookup, spot_radius::Real; ratio = nothing,
                          colors = nif_unconverted(), foil = _lookup_foil(lookup), cavities = (),
-                         walls = (), cavity::Bool = false)
+                         cad = (), walls = (), cavity::Bool = false)
     t0 = time()
     ev = evaluate(s, beams)
     uc = nothing
@@ -1303,7 +1309,7 @@ function _evaluate_drive(s::Scenario, beams, lookup, spot_radius::Real; ratio = 
     fmap = _foil_map(ev, foil)
     map = _lookup_foil(lookup) === foil && foil !== nothing ? fmap : _flux_map(lookup, ev, sol)
     return DriveResult(ev, sol, modes, mean, power_rows(ev), _spot_stats(ev, spot_radius, foil),
-                       map, time() - t0, uc, face, _cavity_rows(s, sol, cavities), fmap,
+                       map, time() - t0, uc, face, _cavity_rows(s, sol, cavities, cad), fmap,
                        _shielding(s, sol, mean, walls; cavity))
 end
 
@@ -1357,32 +1363,126 @@ function _shielding(s::Scenario, sol, mean::Real, walls; cavity::Bool = false)
     return (; share = mean / Hw, parts, cavity)
 end
 
-# The cavities of `cavities` (`cavity_walls`: part => wall pieces) whose walls the scenario's
-# target has (a CAD cavity selection may leave some out), as core `drive_history`'s
-# `cavities` takes them.
-function _drive_cavities(s::Scenario, cavities)
-    names = Set(component_names(s.target))
-    out = Pair{Symbol,Vector{Symbol}}[]
+# The cavities of the drive scenario `s`, as `name => wall elements` of its target, in the
+# form that core `drive_history`'s `cavities` accepts. The hohlraum cavities of `cavities`
+# (`cavity_walls`: part => wall pieces) come first, each with the wall pieces that the
+# target has (a CAD cavity selection may leave some out). The cavities that the CAD wall
+# parts `cad` bound follow (`_cad_cavities`).
+function _drive_cavities(s::Scenario, cavities, cad = ())
+    t = s.target
+    names = Set(component_names(t))
+    out = Pair{Symbol,Vector{Int}}[]
     for (p, ws) in cavities
         own = Symbol[w for w in ws if w in names]
-        isempty(own) || push!(out, p => own)
+        isempty(own) || push!(out, p => elements(t, own...))
     end
+    append!(out, _cad_cavities(t, cad))
     return out
 end
 
 # Each cavity's wall flux (TW/mm²) and temperature (eV) in solution `sol`: `(; name, flux,
-# Tr)` rows, none without a solution.
-function _cavity_rows(s::Scenario, sol, cavities)
+# Tr)` rows for the cavities of `_drive_cavities`, none without a solution.
+function _cavity_rows(s::Scenario, sol, cavities, cad = ())
     sol === nothing && return NamedTuple[]
     t = s.target
     rows = NamedTuple[]
-    for (p, ws) in _drive_cavities(s, cavities)
-        es = elements(t, ws...)
+    for (p, es) in _drive_cavities(s, cavities, cad)
         flux = sum(sol.H[es] .* t.elem_area[es]) / sum(t.elem_area[es])
-        push!(rows, (; name = p, flux, Tr = wall_temperature(sol, ws...)))
+        push!(rows, (; name = p, flux, Tr = radiation_temperature(flux)))
     end
     return rows
 end
+
+# Engineering defaults for finding the cavity of a CAD wall part (`_cad_cavities`). Seen
+# from the center of the part, at most `_CAD_CAVITY_ESCAPE` of the directions may be open.
+# The enclosure around the center must also keep at least `_CAD_CAVITY_SHARE` of the part's
+# area. A closed CAD shell has as much area outside as inside, so its inside is about half
+# of it, and a plate or a hardware part fails one of the two tests.
+const _CAD_CAVITY_ESCAPE = 0.5
+const _CAD_CAVITY_SHARE = 0.25
+
+# The latest result of `_cad_cavities`, kept for the same target and wall parts. The
+# enclosure selections take a second or more on a CAD target, and every evaluation of the
+# drive asks again.
+const _CAD_CAVITIES = Ref{Any}(nothing)
+const _CAD_CAVITIES_LOCK = ReentrantLock()
+
+# Return the cavities that the CAD wall parts `walls` bound in target `t`, as
+# `name => wall elements`. A CAD part is often a closed solid, such as a halfraum shell
+# with its inner and outer faces, so the outer faces must not count in the cavity's wall
+# temperature. For each part in turn, the free space around the center of its bounding
+# box is selected with `enclosure` (bounded by twice the box diagonal). When that space
+# is a cavity (`_CAD_CAVITY_ESCAPE`, `_CAD_CAVITY_SHARE`), its walls are the elements of
+# the wall parts that the selection keeps. The cavity is named after the part. A later
+# part whose area is already that much in a cavity belongs to it and adds no cavity. A
+# later part whose center an earlier cavity's walls see adds its elements to that cavity.
+# A part whose center lies in solid material or open space bounds no cavity.
+function _cad_cavities(t::Target, walls)
+    out = Pair{Symbol,Vector{Int}}[]
+    isempty(walls) && return out
+    key = (t, Tuple(walls))
+    return lock(_CAD_CAVITIES_LOCK) do
+        m = _CAD_CAVITIES[]
+        m !== nothing && m[1][1] === t && m[1][2] == key[2] && return m[2]
+        wset = Set{Symbol}(walls)
+        part = [t.components[t.elem_comp[e]].kind === :surface ? t.components[t.elem_comp[e]].part : Symbol("")
+                for e in 1:nelements(t)]
+        inwall = [p in wset for p in part]
+        owner = zeros(Int, nelements(t))                # the cavity of each wall element
+        A = t.elem_area
+        for w in walls
+            es = findall(==(w), part)
+            isempty(es) && continue
+            total = sum(A[es])
+            sum(A[e] for e in es if owner[e] > 0; init = 0.0) >= _CAD_CAVITY_SHARE * total && continue
+            lo = reduce((a, b) -> min.(a, b), (t.elem_centroid[e] for e in es))
+            hi = reduce((a, b) -> max.(a, b), (t.elem_centroid[e] for e in es))
+            enc = try
+                enclosure(t, (lo + hi) / 2; radius = 2 * max(norm(hi - lo), sqrt(total)))
+            catch err
+                err isa ArgumentError || rethrow()
+                continue                                # the center is in solid material
+            end
+            enc.escape <= _CAD_CAVITY_ESCAPE || continue
+            sum(A[e] for e in es if enc.kept[e]; init = 0.0) >= _CAD_CAVITY_SHARE * total || continue
+            c = (lo + hi) / 2
+            # The selection can pass narrow gaps into a neighboring volume, such as a tube
+            # beside a halfraum's open end, so the walls are the selected faces that see
+            # the center.
+            cav = [e for e in 1:nelements(t) if enc.kept[e] && inwall[e] && owner[e] == 0 && _sees(t, e, c)]
+            # A part whose center the walls of an earlier cavity see lies in that cavity,
+            # as a ring at a halfraum's entrance hole does, and its selected elements
+            # join it. The selection itself can reach other cavities through narrow gaps,
+            # so it does not decide.
+            k = findfirst(j -> _sees(t, last(out[j]), c), eachindex(out))
+            if k === nothing
+                push!(out, w => cav)
+                owner[cav] .= length(out)
+            else
+                mine = filter(e -> part[e] === w, cav)
+                owner[mine] .= k
+                out[k] = first(out[k]) => sort!(vcat(last(out[k]), mine))
+            end
+        end
+        _CAD_CAVITIES[] = (key, out)
+        out
+    end
+end
+
+# Return whether point `p` is visible from the front of element `e` of `t`.
+function _sees(t::Target, e::Integer, p)
+    o = t.elem_centroid[e] + 1e-6 * t.scale * t.elem_normal[e]
+    d = p - o
+    L = norm(d)
+    dot(d, t.elem_normal[e]) > 0 || return false
+    _, tri = Briareus.closest_hit(t.bvh, o, d / L, L)
+    return tri == 0
+end
+
+# Return whether point `p` is visible from the front of any of the elements `es` of `t`,
+# testing at most 256 of them, evenly spaced in the list.
+_sees(t::Target, es::AbstractVector, p) =
+    any(e -> _sees(t, e, p), es[unique!(round.(Int, range(1, length(es); length = min(256, length(es)))))])
 
 """
     unconverted_summary(res::DriveResult) -> String
@@ -1658,20 +1758,24 @@ to a likely setup error.
 const DRIVE_NOTE_SHARE = 0.2
 
 """
-    drive_notes(res::DriveResult; observed = nothing, roled = nothing) -> Vector{NamedTuple}
+    drive_notes(res::DriveResult; observed = nothing, roled = nothing, cavity = false) -> Vector{NamedTuple}
 
 Return plain-language notes on the drive result `res`, as rows `(; text, short)`. `text`
 contains two sentences for the Drive pane: the first states a fact, and the second
 names the cause or a remedy. `short` is a phrase for the model tree. `observed` is the
 design's observed surface ([`observed_name`](@ref)), or `nothing`. `roled` is the set of
 parts that have a role or are hohlraums ([`roled_parts`](@ref)), or `nothing` to skip
-the note on parts without a role. The notes cover these cases:
+the note on parts without a role. `cavity` states that the drive ran on the cavity
+around a point, which adds clearing it to the remedies for a cavity without flux. The
+notes cover these cases:
 
 - a drive with x-rays but neither an observed surface nor a foil, which therefore reports
   no flux on a capsule or sample
 - an observed surface that receives no x-ray flux
 - an observed surface whose mean flux is below [`SHIELD_FLUX_SHARE`](@ref) of the walls'
   mean incident flux, naming the parts that lie between them (`DriveResult.shielding`)
+- a cavity (`DriveResult.cavities`) without x-ray flux, such as a sealed package around
+  the cavity point that no beam reaches
 - more than [`DRIVE_NOTE_SHARE`](@ref) of the delivered laser power absorbed on outside
   faces, which do not radiate, naming the parts that absorb the most
 - more than that share absorbed by parts without a role, naming the parts that absorb
@@ -1679,7 +1783,7 @@ the note on parts without a role. The notes cover these cases:
 - more than that share of the delivered power intersecting no surface
 """
 function drive_notes(res::DriveResult; observed::Union{Nothing,Symbol} = nothing,
-                     roled::Union{Nothing,AbstractSet{Symbol}} = nothing)
+                     roled::Union{Nothing,AbstractSet{Symbol}} = nothing, cavity::Bool = false)
     notes = @NamedTuple{text::String, short::String}[]
     ev = res.evaluation
     s = ev.scenario
@@ -1695,6 +1799,17 @@ function drive_notes(res::DriveResult; observed::Union{Nothing,Symbol} = nothing
                      (; text = _NO_FLUX_NOTE, short = "no flux on the observed surface") : shield)
     elseif xray && shield !== nothing
         push!(notes, shield)
+    end
+    # A flux below 1e-6 of the largest is round-off in compressed view factors.
+    Hmax = xray ? maximum(res.solution.H; init = 0.0) : 0.0
+    dark = [String(c.name) for c in res.cavities if !(c.flux > 1e-6 * Hmax)]
+    if !isempty(dark)
+        which = length(dark) == 1 ? "The cavity of $(only(dark)) receives" : "The cavities of $(_and_list(dark)) receive"
+        push!(notes, (; text = which * " no x-ray flux, because no laser light reaches " *
+                               (length(dark) == 1 ? "it" : "them") * ". Check the aim points in the Beams table." *
+                               (cavity ? " If the beams drive a different cavity, clear Cavity around a point on " *
+                                         "the Drive page." : ""),
+                      short = "no flux in the cavity of " * join(dark, ", ")))
     end
     P = d.delivered
     P > 0 || return notes
@@ -1852,7 +1967,7 @@ gives none, and `note` why), `energy` (series `(; name,
 values)` in kJ, cumulative), `fields` (per [`DRIVE_FIELDS`](@ref) an elements × steps
 matrix in W/cm², on the drive's elements), `range` (each field's finite extremes over
 the history), `history` (the core `drive_history`), `key` (what it was computed for),
-`seconds` and `cavities` (per cavity of the design, [`cavity_walls`](@ref), `(; name,
+`seconds` and `cavities` (per cavity of the design, as in [`DriveResult`](@ref), `(; name,
 Tr)`: the radiation temperature of its walls per step in eV, the core history's
 `cavity_Tr`).
 """

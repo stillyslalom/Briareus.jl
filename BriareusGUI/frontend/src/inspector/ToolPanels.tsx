@@ -118,8 +118,8 @@ export function RetunePanel() {
 const CAD_STEPS = [
   {
     title: "1. Orient and split",
-    note: "Inspect CAD mesh parts imported from STL files and VisRad workspaces. Closed solids are oriented outward, and open sheets face target center. Multi-body STL parts can be split into separate connected pieces. Click a part to select it.",
-    action: "Split multi-body STL parts",
+    note: "Inspect CAD mesh parts imported from STL files and VisRad workspaces. Closed solids are oriented outward, and open sheets face target center. Multi-body CAD parts can be split into separate connected pieces. Click a part to select it.",
+    action: "Split multi-body CAD parts",
   },
   {
     title: "2. Detect and assign",
