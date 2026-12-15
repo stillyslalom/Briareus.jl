@@ -989,12 +989,11 @@ phases of a pulse (the public example is the pointing-design tutorial,
     such parts); a piece of an object whose name is not an identifier, such as one that
     starts with digits, is named `piece_<name>_<k>`. A CAD cavity's walls are the faces
     that see the wall part's center, so wall area hidden from that point, such as a pocket
-    behind a shield, is left out of the cavity's mean flux. *A sealed package at TCC*: the import computes the
-    cavity around TCC whenever rays from TCC mostly meet the target, which includes a
-    closed package beside a halfraum. No beam reaches such a cavity, so its wall reads
-    0 eV, and the drive notes say to clear the cavity. Rays from TCC cannot tell such a
-    package from a capsule in a hohlraum. Tracing the firing beams into the cavity
-    could make the choice at import.
+    behind a shield, is left out of the cavity's mean flux. The import traces the firing
+    beams into the cavity around TCC and uses the whole target when none reaches it, as
+    for a sealed package at TCC beside a halfraum. A workspace whose beams the user powers
+    after the import keeps the cavity, and the drive notes then name it as a cavity
+    without flux.
 31. **GUI requests.** Clipping volumes; an x-ray image that follows the camera; adaptive
     refinement of the radiation mesh where deposition varies fastest. *An imager along
     the view* (user review, 2026-11-13): Compute ▸ X-ray image along the view as a

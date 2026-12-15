@@ -139,3 +139,29 @@ isdefined(@__MODULE__, :synthetic_workspace) || include(joinpath(pkgdir(Briareus
     @test only(r.flux for r in dr.result[].cavities if r.name === lower) == 0
     @test [n.short for n in drive_notes(dr.result[]) if occursin("cavity", n.short)] == ["no flux in the cavity of $lower"]
 end
+
+@testset "CAD import: drive cavity at TCC only where the firing beams reach it" begin
+    # A hohlraum of two CAD halves encloses TCC (a 0.1 mm gap between the halves and two
+    # entrance holes of radius 0.5 mm), and a halfraum with an open lower end stands
+    # beside it on the axis x = 5 mm. The firing beams enter one entrance hole or the other.
+    half(down; x = 0.0, rl = 0.5) = halfraum_shell(; ri = 1.0, ro = 1.2, rl, z0 = 0.05, z1 = 1.5, t = 0.2, x, down)
+    objects = [cad_object("Upper", half(true)), cad_object("Lower", half(false)),
+               cad_object("Side", half(true; x = 5.0, rl = 0.6))]
+    beam(name, θ, φ, aim) = (; name, cluster = "Drive", theta = θ, phi = φ, aim, geometry = 0,
+                              ref = "Target Chamber", power = 1.0, red = false)
+    function imported(aim)
+        path = joinpath(mktempdir(), "tcc.vrw")              # the assembly cannot be named tcc
+        beams = [beam("B$i", θ, φ, aim) for (i, (θ, φ)) in enumerate(((30, 0), (40, 60), (40, -60)))]
+        write(path, synthetic_workspace(; meshes = objects, beams, defaults = false))
+        sess = DesignSession(starter = :none, resolution = :coarse)
+        import_visrad_workspace!(sess, path; spawn = false)
+        return sess
+    end
+    # beams into the upper entrance hole of the hohlraum at TCC: the drive uses its cavity
+    s = imported((0.0, 0.0, 0.17))
+    @test s.drive.cavity[] && !occursin("cavity around target chamber center", s.status[])
+    # beams into the side halfraum: no firing beam reaches the cavity at TCC
+    s = imported((0.5, 0.0, 0.17))
+    @test !s.drive.cavity[] &&
+          occursin("No firing beam reaches the cavity around target chamber center, so the drive uses the whole target.", s.status[])
+end

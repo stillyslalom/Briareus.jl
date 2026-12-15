@@ -1508,7 +1508,9 @@ are off).
 When a VisRad workspace with CAD parts is imported, its drive runs on the cavity around
 the target chamber center. When the target leaves the center in open space, as for a
 pair of halfraums beside it, the drive runs on the whole target, and each cavity that
-wall parts bound reports its wall temperature. The import status also names the firing beams whose
+wall parts bound reports its wall temperature. The drive also runs on the whole target
+when no firing beam reaches the cavity around the center, as for a sealed package at the
+center beside the halfraum that the beams drive. The import status also names the firing beams whose
 axis intersects no part, and it counts the beams that the workspace gives no power. The
 import disables those beams, and entering a power enables them.
 

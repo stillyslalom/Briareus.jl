@@ -772,9 +772,12 @@ below is an engineering default, and no facility criterion sets it.
   of its center.
 - **Cavity at TCC.** The import computes the cavity around TCC unless more than half of
   the rays from TCC escape (512 rays, apertures and checks-only parts passed through).
-  On the second workspace, TCC lies inside a closed package beside the halfraum. The
-  import keeps the cavity there, and no beam reaches it, so a drive note reports a
-  cavity without flux.
+  On the second workspace, TCC lies inside a closed package beside the halfraum, and no
+  beam reaches it. The import therefore traces each firing beam's axis from outside the
+  target and keeps the cavity only when an axis first meets an element of the cavity
+  selection. On that workspace the drive then runs on the whole target, and the halfraum
+  temperature is unchanged. Rays from TCC alone cannot separate such a package from a
+  capsule in a hohlraum. A workspace without firing beams keeps the cavity.
 - **1ω participation.** Drive beams without power in the workspace still have their red
   cones on. Participation now follows the cone flags, and the ratio of such a beam comes
   from the workspace's fraction color model, or from the mean ratio of the firing beams.

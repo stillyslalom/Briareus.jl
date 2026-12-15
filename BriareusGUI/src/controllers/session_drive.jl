@@ -806,6 +806,24 @@ function _missing_beams(t::Target, beams, pass = ())
     return out
 end
 
+# Return whether a firing beam (power above 0) reaches the cavity around TCC in target
+# `t`. A beam reaches the cavity when its axis, traced from outside the target past the
+# parts `pass`, first meets an element of the cavity selection (`_open_cavity`). No beam
+# reaches a sealed package at TCC beside the halfraum that the beams drive. The result is
+# `true` without firing beams.
+function _tcc_cavity_lit(t::Target, beams, pass = ())
+    firing = [b for b in beams if b.power > 0]
+    isempty(firing) && return true
+    enc = _open_cavity(t, (0.0, 0.0, 0.0), Symbol[]).enc
+    return any(firing) do b
+        k = normalize(direction(b))
+        tri = _first_surface(t, b.aim - 10 * t.scale * k, k, pass)
+        tri == 0 && return false
+        e = dot(k, t.tri_normal[tri]) < 0 ? t.tri_front[tri] : t.tri_back[tri]
+        return e > 0 && enc.kept[e]
+    end
+end
+
 """
     import_visrad_workspace!(sess::DesignSession, path; include = o -> o.radiosity || o.laser,
                              checks_only = :far, spawn = sess.spawn[], done = () -> nothing)
@@ -840,9 +858,10 @@ how many hidden parts do. The workspace becomes the template for
 workspace parameters (`visrad_profile`), and [`set_beam_model!`](@ref) switches back.
 
 The drive of a CAD workspace runs on the cavity around TCC ([`set_cavity!`](@ref)) when
-the target encloses TCC. For a target offset from TCC, such as two halfraums beside a
-backlighter, it runs on the whole target, and each cavity that wall parts bound reports
-its temperature ([`DriveResult`](@ref)). `status` also names the firing beams whose axis
+the target encloses TCC and a firing beam reaches that cavity. For a target offset from
+TCC, such as two halfraums beside a backlighter, or a sealed package at TCC that no beam
+reaches, it runs on the whole target, and each cavity that wall parts bound reports its
+temperature ([`DriveResult`](@ref)). `status` also names the firing beams whose axis
 intersects no part, which points to a wrong aim point, and counts the beams disabled for
 lack of power.
 
@@ -890,7 +909,8 @@ Base.@nospecializeinfer function import_visrad_workspace!(
             throw(ArgumentError("No workspace objects are enabled for calculations in VisRad"))
         # Group the objects in one assembly named after the file, with its frame at TCC.
         # An object named capsule is the observed surface, following the VisRad naming.
-        asm = _free_identifier(first(splitext(file)), Set{Symbol}(Symbol(o.name) for o in supported), "workspace")
+        # The assembly is placed in the TCC frame, so it cannot be named tcc.
+        asm = _free_identifier(first(splitext(file)), Set{Symbol}([:tcc; [Symbol(o.name) for o in supported]]), "workspace")
         parts = [[PartSpec(:visrad; name = Symbol(o.name), file = path, object = o.name,
                            values = Dict(:albedo => o.albedo, :conversion => o.conversion),
                            observed = o.name == "capsule", frame = asm, assembly = asm)
@@ -953,12 +973,15 @@ Base.@nospecializeinfer function import_visrad_workspace!(
         # A CAD assembly's drive runs on its cavity around TCC, which excludes outer faces
         # and mounting hardware from the view factors. When TCC lies in open space, as for
         # a target offset from it, the drive uses the whole target instead, and each
-        # cavity that wall parts bound reports its temperature (`_cad_cavities`).
+        # cavity that wall parts bound reports its temperature (`_cad_cavities`). The
+        # drive also uses the whole target when no firing beam reaches the cavity around
+        # TCC, as for a sealed package at TCC beside a halfraum.
         t = ts.target[]
         pass = Set{Symbol}(Symbol.(far))
         cad = any(o -> o.kind === :mesh, ws.objects)
         offset = cad && t !== nothing && _escape_fraction(t, zero(Vec3), pass) > CAVITY_MAX_ESCAPE
-        set_cavity!(sess.drive, cad && !offset; point = (0.0, 0.0, 0.0), films = Symbol[])
+        unlit = cad && t !== nothing && !offset && !_tcc_cavity_lit(t, bs, pass)
+        set_cavity!(sess.drive, cad && !offset && !unlit; point = (0.0, 0.0, 0.0), films = Symbol[])
         misses = t === nothing ? String[] : _missing_beams(t, bs, pass)
         dark = count(b -> b.power <= 0, bs)
         # Deposit with the VisRad beam model, using the workspace envelopes and focal length.
@@ -988,6 +1011,7 @@ Base.@nospecializeinfer function import_visrad_workspace!(
                          (dark == 1 ? "is" : "are") * " disabled. Setting a power enables " *
                          (dark == 1 ? "it." : "them.") : "") *
                         (offset ? " Target chamber center is in open space, so the drive uses the whole target." : "") *
+                        (unlit ? " No firing beam reaches the cavity around target chamber center, so the drive uses the whole target." : "") *
                         ucnote * _radiation_note(sess)
         done()
     end
