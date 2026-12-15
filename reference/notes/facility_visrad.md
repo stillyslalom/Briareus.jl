@@ -889,12 +889,22 @@ test fixture rebuilds the layout from rows copied from these files.
   source table), Radiosity Data, Beam Capture-Clearance Data, TVS Viewer, SRF Beam,
   View Factor Data. **H**
 - **Units.** Lengths in cm and angles in degrees regardless of the GUI's "Ruler units =
-  mm" preference (aims of 0.5905 = 5.905 mm at the LEH plane). **H**
+  mm" preference (aims of 0.5905 = 5.905 mm at the LEH plane). **H** The beam table is
+  the exception: it stores the angles of a cylindrical or spherical aim point in radians
+  (2026-12-14). In a later CAD workspace, beams of one quad were aimed at a Cartesian
+  point on a backlighter foil and beams of another at a cylindrical point. With φ read in
+  radians, the cylindrical point equals the Cartesian one to the six digits stored. With
+  φ read in degrees, it lies centimeters away, in empty space. The reader had read
+  degrees, so most of that workspace's beams missed the target. **H** for cylindrical
+  aims.
+  Spherical aims in radians are an *assumption* (same table, not seen), and the JSON
+  format is assumed to store the same values.
 - **Objects.** `Begin Parameters for Object = <name>` … `End Parameters for Object:
   <name>`, `key = value` lines: `Object type`, `Length 1..6 value`, `Number of mesh pts
   1..4`, `Normals in/out`, RGB, `Object visibility`, `Reference coord. system name`,
   `Set position of ID`, `Coord. sys. geometry type` (0 Cartesian, 2 spherical (r, θ, φ)
-  — a marker at (0.32, 90, 150); 1 cylindrical assumed (r, z, φ)), `Position 1..3`,
+  — a marker at (0.32, 90, 150); 1 cylindrical (r, z, φ), as an object in a later
+  workspace with z near 0 and φ above 180 shows), `Position 1..3`,
   `Tilt angle`, `Rotation angle`, `Spin angle`, albedo / x-ray conversion / power
   source / laser reflectivity values with model IDs, and the three `Include in …
   calc.` flags. Then ten `Time-Dependent … for <name>:  # table times = N` lines
@@ -938,8 +948,18 @@ test fixture rebuilds the layout from rows copied from these files.
   key points are rejected. **M**
 - **Excluded objects.** An object that VisRad excludes from the radiosity and laser
   calculations is skipped with a warning when its placement cannot be read, as for a
-  marker whose reference frame is a diagnostic port. An included object with such a placement
-  is an error.
+  marker in a target-mount frame. An included object with such a placement is an error.
+- **Port frames (2026-12-14).** `Reference coord. system type = 2` places an object in a
+  chamber port frame, named `P θ - φ` with the angles padded to four characters
+  (`P  90 -  78`, `P   0 -   0`). Beam rows name the same frames in `Ref. Coord. Sys.`
+  and carry no type. The manual states that the frame's origin is at TCC, z points at the
+  port, and x points along +θ̂ (VR/grid/set_object_position.html). That is
+  `euler_rotation(θ, φ, 0)`, with y = φ̂. A later workspace confirms the axes. A
+  rectangle placed in an equatorial port frame with spin 90° coincides with a CAD plate
+  of nearly the same size only if the frame's x axis is vertical (±θ̂), and beams aimed in
+  the rectangle's frame then intersect the plate. Both signs of θ̂ fit the plate, so the
+  sign rests on the manual. The reader resolves a component name first and a port name
+  only when no component has that name. **H**
 - **Hidden objects (2026-12-11, decision).** `Object visibility = 0` marks an object that
   VisRad does not draw, and the reader stores the flag as `VisRadObject.visible`. The
   manual treats showing and hiding as a drawing setting, separate from the per-object
@@ -981,7 +1001,8 @@ test fixture rebuilds the layout from rows copied from these files.
 - **Pointing methods** are 0-based in the order of the Pointing tab
   (VR/power_sources/set_laser_beam_pointing.html): 0 TCC, 1 distance toward a
   diagnostic port (not supported), 2 position in a coordinate system. Both files use
-  2, Cartesian, chamber frame. **H** for 2
+  2, Cartesian, chamber frame. **H** for 2. Later workspaces also aim in component
+  frames, port frames, and cylindrical coordinates (see "Units" and "Port frames").
 - **Red/green power model** (the column after the focus offset). The manual's four
   models (VR/power_sources/set_laser_beam_energetics.html): None (P_TOT = P_B),
   Absolute Power (P_G, P_R in TW), Fraction of Total Beam Power (f_G, f_R; the user gives

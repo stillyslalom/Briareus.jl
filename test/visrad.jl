@@ -413,6 +413,20 @@ end
     wq = visrad_unconverted(read_visrad_workspace(pu; template = nif_quads()))
     iq = findfirst(b -> b.name == "Q11T", nif_quads())
     @test wq.power.omega1[iq] ≈ 0.1 + 0.3 && count(>(0), wq.power.omega1) == 1
+    # The beam table stores cylindrical (r, z, φ) and spherical (r, θ, φ) aim points with
+    # their angles in radians, here in the chamber and CAD_0 frames. B121 is aimed in the
+    # frame of port 90-78, whose axes are the spherical basis (θ̂, φ̂, r̂) of the port.
+    pa = lit(synthetic_workspace(),
+             (1 => (:geometry => 1, :p1 => 0.3, :p2 => 0.05, :p3 => 2.0),
+              2 => (:geometry => 2, :p1 => 0.2, :p2 => 1.0, :p3 => 0.5),
+              3 => (:method => 2,)))
+    pa = replace(pa, r"(B121\n[^\n]*\n[^\n]*\nRef\. Coord\. Sys\.:  )Target Chamber" => s"\1P  90 -  78")
+    wa = read_visrad_workspace(vrfile("aims.vrw", pa))
+    r̂, θ̂, φ̂ = Vec3(cosd(78), sind(78), 0), Vec3(0, 0, -1), Vec3(-sind(78), cosd(78), 0)
+    @test wa.rows[3].ref == "P  90 -  78"
+    @test wa.beams[1].aim ≈ Vec3(3cos(2.0), 3sin(2.0), 0.5)
+    @test wa.beams[2].aim ≈ cad.rotation * (2 * Vec3(sin(1.0)cos(0.5), sin(1.0)sin(0.5), cos(1.0))) + cad.position
+    @test wa.beams[3].aim ≈ θ̂ + 2φ̂ + 3r̂
     # Rev1-Outer-2w radii are HWHM, so the 1/e semi-axes are r/(ln 2)^(1/n). Rotation 0
     # puts the major axis along the φ̂ of the quad of the beam, found from its name
     # without a template.
@@ -723,10 +737,17 @@ end
     # An object placed by a key point or in a frame that is not read is refused when VisRad
     # includes it in its calculations and skipped with a warning otherwise.
     corner(include) = block("Plate", 4; lengths = [0.4, 0.4, 0, 360, 180, 0], pts = (10, 10, 0), key = 3, include)
-    marker(include) = block("Marker", 2; lengths = [0.01, 0.1, 0, 360, 0, 0], pts = (11, 12, 3), ref = "P   0 -   0", include)
+    marker(include) = block("Marker", 2; lengths = [0.01, 0.1, 0, 360, 0, 0], pts = (11, 12, 3), ref = "Mount A", include)
     @test occursin("key point", msg(() -> objects(corner(1)))) && occursin("reference coordinate system", msg(() -> objects(marker(1))))
     kept = @test_logs (:warn, r"Plate is not imported") (:warn, r"Marker is not imported") objects(corner(0), marker(0), block("Disk", 3; lengths = [0.5, 0, 0, 360, 180, 0], pts = (4, 12, 0)))
     @test [o.name for o in kept] == ["Disk"] && only(kept).kind === :disk
+
+    # A port frame "P θ - φ" has its origin at TCC, z toward the port, and x along the
+    # port's θ̂. The unit vectors below are the spherical basis at θ = 90°, φ = 78°.
+    r̂, θ̂, φ̂ = Vec3(cosd(78), sind(78), 0), Vec3(0, 0, -1), Vec3(-sind(78), cosd(78), 0)
+    o = only(objects(block("Plate", 4; lengths = [0.4, 0.6, 0, 360, 180, 0], pts = (10, 10, 0),
+                           pos = (0.1, 0.2, 0.3), ref = "P  90 -  78")))
+    @test o.position ≈ θ̂ + 2φ̂ + 3r̂ && o.rotation ≈ hcat(θ̂, φ̂, r̂)
 end
 
 @testset "workspace results: element tables, radiosity and modes" begin

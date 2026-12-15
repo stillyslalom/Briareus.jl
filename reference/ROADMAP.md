@@ -144,13 +144,15 @@ notes describe them generically. Check them before listing a run as missing.
      multi-element objects); the element order of primitive spheres and hohlraums;
      `remesh`/`coarsen` do not reach primitive objects (they stay on VisRad's grid).
    - Workspace details to check on one small workspace with a rotated cylinder and a
-     rotated CAD part: the Rotation/Spin mapping (tested on a 90° tilt only), the
-     cylindrical position order, primitive grid spacing, custom profiles' spot-size
-     definition; the export's column spellings, table order, fit weighting and odd-M sign.
+     rotated CAD part: the Rotation/Spin mapping (tested on a 90° tilt only), primitive
+     grid spacing, custom profiles' spot-size definition, and the units of a spherical
+     beam aim (radians assumed, as for cylindrical aims); the export's column spellings,
+     table order, fit weighting and odd-M sign.
    - Export: spot halos are dropped (VisRad has none); the GUI exports only an imported
      workspace.
    - Frames phase 4 (`reference/frames-design.md`): `Ref. Coord. Sys.` export, object
-     hierarchies as anchored parts, the port frame's x̂ (confidence L).
+     hierarchies as anchored parts, and pointing method 1 (a distance toward a
+     diagnostic port).
 9. **Confirm against facility practice.** The items to confirm are the TaLIS 0.5° pivot
    per component (TCC or the mount), the side and shape of the 1ω footprint, which quads
    count as open for the 20° reflection rule, the NIF CMT XML schema, the SST preamble, and

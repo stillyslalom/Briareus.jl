@@ -409,13 +409,21 @@ function _vrw_build_objects(blocks, folders)
     return objs
 end
 
+# The frame (rotation, origin in mm) of a reference coordinate system: the chamber, a
+# component, or a chamber port. VisRad names a port "P θ - φ" (degrees, padded with
+# spaces, as "P  90 -  78"). A port frame has its origin at TCC, z toward the port, and x
+# along the port's θ̂ (VR/grid/set_object_position.html), which is `euler_rotation(θ, φ, 0)`.
 function _vrw_frame_of(ref::AbstractString, lookup)
     r = strip(ref)
     (isempty(r) || lowercase(r) in ("target chamber", "tcc")) && return (SMatrix{3,3,Float64}(I), zero(Vec3))
     f = lookup(r)
-    f === nothing && throw(ArgumentError("unknown VisRad reference coordinate system \"$r\" " *
-                                         "(target mounts and diagnostic ports are not supported)"))
-    return f
+    f === nothing || return f
+    m = match(r"^P\s*([0-9.]+)\s*-\s*([0-9.]+)$", r)
+    θ, φ = m === nothing ? (nothing, nothing) : (tryparse(Float64, m[1]), tryparse(Float64, m[2]))
+    (θ === nothing || φ === nothing) &&
+        throw(ArgumentError("unknown VisRad reference coordinate system \"$r\" " *
+                            "(target mounts and custom diagnostic ports are not supported)"))
+    return (euler_rotation(θ, φ, 0.0), zero(Vec3))
 end
 
 # ---------------------------------------------------------------------------------------
@@ -562,8 +570,13 @@ function _vrw_record(r, frame_of)
     aim = if method == 0
         zero(Vec3)
     elseif method == 2
+        # The beam table stores the angles of a cylindrical (r, z, φ) or spherical (r, θ, φ)
+        # point in radians, while object positions store degrees.
+        g = round(Int, r.geometry)
+        q = g == 1 ? (r.p1, r.p2, rad2deg(r.p3)) : g == 2 ? (r.p1, rad2deg(r.p2), rad2deg(r.p3)) :
+            (r.p1, r.p2, r.p3)
         R, t = _vrw_frame_of(r.ref, frame_of)
-        R * _vrw_point(round(Int, r.geometry), r.p1, r.p2, r.p3) + t
+        R * _vrw_point(g, q...) + t
     else
         throw(ArgumentError("beam $(r.name): pointing toward a diagnostic port (method $method) is not supported"))
     end
@@ -622,9 +635,13 @@ an `ArgumentError` with the key and object names. Flags that only modify (normal
 flipped, wall thickness, time-dependent models, the key-point reference) default to 0,
 visibility to on and the color to gray; a malformed value of any key throws.
 
-**Beams.** Port angles and f-number come from the file. Pointing at TCC or at a point
-given in the chamber frame or a component frame is supported; the point becomes the aim
-and the focus offset (cm) becomes the defocus (mm), as in `read_visrad_summary`. Power is
+Objects and beam aim points can also be placed in the frame of a chamber port, which
+VisRad names "P θ - φ". That frame has its origin at TCC, its z axis toward the port, and
+its x axis along the port's polar direction θ̂ (`VR/grid/set_object_position.html`).
+
+**Beams.** Port angles and f-number come from the file. Pointing at TCC or at a point in
+the chamber frame, a component frame, or a port frame is supported. The point becomes the
+aim and the focus offset (cm) becomes the defocus (mm), as in `read_visrad_summary`. Power is
 the 3ω (blue cone) power in TW for beams with 3ω on, and 0 otherwise. It is the power
 column times the beam power multiplier when enabled and, under VisRad's "Fraction of Total
 Beam Power" red/green model, where that column is the total, also times ``1 - f_G - f_R``.

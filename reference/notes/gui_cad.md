@@ -255,15 +255,14 @@ one run) and was dropped.
 Frames, frame-relative pointing and placement sweeps (`src/frames.jl`,
 `src/frame_pointing.jl`, `src/sweep.jl`; design in `reference/frames-design.md`). The
 conventions below are assumed, not taken from a facility document.
-- **Port frame x̂** **L**. `port_frame(θ, φ; roll)` puts `z` toward the port and `x`
-  along the port's θ̂ (turned by `roll` toward φ̂). That equals
+- **Port frame x̂** **H** (2026-12-14). `port_frame(θ, φ; roll)` puts `z` toward the
+  port and `x` along the port's θ̂ (turned by `roll` toward φ̂). That equals
   `euler_frame(origin, θ, φ, roll)`, VisRad's angle order (Polar, Azimuthal, Rotation)
-  read as for its objects. VisRad's port (pointing-method 1) frames have not been seen
-  in a sample workspace; check the x̂ there before relying on a port frame's roll. The
-  origin at TCC and `z` toward the port are **H**: VisRad's coordinate transform tool
-  documents its diagnostic-port-axis frame so
-  (prism-cs.com/Manuals/VisRad/additional_topics/coord_transform_tool.html, read
-  2026-11-02); the page gives no `x`. `port_frame(facility, port)` takes NIF quad ports
+  read as for its objects. VisRad's port frame is the `roll = 0` case. Its page on object
+  positions states that the origin is at TCC, z points at the port, and x points along
+  +θ̂ (prism-cs.com/Manuals/VisRad/grid/set_object_position.html, read 2026-12-14). A
+  workspace with a plate and beams placed in a port frame agrees (see "Port frames" in
+  the VisRad workspace notes). `port_frame(facility, port)` takes NIF quad ports
   from `NIF_PORTS` (NIF User Guide Table 4-1) and OMEGA ports from `omega_ports`.
 - **Euler order and sense** **L**. `euler_rotation(polar, azimuth, rotation) =
   Rz(azimuth) Ry(polar) Rz(rotation)`, right-handed, the reading already assumed for
