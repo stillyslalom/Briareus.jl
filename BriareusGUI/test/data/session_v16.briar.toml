@@ -1,7 +1,7 @@
 # BriareusGUI session: a Briareus design (target, beams, analysis settings).
 # Lengths in mm, power in TW, angles in degrees; results are not saved.
 format = "BriareusGUI session"
-version = 15
+version = 16
 visrad_source = ""
 
 [beams]
@@ -18,6 +18,7 @@ preset = "custom"
     dlambda = 0.0
     enabled = true
     fnumber = 7.9
+    aperture = "quad"
     group = "inner23"
     name = "Q15T"
     omega1 = false
@@ -44,6 +45,7 @@ preset = "custom"
     dlambda = 0.0
     enabled = true
     fnumber = 7.9
+    aperture = "quad"
     group = "inner23"
     name = "Q42T"
     omega1 = true
@@ -70,6 +72,7 @@ preset = "custom"
     dlambda = 0.0
     enabled = true
     fnumber = 7.9
+    aperture = "quad"
     group = "inner23"
     name = "Q33T"
     omega1 = false
@@ -96,6 +99,7 @@ preset = "custom"
     dlambda = 0.0
     enabled = false
     fnumber = 7.9
+    aperture = "quad"
     group = "inner23"
     name = "Q24T"
     omega1 = false

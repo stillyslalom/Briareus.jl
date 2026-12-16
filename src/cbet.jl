@@ -53,7 +53,7 @@ end
 const CH_IONS = [(0.5, 6.0, 12.011), (0.5, 1.0, 1.008)]
 
 """
-    RayBypass(; profile = VisRadProfile(), cell = 0.1, reference = nothing,
+    RayBypass(; profile = nothing, cell = 0.1, reference = nothing,
               normalize = reference === nothing ? :group : :reference, nsteps = 5, rtol = 1e-4)
 
 The exchange of a [`CBET`](@ref) zone resolved across the crossing plane (ray bypass),
@@ -63,8 +63,9 @@ of each. At the LEH the beams of one hemisphere are about 1 mm wide, and their a
 the plane up to about 1 mm from the hohlraum axis, so most pairs overlap only in part, and
 a repointed quad changes its overlap with the others. Here the plane of the zone is divided
 into square cells of side `cell` (mm), and the power of each beam is spread over the cells
-by its profile on the plane: `profile` is a [`VisRadProfile`](@ref) or `nothing` for the
-f-cone model of [`intensity`](@ref). The coupled exchange of the reduced model then runs
+by its profile on the plane. With `profile = nothing`, the profile is the f-cone sum of
+[`DepositionOperator`](@ref) on the aperture of the beam, so a quad crosses the plane as
+its four beams. A [`VisRadProfile`](@ref) selects that fitted law instead. The coupled exchange of the reduced model then runs
 in every cell, on the power of the beams in that cell and at their local intensities, so
 that the ion-wave clamp acts on the local intensity. A beam has no exchange in the cells
 that a partner misses, and its power there passes the crossing unchanged. A beam can
@@ -104,8 +105,8 @@ that enter it. The 3D content is the distribution of each group pair's exchange 
 beams of the two groups, by their overlaps and local intensities, and the bypass of the
 rays that miss a partner. In a [`TwoZoneCBET`](@ref) the inside zone receives beams whose
 powers the outside zone has redistributed, so the group totals after both zones can depart
-slightly from the reduced model's (by 10⁻⁵ of the exchange for the NIF quads of the tests
-under `hybride_cbet`). The factors of a pair of groups apply to all its beam pairs at the
+slightly from the reduced model's (by 2 × 10⁻⁴ of the exchange for the NIF quads of the
+tests under `hybride_cbet`). The factors of a pair of groups apply to all its beam pairs at the
 LEH, so moving one beam away from its partners raises the factors, and thus the exchange,
 of the other beam pairs of the two groups, wherever they are.
 
@@ -149,7 +150,7 @@ struct RayBypass
     end
 end
 
-RayBypass(; profile = VisRadProfile(), cell::Real = 0.1, reference = nothing,
+RayBypass(; profile = nothing, cell::Real = 0.1, reference = nothing,
           normalize::Symbol = reference === nothing ? :group : :reference,
           nsteps::Integer = 5, rtol::Real = 1e-4) = RayBypass(profile, cell, normalize, nsteps, rtol, reference)
 
@@ -365,9 +366,13 @@ function _beam_at_plane(b::Beam, zL)
     τ = (zL - b.aim[3]) / k[3]
     s = τ - b.defocus
     sp = b.spot
-    c = (1 / (2b.fnumber))^2 / (4 * _sg_moment(sp.order))
-    a = sqrt(sp.a^2 + c * s^2)
-    bb = sqrt(sp.b^2 + c * s^2)
+    mf, ma = _cone_moments(b)
+    c = mf / _sg_moment(sp.order)
+    grow = c * s^2
+    # The beam axes of a quad spread from the aim point, which the axis crosses at τ = 0.
+    ma > 0 && (grow += ma / _sg_moment(sp.order) * τ^2)
+    a = sqrt(sp.a^2 + grow)
+    bb = sqrt(sp.b^2 + grow)
     return 2 * sqrt(a * bb), _sg_norm(sp.order) * a * bb
 end
 
@@ -381,8 +386,10 @@ function _plane_gaussian(b::Beam, z)
     s = τ - b.defocus
     sp = b.spot
     m2 = _sg_moment(sp.order)
-    c = (1 / (2b.fnumber))^2 / 4
-    va, vb = sp.a^2 * m2 + c * s^2, sp.b^2 * m2 + c * s^2
+    mf, ma = _cone_moments(b)
+    grow = mf * s^2
+    ma > 0 && (grow += ma * τ^2)       # a quad: the beam axes spread from the aim point
+    va, vb = sp.a^2 * m2 + grow, sp.b^2 * m2 + grow
     e1, e2 = spot_axes(b)
     u1x, u1y = e1[1] - e1[3] * k[1] / k[3], e1[2] - e1[3] * k[2] / k[3]
     u2x, u2y = e2[1] - e2[3] * k[1] / k[3], e2[2] - e2[3] * k[2] / k[3]
@@ -1028,14 +1035,17 @@ end
 
 # Radius (mm, normal to the beam) beyond which the profile of `b` is below 10⁻⁶ of its
 # peak, a distance s from best focus, under the wider of the two defocus laws (VisRad's
-# a(z)² = a² + z²/(2F²)) plus the geometric f-cone radius, with 10% margin.
+# a(z)² = a² + z²/(2F²)) plus the geometric reach of the aperture, with 10% margin. The
+# beams of a quad spread from the aim point, which is a defocus away from best focus.
 function _bypass_reach(b::Beam, s)
     sp = b.spot
     a = max(ForwardDiff.value(sp.a), ForwardDiff.value(sp.b))
     r = log(1e6)^(1 / sp.order) * a
     sp.halo > 0 && (r = max(r, log(1e6)^(1 / sp.halo_order) * sp.halo_scale * a))
     F = b.fnumber
-    return 1.1 * (sqrt(r^2 + s^2 / (2F^2)) + abs(s) / (2F))
+    cone = _cone_reach(b)
+    spread = b.aperture === :quad ? abs(ForwardDiff.value(b.defocus)) * cone : 0.0
+    return 1.1 * (sqrt(r^2 + s^2 / (2F^2)) + abs(s) * cone + spread)
 end
 
 # Fraction of the power of each beam (column) in each cell (row): the intensity on the plane
@@ -1047,9 +1057,11 @@ function _bypass_weights(::Type{Tk}, bs, pts, prof, threaded::Bool) where {Tk}
         iszero(b.power) && return nothing
         u = remake(b; power = one(b.power))
         if prof === nothing
+            # The f-cone sum of deposition, on the directions of the default `ncone`.
             f = BeamFrame(u)
+            ds, _ = cone_directions(_value_beam(u), 13)
             for (c, x) in enumerate(pts)
-                W[c, p] = intensity(f, x)
+                W[c, p] = _cone_mean_intensity(f, ds, x)
             end
         else
             f = _VRFrame(BeamFrame(u), _vr_envelope(prof, u), prof.taper)

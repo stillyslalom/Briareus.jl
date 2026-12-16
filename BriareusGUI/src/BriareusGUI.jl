@@ -1,10 +1,9 @@
 """
     BriareusGUI
 
-The Briareus window (`briareus`): a laser-target design tool in the manner of VisRad. A
-target (a hohlraum with diagnostic windows, a backlighter foil, or free parts), its
-beams (with VisRad pointing and beam-summary interchange), and analyses run on them in
-any order: the laser and x-ray drive, a pointing optimization, beam clearance and the
+The Briareus window (`briareus`): a laser-target design tool in the manner of a CAD
+program. A target (a hohlraum with diagnostic windows, a backlighter foil, or free
+parts), its beams, and analyses run on them in any order: the laser and x-ray drive, a pointing optimization, beam clearance and the
 TaLIS target-configuration rules, and the drive in time (pulse tables, drive histories,
 and a time cursor on the 3D view). Use `Controllers` to do the same from a script
 without a window. Controller state is exposed through `Observables`.

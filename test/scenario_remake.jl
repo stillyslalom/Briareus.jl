@@ -40,7 +40,7 @@ using Briareus, Test
     # other ports (or another order) need the operator rebuilt: refused without deposition_kw
     @test_throws ArgumentError remake(s; parameterization = GroupPointing(reverse(quads)))
     @test_throws ArgumentError remake(s; parameterization = GroupPointing(omega_beams()))
-    @test_throws ArgumentError remake(s; parameterization = GroupPointing(nif_quads(fnumber = 10.0)))
+    @test_throws ArgumentError remake(s; parameterization = GroupPointing(nif_quads(aperture = :round)))
 
     # With deposition options, the operator is rebuilt for the beams of the
     # parameterization.

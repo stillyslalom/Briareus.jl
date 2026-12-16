@@ -681,7 +681,8 @@ as in `read_visrad_summary`. Radii that match a built-in phase plate
 (`VISRAD_PHASE_PLATES`) are taken at the level of that plate (HWHM for NIF CPPs) and other
 radii at `spot_definition` (`:auto` = 1/e). The rotation of a NIF beam is relative to the
 horizontal of its quad; the quad comes from the template or, without one, from the beam
-name. Unconverted light, time-dependent powers, energy normalization and DPR are warned
+name. A beam with a NIF beam name that is read without a template has the square
+aperture of [`nif_beams`](@ref). Unconverted light, time-dependent powers, energy normalization and DPR are warned
 about and not imported.
 
 With a `template` (e.g. `nif_beams()`), the pointing, power and spots in the file are

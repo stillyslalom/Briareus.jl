@@ -69,14 +69,26 @@ where ``u`` and ``v`` are transverse coordinates. Briareus quotes ``a`` and ``b`
 table, for example, gives half widths at half maximum. A radius ``r_f`` at the fraction
 ``f`` of the peak converts as ``a = r_f/(\ln 1/f)^{1/n}``.
 
-The **f-number** ``F``, the ratio of focal length to lens diameter, sets the half-angle
-``\arctan(1/2F)`` of the cone in which light converges onto the focus. A NIF beam has
-``F \approx 20``, and a quad of four beams acts as a beam with ``F \approx 8``. Away
-from best focus, each point receives light from a disk of focal points with radius
-``|s|/2F`` at a distance ``s`` along the beam. In geometric optics, the defocused spot is
-therefore the focal profile convolved with that disk. **Defocus** deliberately moves
+The **f-number** ``F``, the ratio of focal length to beam width at the lens, sets the
+half-angle ``\arctan(1/2F)`` of the cone in which light converges onto the focus. A NIF
+beam has ``F \approx 20``, and the four beams of a quad fill a cone with ``F \approx 8``.
+Away from best focus, each point receives light from the focal points inside the image
+of the beam aperture. At a distance ``s`` along the beam, that image is a disk of radius
+``|s|/2F`` for a round beam and a square of the same half-width for a square beam. In
+geometric optics, the defocused spot is therefore the focal profile convolved with that
+image ([`Beam`](@ref)). **Defocus** deliberately moves
 best focus along the beam to enlarge the wall spot and lower its intensity, and in both
 Briareus and VisRad a positive defocus moves the focus along the propagation direction.
+
+Each beam of a NIF quad has a separate final focus lens. The quad model of
+[`nif_quads`](@ref) points the four beams at one aim point, and a defocus moves the
+focus of each beam along the axis of that beam. Barlow et al. (Phys. Rev. Lett. 133,
+175101, 2024) assume the same overlap for a polar-direct-drive pointing, with the beams
+re-pointed onto the aim point after defocusing. A defocused quad is therefore four
+overlapped spots, each widened at the ``F \approx 20`` of one beam, and not one spot
+widened at ``F \approx 8``. Away from the aim point, the four beams separate at the
+angles between their axes, which are 0.082 rad along ``\hat\theta`` and 0.072 rad along
+``\hat\phi`` of the quad port.
 
 A beam striking a surface at incidence angle ``\iota`` spreads its power over a
 footprint stretched by ``1/\cos\iota``, so the absorbed power per unit area is the beam
@@ -310,8 +322,7 @@ models](@ref).
   CBET.
 - J. J. MacFarlane, "VISRAD—A 3-D view factor code and design tool for high-intensity
   laser and particle beam target experiments", J. Quant. Spectrosc. Radiat. Transfer
-  81, 287 (2003). It describes the view-factor method as VisRad implements it, and [For
-  VisRad users](@ref) compares the two codes.
+  81, 287 (2003). It describes the view-factor method as VisRad implements it.
 - A. L. Kritcher et al., Phys. Rev. E 109, 025204 (2024). It describes the modeling
   chain behind the N221204 symmetry tuning and provides the benchmark data that Briareus
   checks against.

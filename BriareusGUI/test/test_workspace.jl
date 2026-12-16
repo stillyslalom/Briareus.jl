@@ -118,7 +118,7 @@ end
     @test s2.view.camera[] == pose && s2.drive.view[] === :image && s2.drive.image_request[] == req
     @test s2.time.chart[] === :energy && !can_undo(s2)
     st = session_state(s2)
-    @test st["version"] == Controllers.SESSION_VERSION == 15 && st == session_state(s)
+    @test st["version"] == Controllers.SESSION_VERSION == 16 && st == session_state(s)
     # an undo takes back the edit and leaves the window as it is
     edit_part!(s2.target, 1, :length, "10.6")
     record!(s2)
@@ -1345,7 +1345,13 @@ end
     @test "Outside cavity (laser elements only): foil" in sum_lines &&
           "Outside cavity (obstacles only): shield" in sum_lines
     cut = power()
-    @test keys(cut) == keys(whole) && all(k -> isapprox(cut[k], whole[k]; rtol = 1e-9, atol = 1e-9), keys(whole))
+    # The far wing of a quad deposits about 1e-20 TW on the shield, whose surfaces are on
+    # the row of surfaces below 0.1%. The label of that row counts its surfaces, and the
+    # count differs between the two targets, so the row is compared by its power.
+    minor(d) = sum((v for (k, v) in d if occursin("< 0.1%", k)); init = 0.0)
+    named(d) = filter(p -> !occursin("< 0.1%", p.first), d)
+    @test keys(named(cut)) == keys(named(whole)) && abs(minor(cut) - minor(whole)) < 1e-9 &&
+          all(k -> isapprox(cut[k], whole[k]; rtol = 1e-9, atol = 1e-9), keys(named(whole)))
     # The drive balances the cavity's view factors and leaves the foil's rows raw.
     F = dr.scenario[].model.F
     inside = [e for e in 1:nelements(st) if st.components[st.elem_comp[e]].part !== :foil]

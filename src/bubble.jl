@@ -401,27 +401,27 @@ end
 function _iris_azimuthal!(A, b::Beam, z, az, m::BubbleAbsorption)
     k = direction(b)
     e1, e2 = spot_axes(b)
-    focus = b.aim + b.defocus * k
     ds, wd = cone_directions(b, m.ncone)
+    foci = _cone_foci(b, length(ds))      # best focus, or that of each beam of a quad
     sp = b.spot
     cs = [cos(2π * (j - 0.5) / m.nangle) for j in 1:m.nangle]
     sn = [sin(2π * (j - 0.5) / m.nangle) for j in 1:m.nangle]
-    f = _iris_azimuthal_component!(A, focus, e1, e2, ds, wd, sp.a, sp.b,
+    f = _iris_azimuthal_component!(A, foci, e1, e2, ds, wd, sp.a, sp.b,
                                    _equal_power_radii(sp.order, m.nr), cs, sn, z, az, m.edge, 1 - sp.halo)
     if sp.halo > 0
         sc = sp.halo_scale
-        f += _iris_azimuthal_component!(A, focus, e1, e2, ds, wd, sc * sp.a, sc * sp.b,
+        f += _iris_azimuthal_component!(A, foci, e1, e2, ds, wd, sc * sp.a, sc * sp.b,
                                         _equal_power_radii(sp.halo_order, m.nr), cs, sn, z, az, m.edge,
                                         sp.halo)
     end
     return f
 end
 
-function _iris_azimuthal_component!(A, focus, e1, e2, ds, wd, a, b, radii, cs, sn, z, az, edge, scale)
+function _iris_azimuthal_component!(A, foci, e1, e2, ds, wd, a, b, radii, cs, sn, z, az, edge, scale)
     n = length(az.rho)
     f = zero(eltype(A))
     w = scale / (length(radii) * length(cs))
-    for (d, wj) in zip(ds, wd), r in radii, j in eachindex(cs)
+    for (d, wj, focus) in zip(ds, wd, foci), r in radii, j in eachindex(cs)
         p = focus + (a * r * cs[j]) * e1 + (b * r * sn[j]) * e2
         s = (z - p[3]) / d[3]
         qx, qy = p[1] + s * d[1], p[2] + s * d[2]
@@ -494,25 +494,25 @@ function iris_fraction(b::Beam, z, ρ; edge = 0.05, nr::Integer = 12, nangle::In
                        ncone::Integer = 13)
     k = direction(b)
     e1, e2 = spot_axes(b)
-    focus = b.aim + b.defocus * k
     ds, wd = cone_directions(b, ncone)
+    foci = _cone_foci(b, length(ds))      # best focus, or that of each beam of a quad
     sp = b.spot
     cs = [cos(2π * (j - 0.5) / nangle) for j in 1:nangle]
     sn = [sin(2π * (j - 0.5) / nangle) for j in 1:nangle]
-    acc = _iris_component(focus, e1, e2, ds, wd, sp.a, sp.b, _equal_power_radii(sp.order, nr),
+    acc = _iris_component(foci, e1, e2, ds, wd, sp.a, sp.b, _equal_power_radii(sp.order, nr),
                           cs, sn, z, ρ, edge) * (1 - sp.halo)
     if sp.halo > 0
         sc = sp.halo_scale
-        acc += sp.halo * _iris_component(focus, e1, e2, ds, wd, sc * sp.a, sc * sp.b,
+        acc += sp.halo * _iris_component(foci, e1, e2, ds, wd, sc * sp.a, sc * sp.b,
                                          _equal_power_radii(sp.halo_order, nr), cs, sn, z, ρ, edge)
     end
     return acc
 end
 
-function _iris_component(focus, e1, e2, ds, wd, a, b, radii, cs, sn, z, ρ, edge)
-    acc = zero(promote_type(eltype(focus), typeof(a), typeof(z), typeof(ρ)))
+function _iris_component(foci, e1, e2, ds, wd, a, b, radii, cs, sn, z, ρ, edge)
+    acc = zero(promote_type(eltype(eltype(foci)), typeof(a), typeof(z), typeof(ρ)))
     w = 1 / (length(radii) * length(cs))
-    for (d, wj) in zip(ds, wd)
+    for (d, wj, focus) in zip(ds, wd, foci)
         sub = zero(acc)
         for r in radii, j in eachindex(cs)
             p = focus + (a * r * cs[j]) * e1 + (b * r * sn[j]) * e2

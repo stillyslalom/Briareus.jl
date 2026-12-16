@@ -79,7 +79,7 @@ end
 
 # ## One unpowered quad and a displaced target
 #
-# Setting one quad to zero power leaves a mode 1 of 1.4–2.2%, beyond the linear
+# Setting one quad to zero power leaves a mode 1 of 1.4–2.1%, beyond the linear
 # range, but the comparison between cones remains valid. On N170827, Young et al. found
 # that an unpowered inner quad produces about twice the hot-spot velocity of an unpowered
 # outer quad. The loop below sets each quad to zero power in turn and averages the
@@ -93,7 +93,7 @@ for g in (:inner23, :inner30, :outer44, :outer50)
             sum(vs) / length(vs) / 100)
 end
 
-# In this hohlraum, an unpowered inner quad produces 1.3–1.6 times the velocity of an
+# In this hohlraum, an unpowered inner quad produces 1.2–1.5 times the velocity of an
 # unpowered outer quad, compared with Young's factor of 2. The difference comes from the
 # hohlraum rather than from the model. The test suite reproduces Young's static model of
 # N170827: an 11.3 × 5.27 mm hohlraum whose hohlraum, entrance-hole, and capsule radii
@@ -287,7 +287,7 @@ for s in r.sources[1:3]
 end
 
 # A ``χ^2_ν`` of 4.5 shows that the nominal design does not account for the measured
-# velocity. Compared with the spread that the priors allow, 0.37, the shot is
+# velocity. Compared with the spread that the priors allow, 0.38, the shot is
 # unremarkable. The inverse then distributes the residual among the error sources
 # according to their prior sizes. A three-component velocity cannot separate a thicker
 # shell from a brighter opposite side. In this case, the inverse assigns about half the
@@ -338,7 +338,7 @@ ev = evaluate(scenario, quads)
 #   matches f to two digits and ``v_{HS}`` within the table's 10 km/s rounding
 #   (29.4/42.0/52.2/61.1 against 30/40/50/60). Casey et al.'s ``a = 6 - 1.5\ln T`` gives
 #   Hurricane's 3.3 at 6 keV (test suite).
-# - On this hohlraum, the inner/outer velocity ratio for one unpowered quad is 1.3–1.6,
+# - On this hohlraum, the inner/outer velocity ratio for one unpowered quad is 1.2–1.5,
 #   and the horizontal target-offset sensitivity is about 0.6 km/s/µm, against Young's
 #   ~2 and 0.1 for N170827. On Young's static N170827 setup with the digitized pulses and
 #   Green's function, Briareus reproduces Young's Fig. 10a mode-1 histories to

@@ -55,13 +55,35 @@ _sg_norm(n) = 2π * gamma(2 / n) / n
 _sg_moment(n) = gamma(4 / n) / (2 * gamma(2 / n))
 
 """
-    Beam(name; theta, phi, power = 1.0, spot, fnumber = 20.0, aim = (0,0,0),
-         defocus = 0.0, group = :none, quad = "")
+    Beam(name; theta, phi, power = 1.0, spot, fnumber = 20.0, aperture = :round,
+         aim = (0,0,0), defocus = 0.0, group = :none, quad = "")
 
 One laser beam entering from the port at polar angle `theta` and azimuth `phi`
 (degrees, target-chamber frame, z up). `power` in TW. `group` labels beams that share
 pointing parameters (e.g. a cone). `wavelength` is the nominal vacuum wavelength (µm)
 and `dlambda` the detuning from it (Å), used by laser–plasma models.
+
+`aperture` is the shape of the beam at the final optic, `:round`, `:square`, or `:quad`,
+and `fnumber` is the focal length divided by the diameter of a round aperture or by the
+side of a square aperture. A phase plate sends light from every point of the aperture
+into the whole focal spot, so the spot away from best focus is the focal profile
+convolved with the image of the aperture, which grows in proportion to the distance from
+focus ([`DepositionOperator`](@ref)). The spot of a square beam therefore turns square
+far from focus, with half-width `s / (2 fnumber)` at a distance `s`, and the spot of a
+round beam turns round. The sides of a square aperture lie along θ̂ and φ̂ of the port,
+or of the quad port for a beam of a NIF quad. The aperture is taken to be uniformly
+filled. This model is *derived* from geometric optics and is not fitted to measured
+defocused spots.
+
+`aperture = :quad` is a NIF quad as its four square beams, and it requires the `quad` name
+of a NIF quad ([`nif_quads`](@ref)). The beams have the directions of the LMF beam table
+and cross at `aim`, and each has best focus at `aim + defocus * kᵢ` on its axis `kᵢ`. A
+defocused quad is therefore four overlapped spots, each widened at the f/20.7 of one
+beam, which separate away from the aim point. The quad deposits as
+[`nif_beams`](@ref)`(quads)` does, with the spot of the quad in the plane normal to the
+quad axis for all four beams. A quad moved to another port keeps its beam array, with
+the sides along θ̂ and φ̂ of the new port. `fnumber` remains the round cone of the beam
+envelopes.
 
 The axis has the direction of the port and passes through `aim`, so direct-drive
 pointings are aims:
@@ -83,6 +105,7 @@ struct Beam{T<:Real}
     defocus::T
     spot::SuperGaussianSpot{T}
     fnumber::Float64
+    aperture::Symbol          # :round or :square
     group::Symbol
     quad::String
     wavelength::Float64       # nominal vacuum wavelength (µm)
@@ -90,13 +113,43 @@ struct Beam{T<:Real}
 end
 
 function Beam(name::AbstractString; theta, phi, power = 1.0, spot = SuperGaussianSpot(0.5),
-              fnumber = 20.0, aim = (0.0, 0.0, 0.0), defocus = 0.0, group = :none, quad = "",
-              wavelength = 0.351, dlambda = 0.0)
+              fnumber = 20.0, aperture = :round, aim = (0.0, 0.0, 0.0), defocus = 0.0,
+              group = :none, quad = "", wavelength = 0.351, dlambda = 0.0)
     p = port_vector(theta, phi)
     T = promote_type(eltype(aim), typeof(power), typeof(defocus), typeof(spot.a), typeof(dlambda))
     sp = _retype(spot, T)
     return Beam{T}(String(name), p, SVector{3,T}(aim...), T(power), T(defocus), sp,
-                   Float64(fnumber), Symbol(group), String(quad), Float64(wavelength), T(dlambda))
+                   Float64(fnumber), _aperture_shape(aperture), Symbol(group), String(quad),
+                   Float64(wavelength), T(dlambda))
+end
+
+function _aperture_shape(shape)
+    s = Symbol(shape)
+    s in (:round, :square, :quad) ||
+        throw(ArgumentError("aperture must be :round, :square, or :quad, got :$s"))
+    return s
+end
+
+# Second moments of the spread of the beam along a transverse axis, as the pair
+# `(focus, aim)`: the first per unit squared distance from best focus and the second per
+# unit squared distance from the aim point. The light of a round or square beam spreads
+# from best focus with the moment of its aperture image, a quarter of the squared
+# half-width 1/(2F) for a disk and a third for a square. Each beam of a quad spreads from
+# its best focus in the same way, and the four beam axes spread from the aim point, where
+# they cross. Their moments along the two sides of the quad differ, and the value is the
+# mean.
+function _cone_moments(b::Beam)
+    b.aperture === :quad || return ((1 / (2b.fnumber))^2 * (b.aperture === :square ? 1 / 3 : 1 / 4), 0.0)
+    return (_NIF_BEAM_HALF_WIDTH^2 / 3, sum(c -> c[1]^2 + c[2]^2, _quad_offsets(b)) / 8)
+end
+
+# Largest distance of the aperture image from the beam axis, per unit distance from
+# focus: the edge of a disk, or the farthest corner of a square or of the beams of a quad.
+function _cone_reach(b::Beam)
+    b.aperture === :round && return 1 / (2b.fnumber)
+    b.aperture === :square && return sqrt(2) / (2b.fnumber)
+    h = _NIF_BEAM_HALF_WIDTH
+    return maximum(c -> hypot(abs(c[1]) + h, abs(c[2]) + h), _quad_offsets(b))
 end
 
 """
@@ -145,19 +198,20 @@ function spot_axes(b::Beam)
 end
 
 """
-    remake(beam; aim, power, defocus, spot, dlambda, port, fnumber, group, name)
+    remake(beam; aim, power, defocus, spot, dlambda, port, fnumber, aperture, group, name)
 
 Copy of `beam` with the given fields replaced. The element type widens as needed, so
 that ForwardDiff duals can flow through pointing parameters.
 """
 function remake(b::Beam; aim = b.aim, power = b.power, defocus = b.defocus, spot = b.spot,
-                dlambda = b.dlambda, port = b.port, fnumber = b.fnumber, group = b.group,
-                name = b.name)
+                dlambda = b.dlambda, port = b.port, fnumber = b.fnumber, aperture = b.aperture,
+                group = b.group, name = b.name)
     T = promote_type(eltype(aim), typeof(power), typeof(defocus), typeof(spot.a), typeof(spot.b),
                      typeof(dlambda))
     sp = _retype(spot, T)
     return Beam{T}(String(name), Vec3(port), SVector{3,T}(aim...), T(power), T(defocus), sp,
-                   Float64(fnumber), Symbol(group), b.quad, b.wavelength, T(dlambda))
+                   Float64(fnumber), _aperture_shape(aperture), Symbol(group), b.quad, b.wavelength,
+                   T(dlambda))
 end
 
 "Wavelength (µm) including the detuning `dlambda`."
@@ -181,14 +235,15 @@ struct _SGComponent{T}
     b2::T
     halfn::Float64
     defocus_c::Float64        # (1/(2F))² / (4 m_n): adds s²·c to a², b²
+    aim_c::Float64            # the same for the distance from the aim point (a quad)
     power_norm::T             # component power / (2π Γ(2/n)/n)
     qcut::Float64             # (u/a)² + (v/b)² beyond which the profile is < e⁻⁴⁰ of peak
     peak::T                   # power_norm / (a b), the best-focus peak intensity
 end
 
-function _SGComponent(a2, b2, halfn, defocus_c, power_norm)
+function _SGComponent(a2, b2, halfn, defocus_c, power_norm, aim_c = 0.0)
     T = promote_type(typeof(a2), typeof(b2), typeof(power_norm))
-    return _SGComponent{T}(a2, b2, halfn, defocus_c, power_norm, 40.0^(1 / halfn),
+    return _SGComponent{T}(a2, b2, halfn, defocus_c, aim_c, power_norm, 40.0^(1 / halfn),
                            power_norm / sqrt(a2 * b2))
 end
 
@@ -215,6 +270,14 @@ end
     return c.power_norm / sqrt(a2 * b2) * exp(-(u^2 / a2 + v^2 / b2)^c.halfn)
 end
 
+# The same for the beams of a quad, which spread from the aim point at the distance `sa`
+# along the axis while each beam spreads from its best focus at the distance `s`.
+@inline function _sg_eval_quad(c::_SGComponent, u, v, s, sa)
+    a2 = c.a2 + c.defocus_c * s^2 + c.aim_c * sa^2
+    b2 = c.b2 + c.defocus_c * s^2 + c.aim_c * sa^2
+    return c.power_norm / sqrt(a2 * b2) * exp(-(u^2 / a2 + v^2 / b2)^c.halfn)
+end
+
 """
     BeamFrame(beam)
 
@@ -229,6 +292,9 @@ struct BeamFrame{T}
     halo::_SGComponent{T}
     has_halo::Bool
     fnumber::Float64
+    defocus::T                # best focus lies this far past the aim point along k
+    quad::Bool                # four beams that cross at the aim point (`aperture = :quad`)
+    offsets::NTuple{4,Vec3}   # the axes of those beams less k, and zeros for one beam
 end
 
 function BeamFrame(b::Beam)
@@ -236,23 +302,39 @@ function BeamFrame(b::Beam)
     e1, e2 = spot_axes(b)
     sp = b.spot
     focus = b.aim + b.defocus * k
-    cone2 = (1 / (2b.fnumber))^2
+    cone2, aim2 = _cone_moments(b)
     n, nh, h, sc = sp.order, sp.halo_order, sp.halo, sp.halo_scale
-    core = _SGComponent(sp.a^2, sp.b^2, n / 2, cone2 / (4 * _sg_moment(n)),
-                        (1 - h) * b.power / _sg_norm(n))
-    halo = _SGComponent((sc * sp.a)^2, (sc * sp.b)^2, nh / 2, cone2 / (4 * _sg_moment(nh)),
-                        h * b.power / _sg_norm(nh))
-    return BeamFrame(k, e1, e2, focus, core, halo, h > 0, b.fnumber)
+    core = _SGComponent(sp.a^2, sp.b^2, n / 2, cone2 / _sg_moment(n), (1 - h) * b.power / _sg_norm(n),
+                        aim2 / _sg_moment(n))
+    halo = _SGComponent((sc * sp.a)^2, (sc * sp.b)^2, nh / 2, cone2 / _sg_moment(nh),
+                        h * b.power / _sg_norm(nh), aim2 / _sg_moment(nh))
+    quad = b.aperture === :quad
+    offsets = quad ? map(a -> a - k, _quad_axes(b)) : ntuple(_ -> zero(Vec3), 4)
+    return BeamFrame(k, e1, e2, focus, core, halo, h > 0, b.fnumber, b.defocus, quad, offsets)
 end
+
+# The offset from best focus of the point where the light of cone direction `j` of `nd`
+# converges, per unit defocus. The directions of a quad are grouped by beam
+# (`cone_directions`), and a single direction is the quad axis.
+@inline _cone_offset(f::BeamFrame, j, nd) = f.offsets[(j-1)÷max(nd ÷ 4, 1)+1]
+@inline _shifted(f::BeamFrame, nd) = f.quad && nd > 1
+
+# The largest distance of those points from best focus, which bounds how far the rays of a
+# quad cross the focal plane from where the rays of one beam would. It is zero for a round
+# or square beam.
+_focus_spread(f::BeamFrame{Float64}, nd) =
+    _shifted(f, nd) ? abs(f.defocus) * maximum(norm, f.offsets) * 1.01 : 0.0
 
 """
     intensity(frame_or_beam, x)
 
 Beam intensity (TW/mm², per unit area normal to the beam) at point `x`. Away from best
-focus the spot is the focal profile convolved with the geometric f-cone disk; this is
+focus the spot is the focal profile convolved with the image of the aperture. This is
 approximated by widening the semi-axes so second moments add exactly
-(`a(s)² = a² + s²/(16 F² m_n)` with `m_n = Γ(4/n)/(2Γ(2/n))`) at fixed order `n`, for
-the core and halo components separately. This smooth profile is used for envelope and
+(`a(s)² = a² + s²/(16 F² m_n)` for a round aperture and `a² + s²/(12 F² m_n)` for a
+square one, with `m_n = Γ(4/n)/(2Γ(2/n))`) at fixed order `n`, for the core and halo
+components separately. A quad adds the spread of its four beam axes, which grows with
+the distance from the aim point. This smooth profile is used for envelope and
 clearance estimates. Far from focus its shape departs from the convolution, so
 deposition (`DepositionOperator`, `raytrace_deposition`) sums over the cone directions
 instead.
@@ -262,6 +344,12 @@ instead.
     s = dot(d, f.k)
     u = dot(d, f.e1)
     v = dot(d, f.e2)
+    if f.quad
+        sa = s + f.defocus
+        I = _sg_eval_quad(f.core, u, v, s, sa)
+        f.has_halo && (I += _sg_eval_quad(f.halo, u, v, s, sa))
+        return I
+    end
     I = _sg_eval(f.core, u, v, s)
     f.has_halo && (I += _sg_eval(f.halo, u, v, s))
     return I
@@ -711,17 +799,105 @@ intensity(prof::VisRadProfile, b::Beam, x) =
 """
     cone_directions(beam, n) -> (dirs, weights)
 
-`n`-point quadrature of the converging f-cone directions of the beam (center plus
-rings, equal-area weights). Directions are unit propagation vectors.
+Equal-weight quadrature of the converging directions of the beam, which fill the image
+of its aperture. Directions are unit propagation vectors. A round aperture has `n`
+directions, the center plus rings of equal area. A square aperture has an `m × m` grid
+of directions with the smallest `m² ≥ n`, so 16 directions for `n` from 10 to 16. A quad
+aperture has an `m × m` grid in each of its four beams, with `m ≥ 2` and the smallest
+`4m² ≥ n`, so 16 directions for `n` from 2 to 16. Each set reproduces the second moments
+of its aperture exactly, so a defocused spot summed over the directions grows at the
+geometric-optics rate.
+
+The directions of a round or square beam converge at best focus. The directions of each
+beam of a quad converge at the best focus of that beam, which lies on the beam axis
+through the aim point.
 """
 function cone_directions(b::Beam, n::Integer)
     k = direction(b)
     n <= 1 && return [k], [1.0]
+    if b.aperture === :quad
+        s1, s2 = _square_axes(b)
+        h = _NIF_BEAM_HALF_WIDTH
+        xs = _square_quadrature(max(4, cld(n, 4)))
+        dirs = Vec3[]
+        for (cx, cy) in _quad_offsets(b), x in xs, y in xs
+            push!(dirs, normalize(k + (cx + h * x) * s1 + (cy + h * y) * s2))
+        end
+        return dirs, fill(1.0 / length(dirs), length(dirs))
+    end
+    if b.aperture === :square
+        s1, s2 = _square_axes(b)
+        h = 1 / (2b.fnumber)
+        xs = _square_quadrature(n)
+        # The element type is written out: an untyped comprehension over a product infers
+        # an abstract vector type inside the operator build.
+        dirs = vec(Vec3[normalize(k + h * (x * s1 + y * s2)) for x in xs, y in xs])
+        return dirs, fill(1.0 / length(dirs), length(dirs))
+    end
     e1, e2 = port_basis(b.port)
     θmax = atan(1 / (2b.fnumber))
     pts = _disk_quadrature(n)
     dirs = [normalize(k + tan(θmax) * (r * cos(ϕ) * e1 + r * sin(ϕ) * e2)) for (r, ϕ) in pts]
     return dirs, fill(1.0 / length(dirs), length(dirs))
+end
+
+# The axis of the beam that carries each of the `nd` cone directions of `b`
+# (`cone_directions`). The directions of a round or square beam share the beam axis. Those
+# of a quad are grouped by beam, and each group has the axis of its beam.
+function _cone_axes(b::Beam, nd::Integer)
+    (b.aperture === :quad && nd > 1) || return fill(direction(b), nd)
+    return [a for a in _quad_axes(b) for _ in 1:nd÷4]
+end
+
+# The axes of the four beams of a quad, in the order of the LMF beam table.
+function _quad_axes(b::Beam)
+    k = direction(b)
+    s1, s2 = _square_axes(b)
+    return map(c -> normalize(k + c[1] * s1 + c[2] * s2), _quad_offsets(b))
+end
+
+# The point at which the light of each cone direction converges, `aim + defocus * axis`
+# with the axis of its beam (`_cone_axes`). It is best focus for a round or square beam.
+function _cone_foci(b::Beam, nd::Integer)
+    return [b.aim + b.defocus * a for a in _cone_axes(b, nd)]
+end
+
+# The offsets of those points from best focus in the frame `f` of the beam, per unit
+# defocus, for the slopes `α` and `β` of the directions. The ray of direction j through a
+# point with frame coordinates (s, u₀, v₀) crosses the focal plane of its beam at
+# (u₀ - s αⱼ - defocus aⱼ, v₀ - s βⱼ - defocus bⱼ) from the focus of that beam. The
+# result is `(a, b)`, and both are empty for a round or square beam, which has no offset.
+function _cone_shifts(f::BeamFrame, α, β)
+    nd = length(α)
+    _shifted(f, nd) || return (Float64[], Float64[])
+    o = [_cone_offset(f, j, nd) for j in 1:nd]
+    return ([dot(o[j], f.e1) - dot(o[j], f.k) * α[j] for j in 1:nd],
+            [dot(o[j], f.e2) - dot(o[j], f.k) * β[j] for j in 1:nd])
+end
+
+# Unit vectors along the sides of a square aperture, transverse to the beam. They are θ̂
+# and φ̂ of the port. The four beams of a NIF quad share the orientation of the quad, so
+# for a beam of a NIF quad they are θ̂ and φ̂ of the quad port, turned 1.6–5.3° from
+# those of the beam and projected onto the plane normal to it. A beam that has been moved
+# away from its quad port (`_QUAD_FRAME_ANGLE`) has the sides of its port.
+function _square_axes(b::Beam)
+    k = direction(b)
+    q = get(_NIF_QUAD_PORTS, b.quad, nothing)
+    port = (q !== nothing && dot(b.port, q) > cosd(_QUAD_FRAME_ANGLE)) ? q : b.port
+    eθ, _ = port_basis(port)
+    s1 = normalize(eθ - dot(eθ, k) * k)
+    return s1, cross(s1, k)
+end
+
+# Equal-weight points on [-1, 1] for one side of a square aperture: the midpoints of `m`
+# equal intervals, with the smallest m² ≥ n, scaled so that the set reproduces the second
+# moment of the interval, ⟨x²⟩ = 1/3, exactly. The scaled points remain inside the
+# interval.
+function _square_quadrature(n)
+    m = isqrt(n - 1) + 1
+    m == 1 && return [0.0]
+    scale = m / sqrt(m^2 - 1)
+    return [scale * (2i - 1 - m) / m for i in 1:m]
 end
 
 # Equal-weight points on the unit disk, the center plus rings of 6, 12, 18, … points,
@@ -766,5 +942,5 @@ _number_type(::Beam{T}) where {T} = T
 function _common_type(beams)
     T = mapreduce(_number_type, promote_type, beams)
     return Beam{T}[Beam{T}(b.name, b.port, SVector{3,T}(b.aim), T(b.power), T(b.defocus), _retype(b.spot, T),
-                           b.fnumber, b.group, b.quad, b.wavelength, T(b.dlambda)) for b in beams]
+                           b.fnumber, b.aperture, b.group, b.quad, b.wavelength, T(b.dlambda)) for b in beams]
 end

@@ -218,10 +218,11 @@ fig
 #
 # The bisection relies on the deposition operator, and [`raytrace_deposition`](@ref)
 # provides the independent reference. The ray trace samples each spot on a 121 × 121
-# grid of best-focus points and launches a ray from each point along 13 f-cone
-# directions. Each ray stops at the first surface in its path. The table below lists the
-# ray-traced fractions on both hohlraums, the frustraum operator error relative to the
-# ray trace, and each cone's wall share, the fraction of its power deposited on the wall.
+# grid of best-focus points and launches a ray from each point along 16 f-cone
+# directions, four in each beam of the quad. Each ray stops at the first surface in its
+# path. The table below lists the ray-traced fractions on both hohlraums, the frustraum
+# operator error relative to the ray trace, and each cone's wall share, the fraction of
+# its power deposited on the wall.
 
 rt(t, beams) = raytrace_deposition(t, beams; nspot = 121)
 check = map(CONES) do c
@@ -236,10 +237,11 @@ for k in check
             k.fo.fraction - k.ff.fraction, k.ff.wall_share)
 end
 
-# The 50° cone reaches the cylinder fraction, and the 44.5° cone comes within 0.005 of
-# it, or 0.03 mm along the wall. The inner spots lie 0.11 and 0.18 of the half-length
-# farther past the waist than on the cylinder. The operator agrees with the ray trace to
-# within 5×10⁻⁵ of the half-length, and every cone deposits all of its power on the wall.
+# The 50° cone reaches the cylinder fraction to within 0.001, and the 44.5° cone comes
+# within 0.009 of it, or 0.05 mm along the wall. The inner spots lie 0.11 and 0.18 of
+# the half-length farther past the waist than on the cylinder. The operator agrees with
+# the ray trace to within 1.2×10⁻⁴ of the half-length, and every cone deposits all of
+# its power on the wall.
 #
 # The derived 50° aim height, ``z`` = 6.08 mm, lies within the 5.99–6.19 mm range that
 # Baker et al. (2023, Fig. 3(b)) report for the 50° pointing on their frustraum shots.
@@ -272,8 +274,8 @@ end
 
 # The keep-out and `clearance` results agree within 3 µm on every cone, consistent with
 # the agreement stated in the [`ApertureKeepOut`](@ref) documentation. Even in the worst
-# case over the error set, at most about 10⁻⁶ TW from any quad reaches the caps. At the
-# nominal aims, the ray trace deposits only about 8×10⁻¹¹ TW on the caps.
+# case over the error set, at most about 3×10⁻⁷ TW from any quad reaches the caps. At
+# the nominal aims, the ray trace deposits only about 2×10⁻⁹ TW on the caps.
 #
 # ## Wall deposition along the hohlraum
 #
@@ -399,9 +401,9 @@ fig
 
 @printf("P2 = 0 at an inner fraction of %.3f (cylinder) and %.3f (frustraum)\n", sc.f0, sf.f0)
 
-# With the carried-over pointing, P2 vanishes at nearly the same split on both
-# hohlraums, at inner fractions of 0.086 and 0.078. The rule therefore shifts the balance
-# between the cones only slightly. Away from that split, the frustraum P2 changes about
+# With the carried-over pointing, P2 vanishes at similar splits on the two hohlraums, at
+# inner fractions of 0.082 and 0.060. The rule therefore shifts the balance between the
+# cones only slightly. Away from that split, the frustraum P2 changes about
 # half as fast with the split. This slower change is consistent with the larger
 # case-to-capsule ratio at the frustraum waist, 3.8 compared with 3.2, which smooths the
 # drive more.
@@ -416,16 +418,16 @@ fig
 #
 # - **The derivation.** The table of frustraum aims is the pointing that the desktop
 #   application uses for its frustraum starter, a derived engineering default. The 50°
-#   and 44.5° cones are carried over to within 0.005 of the half-length. The inner cones
+#   and 44.5° cones are carried over to within 0.009 of the half-length. The inner cones
 #   and the 44.5° cone stop at the cylinder clearance margin, 0.0655 mm.
 # - **Deposition against the ray trace.** The deposition operator used in the bisection
-#   matches each cone fraction from the converged ray trace to within 5×10⁻⁵ of the
-#   half-length. The ray trace uses 121 × 121 spot points and 13 f-cone directions. Every
+#   matches each cone fraction from the converged ray trace to within 1.2×10⁻⁴ of the
+#   half-length. The ray trace uses 121 × 121 spot points and 16 f-cone directions. Every
 #   cone deposits its full power on the wall to within 10⁻⁶.
 # - **Clearance by two methods.** The keep-out on the exact hole rim and
 #   [`clearance`](@ref) on the cap meshes use the same envelope and error set, and they
 #   agree within 3 µm on every cone. The worst-case power on the caps is at most
-#   1.2×10⁻⁶ TW per quad. At the nominal aims, the ray trace deposits 8×10⁻¹¹ TW of the
+#   3.3×10⁻⁷ TW per quad. At the nominal aims, the ray trace deposits 2×10⁻⁹ TW of the
 #   192 TW from the upper quads on the caps.
 # - **Power balance.** In each radiation solve, the x-ray power balance closes to within
 #   10⁻¹⁴ of the source. The balance counts wall, cap, and capsule absorption, LEH

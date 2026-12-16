@@ -1,17 +1,16 @@
-# For VisRad users
+# Working with VisRad files
 
 VisRad, from Prism Computational Sciences, is the view-factor code used for most
 hohlraum and backlighter pointing work (MacFarlane, J. Quant. Spectrosc. Radiat.
-Transfer 81, 287 (2003)). Briareus covers the same core calculation of laser
-deposition, 3D view-factor radiosity, and capsule drive symmetry. It also imports and
-exports VisRad files, and its laser deposition has been compared with VisRad 21 on NIF
-hohlraums.
+Transfer 81, 287 (2003)). Briareus reads and writes VisRad workspaces, pointing tables,
+and beam-power files, so a design can move between the two codes.
 
 This page maps VisRad concepts to Briareus, lists the files that each reader and writer
 handles, summarizes how the results of the two codes compare, and states where the codes
 differ, including the VisRad features that Briareus lacks. It ends with a walkthrough of
-porting a VisRad study. The [Physics background](@ref) page covers the physics that both
-codes compute, and [VisRad interchange](@ref) documents every reader and writer.
+a study that starts from a VisRad workspace. The [Physics background](@ref) page covers
+the physics that both codes compute, and [VisRad interchange](@ref) documents every
+reader and writer.
 
 ## Concepts
 
@@ -55,27 +54,19 @@ uses mm, TW/mm², ns, and TW. The readers and writers convert between the two.
 
 ## How the results compare
 
-VisRad 21 computed the laser deposition on two NIF hohlraum workspaces built from
-Briareus geometry. Briareus loaded each workspace, built the same target and beams, and
-compared its per-element deposition with the VisRad deposition. With
-[`VisRadProfile`](@ref), wall deposition differs from the VisRad values by 0.45–0.7% rms
-per element, and peaks agree within 0.1%. [Verification and validation](@ref) gives the
-setup and all the numbers.
-
-On a foil workspace with four beams, the totals agree to the table precision
-(3.6000 TW), and elements above 20 TW/cm² agree within 1.4%. The faint wings near focus
-(2–30 TW/cm²) differ by 8–15%. [`write_visrad_kit`](@ref) and
-[`compare_visrad_kit`](@ref) set up the same comparison for any case. The comparison
-covers deposition only, and the VisRad radiosity, absolute drive levels, and mode
-amplitudes have not been compared with Briareus results.
+With [`VisRadProfile`](@ref), the laser deposition on NIF hohlraum walls agrees with
+VisRad 21 within 0.7% rms per element, as [Verification and validation](@ref)
+describes. The comparison covers deposition only. The radiosity, absolute drive levels,
+and mode amplitudes of the two codes have not been compared. [`write_visrad_kit`](@ref)
+and [`compare_visrad_kit`](@ref) set up a comparison for any case.
 
 **Modes.** The VisRad Surface Element Statistics fit Legendre polynomials and real
-spherical harmonics to the element values by least squares, with undocumented weighting.
-Briareus instead integrates the harmonics over the exact solid angle of each element.
-The Legendre coefficients have the same meaning in both codes (``A_l`` and ``a_l``, with
-``A_2/A_0 = a_2/a_0`` = P2/P0), but the two estimates differ on a coarse mesh. For a
-matched comparison, apply [`visrad_legendre_fit`](@ref) to the element values from both
-codes.
+spherical harmonics to the element values by least squares, and the manual does not
+specify the weighting. Briareus instead integrates the harmonics over the exact solid
+angle of each element. The Legendre coefficients have the same meaning in both codes
+(``A_l`` and ``a_l``, with ``A_2/A_0 = a_2/a_0`` = P2/P0), but the two estimates differ
+on a coarse mesh. For a matched comparison, apply [`visrad_legendre_fit`](@ref) to the
+element values from both codes.
 
 VisRad's spherical harmonics are normalized so that ``Y_{00} = 1``, which makes them the
 orthonormal harmonics of [`ylm_moments`](@ref) times ``\sqrt{4\pi}``. The VisRad
@@ -87,60 +78,42 @@ signs of odd-``M`` coefficients may differ, although the per-``L`` amplitudes do
 ### The beam away from focus
 
 Near best focus, both codes deposit the same super-Gaussian, but they differ away from
-focus. The Briareus default is the geometric-optics model, which sums the best-focus
-profile over a quadrature of f-cone directions and so convolves the focal profile with
-the disk of focal points. This model conserves power at any distance from focus and
-matches an exact convolution ([Laser spot on a foil](@ref)).
+focus. The Briareus model is geometric optics. It sums the best-focus profile over a
+quadrature of the directions that fill the image of the beam aperture, which convolves
+the focal profile with a disk for a round beam or with a square for a square beam such
+as a NIF beam ([`Beam`](@ref)). A NIF quad is the sum of its four square beams, which
+cross at the aim point. This model conserves power at any distance from focus. It
+matches the exact convolution for a round aperture ([Laser spot on a foil](@ref)) and
+for a square beam and a quad (`test/aperture.jl`).
 
-The VisRad model is analytic. It is a super-Gaussian whose semi-axes ``a(z)`` and
-``b(z)`` and order ``n(z)`` grow with the distance ``z`` from focus, blended toward a
-square whose weight also grows. VisRad cuts the profile off at 10⁻³ of its local peak
-and renormalizes it in each transverse plane. The two shapes differ in kind. Away from
-focus, the VisRad spot becomes square-shouldered, while the f-cone sum softens the focal
-profile to about half its focal order at 15 mm.
-
-On a hohlraum wall 3–8 mm past focus, the f-cone sum differs from the VisRad deposition
-by 10% rms per element, with peaks 10% higher. [`VisRadProfile`](@ref) implements the
-VisRad law. Its semi-axes, order, square weight, and square width follow the parameters
-that VisRad exports, and two constants were fitted to the VisRad deposition. The
-docstring gives the functional forms, and [`visrad_profile`](@ref) takes the envelope
-ratios from a workspace.
-
-Neither model is a measurement of the real beams. The default is the geometric-optics
-convolution of the focal profile, and [`VisRadProfile`](@ref) is the VisRad model, so
-use [`VisRadProfile`](@ref) to reproduce a VisRad calculation. The law was identified on
-NIF beams at f/20.755 with the VisRad default lens ratio, and it was checked at an
-envelope ratio of 1.2 and at the default.
+The VisRad model is an analytic profile, a super-Gaussian that widens and blends toward
+a square away from focus. [`VisRadProfile`](@ref) implements it, with two constants
+fitted to VisRad deposition, and [`visrad_profile`](@ref) takes the envelope ratios from
+a workspace. Both models give a square spot far from the focus of a square beam, but the
+analytic profile widens faster than the aperture image. On a hohlraum wall 3–8 mm past
+focus, the geometric model differs from the VisRad deposition by 10% rms per element,
+with peaks 10% higher. Neither model is a measurement of the real beams, so use
+[`VisRadProfile`](@ref) to reproduce a VisRad calculation.
 
 The beam models also differ in smaller ways:
 
 - **Spot rotation.** VisRad's rotation 0 is the quad horizontal, which is rotated from
   the beam's port frame by 1.6–5.3° depending on the cone, and the readers and writers
   convert between the two. A positive rotation turns the spot clockwise when viewed
-  along the beam, which is the default `rotation_sense = :beam`. The VisRad deposition
-  at ±30°, 60°, and 90° on ten beams matches this sense within 0.04°, and the opposite
-  sense is off by 60°.
+  along the beam, which is the default `rotation_sense = :beam`.
 - **The beam axis.** The VisRad axis runs from the port on the chamber wall through the
   Reference Point, while the Briareus axis is parallel to the port direction. The
   difference at focus is under 1 µm for millimeter-scale aims.
 - **Occultation.** Briareus tests each f-cone direction at each point, or with
-  [`VisRadProfile`](@ref), the beam axis through each point. VisRad's shadows are
-  magnified. The shadow ray from a point leans away from the axis in proportion to the
-  point's position in the spot, as if cast from a source 12–19 mm upstream of focus, and
-  VisRad then rescales each beam to its full power. Behind a washer or a sphere 5 mm
-  upstream of a foil, the axis test differs from VisRad by 30% rms per element. VisRad
-  also deposits up to 7 × 10⁻⁴ TW/cm² on LEH washers that receive no light in Briareus.
-- **Beam totals.** VisRad rescales the deposited total of each beam. On surfaces that
-  intercept the whole beam, at any incidence, it rescales the total to the full beam
-  power. When part of the beam misses every surface, it rescales the total to a share
-  within ±2.5% of the geometric share. [`VisRadProfile`](@ref) instead normalizes each
-  transverse plane, which deposits 0.2% too much power on a foil at 40° incidence and
-  2.2% too much at 78°.
+  [`VisRadProfile`](@ref), the beam axis through each point. VisRad casts its shadows
+  differently, so the deposition behind an occluder a few millimeters upstream of a
+  surface can differ by tens of percent per element.
+- **Beam totals.** VisRad rescales the deposited total of each beam, while
+  [`VisRadProfile`](@ref) normalizes each transverse plane. On a foil that intercepts
+  the whole beam, the two totals differ by 0.2% at 40° incidence and by 2.2% at 78°.
 - **Capture/clearance report.** The VisRad report applies the TaLIS margins as fixed
-  0.5 mm widths around its 1% and 10% cones, with no angular allowance. Its cones match
-  the Briareus envelope, which is the best-focus contour grown by the f-cone, within
-  0.05 mm up to 10 mm from focus. Its incident angle is the angle of the steepest f-cone
-  ray (tilt + 1.38°). [`talis_check`](@ref) applies the 70° limit to the beam axis and
+  0.5 mm widths around its 1% and 10% cones, and its incident angle is the angle of the
+  steepest f-cone ray. [`talis_check`](@ref) applies the 70° limit to the beam axis and
   reports a steepest ray above the limit as a review. Where the facility applies the 0.5°
   insertion and assembly tolerance, [`talis_check`](@ref) adds it to the clearances and
   the capture margin.
@@ -159,10 +132,9 @@ cylinders, cones, and spheres that [`visrad_target`](@ref) fits to remeshed CAD
 (`fit`). Flat facets misstate the exchange between neighboring elements by an amount of
 order one, which appears in the flux next to a laser spot. On the curved surface, the
 flux in an integrating sphere is uniform within round-off ([Integrating sphere](@ref)).
-The VisRad view-factor quadrature has not been compared with Briareus, so the size of
-this effect in a VisRad calculation is unknown. When rebuilding a VisRad primitive by
-hand, note that VisRad sets the grid size of a sphere, cylinder, or cylindrical
-hohlraum on its outer wall, and the inner wall lies inward by the wall thickness.
+When rebuilding a VisRad primitive by hand, note that VisRad sets the grid size of a
+sphere, cylinder, or cylindrical hohlraum on its outer wall, and the inner wall lies
+inward by the wall thickness.
 
 ### Closure and visibility
 
@@ -172,7 +144,6 @@ opening, Briareus rescales the view factors so that every row sums to one while
 reciprocity holds ([`enforce_closure!`](@ref)). [`hohlraum`](@ref) declares its targets
 closed, but [`visrad_target`](@ref) does not. Pass `closed = true` to `visrad_target`
 once the apertures close the cavity, and check for leaks with [`open_fraction`](@ref).
-Whether VisRad applies a comparable correction has not been established.
 
 By default, the visibility between two elements is determined from their centroids
 (`visibility = :centroid`). With `:sampled`, Briareus traces a grid of rays wherever the
@@ -203,11 +174,7 @@ The following VisRad features have no counterpart in Briareus:
   does not import the VisRad tables.
 - Laser reflection and power self-emission.
 
-The home page summarizes what Briareus adds: gradient-based optimization, laser–plasma
-corrections, the moving wall and closing holes, a synthetic Dante, worst-case clearance,
-and NIF's target-configuration rules.
-
-## Porting a VisRad study
+## Starting from a VisRad workspace
 
 The code below sketches the usual sequence. The documentation build does not run it
 because it needs a workspace, and the file and component names are placeholders.
@@ -293,7 +260,7 @@ write_visrad_workspace("study_repointed.vrw", "study.vrw", design)
 write_visrad_sst("study_repointed_sst.csv", design)
 ```
 
-**7. Benchmark a case in both codes.** For a target built in Briareus, here a
+**7. Compare a case in both codes.** For a target built in Briareus, here a
 [`hohlraum`](@ref) named `target` with a component named `capsule`, the kit contains the
 inputs that VisRad needs to rebuild the case, together with the Briareus results.
 [`compare_visrad_kit`](@ref) then compares the VisRad element and power summary exports

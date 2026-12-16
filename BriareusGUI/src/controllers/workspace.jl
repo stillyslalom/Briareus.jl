@@ -5,7 +5,7 @@
 # clearance report, are not saved; they are computed again from the restored design.
 
 const SESSION_FORMAT = "BriareusGUI session"
-const SESSION_VERSION = 15             # the one schema `restore!` accepts (`session_state` writes it)
+const SESSION_VERSION = 16            # the one schema `restore!` accepts (`session_state` writes it)
 
 _strs(xs) = [String(x) for x in xs]
 _syms(xs) = Symbol[Symbol(x) for x in xs]
@@ -15,7 +15,7 @@ function _beam_state(b::Beam, enabled::Bool, cluster::Symbol, frame::Symbol, loc
     sp = b.spot
     return Dict{String,Any}("name" => b.name, "port" => collect(b.port), "aim" => collect(b.aim),
                             "power" => b.power, "defocus" => b.defocus, "fnumber" => b.fnumber,
-                            "group" => String(b.group), "quad" => b.quad,
+                            "aperture" => String(b.aperture), "group" => String(b.group), "quad" => b.quad,
                             "wavelength" => b.wavelength, "dlambda" => b.dlambda,
                             "spot" => Dict{String,Any}("a" => sp.a, "b" => sp.b, "order" => sp.order,
                                                        "angle" => sp.angle, "halo" => sp.halo,
@@ -31,7 +31,7 @@ function _state_beam(d)
     spot = SuperGaussianSpot(Float64(s["a"]), Float64(s["b"]); order = s["order"], angle = s["angle"],
                              halo = s["halo"], halo_scale = s["halo_scale"], halo_order = s["halo_order"])
     return Beam{Float64}(d["name"], Vec3(d["port"]...), Vec3(d["aim"]...), d["power"],
-                         d["defocus"], spot, d["fnumber"], Symbol(d["group"]), d["quad"],
+                         d["defocus"], spot, d["fnumber"], Symbol(d["aperture"]), Symbol(d["group"]), d["quad"],
                          d["wavelength"], d["dlambda"])
 end
 

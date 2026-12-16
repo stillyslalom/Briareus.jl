@@ -30,6 +30,9 @@ each tutorial names the kinds of check that the tutorial performs.
 | LEH escape and capsule fractions against a Monte Carlo photon walk over LEH size (N210808 hohlraum); peak-power saving from 3.64 to 3.1 mm against N210307/N210808 | code verification, approximate validation | `test/leh_power_balance.jl`; [Entrance-hole size and the power balance](@ref) |
 | Beam power at any defocus; defocus second moments; oblique-incidence correction | code verification | "beam profile"; [Laser spot on a foil](@ref) |
 | Defocused footprint against the exact f-cone convolution | validation | [Laser spot on a foil](@ref) |
+| Defocused footprint of a square aperture against the closed-form convolution of a Gaussian spot with a square | validation | `test/aperture.jl` |
+| Defocused footprint of a NIF quad against the same closed form summed over its four beams | validation | `test/aperture.jl` |
+| Beam profile of a NIF quad on a CBET crossing plane against the same closed form | validation | `test/aperture.jl` |
 | Fast deposition against the ray trace, with shadowing and at grazing incidence far from focus | solution verification | "deposition vs ray trace"; [Laser spot on a foil](@ref); [Designing a hohlraum pointing](@ref) |
 | Legendre and ``Y_{lm}`` recovery; facet integration | code verification | "mode analysis", "spherical harmonics and 3D symmetry" |
 | NIF D2 selection rule; superposition; influence matrix | code verification | "spherical harmonics and 3D symmetry"; [Designing a hohlraum pointing](@ref) |
@@ -50,33 +53,19 @@ given.
 
 ## Comparison with VisRad
 
-VisRad 21 computed the laser deposition on workspaces built from Briareus geometry, with
-192 NIF beams and the built-in VisRad phase plates. The workspaces contain an
-N210808-like hohlraum, its capsule, separate wall patches, a foil tilted 20°, and LEH
-shields. The hohlraum has a gold wall with radius 3.2 mm and length 11.24 mm, open LEHs,
-and 2388 wall triangles of about 0.6 mm. The workspaces carry two pointings of these
-beams. Briareus loaded each workspace, built the same target and beams, and compared its
-per-element deposition with the direct laser source that VisRad wrote into the file.
+VisRad 21 computed the laser deposition of 192 NIF beams on hohlraum workspaces built
+from Briareus geometry. Briareus loaded each workspace, built the same target and beams,
+and compared its per-element deposition with the laser source saved in the file. The
+beam profile away from focus is the one component taken from VisRad.
+[`VisRadProfile`](@ref) implements the analytic profile of the VisRad manual, and two
+of its constants were fitted to the deposition on 48 plates normal to single beams.
 
-The beam profile away from focus is the one component taken from VisRad.
-[`VisRadProfile`](@ref) implements the VisRad law, and its semi-axes, exponent, square
-blend, and square half-width follow the parameters that VisRad exports at each
-beam–target hit. Two constants, the square exponent and the cut-off, were fitted to the
-VisRad deposition on 48 plates normal to single beams, and the fit matches each plate
-within 0.22% rms per element. On surfaces that were not part of the fit, the law matches
-the VisRad per-element deposition, over elements above 1% of the VisRad peak, as
-follows:
-
-- on 32 plates tilted up to 53° and normal plates up to 15 mm past focus, to 0.12–0.27%
-  rms;
-- on hohlraum walls, to 0.62% rms (N210808-like, first pointing), 0.69% (second
-  pointing), and 0.45% on a 38 000-element wall;
-- on the separate wall patches, to 0.20%, and on a foil, to 0.55%;
-- in total wall power, which is 0.07% below the VisRad value.
-
-Two VisRad behaviors remain unexplained: the per-beam renormalization and the shadowing,
-which VisRad does not cast along the beam axis. [`write_visrad_kit`](@ref) and
-[`compare_visrad_kit`](@ref) set up the same kind of comparison for any case.
+On surfaces that were not part of the fit, which include tilted plates, plates up to
+15 mm past focus, and hohlraum walls, the per-element deposition agrees within 0.1–0.7%
+rms, and the total wall power agrees within 0.1%. The comparison covers laser deposition
+only. [`VisRadProfile`](@ref) does not model the per-beam renormalization or the
+shadowing of VisRad. [`write_visrad_kit`](@ref) and [`compare_visrad_kit`](@ref) set up
+the same kind of comparison for any case.
 
 ## The N221204 benchmark
 
@@ -88,8 +77,8 @@ Fig. 10 of the paper, which shows the capsule-flux P2/P0 against time, nor the m
 Dante history is a fit target.
 
 With the default settings of a coarse mesh and measured backscatter, the P2 swing
-reaches −0.181 at 5.25 ns and turns positive at 6.19 ns. Fig. 10 shows −0.170 at 5.6 ns
-and a sign change at 6.67 ns. The synthetic Dante 1 at 8 ns gives 290.9 eV over the
-initial LEH area and 314.2 eV over the open LEH area, against the measured 310.1 eV.
+reaches −0.188 at 5.25 ns and turns positive at 6.19 ns. Fig. 10 shows −0.170 at 5.6 ns
+and a sign change at 6.67 ns. The synthetic Dante 1 at 8 ns gives 290.3 eV over the
+initial LEH area and 313.6 eV over the open LEH area, against the measured 310.1 eV.
 After the laser turns off, the synthetic Dante is 37–54 eV low at 9 ns on three shots,
 because the quasi-static radiosity has no plasma energy store.

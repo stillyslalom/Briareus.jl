@@ -281,7 +281,8 @@ end
     # A beam that stands for four facility beams scores as four beams of a quarter of its
     # power from its port: its beam unit as one of them, its quad unit as all four.
     requad(b, q; name = b.name, power = b.power) =
-        Beam{Float64}(name, b.port, b.aim, power, b.defocus, b.spot, b.fnumber, b.group, q, b.wavelength, b.dlambda)
+        Beam{Float64}(name, b.port, b.aim, power, b.defocus, b.spot, b.fnumber, b.aperture, b.group, q,
+                      b.wavelength, b.dlambda)
     q1 = requad(four[1], "")
     held = [q1; four[3:4]]
     split = [[requad(q1, "QS"; name = "S$k", power = q1.power / 4) for k in 1:4]; four[3:4]]

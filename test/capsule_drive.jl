@@ -165,7 +165,7 @@ end
     α = π / 4
     Rz = [cos(α) -sin(α) 0; sin(α) cos(α) 0; 0 0 1]
     rot(b) = Briareus.Beam{Float64}(b.name, Briareus.Vec3(Rz * b.port...), typeof(b.aim)(Rz * b.aim...), b.power, b.defocus, b.spot,
-                                    b.fnumber, b.group, b.quad, b.wavelength, b.dlambda)
+                                    b.fnumber, b.aperture, b.group, b.quad, b.wavelength, b.dlambda)
     pulse = PulseShape([0.0, 1.0, 5.0], [0.0, 2.0, 2.0])
     hist(bs) = drive_history(m, DepositionOperator(t, bs), τ -> with_pulses(bs, pulse, τ),
                              [1.0, 2.0]; lmax = 4, ylm = true, wall_history = false)

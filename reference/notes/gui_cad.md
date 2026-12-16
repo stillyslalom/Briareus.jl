@@ -426,6 +426,12 @@ checked against the page image of Fig. 1.
 > **Derivation moved (2026-12-03).** `examples/frustraum_pointing.jl` became the tutorial
 > `docs/literate/frustum_pointing.jl`, which gives the same table; its further checks are
 > in "Frustraum pointing tutorial: clearance, power balance and drive (2026-12-03)".
+>
+> **Rederived with the quad aperture (2026-12-16).** The numbers below are for round
+> f/7.9 quads. With `nif_quads()` as four square beams, the tutorial derives the same
+> aims except the 50° offset, −0.07 mm, and `FRUSTRAUM_CONE_POINTING` has that value.
+> The fractions from cylinder to frustraum are −0.191 → −0.372, −0.044 → −0.154,
+> 0.454 → 0.445, and 0.517 → 0.518, so the 44.5° cone is 0.009 short (0.05 mm).
 
 BriareusGUI's NIF presets in a frustraum part's entrance holes (`FRUSTRAUM_CONE_POINTING`,
 `preset_pointing`); derivation `examples/frustraum_pointing.jl`, test
@@ -514,6 +520,16 @@ The tutorial "Pointing a frustraum from a cylinder pointing"
 (`docs/literate/frustum_pointing.jl`) replaces `examples/frustraum_pointing.jl` as the
 derivation of `FRUSTRAUM_CONE_POINTING` ("Frustraum cone pointing: derived"); method,
 targets (h = 0.2 mm) and the derived table are unchanged. No value here is fitted.
+
+> **Remeasured with the quad aperture (2026-12-16).** The bullets below are for round
+> f/7.9 quads. With `nif_quads()` as four square beams (16 directions), the operator
+> differs from the ray trace by −3.2e-5, +5.2e-5, +8.3e-5, and −1.1e-4 of the
+> half-length. The 50° clearances are 0.2232 / 0.2209 mm at the new offset, and the
+> other three are unchanged. The worst-case power on the caps is at most 3.3e-7 TW per
+> quad (23.5°), and the nominal ray trace deposits 2.0e-9 TW on the caps. The capsule
+> Tr is 274.9 and 250.7 eV, P2/P0 is −0.155 and −0.083, and P4/P0 is +0.000 and −0.022.
+> P2 vanishes at inner fractions of 0.082 and 0.060, with dP2/df about −0.62 and −0.30.
+
 - **Operator against the ray trace.** The `DepositionOperator` fractions used in the
   bisection differ from the ray trace (nspot = 121, ncone = 13) by −1.9e-5, +3.7e-5,
   +3.9e-5 and +4.8e-5 of the half-length (23.5°, 30°, 44.5°, 50°). Wall share 1 to 1e-6.

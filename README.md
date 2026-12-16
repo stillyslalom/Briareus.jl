@@ -7,9 +7,8 @@
 
 Briareus.jl is a Julia package for 3D view-factor radiation transport and laser-pointing
 design in high-energy-density experiments, including indirect-drive hohlraums,
-backlighter foils, and other laser-irradiated targets. It handles the core VisRad
-workflow (MacFarlane, JQSRT 81, 287 (2003)): laser deposition, 3D view-factor radiosity,
-capsule drive symmetry, synthetic x-ray imaging, and reading and writing VisRad files.
+backlighter foils, and other laser-irradiated targets. It computes laser deposition, 3D
+view-factor radiosity, capsule drive symmetry, and synthetic x-ray images.
 
 Because laser deposition is differentiable, Briareus optimizes pointing, defocus, power
 balance, and wavelength detuning with exact gradients. It also runs worst-case beam
@@ -62,22 +61,22 @@ pointing = GroupPointing(quads; by = ring, fields = (:z, :power), relative = tru
 scenario = Scenario(target, pointing; observe = :capsule)
 
 x0 = initial_parameters(pointing)    # no aim shift, 8 TW per quad
-report(evaluate(scenario, x0))       # 384 TW, Tr = 262.7 eV, P2/P0 = -15.737%
+report(evaluate(scenario, x0))       # 384 TW, Tr = 274.9 eV, P2/P0 = -15.576%
 
 drive = mean_flux(evaluate(scenario, x0))    # mean capsule flux, held fixed
 keepout = (ApertureKeepOut(target), SphereKeepOut(target))
 objective = symmetry_objective(modes = (2 => 1.0, 4 => 1.0); drive, keepout)
 lower, upper = bounds(pointing, x0; power = 0.6)     # ±1 mm aim, ±60% power
-result = optimize_pointing(scenario, objective; x0, lower, upper)  # 20 iterations
-report(evaluate(scenario, result.x)) # 422.1 TW, P2/P0 = -0.000%, P4/P0 = +0.000%
-parameter_names(pointing) .=> result.x  # inner.z -0.135 mm, inner.power 3.97 TW,
-                                        # outer.z +0.298 mm, outer.power 11.21 TW
+result = optimize_pointing(scenario, objective; x0, lower, upper)  # 24 iterations
+report(evaluate(scenario, result.x)) # 422.2 TW, P2/P0 = -0.000%, P4/P0 = -0.000%
+parameter_names(pointing) .=> result.x  # inner.z +0.024 mm, inner.power 3.81 TW,
+                                        # outer.z +0.309 mm, outer.power 11.29 TW
 ```
 
 Equal power per quad puts one-third of total power on the inner cones, near the HYBRID-E
 peak cone fraction. At that fraction, a static solve without cross-beam energy transfer
-(CBET) or hohlraum dynamics is asymmetric, producing the starting P2/P0 of −15.7%. For
-comparison, the N221204 benchmark has a static P2/P0 of −26% at 5.5 ns;
+(CBET) or hohlraum dynamics is asymmetric, producing the starting P2/P0 of −15.6%. For
+comparison, the N221204 benchmark has a static P2/P0 of −28% at 5.5 ns;
 wavelength-detuned CBET, wall motion, the gold bubble, and LEH closure restore symmetry
 in `drive_history`.
 
@@ -104,10 +103,10 @@ view-factor and ICF terms (P2/P0, LEH, cone fraction, and CBET).
 ## Capabilities
 
 - **Targets**: Hohlraums, foils, and windows on exact curved surfaces, plus CAD import
-  from STL files or VisRad bundles with normal orientation, cavity extraction, remeshing,
-  and analytic cylinder, cone, and sphere fitting.
+  from STL files with normal orientation, cavity extraction, remeshing, and analytic
+  cylinder, cone, and sphere fitting.
 - **Beams**: NIF port tables (per beam or per quad, with measured phase-plate spots),
-  OMEGA port tables, f-number cones, pointing, defocus, and VisRad beam profiles.
+  OMEGA port tables, f-number cones of round or square beams, pointing, and defocus.
 - **Deposition**: Power-conserving differentiable quadrature operator, checked against an
   energy-conserving ray trace.
 - **Radiation**: Occluded view factors and gray or multigroup radiosity with Marshak wall
@@ -123,36 +122,25 @@ view-factor and ICF terms (P2/P0, LEH, cone fraction, and CBET).
   absorption, synthetic Dante signals, and capsule-drive export for hydrodynamics codes.
 - **Shot review**: Worst-case beam clearance, NIF TaLIS checks, unconverted 1ω and 2ω
   light, LEH keep-out objectives, and backlighter lines of sight and signals.
-
-## Coming from VisRad
-
-| VisRad | Briareus |
-|---|---|
-| Workspace (`.vrw`): components, bundled CAD, beams | `read_visrad_workspace`, `write_visrad_workspace`, `visrad_target` |
-| NIF SST pointing, Laser Beam Summary, power files | `read_visrad_sst`/`write_visrad_sst`, `…_summary`, `…_powers` |
-| Off-focus beam profile | `VisRadProfile`, `visrad_profile(ws)` |
-| Per-element laser deposition | `visrad_power_sources`, `visrad_deposition` |
-| Cross-code comparison | `write_visrad_kit`, `compare_visrad` |
+- **File interchange**: CSV beam and element tables, STL meshes, and VisRad pointing,
+  power, and workspace files.
 
 ## Verification and validation
 
-The checks below compare Briareus against exact solutions or independent codes and data;
-the [Verification and validation](https://stillyslalom.github.io/Briareus.jl/dev/explanation/verification-validation/)
+The checks below compare Briareus against exact solutions, independent calculations, and
+published data. The [Verification and validation](https://stillyslalom.github.io/Briareus.jl/dev/explanation/verification-validation/)
 page links each item to its test, example, or tutorial.
 
 - **Exact references**: Integrating-sphere flux matches the closed form within round-off.
   Defocused spots agree with the exact f-cone convolution to about 1% of beam power.
   Symmetry-forbidden NIF port harmonics vanish within round-off, and gradients agree with
   finite differences.
-- **VisRad**: Using the VisRad beam profile, wall deposition differs from VisRad 21 by
-  0.45–0.7% rms per element across three NIF hohlraum workspaces, and by 0.1–0.3% rms on
-  plates up to 15 mm from focus.
 - **Monte Carlo**: LEH escape and capsule fractions agree with a photon random walk in
   the exact N210808 geometry within sampling error (10⁻⁴ of source power).
 - **N221204** (Kritcher et al., PRE 109, 025204 (2024)): No parameter is fitted to
-  Fig. 10 or the Dante data. The capsule-flux P2/P0 swing reaches −0.181 at 5.25 ns and
+  Fig. 10 or the Dante data. The capsule-flux P2/P0 swing reaches −0.188 at 5.25 ns and
   turns positive at 6.19 ns (compared with −0.170 at 5.6 ns and 6.67 ns in Fig. 10). At
-  8 ns, synthetic Dante 1 yields 291–314 eV across the initial and open LEH area bounds
+  8 ns, synthetic Dante 1 yields 290–314 eV across the initial and open LEH area bounds
   (310 eV measured).
 
 ## Scope and limitations

@@ -1289,7 +1289,8 @@ _same_clearance(k::ApertureKeepOut, a::Beam, b::Beam) =
 
 _same_but_power(a::Beam, b::Beam) =
     a.name == b.name && a.port == b.port && _identical(a.aim, b.aim) && _identical(a.defocus, b.defocus) &&
-    _identical(a.spot, b.spot) && a.fnumber == b.fnumber && a.group === b.group && a.quad == b.quad &&
+    _identical(a.spot, b.spot) && a.fnumber == b.fnumber && a.aperture === b.aperture &&
+    a.group === b.group && a.quad == b.quad &&
     a.wavelength == b.wavelength && _identical(a.dlambda, b.dlambda)
 
 # Whether two numbers of one type have equal values and partials. `==` on duals compares

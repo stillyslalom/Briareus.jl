@@ -8,7 +8,7 @@
 "Column names of the canonical beam table (see `write_beam_table`)."
 const BEAM_COLUMNS = (:name, :quad, :group, :theta, :phi, :power, :aim_x, :aim_y, :aim_z,
                       :defocus, :spot_a, :spot_b, :spot_order, :spot_angle, :spot_halo,
-                      :spot_halo_scale, :spot_halo_order, :fnumber,
+                      :spot_halo_scale, :spot_halo_order, :fnumber, :aperture,
                       :wavelength, :dlambda)
 
 """
@@ -28,7 +28,7 @@ function write_beam_table(path::AbstractString, beams::AbstractVector{<:Beam})
             aim = Vec3(v.(b.aim))
             row = (b.name, b.quad, b.group, θ, φ, v(b.power), aim..., v(b.defocus),
                    v(b.spot.a), v(b.spot.b), b.spot.order, rad2deg(b.spot.angle), b.spot.halo,
-                   b.spot.halo_scale, b.spot.halo_order, b.fnumber,
+                   b.spot.halo_scale, b.spot.halo_order, b.fnumber, b.aperture,
                    b.wavelength, v(b.dlambda), dot(aim, er), dot(aim, eφ))
             println(io, join((_csvfield(x) for x in row), ","))
         end
@@ -92,6 +92,7 @@ function read_beam_table(path::AbstractString; columns = Dict{Symbol,String}(),
                           aim = (get_num(:aim_x, aim0[1]), get_num(:aim_y, aim0[2]), get_num(:aim_z, aim0[3])),
                           defocus = get_num(:defocus, tv(b -> b.defocus, 0.0)), spot,
                           fnumber = get_num(:fnumber, tv(b -> b.fnumber, 20.0)),
+                          aperture = get_str(:aperture, string(tv(b -> b.aperture, :round))),
                           group = Symbol(get_str(:group, string(tv(b -> b.group, :none)))),
                           quad = get_str(:quad, tv(b -> b.quad, "")),
                           wavelength = get_num(:wavelength, tv(b -> b.wavelength, 0.351)),

@@ -291,6 +291,7 @@ function _raytrace_wing!(L, t::Target, b::Beam, w::SpotWing, rh; nr = 48, nθ = 
     k = direction(b)
     focus = Vec3(val.(b.aim)) + val(b.defocus) * k
     dirs, dw = cone_directions(b, ncone)
+    foci = _cone_foci(_value_beam(b), length(dirs))
     far = 4 * (t.scale + norm(focus)) + 1
     P = val(b.power) * w.fraction
     rmax = _wing_rmax(w)
@@ -307,8 +308,9 @@ function _raytrace_wing!(L, t::Target, b::Beam, w::SpotWing, rh; nr = 48, nθ = 
         r = cdf_inv((i - 0.5) / nr)
         for j in 1:nθ
             ϕ = 2π * (j - 0.5) / nθ
-            pf = focus + r * (cos(ϕ) * e1 + sin(ϕ) * e2)
-            for (d, wd) in zip(dirs, dw)
+            off = r * (cos(ϕ) * e1 + sin(ϕ) * e2)
+            for (d, wd, fj) in zip(dirs, dw, foci)
+                pf = fj + off
                 τ, tri = closest_hit(t.bvh, pf - far * d, d)
                 tri == 0 && continue
                 closed === nothing || !closed(tri, pf - far * d, d, τ) || continue
@@ -804,7 +806,8 @@ end
 function _variant_intensity(frames, αmax, βmax, cone, wings::Tuple, rhs, P, x)
     Imax = 0.0
     for f in frames
-        I = _beyond(f, αmax, βmax, x) ? 0.0 : _cone_mean_intensity(f, cone, x)
+        off = _focus_spread(f, length(cone))
+        I = _beyond(f, αmax, βmax, x, off, off) ? 0.0 : _cone_mean_intensity(f, cone, x)
         if !isempty(wings)
             dv = x - f.focus
             r = hypot(dot(dv, f.e1), dot(dv, f.e2))
@@ -879,11 +882,24 @@ _wing_sum(wings::Tuple, rhs::Tuple, P, r) =
 # Returns the beam intensity at `x`, the mean over cone directions of the best-focus
 # profile where each ray through `x` crosses the focal plane. This is the f-cone
 # convolution that deposition uses. The moment-matched `intensity` is not used, because
-# it sharpens the edge of a defocused flat-topped spot, where clearance is judged.
-function _cone_mean_intensity(f::BeamFrame, ds, x)
+# it sharpens the edge of a defocused flat-topped spot, where clearance is judged. The
+# result has the number type of the frame.
+function _cone_mean_intensity(f::BeamFrame{T}, ds, x) where {T}
     d = x - f.focus
     s = dot(d, f.k)
-    acc = 0.0
+    acc = zero(T)
+    nd = length(ds)
+    if _shifted(f, nd)
+        # The light of each beam of a quad converges at the best focus of that beam.
+        for (j, dj) in enumerate(ds)
+            dq = d - f.defocus * _cone_offset(f, j, nd)
+            xf = dq - (dot(dq, f.k) / dot(dj, f.k)) * dj
+            u, v = dot(xf, f.e1), dot(xf, f.e2)
+            acc += _sg_focal(f.core, u, v)
+            f.has_halo && (acc += _sg_focal(f.halo, u, v))
+        end
+        return acc / nd
+    end
     for dj in ds
         sj = s / dot(dj, f.k)
         xf = d - sj * dj

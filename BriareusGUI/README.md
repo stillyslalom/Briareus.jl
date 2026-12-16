@@ -3,9 +3,9 @@
 **BriareusGUI** provides the Briareus window for [Briareus.jl](https://github.com/stillyslalom/Briareus.jl) laser-pointing
 and view-factor radiation design. In one window, build a hohlraum or backlighter target,
 point the beams, and inspect the laser deposition and the x-ray drive. The window also
-optimizes the pointing, checks beam clearance from the hardware and from the TaLIS
-target-configuration rules, and imports and exports VisRad pointing, beam-summary, and
-workspace files. It runs as a desktop application or as a page in a web browser.
+optimizes the pointing and checks beam clearance from the hardware and from the TaLIS
+target-configuration rules. It runs as a desktop application or as a page in a web
+browser.
 
 ![The Briareus window](https://raw.githubusercontent.com/stillyslalom/Briareus.jl/main/docs/src/assets/gui/overview.png)
 

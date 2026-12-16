@@ -273,13 +273,14 @@ function _nif_beam_quad(name::AbstractString)
     return "Q" * m[1] * (parse(Int, m[2]) <= 4 ? "T" : "B")
 end
 
-# Completes a beam built from a file without a template. Its NIF quad comes from its
-# name, and its spot, read relative to φ̂ of the beam, is turned to the horizontal of the
-# quad.
+# Completes a beam built from a file without a template. A beam with a NIF beam name
+# receives its quad and the square aperture of `nif_beams`, and its spot, read relative
+# to φ̂ of the beam, is turned to the horizontal of the quad.
 function _vr_quad_framed(b::Beam)
     q = _nif_beam_quad(b.name)
     isempty(q) && return b
-    b = Beam(b.name, b.port, b.aim, b.power, b.defocus, b.spot, b.fnumber, b.group, q, b.wavelength, b.dlambda)
+    b = Beam(b.name, b.port, b.aim, b.power, b.defocus, b.spot, b.fnumber, :square, b.group, q,
+             b.wavelength, b.dlambda)
     return remake(b; spot = _vr_turn(b.spot, _vr_reference_angle(b)))
 end
 

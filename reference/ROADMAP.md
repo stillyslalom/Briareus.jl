@@ -790,8 +790,16 @@ phases of a pulse (the public example is the pointing-design tutorial,
     optional halo) only: no tabulated far fields, polarization or SSD/bandwidth fields
     (SSD is a clearance smear); at most 16 f-cone directions (`UInt16` mask);
     `VisRadProfile` is measured at f/20.755 only; the off-focus `intensity` widens moments
-    at a fixed order (used by clearance and keep-outs). The optimizer is local L-BFGS-B
-    with penalties (no multistart, no robust optimization under pointing error);
+    at a fixed order (used by clearance and keep-outs). `Beam.aperture` (`:round`,
+    `:square`, `:quad`) sets the shape of the f-cone quadrature, and the NIF tables
+    default to the geometric model (`:quad` quads, `:square` beams; notes, "Beam aperture
+    shape in the f-cone model"). Open with it: the clearance, keep-out, and TaLIS
+    envelopes are round for every aperture, and the corners of a quad array reach
+    0.089 rad against the 0.063 rad of the f/7.9 cone; the 16 directions resolve a
+    defocused quad within 5% only to 12 mm; and the window has no aperture control.
+    `RayBypass` and `VolumeCBET` use the same f-cone sum on the crossing plane. The
+    optimizer is local L-BFGS-B with penalties (no multistart, no robust optimization
+    under pointing error);
     `placement_sweep` is 1-D translation only.
 
 ## Targets, CAD and the GUI

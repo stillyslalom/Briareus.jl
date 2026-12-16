@@ -2433,3 +2433,157 @@ as the source and with Briareus's.
   deposition its laser rows reproduce the comparison above (gold 0.07% below VisRad).
   **H** (the comparison itself), **M** (the export layout: header names from the
   manual's screenshot, index base assumed)
+
+## Beam aperture shape in the f-cone model (2026-12-16) *derived*
+
+- **Model.** `Beam.aperture` is `:round`, `:square`, or `:quad`. A phase plate sends
+  light from every aperture point into the whole focal spot, so the spot at a distance
+  s from best focus is the focal profile convolved with the aperture image, a disk of
+  radius s/(2F) or a square of that half-width. `cone_directions` returns the
+  quadrature of that image: the ring set for a disk, and an m × m midpoint grid for a
+  square (smallest m² ≥ n, so 16 directions at the default `ncone = 13`). The grid is
+  scaled by m/√(m² − 1) so that its second moment per side is 1/3 exactly. The aperture
+  is uniformly filled. The model has no fitted constant, and no VisRad output enters
+  it. **L** as a description of a real beam (no public defocused NIF spot was found to
+  compare with).
+- **Square beams.** NIF beams are square at the final optics. The unconverted-light
+  footprints of the NIF User Guide (§4.5) are squares, which are images of that
+  aperture. The 22 mm 1ω footprint, with the 1ω focus 460 mm beyond the 3ω focus and
+  the lens 7.7 m upstream, corresponds to a side of 390 mm, and f/20.7 at 7.7 m to
+  372 mm. **M** (the side is inferred from the footprint and the f-number). A journal
+  source for the beam size was not confirmed: the report copy of Haynam et al. (Appl.
+  Opt. 46, 3276 (2007)) could not be read. OMEGA beams are taken as round, as before.
+  **M** (not rechecked against the OMEGA Users' Guide).
+- **Orientation.** The sides lie along θ̂ and φ̂ of the port. For a beam of a NIF quad
+  they are θ̂ and φ̂ of the quad port, projected onto the plane normal to the beam,
+  which is 1.6–5.3° from the frame of the beam. *Assumption*: the four beams of a quad
+  share the orientation of the quad. A beam more than 5° from its quad port
+  (`_QUAD_FRAME_ANGLE`), such as a quad moved to another port, has its sides along θ̂
+  and φ̂ of its port.
+- **Quad.** `aperture = :quad` is a NIF quad as its four square f/20.7 beams in one
+  `Beam`. The beam axes come from the LMF beam table (`data/nif_beams.csv`). Their
+  slopes from the quad axis are ±0.0411 along θ̂ and ±0.0362 along φ̂, the same for
+  the 48 quads within 10⁻⁴. With the beam half-width 1/(2 × 20.7) = 0.0242, the array
+  spans 0.131 × 0.121 rad, which is f/7.66 × f/8.28 and brackets the f/7.9 quad cone.
+  **H** for the directions (facility table). The slopes correspond to a beam spacing of
+  63 × 56 cm at 7.7 m, *derived*.
+- **Focus of a quad.** The four beams cross at `aim`, and each has best focus at
+  `aim + defocus·kᵢ` on its axis kᵢ. A defocused quad is therefore four overlapped
+  spots, each blurred at f/20.7, and not one spot blurred at f/7.9. `nif_beams(quads)`
+  already placed the foci of split quads this way, and the two models now deposit the
+  same pattern. Barlow et al. (Phys. Rev. Lett. 133, 175101 (2024)) assume the same
+  overlap, with the beams re-pointed onto the aim point after defocusing (the
+  polar-direct-drive tutorial builds their pointing this way). No facility document
+  was found that states how a quad is defocused, so the convention remains an
+  *assumption*. **M**. With one common focus for the four beams,
+  74% of the quad power is deposited elsewhere on a normal plate at 8 mm of defocus.
+- **Kernel.** Each cone direction belongs to one beam of the quad. Direction j crosses
+  the focal plane of its beam at (u − sαⱼ − d aⱼ, v − sβⱼ − d bⱼ), where d is the
+  defocus and (aⱼ, bⱼ) is the transverse offset of the beam's focus per unit defocus
+  (`_cone_shifts`). The offsets are empty for round and square beams, whose arithmetic
+  is unchanged. The quadrature is an m × m grid per beam, with m ≥ 2 and the smallest
+  4m² ≥ n, which is 16 directions at the default `ncone`. The deposition operator, ray
+  trace, corona, clearance intensity, and bubble iris use the per-beam foci
+  (`_cone_foci`).
+- **Defaults.** `nif_quads()` returns `:quad` beams, and `nif_beams()` returns `:square`
+  beams at f/20.7. `nif_beams(quads)` and `nif_quads(beams)` convert between the two
+  apertures. OMEGA beams and `beams_from_table` remain `:round`, and
+  `aperture = :round` restores the former NIF results. `VisRadProfile` is opt-in and
+  treats a quad as one axis.
+- **CBET on the crossing plane.** `RayBypass` and `VolumeCBET` spread each beam over
+  the cells of the crossing plane with the same f-cone sum (`profile = nothing`, the
+  default, through `_cone_mean_intensity` on the directions of `ncone = 13`), and
+  `VisRadProfile` is opt-in there too. The moment-matched `intensity` is no longer an
+  option for them. Neither model has a constant fitted with a profile: the calibrated
+  reduced models (`CBET`, `TwoZoneCBET`) use no profile shape, and the resolved models
+  take their gains from the reduced model. The reduced model does use the effective
+  area of each beam on the plane (`_beam_at_plane`), which follows the second moments
+  of the aperture, so its exchange changes slightly for square beams and more for
+  quads, whose array has a variance of 0.0017 rad² per axis against 0.0010 for the
+  round f/7.9 cone. The CBET calibration tests against PRE 109 Fig. 9 and Fig. 10
+  pass unchanged.
+- **Crossing-plane weights against the closed form** (quad Q33T, Gaussian spot, cells
+  of 0.1 mm, summed absolute difference of the normalized weights). For an aim 1.9 mm
+  along the quad from the plane: f-cone sum 2 × 10⁻⁵, moment-matched 0.6%, fitted law
+  38%. For 3.5 mm: 1 × 10⁻⁴, 2.3%, and 71%. For 11 mm: 2.0%, 35%, and 101%.
+  `test/aperture.jl` checks the f-cone values. **H**
+- **Size of the change for the resolved CBET models.** With a hard clamp
+  (`clamp = 3e-4`, multiplier 0.3, one 23.5° quad aimed 1 mm aside), the beam powers
+  from the f-cone sum and from the fitted law differ by at most 0.05% for 48 quads and
+  0.14% for 192 beams, because the normalization fixes the exchange between cones.
+  Without a clamp the difference is large: the overlaps of the f-cone sum carry the
+  88 TW that the reduced model moves into the 50° cone, and the overlaps of the fitted
+  law carry 77 TW. At twice the gain the bypass moves 139 TW (f-cone) or 119 TW (law)
+  of the reduced model's 158 TW. The volume model takes 0.24 s against 0.18 s for 48
+  quads and 1.2 s against 0.85 s for 192 beams (cell 0.15 mm, 8 threads). **H**
+- **Check against the closed form.** A Gaussian spot (a = 0.45, b = 0.30 mm, f/8)
+  convolved with a uniform square is a product of error-function differences. On a
+  normal foil (cells of 0.133 mm), the summed absolute difference from the exact cell
+  powers, over the beam power, is:
+
+  | Half-width of the image H | Operator, 16 directions | Ray trace, 400 directions, nspot 121 |
+  |---|---|---|
+  | 0.375 mm (0.83 a) | 0.9% | 1.7% |
+  | 0.75 mm (1.7 a) | 4.2% | 1.5% |
+  | 1.875 mm (4.2 a) | 50% | 8.7% |
+
+  The round aperture of the same width is 9% off the square reference at H = 0.375 mm
+  and 19% at 0.75 mm. With 16 directions the footprint separates into sub-beams once H
+  exceeds about two minor semi-axes (0.39–0.69 mm for the NIF spots): 32–57 mm from
+  focus for NIF beams at f/20.7. **H** for the table (`test/aperture.jl` checks the
+  first row), *derived* for the distances.
+- **Quad against the closed form and the ray trace.** The closed form of the square
+  beam, summed over the four beams of a quad, is the reference in `test/aperture.jl`
+  for a quad defocused by −6 mm at the aim and for a quad focused 6 mm before the
+  plate. The operator with 16 directions is within 1% of the quad power, the ray trace
+  with 400 directions is within 2%, and a round f/7.9 quad is more than 20% off. On
+  plates normal to the quad axis, with the quad defocused at the aim, the 16-direction
+  operator differs from the 400-direction ray trace by 0.30–0.36% at 2–5 mm,
+  0.7–1.4% at 8 mm, 2.5–4.7% at 12 mm, 8–14% at 20 mm, and 27–59% at 40 mm. The
+  former round quad differs by 14–23% at 5 mm, 27–43% at 8 mm, and 73–100% at 20 mm.
+  The quad and its split beams (4 directions per beam) agree within 0.15–0.5%. **H**
+- **Size of the change for NIF quads** (48 quads, the cone pointing of the README, the
+  README hohlraum). The reference is the ray trace of the quad model with 400
+  directions. The rms wall-flux difference from it is 0.46% for the quad operator,
+  0.91% for the split square beams, 1.01% for the split round beams, and 11.06% for
+  the former round quad. The peak wall flux is 8.019 TW/mm² for the quad operator,
+  8.021 for the reference, and 8.261 for the round quad. The capsule P2/P0 is −15.576%
+  for the quad, −15.577% for the split square beams, −15.583% for the split round
+  beams, and −15.737% for the round quad, so the round quad was 0.15% from its beams.
+  The README optimization now takes 24 iterations to 422.2 TW (20 and 422.1 TW
+  before), with an inner-cone shift of +0.024 mm (−0.135 mm before). **H**
+- **Size of the change for NIF beams** (192 beams at f/20.7, the cone pointing of the
+  README, the README hohlraum). Square against round: wall flux 0.39% rms over elements
+  above 1% of the peak, peak 0.4% lower, capsule P2/P0 −15.577% against −15.583%, mean
+  capsule flux 6 × 10⁻⁵ lower. On plates normal to single beams the two differ by 1–2%
+  of the beam power at 5 mm past focus, 3–5% at 10 mm, 6–9% at 15 mm, and 12–19% at
+  30 mm. **H**
+- **Size of the change for the N221204 benchmark** (`examples/n221204.jl`, coarse mesh,
+  `nif_beams()` against `nif_beams(aperture = :round)` in a scratch copy). Full model
+  without the uniform cut: P2/P0 minimum −0.188 at 5.25 ns (round −0.189), crossing at
+  6.19 ns in both, +0.085 at 8 ns in both, rms against Fig. 10 0.048 in both. Dante 1 at
+  8 ns is 290.3 / 313.6 eV over the initial and open areas in both, and every printed
+  temperature agrees within 0.1 eV. The aperture therefore moves this benchmark by 0.001
+  in P2/P0 or less. The published −0.181 and 290.9 / 314.2 eV dated from 2026-10-27 and
+  had moved with later commits; the README and the validation page now state the values
+  above. **H**
+- **Size of the change for polar direct drive.** The Ba24 design has 4.7–9.1 mm of
+  defocus, where the aperture shape sets the spot. The remeasured numbers are in
+  `implosion_direct_drive.md`, "Remeasured with the square aperture (2026-12-16)": σ₁ at
+  the OC 6.57 → 6.49%, and the σ₁-only L-BFGS-B optimum 2.11 → 1.49%. **H**
+- **Against the VisRad law** (`VisRadProfile`, same cases). The geometric model with
+  either aperture is far from the law away from focus, because the law widens faster
+  than the aperture image and is flat-topped: wall flux 6.0% rms (square) and 6.3%
+  (round), peaks 6.8% and 7.2% higher; plate peaks 1.10× (23.5°) and 1.30× (50°) the
+  law's at 5 mm, 1.34× and 1.96× at 10 mm, 1.70× and 2.69× at 15 mm. The square
+  aperture therefore does not reproduce VisRad deposition, and `VisRadProfile` remains
+  the model for that purpose. **H**
+- **Open.** The clearance, keep-out, and TaLIS envelopes grow the spot contour by a
+  circle of the f-cone radius for every aperture. For a quad that radius is 0.063 rad
+  (f/7.9), and the corners of the beam array reach 0.089 rad, so the envelope does not
+  contain the corner light away from focus. The 16 directions of a quad resolve a NIF
+  spot within 5% only to 12 mm of defocus. Beyond that, split the quad with
+  `nif_beams(quads)` until the visibility masks are wider than `UInt16`. The window
+  has no control for the aperture.
+  Its session schema (version 16) stores the aperture, and the window refuses older
+  session files, as it does after every schema change.

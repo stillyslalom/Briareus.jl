@@ -201,7 +201,7 @@ for t in inv1.sources[1:4]
 end
 
 # The inferred direction is correct, and positioning is the largest single source. It
-# accounts for only about a quarter of the measurement, however, and its estimate falls
+# accounts for less than a quarter of the measurement, however, and its estimate falls
 # well short of 30 µm. The three ``l = 1`` components cannot separate a target offset from
 # the same mode-1 pattern produced by the 96 independent beam displacements and the shared
 # cone displacements. The prior allows all of these sources, so the most probable
@@ -261,7 +261,7 @@ lo, hi = bounds(p3, x3; z = 1.5, r = 1.0, power = 0.4)
 keepout = (ApertureKeepOut(target), SphereKeepOut(target))
 modes = (1 => 1.0, 2 => 1.0, 3 => 1.0, 4 => 1.0)
 tuned = optimize_pointing(s3, symmetry_objective(; modes, odd = 0.0, drive = a0, keepout);
-                          x0 = x3, lower = lo, upper = hi, iterations = 200)
+                          x0 = x3, lower = lo, upper = hi, iterations = 400)
 function budget_row(label, x)
     ev = evaluate(s3, x)
     a = flux_moments(ev; lmax = 4)
@@ -278,10 +278,11 @@ for (name, before, after) in zip(parameter_names(p3), x3, tuned.x)
 end
 
 # The tuned design is less sensitive to the errors. Its ``l = 1`` budget falls from 0.28%
-# to 0.23–0.24%, and the third digit depends on rounding in the tuning run. The tuning
-# also moves power from the inner cones, whose errors weigh most per beam (see above), to
-# the outer cones. As the output lists, the inner quads drop to 5–6 TW and the outer
-# quads rise to about 10 TW.
+# to 0.23%. The tuning also moves power from the inner cones, whose errors weigh most per
+# beam (see above), to the outer cones. As the output lists, the inner quads drop to
+# their lower bound of 4.8 TW and the outer quads rise to 10–11 TW. With the inner powers
+# and several aims at their bounds, the tuning leaves ``P_2/P_0`` at −0.006% and
+# ``P_4/P_0`` at +0.021%.
 #
 # With `uncertainty`, [`symmetry_objective`](@ref) instead minimizes the expected squared
 # amplitude of each mode over the errors, which equals the nominal value plus the variance

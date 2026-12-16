@@ -113,8 +113,8 @@ cp(joinpath(@__DIR__, "..", "BriareusGUI", "frontend", "src-tauri", "icons", "br
         ],
         "Explanation" => [
             "Physics background" => "explanation/background.md",
-            "For VisRad users" => "explanation/visrad.md",
             "Verification and validation" => "explanation/verification-validation.md",
+            "Working with VisRad files" => "explanation/visrad.md",
             "Scripting reference for language models" => "llms.md",
         ],
         "Reference" => [

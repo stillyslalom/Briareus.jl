@@ -2,7 +2,7 @@
 
 """
     VolumeCBET(zones::TwoZoneCBET; outside = 1.5, inside = 1.5, cell = 0.1, dz = 0.1,
-               profile = VisRadProfile(), throat = 0.0, reference = nothing,
+               profile = nothing, throat = 0.0, reference = nothing,
                normalize = reference === nothing ? :none : :reference, nsteps = 5,
                rtol = 1e-4, polarization = nothing)
 
@@ -15,8 +15,9 @@ thickness `dz` (mm) normal to the axis, from `outside` mm outside the LEH plane 
 `inside` mm inside it. The LEH plane is midway between the planes of the two zones. Each
 layer is a lattice of square cells of side `cell` (mm), anchored on the axis. In each cell
 the beams present exchange power as in the cells of [`RayBypass`](@ref), at their local
-intensities (VisRad's profile, `profile`, at the depth of the layer, or the f-cone model
-for `profile = nothing`), with the clamp applied to the local δn/n. Each beam carries an
+intensities at the depth of the layer, with the clamp applied to the local δn/n. The
+intensities come from the f-cone sum for `profile = nothing`, or from a
+[`VisRadProfile`](@ref). Each beam carries an
 amplification field from layer to layer along the beam direction (straight rays, no
 refraction), so a ray amplified in one cell stays amplified downstream, and the power of
 the beam leaves the region with the transverse distribution that the exchange gave it.
@@ -94,7 +95,7 @@ struct VolumeCBET <: LaserPlasmaModel
 end
 
 VolumeCBET(zones::TwoZoneCBET; outside::Real = 1.5, inside::Real = 1.5, cell::Real = 0.1, dz::Real = 0.1,
-           profile = VisRadProfile(), throat::Real = 0.0, reference = nothing,
+           profile = nothing, throat::Real = 0.0, reference = nothing,
            normalize::Symbol = reference === nothing ? :none : :reference, nsteps::Integer = 5,
            rtol::Real = 1e-4, polarization = nothing) =
     VolumeCBET(zones, outside, inside, cell, dz, profile, throat, normalize, reference, nsteps, rtol, polarization)

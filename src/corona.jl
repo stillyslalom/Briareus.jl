@@ -507,7 +507,7 @@ end
 # - the bins are contracted with the kernels into frame coefficients;
 # - the frame coefficients are rotated to the lab with D = Z(α) J Z(β) Jᵀ.
 function _corona_beam!(c::AbstractVector{T}, cs, as, ws, op::CoronaOperator, bi, f::BeamFrame,
-                       fv::BeamFrame{Float64}, (κ, α, β)) where {T}
+                       fv::BeamFrame{Float64}, (κ, α, β, a, b)) where {T}
     (; Sc, Ss, cf, cfs, t1, t2, cosα, sinα, cosβ, sinβ) = ws
     ns = size(cs, 2)
     L, n, h = op.lmax, op.n, op.spacing
@@ -515,10 +515,12 @@ function _corona_beam!(c::AbstractVector{T}, cs, as, ws, op::CoronaOperator, bi,
     nd = length(ds)
     cls, K, ctr = op.class, op.kernel, op.center
     absorbed = zero(T)
+    shifted = !isempty(a)              # a quad: each beam has a separate focus
     for j in eachindex(ds)
         e1p, e2p = op.axes[bi][j]
-        ilo, ihi = _lattice_range(fv, dot(fv.focus - ctr, e1p), e1p, h, n)
-        jlo, jhi = _lattice_range(fv, dot(fv.focus - ctr, e2p), e2p, h, n)
+        fj = shifted ? fv.focus + fv.defocus * _cone_offset(fv, j, nd) : fv.focus
+        ilo, ihi = _lattice_range(fv, dot(fj - ctr, e1p), e1p, h, n)
+        jlo, jhi = _lattice_range(fv, dot(fj - ctr, e2p), e2p, h, n)
         (ilo > ihi || jlo > jhi) && continue
         scale = h^2 / (κ[j] * nd)
         lo, hi = typemax(Int32), Int32(0)
@@ -530,11 +532,13 @@ function _corona_beam!(c::AbstractVector{T}, cs, as, ws, op::CoronaOperator, bi,
                 d = x - fv.focus
                 s = dot(d, fv.k)
                 u, v = dot(d, fv.e1) - s * α[j], dot(d, fv.e2) - s * β[j]
+                shifted && ((u, v) = (u - fv.defocus * a[j], v - fv.defocus * b[j]))
                 _sg_inside(fv.core, u, v) || (fv.has_halo && _sg_inside(fv.halo, u, v)) || continue
             end
             d = x - f.focus
             s = dot(d, f.k)
             u, v = dot(d, f.e1) - s * α[j], dot(d, f.e2) - s * β[j]
+            shifted && ((u, v) = (u - f.defocus * a[j], v - f.defocus * b[j]))
             I = _sg_focal(f.core, u, v)
             f.has_halo && (I += _sg_focal(f.halo, u, v))
             iszero(I) && continue

@@ -235,12 +235,12 @@ for (k, c) in enumerate(d1.channels)
 end
 
 # Both unfolds recover the input ``T_r`` within 0.8 eV. The smooth unfold agrees within
-# 0.02 eV, whereas the traditional unfold returns a value 0.5–0.7 eV low because its
+# 0.03 eV, whereas the traditional unfold returns a value 0.5–0.7 eV low because its
 # Gaussians spread the high-energy channel power into the thermal band. These errors lie
 # well inside the 1.5% (1σ) ``T_r`` uncertainty quoted for Dante (Rubery et al. 2023,
 # §II.C).
 # The color temperature from the channels below 1.5 keV sets the unfold start and lies
-# 15–21 eV below ``T_r`` here. Its values, 266.8 and 272.9 eV, fall between the wall and
+# 15–21 eV below ``T_r`` here. Its values, 266.7 and 272.8 eV, fall between the wall and
 # capsule temperatures, so it measures neither surface temperature. The figure
 # compares the synthetic spectrum in the Dante 1 view with a Planckian at the same ``T_r``
 # and with both unfolds.
@@ -389,6 +389,6 @@ around = [dante(DanteView(143.25, φ; through = :leh_bottom), sol).Tr for φ in 
 #   [`dante`](@ref) agrees within 4×10⁻⁴ with [`line_of_sight_power`](@ref), which
 #   samples points on the elements.
 # - **Synthetic Dante signal.** On the driven hohlraum, the traditional and smooth unfolds
-#   of the 18 voltages return the input-spectrum ``T_r`` within 0.8 eV and 0.02 eV,
+#   of the 18 voltages return the input-spectrum ``T_r`` within 0.8 eV and 0.03 eV,
 #   respectively. The view-angle sweep shows how the projected areas of capsule, wall, and
 #   far LEH set the Dante ``T_r``. No shot data enter this comparison.

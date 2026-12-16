@@ -661,7 +661,7 @@ end
 # temperature-tracking transmission therefore loses about a tenth less energy. For the
 # 1.7 µm foil, the flux-weighted ``\Delta P_2`` drops from 0.85% to 0.75%, and the
 # capsule-energy cost drops from 2.8% to 2.5%. For the 3.6 µm foil, the same two
-# quantities drop from 0.34% to 0.31% and from 1.18% to 1.07%. The burnthrough times do
+# quantities drop from 0.34% to 0.31% and from 1.18% to 1.08%. The burnthrough times do
 # not change, because the transmission starts only after the front is through.
 #
 # ### A gap that closes

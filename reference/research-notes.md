@@ -49,6 +49,7 @@ Facility data, pointing conventions and VisRad.
 - [VisRad interchange formats (2026-10-16)](notes/facility_visrad.md#visrad-interchange-formats-2026-10-16)
 - [Example NIF cone pointing: unsourced (2026-10-27) *decision*](notes/facility_visrad.md#example-nif-cone-pointing-unsourced-2026-10-27-decision)
 - [VisRad benchmark beyond deposition: the saved runs (2026-11-18) *measured*](notes/facility_visrad.md#visrad-benchmark-beyond-deposition-the-saved-runs-2026-11-18-measured)
+- [Beam aperture shape in the f-cone model (2026-12-16) *derived*](notes/facility_visrad.md#beam-aperture-shape-in-the-f-cone-model-2026-12-16-derived)
 
 ### [notes/viewfactors_hmatrix.md](notes/viewfactors_hmatrix.md)
 

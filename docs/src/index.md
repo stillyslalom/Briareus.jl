@@ -2,9 +2,8 @@
 
 Briareus computes laser deposition, view-factor radiation transport, and drive symmetry
 for laser-driven high-energy-density experiments, including indirect-drive hohlraums,
-backlighter foils, and other laser-irradiated targets. It performs the calculations that
-a view-factor code such as VisRad is used for, and it imports and exports VisRad files.
-Beyond that core, Briareus adds:
+backlighter foils, and other laser-irradiated targets. Beyond these core calculations,
+Briareus adds:
 
 - Gradient-based optimization of pointing, defocus, power balance, and wavelength
   detuning.
@@ -45,20 +44,20 @@ pointing = GroupPointing(quads; by = ring, fields = (:z, :power), relative = tru
 scenario = Scenario(target, pointing; observe = :capsule)
 
 x0 = initial_parameters(pointing)    # no aim shift, 8 TW per quad
-report(evaluate(scenario, x0))       # 384 TW, Tr = 262.7 eV, P2/P0 = -15.737%
+report(evaluate(scenario, x0))       # 384 TW, Tr = 274.9 eV, P2/P0 = -15.576%
 
 drive = mean_flux(evaluate(scenario, x0))    # mean capsule flux, held fixed
 keepout = (ApertureKeepOut(target), SphereKeepOut(target))
 objective = symmetry_objective(modes = (2 => 1.0, 4 => 1.0); drive, keepout)
 lower, upper = bounds(pointing, x0; power = 0.6)     # ±1 mm of aim, ±60% of power
-result = optimize_pointing(scenario, objective; x0, lower, upper)  # 20 iterations
-report(evaluate(scenario, result.x)) # 422.1 TW, P2/P0 = -0.000%, P4/P0 = +0.000%
+result = optimize_pointing(scenario, objective; x0, lower, upper)  # 24 iterations
+report(evaluate(scenario, result.x)) # 422.2 TW, P2/P0 = -0.000%, P4/P0 = -0.000%
 ```
 
-The starting P2/P0 of −15.7% is expected. Equal power per quad places one third of the
+The starting P2/P0 of −15.6% is expected. Equal power per quad places one third of the
 total power on the inner cones, close to the HYBRID-E peak cone fraction, and a static
 solve without cross-beam energy transfer or hohlraum dynamics is not balanced at that
-fraction. The N221204 benchmark has a static P2/P0 of −26% at 5.5 ns. On the shot,
+fraction. The N221204 benchmark has a static P2/P0 of −28% at 5.5 ns. On the shot,
 wavelength-detuned energy transfer, wall motion, the gold bubble, and closing entrance
 holes restore the balance, and [`drive_history`](@ref) models all four effects. The
 optimum lowers the inner-cone fraction to 0.15 and stops where the 30° beams reach the
@@ -66,15 +65,7 @@ entrance-hole keep-out.
 
 ## Start here
 
-**Porting work from VisRad.** [For VisRad users](@ref) maps VisRad concepts and files to
-their Briareus counterparts, states where the two codes differ, and walks through porting
-a VisRad study. [VisRad interchange](@ref) documents the workspace, pointing, and power
-files that Briareus imports and exports. [Verification and validation](@ref) lists every
-check by kind: code verification, solution verification, validation, and calibration.
-These checks include the laser deposition comparison with VisRad 21 and the N221204
-benchmark against published data.
-
-**Learning the code.** [Physics background](@ref) introduces indirect and direct drive,
+[Physics background](@ref) introduces indirect and direct drive,
 laser spots, view factors, drive symmetry, and hohlraum time dependence, with pointers
 into the code and further reading. Every tutorial ends with a "What this checks" section
 that lists the exact references it is tested against. Two fundamental tutorials have
@@ -105,7 +96,11 @@ grouped by experiment and can be read in any order.
   beam errors to the drive asymmetry, and [From drive asymmetry to implosion
   metrics](@ref) converts that asymmetry into hot-spot velocity and yield factors.
 
-The reference pages document every exported name.
+The reference pages document every exported name. [Verification and validation](@ref)
+lists every check by kind: code verification, solution verification, validation, and
+calibration. These checks include the N221204 benchmark against published data. For a
+design that moves between Briareus and VisRad, [Working with VisRad files](@ref) maps the
+concepts, units, and file formats of the two codes.
 
 ## The model in brief
 
@@ -168,7 +163,9 @@ translates the beam axis through `aim`. Best focus is at `aim + defocus·k`, so 
 positive defocus moves the focus along the beam, as in VisRad and the NIF CMT. Spot axes
 are given in the port's (``\hat\theta``, ``\hat\phi``) frame.
 
-Away from focus, the spot is the focal profile convolved with the f-cone. The deposition
+Away from focus, the spot is the focal profile convolved with the image of the beam
+aperture ([`Beam`](@ref)). The aperture is round by default, a NIF beam is square, and a
+NIF quad is its four square beams, which cross at the aim point. The deposition
 operator samples this convolution at the cone directions. Each surface point sums the
 focal profile over every cone direction that reaches it unobstructed, evaluated where
 that ray crosses the best-focus plane and weighted by the ray's incidence angle. Power

@@ -486,6 +486,24 @@ of the review: a documented comparison, never a fit target. Tutorial
   their GA and coordinate descent (*H* for the number; their evaluations are Ifriit runs
   with a plasma). These optima are CBET-free vacuum illuminations, not designs.
 
+> **Remeasured with the square aperture (2026-12-16).** The numbers above are for round
+> f/20.7 cones. `nif_beams` now gives each beam a square aperture, which changes the
+> defocused spots of this design (4.7–9.1 mm of defocus). The Briareus beams at the OC
+> give σ₁ = 6.420% (n = 20), 6.458% (n = 30), and 6.489% extrapolated, with m = 0 at
+> 5.402%, m ≠ 0 at 3.596%, and an absorbed fraction of 0.934. The largest degrees are
+> σ₈ 3.78, σ₆ 3.54, and σ₄ 2.32. About the port, σ₁ is 149%, and the η_a weight at
+> η⊥ = 0.9 gives 14.46% with 0.618 absorbed. The emulated beams are collimated and do
+> not change.
+>
+> The optimization example gives lower optima with the square aperture. L-BFGS-B from
+> the OC reaches 4.72% at 10 evaluations, 2.41% at 25, 2.11% at 50, 1.83% at 100, and
+> 1.485% at 229 (1.498% on n = 30). The four random starts end at 4.97, 3.04, 2.21,
+> and 3.91% after 75 evaluations each. Nelder–Mead reaches 2.43% at 700 evaluations and
+> 2.163% at 1 201. The particle swarm reaches 1.97% at 700 and 1.746% at 1 213. The
+> L-BFGS-B optimum again has both inner cones near the pole (θ_s 0° and 3.5°) and the
+> outer cones at 54.6° and 81.5°, with the outer defocus at its 10 mm bound. **H** for
+> the numbers, on one run.
+
 **Not done (Stage 0 remainder).** `absorption` through `Scenario`/`evaluate` (it is a
 `deposit` keyword only).
 

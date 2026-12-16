@@ -1,8 +1,7 @@
 # CLAUDE.md
 
-Briareus.jl — view-factor radiation and laser-pointing design (a VisRad replacement/
-complement) for indirect-drive hohlraums and backlighter foils. [README.md](README.md):
-scope and facility-data sources. [reference/ROADMAP.md](reference/ROADMAP.md): open work.
+Briareus.jl — view-factor radiation and laser-pointing design for indirect-drive
+hohlraums and backlighter foils. [README.md](README.md): scope and facility-data sources. [reference/ROADMAP.md](reference/ROADMAP.md): open work.
 `reference/notes/` (index of section titles: `reference/research-notes.md`): every physics
 default and measured constant, with its source and confidence; `reference/litreview/`: literature reviews by topic. Read the relevant
 notes section before changing a default or a calibrated number.
@@ -98,7 +97,10 @@ of runtests.jl's outer `@testset` (one top-level expression: its locals live to 
 - Units: mm, ns, TW, TW/mm² (×1e14 → W/cm²), eV; angles in degrees at the API.
 - Beams: direction fixed by the port (`k = -port`); pointing translates the axis through
   `aim`; best focus at `aim + defocus·k`; the spot `a` axis at `angle` from port θ̂ toward
-  φ̂. A `DepositionOperator` depends on geometry and ports only (not materials, aims,
+  φ̂. `Beam.aperture` is `:round`, `:square` (a NIF beam), or `:quad` (a NIF quad): the
+  four beams of a quad cross at `aim`, and each has its focus at `aim + defocus·kᵢ` on its
+  axis, so code that sums over `cone_directions` takes each direction's focus from
+  `_cone_foci` or `_cone_shifts`, never one focus for a quad. A `DepositionOperator` depends on geometry and ports only (not materials, aims,
   spots), is valid only while ports are unchanged, and serves every aim — so don't drop
   its points on a profile cut-off at construction.
 - Elements are radiating patch sides; one-sided surfaces radiate from the front and their

@@ -40,7 +40,7 @@ A staged execution plan for turning Briareus.jl into an adoption-ready tool for 
 **Core thesis:**
 1. **Visual trust is the primary adoption wedge.** Physicists trust a 3-D geometry/clearance check when they can see the exact margin directly, especially on an existing VisRad `.vrw` workspace without rebuilding the target.
 2. **1ω clearance + curvature/specular visualization is the killer first feature.** Replacing "inflate 48–192 1ω volumes and manually orbit for daylight" with hardware disposition maps, closest-approach beam faces, exact calipers, and one-click orthographic Daylight Views solves an immediate, high-friction NIF shot-review pain point.
-3. **LLM scriptability & shot-review automation are the compounding moat.** Unlike VisRad, Briareus can round-trip cleanly between human visual inspection (`.briar` / `.vrw`) and LLM-driven sweeps, optimizations, and automated review packets—even on machines with no separate Julia installation.
+3. **LLM scriptability & shot-review automation are the compounding moat.** Briareus can round-trip cleanly between human visual inspection (`.briar` / `.vrw`) and LLM-driven sweeps, optimizations, and automated review packets—even on machines with no separate Julia installation.
 4. **Distribution must meet users where they are.** Eliminate the `juliaup` + 10-minute compile + `PATH` edit + 20-second startup barrier first via `PackageCompiler.jl` bundles, then eliminate Qt/GLMakie packaging fragility permanently via a Web/Tauri frontend over the existing headless `Controllers` submodule.
 
 ---

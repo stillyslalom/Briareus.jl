@@ -55,7 +55,7 @@ default browser. The call returns the running [`SessionServer`](@ref) immediatel
 stops it, and [`page_url`](@ref) returns the address to open in another browser. With
 `browser = false` the page is not opened. A missing page throws an `ArgumentError`.
 
-The window is a design tool in the manner of VisRad, not a sequence of steps. The model
+The window is a design tool in the manner of a CAD program, not a sequence of steps. The model
 tree lists the target's parts, frames, beams, and analyses, and Properties edits the
 selection. The 3D view draws the target and the beams. The result panes and plot tabs
 show the drive, drive history, diagnostics, optimization, clearance and TaLIS checks,

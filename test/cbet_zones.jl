@@ -153,13 +153,20 @@ end
     end
     t1, tb = totals(apply_lpi(ray_bypass(two, nothing), q, 0.0)), totals(apply_lpi(two, q, 0.0))
     @test maximum(abs.(tb .- t1)) < 0.01 * maximum(abs.(t1 .- totals(q)))
-    # where the overlaps cannot carry the reduced model's exchange (most of a cone's power
-    # moves), the cones exchange less, and unscaled overlaps less still
+    # At the default gain the overlaps carry the exchange of the reduced model, 88 TW into
+    # the 50° cone, and unscaled overlaps exchange less. At twice the gain the reduced
+    # model moves 60 of the 64 TW of the 23.5° cone, which the overlaps cannot carry, so
+    # the cones exchange less (139 against 158 TW), and unscaled overlaps less still.
     smooth = CBET(leh_z = 5.05)
     Δ1 = totals(apply_lpi(smooth, q, 0.0)) .- totals(q)
     Δb = totals(apply_lpi(ray_bypass(smooth), q, 0.0)) .- totals(q)
     Δn = totals(apply_lpi(ray_bypass(smooth, RayBypass(normalize = :none)), q, 0.0)) .- totals(q)
-    @test abs(Δn[4]) < abs(Δb[4]) < abs(Δ1[4])
+    @test abs(Δn[4]) < abs(Δb[4]) && isapprox(Δb[4], Δ1[4]; rtol = 1e-4)
+    double = CBET(leh_z = 5.05, multiplier = 2.0)
+    Δ1 = totals(apply_lpi(double, q, 0.0)) .- totals(q)
+    Δb = totals(apply_lpi(ray_bypass(double), q, 0.0)) .- totals(q)
+    Δn = totals(apply_lpi(ray_bypass(double, RayBypass(normalize = :none)), q, 0.0)) .- totals(q)
+    @test abs(Δn[4]) < abs(Δb[4]) < 0.95 * abs(Δ1[4])
     # the same powers for every thread count
     @test [b.power for b in Briareus._apply_cbet(hb, q, 0.0, true)] == [b.power for b in Briareus._apply_cbet(hb, q, 0.0, false)]
     # The reduced model gives every quad of a cone the same exchange. A 23.5° quad aimed 1 mm
@@ -170,9 +177,11 @@ end
     p1, pb = cone(apply_lpi(hard, moved, 0.0)), cone(apply_lpi(hb, moved, 0.0))
     @test (maximum(p1) - minimum(p1)) / sum(p1) < 1e-3
     @test pb[1] > 1.2 * maximum(pb[2:end])
-    # a finer grid and the f-cone profile give nearly the same powers
+    # A finer grid and the VisRad profile give nearly the same powers. The profile on
+    # the plane is checked against a closed form in aperture.jl.
     pf = cone(apply_lpi(ray_bypass(hard, RayBypass(cell = 0.05)), moved, 0.0))
-    pc = cone(apply_lpi(ray_bypass(hard, RayBypass(profile = nothing)), moved, 0.0))
+    pc = cone(apply_lpi(ray_bypass(hard, RayBypass(profile = VisRadProfile())), moved, 0.0))
+    @test RayBypass().profile === nothing
     @test pf ≈ pb rtol = 2e-3
     @test pc ≈ pb rtol = 2e-2
     # A donor cannot lose the power of its rays that miss the receiver: at a gain that
@@ -200,7 +209,7 @@ end
     hr = ray_bypass(hard, rr)
     @test [b.power for b in apply_lpi(hr, q, 0.0)] ≈ [b.power for b in apply_lpi(hb, q, 0.0)] rtol = 1e-12
     t1 = totals(apply_lpi(hard, moved, 0.0))
-    @test maximum(abs.(totals(apply_lpi(hb, moved, 0.0)) .- t1)) < 1e-4
+    @test maximum(abs.(totals(apply_lpi(hb, moved, 0.0)) .- t1)) < 1e-4 * maximum(abs.(t1 .- totals(moved)))   # rtol of the factors
     @test totals(apply_lpi(hr, moved, 0.0))[1] - t1[1] > 0.5
     @test_throws ArgumentError apply_lpi(ray_bypass(hard, RayBypass(reference = q[2:end])), q, 0.0)
     # The derivative of a cone total in an aim: zero under `:group`, and under `:reference`

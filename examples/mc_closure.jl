@@ -32,8 +32,7 @@ end
 const BEAMS = pointed(Dict(:inner23 => (-1.09, 3.09), :inner30 => (-0.6, 3.63),
                            :outer44 => (0.0, 5.2), :outer50 => (0.0, 5.01)))
 const DROP = findfirst(b -> b.group === :outer44, BEAMS)
-withpower(b, p) = typeof(b)(b.name, b.port, b.aim, p, b.defocus, b.spot, b.fnumber, b.group, b.quad,
-                            b.wavelength, b.dlambda)
+withpower(b, p) = remake(b; power = p)
 
 flat(t::Target) = Target([Component(c.name, c.mesh, c.material; kind = c.kind, two_sided = c.two_sided)
                           for c in t.components]; closed = t.closed)

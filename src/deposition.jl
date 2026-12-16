@@ -122,10 +122,21 @@ direction `dⱼ` (`cone_directions`), each carrying the best-focus profile. A po
 receives from each visible direction the focal profile where the ray along `dⱼ`
 through it crosses the best-focus plane, times the incidence factor of that ray
 `|n·dⱼ|/(k·dⱼ)`. This is the geometric-optics convolution of the focal spot with the
-f-cone, sampled at the cone directions as the reference ray trace samples it. The power
+image of the beam aperture ([`Beam`](@ref)), sampled at the cone directions as the
+reference ray trace samples it. The aperture is a disk, a square, or the four squares of
+a NIF quad, whose beams each have a separate best-focus plane. The power
 on any surface that intercepts the whole beam is therefore the beam power, at any
 distance from focus and any incidence. Shadows cast by objects near focus, such as
 capsules at TCC and LEH edges, are correlated with the part of the spot that they block.
+
+The directions resolve the convolution while the aperture image is no wider than the
+spot. For a Gaussian spot and a square aperture, 16 directions are within 1% of the beam
+power of the exact convolution where the half-width of the image is 0.8 spot semi-axes,
+and within 4% at 1.7 semi-axes. Farther from focus the footprint separates into the
+sub-beams, and the ray trace with a larger `ncone` is the reference. A quad has 4 of its
+16 directions in each beam, which resolve the NIF spots within 1.5% of the quad power
+for a defocus up to 8 mm and within 5% at 12 mm. For a larger defocus, split the quad
+into its beams with `nif_beams(quads)`, which have 16 directions each.
 
 `profile = VisRadProfile(...)` replaces this with VisRad's beam model, so that a design
 can be checked in VisRad and its deposition reproduced. The model is a super-Gaussian
@@ -330,13 +341,15 @@ function _operator_beam(b::Beam, ncone, profile)
     # 1.22 √2 ΔL = 1.22 (ρ a₀ + √2 · 0.99605 |z|/(2F)) of the axis.
     amax = ForwardDiff.value(max(sp.a, sp.b))
     if profile === nothing
-        r, cone = 2.5, 1 / (2b.fnumber)
+        r, cone = 2.5, _cone_reach(b)
     else
         ρd = visrad_envelope(sp.order)
         r = max(ρd, 1.22 * _vr_envelope(profile, b))
         cone = sqrt(2) * max(ρd, 1.22 * _VR_DL_SLOPE) / (2b.fnumber)
     end
     extent = r * amax * (sp.halo > 0 ? max(1, sp.halo_scale) : 1)
+    # The beams of a quad cross at the aim point, not at best focus.
+    b.aperture === :quad && (extent += cone * abs(ForwardDiff.value(b.defocus)))
     aim = Vec3(ForwardDiff.value.(b.aim))
     focus = aim + ForwardDiff.value(b.defocus) * k
     return (; k, ds, amin, extent, focus, cone)
@@ -923,12 +936,13 @@ function _deposit_points_split!(E::AbstractVector{T}, (key, EG), op::DepositionO
 end
 
 # Returns the transverse slopes of the cone directions in the beam frame, which the port
-# fixes.
+# fixes, and the offsets of the points where the directions of a quad converge
+# (`_cone_shifts`), which are empty for a round or square beam.
 function _cone_slopes(ds, f::BeamFrame)
     κ = [dot(d, f.k) for d in ds]
     α = [dot(d, f.e1) / dot(d, f.k) for d in ds]
     β = [dot(d, f.e2) / dot(d, f.k) for d in ds]
-    return (κ, α, β)
+    return (κ, α, β, _cone_shifts(f, α, β)...)
 end
 
 # Returns the Float64 frame used to screen points and cone directions (`_beyond`,
@@ -954,7 +968,7 @@ end
 # (for the screens). Those of a dual beam are built from them with the partials that
 # every point shares (`_cone_coords`).
 @inline function _sum_points(sink::F, op::DepositionOperator, bi, f::BeamFrame,
-                             fv::BeamFrame{Float64}, (κ, α, β), r, ::Type{T}, η = nothing) where {F,T}
+                             fv::BeamFrame{Float64}, (κ, α, β, a, b), r, ::Type{T}, η = nothing) where {F,T}
     prof = op.profile
     prof === nothing ||
         return _sum_points_visrad(sink, op, bi, _VRFrame(f, op.envelope[bi], prof.taper),
@@ -963,15 +977,18 @@ end
     P, W, S, M, D = op.pts[bi], op.w[bi], op.side[bi], op.mask[bi], op.dest[bi]
     Ns = op.side_normal
     αmax, βmax = maximum(abs, α), maximum(abs, β)
+    # The beams of a quad converge off the quad axis, by at most this distance.
+    amax = isempty(a) ? 0.0 : abs(fv.defocus) * maximum(abs, a)
+    bmax = isempty(b) ? 0.0 : abs(fv.defocus) * maximum(abs, b)
     o = _origin_coords(f)
     acc = zero(T)
     @inbounds for q in r
         x = P[q]
         suv = _cone_coords(fv, x)
-        _beyond(fv, αmax, βmax, suv) && continue
-        m = T === Float64 ? M[q] : _live_directions(fv, α, β, M[q], suv)
+        _beyond(fv, αmax, βmax, suv, amax, bmax) && continue
+        m = T === Float64 ? M[q] : _live_directions(fv, α, β, a, b, M[q], suv)
         m == 0 && continue
-        val = W[q] * _cone_intensity(f, ds, α, β, κ, m, _cone_coords(f, o, x, suv), Ns[S[q]], η)
+        val = W[q] * _cone_intensity(f, ds, α, β, κ, a, b, m, _cone_coords(f, o, x, suv), Ns[S[q]], η)
         sink(D[q], val)
         acc += val
     end
@@ -1003,12 +1020,15 @@ end
 # outside the profile cutoff. The point can also be given by its coordinates
 # `(s, u₀, v₀)` (`_cone_coords`). The crossing (u₀ - sαⱼ, v₀ - sβⱼ) is at least
 # |u₀| - |s| max|α| and |v₀| - |s| max|β| off axis, with a relative allowance for
-# rounding.
-@inline _beyond(f::BeamFrame{Float64}, αmax, βmax, x) = _beyond(f, αmax, βmax, _cone_coords(f, x))
-@inline function _beyond(f::BeamFrame{Float64}, αmax, βmax, (s, u0, v0)::NTuple{3,Float64})
+# rounding. The beams of a quad converge up to `amax` and `bmax` off the quad axis, and
+# their rays cross that much closer to the axis at most.
+@inline _beyond(f::BeamFrame{Float64}, αmax, βmax, x, amax = 0.0, bmax = 0.0) =
+    _beyond(f, αmax, βmax, _cone_coords(f, x), amax, bmax)
+@inline function _beyond(f::BeamFrame{Float64}, αmax, βmax, (s, u0, v0)::NTuple{3,Float64},
+                         amax = 0.0, bmax = 0.0)
     s = abs(s)
-    u = max(abs(u0) - s * αmax, 0.0)
-    v = max(abs(v0) - s * βmax, 0.0)
+    u = max(abs(u0) - s * αmax - amax, 0.0)
+    v = max(abs(v0) - s * βmax - bmax, 0.0)
     _outside(c) = u^2 / c.a2 + v^2 / c.b2 > c.qcut * (1 + 1e-9)
     return _outside(f.core) && (!f.has_halo || _outside(f.halo))
 end
@@ -1018,12 +1038,14 @@ end
 # values. The other directions contribute exact zeros in value and partials, so dual
 # arithmetic is spent only on the ~1/6 of point-direction pairs under the spot. A Float64
 # beam is not screened, because `_cone_intensity` tests the cutoff itself.
-@inline function _live_directions(f::BeamFrame, α, β, m::UInt16, (s, u0, v0))
+@inline function _live_directions(f::BeamFrame, α, β, a, b, m::UInt16, (s, u0, v0))
     live = UInt16(0)
+    shifted = !isempty(a)
     for j in eachindex(α)
         (m >> (j - 1)) & 0x1 == 0x1 || continue
         u = u0 - s * α[j]
         v = v0 - s * β[j]
+        shifted && ((u, v) = (u - f.defocus * a[j], v - f.defocus * b[j]))
         (_sg_inside(f.core, u, v) || (f.has_halo && _sg_inside(f.halo, u, v))) &&
             (live |= UInt16(1) << (j - 1))
     end
@@ -1079,12 +1101,14 @@ _deposit_beam!(Ec, Lc, op::DepositionOperator, bi, f::BeamFrame) =
 # would be lost. With `η`, the `absorption` of `deposit`, the incidence factor of each
 # direction includes its absorbed fraction η_a. `(s, u₀, v₀)` are the coordinates of the
 # point (`_cone_coords`).
-@inline function _cone_intensity(f::BeamFrame, ds, α, β, κ, m::UInt16, (s, u0, v0), n, η = nothing)
+@inline function _cone_intensity(f::BeamFrame, ds, α, β, κ, a, b, m::UInt16, (s, u0, v0), n, η = nothing)
     acc = zero(_absorbed(η, f.core.power_norm * s))
+    shifted = !isempty(a)                     # a quad: each beam has a separate focus
     for j in eachindex(ds)
         (m >> (j - 1)) & 0x1 == 0x1 || continue
         u = u0 - s * α[j]                     # crossing of the best-focus plane
         v = v0 - s * β[j]
+        shifted && ((u, v) = (u - f.defocus * a[j], v - f.defocus * b[j]))
         I = _sg_focal(f.core, u, v)
         f.has_halo && (I += _sg_focal(f.halo, u, v))
         acc += I * (_absorbed(η, abs(dot(n, ds[j]))) / κ[j])
@@ -1183,6 +1207,7 @@ function _raytrace_beam!(E, L, t::Target, b::Beam, nspot, ncone, extent; closed 
     k = direction(b)
     focus = Vec3(val.(b.aim)) + val(b.defocus) * k
     dirs, dw = cone_directions(b, ncone)
+    foci = _cone_foci(_value_beam(b), length(dirs))
     far = 4 * (t.scale + norm(focus)) + 1
     P = val(b.power)
     comps = [(1 - sp.halo, 1.0, sp.order)]
@@ -1195,8 +1220,9 @@ function _raytrace_beam!(E, L, t::Target, b::Beam, nspot, ncone, extent; closed 
         for u in us, w in us
             wp = frac * exp(-(u^2 + w^2)^(n / 2)) / wsum
             wp < 1e-15 && continue
-            pf = focus + (sc * u * a) * e1 + (sc * w * bb) * e2
-            for (d, wd) in zip(dirs, dw)
+            off = (sc * u * a) * e1 + (sc * w * bb) * e2
+            for (d, wd, fj) in zip(dirs, dw, foci)
+                pf = fj + off
                 pw = P * wp * wd
                 τ, tri = closest_hit(t.bvh, pf - far * d, d)
                 tri == 0 && continue

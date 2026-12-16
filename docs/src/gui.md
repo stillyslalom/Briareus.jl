@@ -1,14 +1,13 @@
 # Desktop application
 
 The Briareus window, provided by the BriareusGUI package, brings the library's design loop
-on screen in the manner of a CAD tool such as VisRad. Build or import a target and point
-the beams, and the window updates the laser deposition, x-ray drive, and capsule drive
-symmetry after every edit. The same window optimizes the pointing and checks beam
-clearance from the target hardware and from the NIF TaLIS target-configuration rules. It
-also solves the drive through a pulse and imports and exports VisRad pointing,
-beam-summary, and workspace files.
+on screen in the manner of a CAD tool. Build or import a target and point the beams, and
+the window updates the laser deposition, x-ray drive, and capsule drive symmetry after
+every edit. The same window optimizes the pointing, checks beam clearance from the target
+hardware and from the NIF TaLIS target-configuration rules, and solves the drive through
+a pulse.
 
-The window serves target designers who would otherwise iterate in VisRad, and anyone who
+The window serves target designers who iterate on a design interactively, and anyone who
 needs the library's results without writing a script. Every action in the window calls
 the same functions that the scripts and tutorials use. The layout follows a CAD tool:
 every command is reachable at any time, and each analysis reports when its result is out
@@ -248,7 +247,7 @@ panes.
    On the starter at equal power per quad, which is an inner-cone fraction of 1/3, P2/P0
    starts near −15%. A static solve without cross-beam energy transfer or hohlraum
    dynamics is not balanced at a fielded cone fraction. The static P2/P0 for the N221204
-   benchmark at 5.5 ns is −26%, and the shot is balanced by wavelength-detuned transfer,
+   benchmark at 5.5 ns is −28%, and the shot is balanced by wavelength-detuned transfer,
    wall motion, the gold bubble, and closing entrance holes.
 6. **Optimize.** Compute ▸ Optimization shows the Optimization page in Properties, which
    sets the following:
@@ -436,7 +435,7 @@ onto an assembly row to move the selected parts into that assembly, or onto the 
 row to return them to the top level.
 
 Participation in the calculations and drawing are separate settings. Each beam row shows
-VisRad's 2 × 3 matrix of dots. The top row shows whether the 1ω (red), 2ω (green), and 3ω
+a 2 × 3 matrix of dots. The top row shows whether the 1ω (red), 2ω (green), and 3ω
 (blue) light of the row's beams takes part in the calculations, and the bottom row shows
 whether that light is drawn. A filled dot means on, a ring means off, and a pale dot means
 on for some of the beams. A click toggles the dot for the row's beams, and the *Light*
@@ -746,8 +745,7 @@ the frames switched on in their page or menu.
 The beam page edits the aim, defocus, power, and on/off state of the selected group,
 quad, or beam, or of any Ctrl-selected set, and shows where the axis meets the target.
 The aim is given relative to the ports (z, r, and a tangential offset), or as a common
-aim point (x, y, z) in the *Aim frame* of the beams, as VisRad points a cluster at a
-reference point. The aim frame is the chamber frame, any user frame or part frame, or an
+aim point (x, y, z) in the *Aim frame* of the beams. The aim frame is the chamber frame, any user frame or part frame, or an
 end or window frame of a hohlraum part. An end frame covers the entrance hole and cap,
 and end and window frames are listed after their part. A field whose quads differ is
 empty and shows *mixed*, as in the beam table, and an edit sets it on every selected
@@ -759,7 +757,7 @@ rename of the part or a change of its role. *Aim at the frame's center* points t
 at the frame center, which for a part is its centroid. The OMEGA backlighter beams aim in
 the frame of the active foil, and *Look along beam* views the target from the beam port.
 
-Beams belong to groups, as in VisRad's clusters. The group of a beam is its cone by
+Beams belong to groups. The group of a beam is its cone by
 default, or any named set such as "backlighter". Move beams to a group with *Move* in
 the *Group* section of the beam properties, or with *Move to group…* in the
 right-click menu of the tree. A group is edited, switched, and optimized as a unit, and

@@ -142,7 +142,7 @@ for (name, r) in (("Briareus beams", native), ("Ba24 emulated", plane))
             100richardson(r[1].zero, r[2].zero), 100richardson(r[1].nonzero, r[2].nonzero), r[2].absorbed)
 end
 
-# The Briareus beams give σ₁ ≈ 6.6%, and the emulated beams give 7.9%, compared with 6.03%
+# The Briareus beams give σ₁ ≈ 6.5%, and the emulated beams give 7.9%, compared with 6.03%
 # in Ba24. In both models, the zonal part dominates. The absorbed fraction, 0.92–0.94, is
 # the fraction of the light that strikes the sphere. The rest passes beside the sphere,
 # because the model includes no plasma.
@@ -315,7 +315,7 @@ end
 # are about the same size. The profile steepness matters more: order-3 spots with the same
 # 1/e radii bring the emulated σ₁ to the Ba24 value. Because the OC was optimized for the
 # Ba24 spots, their σ₁ sits at an optimum that other spots need not share. The Briareus
-# values of 6.6–7.9% lie within the spread that the unpublished spots allow.
+# values of 6.5–7.9% lie within the spread that the unpublished spots allow.
 #
 # The absorption convention matters even more. The `absorption` keyword of `deposit`
 # applies the thin-corona absorption weight
@@ -373,10 +373,10 @@ fig
 # ``Δφ_s``, defocus (0–10 mm), and power (2–4 TW/quad), and the example uses the
 # Briareus beams on the n = 20 sphere.
 #
-# L-BFGS-B with ForwardDiff gradients through `deposit` reduces σ₁ from 6.49% to 2.61% in
-# 50 evaluations and to 2.11% in 229, which takes a few minutes on a desktop. Each
-# gradient costs about four evaluations. Nelder–Mead needs about 700 evaluations to reach
-# 2.1%, and a particle swarm reaches 2.5% in 1 200. Four random starts end at 2.4–5.3%
+# L-BFGS-B with ForwardDiff gradients through `deposit` reduces σ₁ from 6.42% to 2.11% in
+# 50 evaluations and to 1.49% in 229, which takes a few minutes on a desktop. Each
+# gradient costs about four evaluations. Nelder–Mead reaches 2.2% after 1 200 evaluations,
+# and a particle swarm reaches 1.75% in 1 200. Four random starts end at 2.2–5.0%
 # after 75 evaluations each, so σ₁ has several optima. Ba24 report that their genetic
 # algorithm with coordinate descent needs more than 10 000 evaluations to converge with σ₁
 # as the only objective.
@@ -385,11 +385,11 @@ fig
 #
 # | quantity | Ba24 | Briareus beams | Ba24 spots emulated | likely cause of the difference |
 # |---|---|---|---|---|
-# | σ₁ (l ≤ 30) | 6.03% | 6.57% | 7.87% | best-focus spots (Ifriit internal vs LMF fits): ±10% in size adds ~1 point, order 3 gives 6.0% |
-# | σ₁, m = 0 | n/a | 5.27% | 6.94% | the cone balance at the poles and equator, through the spot widths |
-# | σ₁, m ≠ 0 | n/a | 3.93% | 3.71% | discrete quads near the equator |
+# | σ₁ (l ≤ 30) | 6.03% | 6.49% | 7.87% | best-focus spots (Ifriit internal vs LMF fits): ±10% in size adds ~1 point, order 3 gives 6.0% |
+# | σ₁, m = 0 | n/a | 5.40% | 6.94% | the cone balance at the poles and equator, through the spot widths |
+# | σ₁, m ≠ 0 | n/a | 3.60% | 3.71% | discrete quads near the equator |
 # | dominant modes | Fig. 2a (figure only) | l = 8, 6, 4 | l = 4, 10, 6 | defocus convention: f-cone blur vs linear radius growth |
-# | absorbed fraction | 77% (3-D, with plasma and CBET) | 93.6% (vacuum, light meeting the sphere) | 92.4% | no plasma, no CBET here |
+# | absorbed fraction | 77% (3-D, with plasma and CBET) | 93.4% (vacuum, light meeting the sphere) | 92.4% | no plasma, no CBET here |
 #
 # The Briareus values are extrapolated from n = 20 and n = 30. The Briareus beams come
 # within 0.5 points of the Ba24 σ₁, and the emulated beams come within 1.8 points. The
@@ -400,7 +400,7 @@ fig
 # ## What this checks
 #
 # - Read as the caption states, with the polar angle from the pole and the azimuthal offset
-#   from the port azimuth, Ba24's Table I gives σ₁ = 6.57% with the Briareus beams and
+#   from the port azimuth, Ba24's Table I gives σ₁ = 6.49% with the Briareus beams and
 #   7.87% with the emulated Ba24 defocus, compared with 6.03% in Ba24. Read about the
 #   port, as their methods section and code describe the search parameters, the table gives
 #   30–150%. The caption reading is therefore the published design, and the `:theta_s` and
@@ -411,7 +411,7 @@ fig
 #   the element size, as in the analytic cases of the test suite (Skupsky–Lee, Temporal et
 #   al. 2014, Murakami and Nishi 2017).
 # - σ₁ measures the projected intensity ``I\cos\psi``. The incident intensity gives
-#   σ₁ = 14.25%, and the thin-corona absorption weight at η⊥ = 0.9 gives 14.36%.
+#   σ₁ = 14.25%, and the thin-corona absorption weight at η⊥ = 0.9 gives 14.46%.
 # - The difference from Ba24 lies within the spot-model uncertainty. A ±10% change in spot
 #   size adds about one point to σ₁, and order-3 spots give 6.0%. Ba24's numbers serve
 #   only as a comparison and never as a fit target.

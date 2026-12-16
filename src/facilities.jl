@@ -1,20 +1,21 @@
 # This file defines facility beam configurations.
 
 """
-    beams_from_table(rows; spot, fnumber, power) -> Vector{Beam}
+    beams_from_table(rows; spot, fnumber, aperture, power) -> Vector{Beam}
 
 Build beams from rows (NamedTuples or Dicts) with keys `name`, `theta`, `phi`
-(degrees) and optionally `group`, `quad`, `power`, `aim`, `defocus`, `fnumber`, `spot`.
-The keyword arguments supply defaults for rows that lack them; each may be a value or a
-function `row -> value`.
+(degrees) and optionally `group`, `quad`, `power`, `aim`, `defocus`, `fnumber`,
+`aperture`, `spot`. The keyword arguments supply defaults for rows that lack them; each
+may be a value or a function `row -> value`.
 """
-function beams_from_table(rows; spot = SuperGaussianSpot(0.5), fnumber = 20.0, power = 1.0)
+function beams_from_table(rows; spot = SuperGaussianSpot(0.5), fnumber = 20.0, aperture = :round,
+                          power = 1.0)
     _get(r, k, default) = haskey(r, k) ? r[k] : (default isa Function ? default(r) : default)
     return [Beam(string(r[:name]); theta = r[:theta], phi = r[:phi],
                  group = _get(r, :group, :none), quad = string(_get(r, :quad, "")),
                  power = _get(r, :power, power), aim = _get(r, :aim, (0.0, 0.0, 0.0)),
                  defocus = _get(r, :defocus, 0.0), fnumber = _get(r, :fnumber, fnumber),
-                 spot = _get(r, :spot, spot))
+                 aperture = _get(r, :aperture, aperture), spot = _get(r, :spot, spot))
             for r in rows]
 end
 
@@ -274,23 +275,31 @@ function nif_bundles(beams::AbstractVector{<:Beam})
 end
 
 """
-    nif_quads(; power = 8.0, fnumber = 7.9, spot = nif_spot)
+    nif_quads(; power = 8.0, fnumber = 7.9, aperture = :quad, spot = nif_spot)
 
 The 48 indirect-drive NIF quads as single beams (`power` in TW per quad, i.e. four
 beamlines). Port angles are the NIF User Guide table; `group` is the cone (`:inner23`,
 `:inner30`, `:outer44`, `:outer50`, shared by top and bottom), and `name` and `quad` are
 the quad name (e.g. `"Q31B"`, see `NIF_QUAD_NAMES`; `nif_port`, `nif_bundle`). `spot`
 maps a cone to its `SuperGaussianSpot`.
+
+A quad is a 2 × 2 array of square beams with gaps between them, and the default
+`aperture = :quad` is that array ([`Beam`](@ref)). Each beam is a square at f/20.7 whose
+axis has the direction of the LMF beam table, so the beam centers lie ±0.0411 rad from
+the quad axis along θ̂ and ±0.0362 rad along φ̂. The array is 0.131 rad wide along θ̂
+and 0.121 rad along φ̂, or f/7.7 by f/8.3. `fnumber` is the round cone of the beam
+envelopes, and `aperture = :round` also deposits through that cone.
 """
-function nif_quads(; power = 8.0, fnumber = 7.9, spot = nif_spot)
+function nif_quads(; power = 8.0, fnumber = 7.9, aperture = :quad, spot = nif_spot)
     rows = [(name = NIF_QUAD_NAMES[p], theta = θ, phi = φ, group = _nif_cone(θ),
              quad = NIF_QUAD_NAMES[p],
              spot = spot(_nif_cone(θ))) for (p, θ, φ) in NIF_PORTS]
-    return beams_from_table(rows; fnumber, power)
+    return beams_from_table(rows; fnumber, aperture, power)
 end
 
 """
-    nif_beams(; power = 2.0, fnumber = 20.7, spot = nif_spot, spot_frame = :beam)
+    nif_beams(; power = 2.0, fnumber = 20.7, aperture = :square, spot = nif_spot,
+              spot_frame = :beam)
 
 All 192 indirect-drive NIF beams with their individual directions from the LMF beam
 table (`data/nif_beams.csv`, transcribed from beam-port-locations-updated-10-15-2020.xlsx
@@ -306,8 +315,14 @@ quad port and φ̂ of the beam (1.6–5.3°, with a sign that varies by beam). T
 VisRad orients the phase-plate spot of a NIF beam. The VisRad beams are
 `nif_beams(; spot = visrad_spot, spot_frame = :quad)` ([`visrad_spot`](@ref)).
 Whether the facility spots follow the quad frame is not established.
+
+A NIF beam is square at the final optics, and its unconverted light reaches the target
+as square footprints (NIF User Guide §4.5). The default `aperture = :square` models that
+shape ([`Beam`](@ref)), with `fnumber` as the focal length divided by the side of the
+square. `aperture = :round` is the disk of the same width.
 """
-function nif_beams(; power = 2.0, fnumber = 20.7, spot = nif_spot, spot_frame::Symbol = :beam)
+function nif_beams(; power = 2.0, fnumber = _NIF_BEAM_FNUMBER, aperture = :square, spot = nif_spot,
+                   spot_frame::Symbol = :beam)
     spot_frame in (:beam, :quad) || throw(ArgumentError("spot_frame is :beam or :quad, got :$spot_frame"))
     rows = NamedTuple[]
     for r in _nif_beam_table()
@@ -315,7 +330,7 @@ function nif_beams(; power = 2.0, fnumber = 20.7, spot = nif_spot, spot_frame::S
         push!(rows, (name = r.beam, theta = r.theta, phi = r.phi, group = cone,
                      quad = "Q" * r.bundle * r.hemisphere, spot = spot(cone)))
     end
-    beams = beams_from_table(rows; fnumber, power)
+    beams = beams_from_table(rows; fnumber, aperture, power)
     spot_frame === :beam && return beams
     return [remake(b; spot = _vr_turn(b.spot, _vr_reference_angle(b))) for b in beams]
 end
@@ -328,8 +343,9 @@ and `quad`-named as by `nif_quads`. Each quad gives its four beams, in its order
 the LMF beam table. The beams have the aim, defocus, `dlambda`, wavelength and `group`
 of the quad and a quarter of its power. `spot` is `nothing`, in which case each beam
 takes the spot of its quad, or a function of the cone, as for `nif_beams()`.
-`spot_frame` is the frame of its `angle` (`:beam` or `:quad`, see `nif_beams()`).
-`nif_beams(nif_quads())` contains the beams of `nif_beams()`.
+`spot_frame` is the frame of its `angle` (`:beam` or `:quad`, see `nif_beams()`). The
+beams of a quad with a `:quad` aperture are square, and the beams of any other quad have
+the aperture of the quad. `nif_beams(nif_quads())` contains the beams of `nif_beams()`.
 
 The beams of a quad model then serve as a template for a reader of a per-beam pointing
 table. An SST export (aims and defocus per beam) applied to the beams of the quads is
@@ -351,7 +367,9 @@ function nif_beams(quads::AbstractVector{<:Beam}; fnumber = 20.7, spot = nothing
             bt = table[n]
             sp = spot === nothing ? q.spot : spot(bt.group)
             b = Beam{T}(bt.name, bt.port, SVector{3,T}(q.aim), q.power / 4, q.defocus,
-                        _retype(sp, T), Float64(fnumber), q.group, q.quad, q.wavelength, q.dlambda)
+                        _retype(sp, T), Float64(fnumber), q.aperture === :quad ? :square : q.aperture,
+                        q.group, q.quad,
+                        q.wavelength, q.dlambda)
             spot_frame === :quad && (b = remake(b; spot = _vr_turn(b.spot, _vr_reference_angle(b))))
             push!(out, b)
         end
@@ -368,7 +386,9 @@ beams of the quads, at its port (that of the NIF User Guide, as for `nif_quads()
 quad has the mean aim, defocus and `dlambda` of its beams, their summed power, and the
 `group` and wavelength that they share. The mean aim of each quad in a beam list is
 therefore `Dict(q.quad => q.aim for q in nif_quads(beams))`. A split quad, with beams
-pointed apart as in an as-shot table, becomes one aim point at the mean.
+pointed apart as in an as-shot table, becomes one aim point at the mean. A quad of
+square beams has the `:quad` aperture, and any other quad has the aperture of its first
+beam.
 
 `spot` is `nothing`, in which case each quad takes the spot of its first beam, or a
 function of the cone. With `spot = nothing`, `spot_frame = :quad` takes the `angle` of
@@ -402,7 +422,9 @@ function nif_quads(beams::AbstractVector{<:Beam}; fnumber = 7.9, spot = nothing,
              spot_frame === :quad ? _vr_turn(bs[1].spot, -_vr_reference_angle(bs[1])) : bs[1].spot
         T = promote_type(eltype(aim), typeof(power), typeof(defocus), typeof(dlambda), typeof(sp.a))
         push!(out, Beam{T}(q, ports[q], SVector{3,T}(aim), power, defocus, _retype(sp, T),
-                           Float64(fnumber), bs[1].group, q, bs[1].wavelength, dlambda))
+                           Float64(fnumber), bs[1].aperture === :square ? :quad : bs[1].aperture,
+                           bs[1].group, q, bs[1].wavelength,
+                           dlambda))
     end
     return identity.(out)
 end
@@ -423,6 +445,50 @@ function _nif_beam_table()
     return [(beam = r[1], bundle = r[2], hemisphere = r[3], theta = parse(Float64, r[5]),
              phi = parse(Float64, r[6])) for r in rows]
 end
+
+# The f-number of one NIF beam, the focal length divided by the side of its square
+# aperture, and the half-width of the aperture image per unit distance from focus.
+const _NIF_BEAM_FNUMBER = 20.7
+const _NIF_BEAM_HALF_WIDTH = 1 / (2 * _NIF_BEAM_FNUMBER)
+
+# Offsets of the four beam axes of each NIF quad from the quad axis, from the LMF beam
+# table. An offset is the pair of components along θ̂ and φ̂ of the quad port, per unit
+# distance along the quad axis, so the beam direction is parallel to
+# k + c₁ θ̂ + c₂ φ̂. The offsets are ±0.0411 by ±0.0362 for every quad to within 0.0001.
+# The table is read when the package is compiled.
+const _NIF_QUAD_OFFSETS = let
+    include_dependency(_datafile("nif_beams.csv"))
+    ports = Dict(NIF_QUAD_NAMES[p] => port_vector(θ, φ) for (p, θ, φ) in NIF_PORTS)
+    found = Dict{String,Vector{NTuple{2,Float64}}}()
+    for r in _nif_beam_table()
+        q = "Q" * r.bundle * r.hemisphere
+        k = -ports[q]
+        eθ, eφ = port_basis(ports[q])
+        d = -port_vector(r.theta, r.phi)
+        c = d / dot(d, k) - k
+        push!(get!(found, q, NTuple{2,Float64}[]), (dot(c, eθ), dot(c, eφ)))
+    end
+    Dict{String,NTuple{4,NTuple{2,Float64}}}(q => Tuple(cs) for (q, cs) in found)
+end
+
+# The beam-axis offsets of the quad that `b` models, along θ̂ and φ̂ of its port
+# (`_square_axes`). A quad aperture needs the name of a NIF quad. A quad moved to another
+# port keeps its array, but one facility beam of the quad cannot have the aperture of
+# the whole quad.
+function _quad_offsets(b::Beam)
+    cs = get(_NIF_QUAD_OFFSETS, b.quad, nothing)
+    q = get(_NIF_QUAD_PORTS, b.quad, nothing)
+    (cs === nothing || q === nothing) &&
+        throw(ArgumentError("beam $(b.name) has aperture :quad but names no NIF quad"))
+    cosd(_QUAD_FRAME_ANGLE) < dot(b.port, q) < cosd(0.1) &&
+        throw(ArgumentError("beam $(b.name) is one beam of quad $(b.quad) and cannot have aperture :quad"))
+    return cs
+end
+
+# A beam within this angle (degrees) of the port of its NIF quad is the quad or one of
+# its four beams, which lie 3.1° from the quad port. Its square sides then follow the
+# quad port. A beam farther away has been moved, and its sides follow its port.
+const _QUAD_FRAME_ANGLE = 5.0
 
 # ---------------------------------------------------------------------------------------
 # OMEGA
