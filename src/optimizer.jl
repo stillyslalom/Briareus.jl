@@ -361,7 +361,18 @@ Base.@nospecializeinfer function _lbfgsb(s::_AbstractScenario, @nospecialize(obj
         count[] >= cap && throw(_OptimizationStop(:cap))
         return v
     end
-    f(x) = seen(x, J(x))
+    # L-BFGS-B can propose a point with NaN parameters, as when a step of unbounded length
+    # multiplies a zero component of its direction. Such a point has no design, and an
+    # objective that clamps its terms at zero would return 0 for it. It counts as an
+    # evaluation with the value Inf, so it is never the best point.
+    function invalid()
+        count[] += 1
+        count[] >= evaluations && throw(_OptimizationStop(:evaluations))
+        time() > deadline && throw(_OptimizationStop(:time_limit))
+        count[] >= cap && throw(_OptimizationStop(:cap))
+        return Inf
+    end
+    f(x) = all(isfinite, x) ? seen(x, J(x)) : invalid()
     # One dual tag is used for every objective, so the compiled deposition and objective
     # code, including the precompiled copy in the package, works for any objective. The
     # tag check of ForwardDiff (`Val(false)` in `_pointing_gradient!`) compares the
@@ -378,6 +389,7 @@ Base.@nospecializeinfer function _lbfgsb(s::_AbstractScenario, @nospecialize(obj
     g!(G, x) = copyto!(G, ForwardDiff.DiffResults.gradient(_pointing_gradient!(out, J, x, cfg)))
     # L-BFGS-B evaluates the value and gradient together, and the dual pass computes both.
     function fg!(G, x)
+        all(isfinite, x) || (fill!(G, 0.0); return invalid())
         _pointing_gradient!(out, J, x, cfg)
         copyto!(G, ForwardDiff.DiffResults.gradient(out))
         return seen(x, ForwardDiff.DiffResults.value(out))
