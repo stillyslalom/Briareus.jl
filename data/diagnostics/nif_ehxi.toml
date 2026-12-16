@@ -1,0 +1,19 @@
+# NIF EHXI, the equatorial hard x-ray imager, is a fixed pinhole array behind FFLEX at port
+# P90-110. It records time-integrated images above 30 keV on image plates at a
+# magnification of 0.69, with a resolution of 250 to 600 µm (NIF User Guide 2024-09,
+# Appendix E; Döppner et al., JINST 11, P06010, 2016). The images show the beam spots
+# through the hohlraum wall. Its field of view is not public, so this definition states
+# the line of sight only.
+
+schema = 1
+id = "nif_ehxi"
+name = "NIF EHXI"
+kind = "line_of_sight"
+facility = "NIF"
+public = true
+radiation = "x-ray"
+source = "NIF User Guide (2024-09), Appendix E"
+confidence = "H"
+
+[line_of_sight]
+port = "P90-110"

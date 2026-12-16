@@ -111,14 +111,19 @@ window records them, unless a script or an earlier session recorded several), `c
 the instrument's definitions as catalog rows (the one named as the instrument first,
 then by id), `usable` whether one of them builds, `head` whether the row is the first of
 its `group`.
+
+An instrument of the kind `line_of_sight` is defined by its line of sight only, so a
+drive history records nothing for it. The list omits these instruments unless
+`sights = true`, as for the views from an instrument ([`diagnostic_sights`](@ref)).
 """
-function diagnostic_instruments(sess::DesignSession)
+function diagnostic_instruments(sess::DesignSession; sights::Bool = false)
     rows = diagnostic_catalog(sess)
     ticked = sess.time.diagnostics[]
     by = Dict{Tuple{Symbol,String},Vector{Any}}()
     order = Tuple{Symbol,String}[]
     for g in _diagnostic_groups(rows)
         r = g.row
+        sights || r.kind !== :line_of_sight || continue
         k = (r.kind, r.instrument)
         haskey(by, k) || (by[k] = Any[]; push!(order, k))
         push!(by[k], r)
@@ -149,6 +154,10 @@ function set_instrument!(sess::DesignSession, instrument::AbstractString, on::Bo
     rows = [r for r in diagnostic_catalog(sess) if r.instrument == instrument]
     isempty(rows) && return sess
     configs = sort(rows; by = r -> (r.config != "default", r.id))
+    if on && all(r -> r.kind === :line_of_sight, configs)
+        sess.status[] = "$instrument cannot be recorded. Its definition specifies a line of sight only."
+        return sess
+    end
     if on
         any(r -> r.id in sess.time.diagnostics[], configs) && return sess
         j = findfirst(r -> r.usable, configs)
@@ -286,12 +295,19 @@ function _recorded_definitions(sess::DesignSession)
     return out
 end
 
-# Return the instrument for each recorded definition on a target with components `names`
-# (worker), as `(; id, name, view, note)`. `view` is `nothing`, with the reason in `note`,
-# when the definition records nothing in a history. This occurs for kinds recorded neither
-# as power histories nor as images, views through an aperture that the target lacks, and
-# fields centered on a part that the target lacks.
-function _diagnostic_views(diags, names)
+# Return the instrument for each recorded definition on the drive target `t` (worker), as
+# `(; id, name, view, note)`. `view` is `nothing`, with the reason in `note`, when the
+# definition records nothing in a history. This occurs for kinds recorded neither as power
+# histories nor as images, and for fields centered on a part that the target lacks.
+#
+# A definition names its reference hole as a hohlraum part's piece, such as `leh_bottom`.
+# A target without that piece, such as a CAD cavity closed by fitted apertures, has the
+# reference hole that the view looks through (`Briareus.GUIAPI.view_aperture`), and `note`
+# describes that hole. When the view looks through no aperture, a view with a field of
+# view records its intensity without a temperature, with the reason in `note`, and a view
+# through the hole only records nothing.
+function _diagnostic_views(diags, t::Target)
+    names = component_names(t)
     out = NamedTuple[]
     for d in diags
         view, note = nothing, d.note
@@ -300,10 +316,23 @@ function _diagnostic_views(diags, names)
                 note = "a drive history records no $(replace(String(d.def.kind), "_" => " ")) diagnostic"
             else
                 v = _view_on(diagnostic(d.def), names)
-                if v isa DanteView && !(v.through === nothing || v.through in names)
-                    note = "the view passes through $(v.through), which the target lacks"
-                elseif v.center isa Symbol && !(v.center in names)
+                if v.center isa Symbol && !(v.center in names)
                     note = "the field is centered on $(v.center), which the target lacks"
+                elseif v isa DanteView && !(v.through === nothing || v.through in names)
+                    hole = Briareus.GUIAPI.view_aperture(t, v)
+                    if hole !== nothing
+                        view = _view_through(v, hole)
+                        es = elements(t, hole)
+                        A = sum(t.elem_area[es])
+                        # Adding 0.0 turns a rounded -0.0 into 0.0, which prints without a sign.
+                        c = round.(sum(t.elem_centroid[e] * t.elem_area[e] for e in es) / A; digits = 2) .+ 0.0
+                        note = @sprintf("Tr uses the area of aperture %s (%.3g mm² at x %.2f, y %.2f, z %.2f mm), because the target has no %s.",
+                                        hole, A, c[1], c[2], c[3], v.through)
+                    elseif v.field_of_view === nothing
+                        note = "the view crosses no aperture of the target"
+                    else
+                        view, note = v, "No Tr, because the view crosses no aperture that sets a reference area."
+                    end
                 else
                     view = v
                 end
@@ -330,6 +359,17 @@ function _record_diagnostic!(v, sol)
         isempty(v.note[]) && (v.note[] = _errmsg(err))
         return (; Tr = NaN, intensity = NaN, L = nothing)
     end
+end
+
+# Return the notes of the recorded diagnostics that have a signal in the latest drive
+# history, one line `"<name>: <note>"` per note, for the Diagnostics tab. A note reports
+# the reference hole that the history used for a view, or the reason a view has no
+# temperature. The chart's empty text shows the notes of a history without any signal.
+function _diagnostic_notes(sess::DesignSession)
+    h = sess.time.history[]
+    h === nothing && return String[]
+    return String[d.name * ": " * d.note for d in h.diagnostics
+                  if !isempty(d.note) && (any(isfinite, d.Tr) || any(isfinite, d.intensity))]
 end
 
 # Whether target `t` has a closing entrance-hole lip: an aperture whose albedo is a
@@ -393,16 +433,18 @@ end
 """
     show_diagnostic_image!(sess::DesignSession, id, frame::Integer = 0) -> sess
 
-Show an image of recorded imager `id` of the latest drive history in the image view
-(as Compute ▸ X-ray image does, [`set_view!`](@ref) `:image`): `frame` 0 the image at
-the time cursor's step (detected radiance, W/cm²/sr; the last step without a cursor),
-else frame `frame` of its recording (detected fluence per steradian, J/cm²/sr: the
-integral over the shot or against a gate). Where the target has closing entrance-hole
-lips, a line of sight through a lip is weighted by the open fraction of the lip at each
-step (`Briareus.imager_image`, `Briareus.imager_record`). The view opens on the region with signal
-(`window`, or the whole field when that covers most of it); Ctrl + Shift + click on the
-image shows the whole field. The image stays until another is asked
-for: a drive edit does not replace it.
+Show an image of recorded imager `id` from the latest drive history in the image view,
+as Compute ▸ X-ray image does ([`set_view!`](@ref) `:image`). With `frame` 0, the image
+is the detected radiance (W/cm²/sr) at the time cursor's step, or at the last step
+without a cursor. Otherwise it is frame `frame` of the recording, which is the detected
+fluence per steradian (J/cm²/sr) integrated over the shot or against a gate. Where the
+target has closing entrance-hole lips, a line of sight through a lip is weighted by the
+open fraction of the lip at each step (`Briareus.imager_image`,
+`Briareus.imager_record`).
+
+The view opens on the region with signal (`window`), or on the whole field when that
+region covers most of it. Ctrl + Shift + click on the image shows the whole field. The
+image remains until another image is requested, and a drive edit does not replace it.
 """
 function show_diagnostic_image!(sess::DesignSession, id::AbstractString, frame::Integer = 0)
     im = diagnostic_image(sess, id, frame)
@@ -616,23 +658,58 @@ end
 """
     diagnostic_sights(sess::DesignSession) -> Vector{NamedTuple}
 
-Return the diagnostics that the 3D view can look from, sorted by name. There is one row
-`(; id, name)` per usable catalog definition ([`diagnostic_catalog`](@ref)) for the
-session facility ([`diagnostic_here`](@ref)) that gives a line of sight
-(`Briareus.sight_line`).
+Return the instruments that the 3D view can look from, sorted by group and name. There is
+one row `(; id, name, group)` per instrument ([`diagnostic_instruments`](@ref)) of the
+session facility with a configuration that gives a line of sight
+(`Briareus.sight_line`). The configurations of an instrument share its line of sight, so
+the list does not repeat them. `name` is the instrument name, and `id` is the definition
+that the view uses. That definition is the recorded configuration when it gives a line
+of sight. Otherwise it is the first configuration that gives one, among those that build
+and then the others.
+
+A line of sight needs no channel data, so an instrument whose definitions do not build
+is listed too when one of them gives the port and the field of view. `group` is
+`"Nuclear"` for a definition of the kind `line_of_sight` that detects neutrons, gamma
+rays, or particles, and empty for every other instrument.
 """
 function diagnostic_sights(sess::DesignSession)
-    out = NamedTuple{(:id, :name),Tuple{String,String}}[]
-    for r in diagnostic_catalog(sess)
-        (r.usable && diagnostic_here(sess, r.facility)) || continue
-        _diagnostic_sight(sess, r.id) === nothing || push!(out, (; id = String(r.id), name = String(r.name)))
+    out = NamedTuple{(:id, :name, :group),Tuple{String,String,String}}[]
+    path = _path_definitions()
+    for r in diagnostic_instruments(sess; sights = true)
+        r.here || continue
+        # The sort is stable, so the default configuration stays first within each group.
+        configs = sort(r.configs; by = c -> (!(c.id in r.recorded), !c.usable))
+        j = findfirst(c -> _diagnostic_sight(sess, c.id, path) !== nothing, configs)
+        j === nothing && continue
+        def = _sight_definition(sess, configs[j].id, path)
+        nuclear = def.kind === :line_of_sight && get(def.data, "radiation", "x-ray") != "x-ray"
+        push!(out, (; id = String(configs[j].id), name = String(r.instrument), group = nuclear ? "Nuclear" : ""))
     end
-    return sort!(out; by = r -> (r.name, r.id))
+    return sort!(out; by = r -> (r.group, r.name, r.id))
+end
+
+# Return the definitions on the search path, read once for several lookups. `checked`
+# contains the definitions that build, and `raws` contains every definition as its files
+# state it.
+_path_definitions() =
+    (; checked = Briareus.GUIAPI.definitions(diagnostic_paths(), DiagnosticIssue[]),
+     raws = Briareus.GUIAPI.read_definitions(diagnostic_paths(), DiagnosticIssue[]))
+
+# Return the definition that states the line of sight of `id`: the definition saved with
+# the session, or the search-path definition otherwise, or `nothing` without either. The
+# search-path definition need not build, because a definition that lacks values that are
+# not public, such as channel responses, still states its line of sight.
+function _sight_definition(sess::DesignSession, id::AbstractString, path = _path_definitions())
+    e = get(sess.time.embedded[], id, nothing)
+    e === nothing || return e.def
+    haskey(path.checked, id) && return path.checked[id]
+    haskey(path.raws, id) || return nothing
+    return Briareus.GUIAPI.resolve_definition(String(id), path.raws, DiagnosticIssue[])
 end
 
 # The line of sight of definition `id` of the session, or `nothing` when it gives none.
-function _diagnostic_sight(sess::DesignSession, id::AbstractString)
-    def = _definition(sess, id)
+function _diagnostic_sight(sess::DesignSession, id::AbstractString, path = _path_definitions())
+    def = _sight_definition(sess, id, path)
     def === nothing && return nothing
     try
         return sight_line(def)
@@ -655,7 +732,10 @@ Return the content of the view from diagnostic `id`.
 - `hardware`: the other parts that enter the view.
 - `text`: a status line about these parts.
 
-A definition that gives no line of sight throws an `ArgumentError`.
+A line of sight without a stated field of view is a line without width. Its `intrusions`
+are the parts that the line crosses between the view center and the instrument, and
+`text` reports the direction and these parts. A definition that gives no line of sight
+throws an `ArgumentError`.
 """
 function look_from_diagnostic(sess::DesignSession, id::AbstractString)
     l = _diagnostic_sight(sess, id)
@@ -670,11 +750,20 @@ function look_from_diagnostic(sess::DesignSession, id::AbstractString)
     observed = Symbol[r.part for r in rows if holds(r.part)]
     hardware = [r for r in rows if r.intrudes && !(r.part in observed)]
     io = IOBuffer()
-    @printf(io, "Looking from %s (FOV %g mm", l.name, 2 * l.radius)
-    isfinite(l.distance) && @printf(io, ", pinhole at %g mm", l.distance)
-    print(io, "). ")
+    if l.radius == 0
+        θ, φ = acosd(clamp(l.axis[3], -1, 1)), mod(atand(l.axis[2], l.axis[1]), 360)
+        @printf(io, "Looking from %s (θ %g°, φ %g°, field of view not specified). ", l.name,
+                round(θ; digits = 2), round(φ; digits = 2))
+    else
+        @printf(io, "Looking from %s (FOV %g mm", l.name, 2 * l.radius)
+        isfinite(l.distance) && @printf(io, ", pinhole at %g mm", l.distance)
+        print(io, "). ")
+    end
     isempty(observed) || print(io, "Observing ", join(observed, ", "), ". ")
-    if isempty(hardware)
+    if l.radius == 0
+        isempty(hardware) ? print(io, "Line of sight crosses no other part.") :
+        print(io, "Line of sight crosses ", join((r.part for r in hardware), ", "), ".")
+    elseif isempty(hardware)
         print(io, "No other part within ", tol, " mm of the view")
         rest = [r for r in rows if !(r.part in observed)]
         isempty(rest) || @printf(io, " (nearest %s, %.3g mm)", rest[1].part, rest[1].margin)
@@ -693,7 +782,9 @@ end
 The picture of the target that diagnostic `id` sees, for the 3D view to lay over the CAD:
 an orthographic image (`Briareus.render`, `pixels` square) along the line of sight
 (`Briareus.sight_line`) over the field of view, or over 2.4 times the size of the target
-where the field is wider. `values` holds one value per pixel, row 1 at the top (the `up`
+where the field is wider or the definition states none. When the pixels with a value span less than half of that field,
+the image covers the square around them instead, so that a surface observed through an
+entrance hole is resolved. `values` holds one value per pixel, row 1 at the top (the `up`
 of `camera`), `NaN` where the line of sight meets nothing.
 
 With `field` one of [`DRIVE_FIELDS`](@ref) (W/cm²), the values are that field of the
@@ -711,7 +802,8 @@ function sight_image(sess::DesignSession, id::AbstractString; field = nothing, p
     l === nothing && throw(ArgumentError("diagnostic $id does not define a line of sight"))
     pixels >= 2 || throw(ArgumentError("pixels must be ≥ 2"))
     t = sess.target.target[]
-    width = min(2 * l.radius, 2.4 * t.scale)
+    # A line of sight without a stated field of view shows the whole target.
+    width = l.radius == 0 ? 2.4 * t.scale : min(2 * l.radius, 2.4 * t.scale)
     up = abs(l.axis[3]) < 0.95 ? Vec3(0.0, 0.0, 1.0) : Vec3(1.0, 0.0, 0.0)
     cam = OrthoCamera(-l.axis; up, center = l.center, width, nx = pixels)
     ts = sess.target
@@ -725,12 +817,34 @@ function sight_image(sess::DesignSession, id::AbstractString; field = nothing, p
         field === nothing || f === :visible ||
             throw(ArgumentError("no $f field is available on this target; compute the drive first"))
         isempty(marked) && (seen = fill(NaN, size(seen)))
-        return (; line = l, camera = cam, values = seen, field = :visible,
+        near = _valued_camera(cam, seen)
+        near === cam || (seen = render(t, mask, near))
+        return (; line = l, camera = near, values = seen, field = :visible,
                 label = "visible area of the observed surface and foils", unit = "", visible_area)
     end
     img = render(t, vals, cam)
-    return (; line = l, camera = cam, values = img, field = f, label = DRIVE_FIELD_LABELS[f],
+    near = _valued_camera(cam, img)
+    near === cam || (img = render(t, vals, near))
+    return (; line = l, camera = near, values = img, field = f, label = DRIVE_FIELD_LABELS[f],
             unit = "W/cm²", visible_area)
+end
+
+# Return camera `cam` narrowed to the pixels of its image `img` that have a value, with the
+# same number of pixels. The narrowed field is the square around those pixels with a margin
+# of 5% of its side. `cam` itself is returned when that square is wider than half of the
+# field or no pixel has a value. A field of view of 60 mm is far wider than the surface
+# that a diagnostic observes through an entrance hole, which a full-field image resolves
+# with a few pixels.
+function _valued_camera(cam::OrthoCamera, img)
+    hot = findall(!isnan, img)
+    isempty(hot) && return cam
+    (i0, i1), (j0, j1) = extrema(k -> k[1], hot), extrema(k -> k[2], hot)
+    px, py = cam.width / cam.nx, cam.height / cam.ny
+    side = 1.1 * max((j1 - j0 + 1) * px, (i1 - i0 + 1) * py)
+    side > min(cam.width, cam.height) / 2 && return cam
+    x = ((j0 + j1) / 2 - 0.5) * px - cam.width / 2
+    y = cam.height / 2 - ((i0 + i1) / 2 - 0.5) * py
+    return OrthoCamera(cam.dir, cam.right, cam.up, cam.center + x * cam.right + y * cam.up, side, side, cam.nx, cam.ny)
 end
 
 # Field `f` of the latest drive on every element of the target of the session, `NaN` on

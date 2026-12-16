@@ -429,7 +429,7 @@ function _history_job(s::Scenario, beams, enabled, src, times; diags = NamedTupl
     cavs = _drive_cavities(s, cavities, cad)
     cadcav = length(cavs) > count(c -> first(c) in first.(cavities), cavs)
     cadcav && (wall = sort!(unique!(reduce(vcat, last.(cavs)))))
-    views = _diagnostic_views(diags, names)
+    views = _diagnostic_views(diags, t)
     A = t.elem_area
     aperture = [t.components[t.elem_comp[e]].kind === :aperture for e in 1:nelements(t)]
     steps = Ref(0)

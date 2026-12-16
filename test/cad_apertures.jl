@@ -133,6 +133,19 @@ apertures_of(t::Target) = [c for c in t.components if c.kind === :aperture]
     @test sort([(round(x.z[1]; digits = 9), round(x.rmax; digits = 9)) for x in s]) == [(-4.3, 1.0), (4.51, 0.6)]
     @test [c.kind for c in cav.components if c.part === :shield] == [:obstacle]
     @test open_fraction(cav).fraction < 1e-5
+    # Two hohlraum halves face each other across a 0.1 mm gap, each with an end face
+    # 0.2 mm wide. The outer edge of an end face is a rim loop, and a cap across it would
+    # coincide with the face. The fit therefore closes the gap with a band and the two
+    # entrance holes with disks, and the cavity contains every element of both halves.
+    half(s) = merge_meshes(cylinder_mesh(1.0, min(0.05s, 1.5s), max(0.05s, 1.5s); nz = 6, nphi = 24, inward = true),
+                           annulus_mesh(1.0, 1.2, 0.05s; nr = 1, nphi = 24, up = s < 0),
+                           annulus_mesh(0.5, 1.0, 1.5s; nr = 2, nphi = 24, up = s < 0))
+    halves = Target([Component(:upper, half(1), gold()), Component(:lower, half(-1), gold())])
+    cav = fit_apertures(halves)
+    ap = apertures_of(cav)
+    @test cav.closed && count(c -> c.surface isa DiskSurface, ap) == 2 && count(c -> c.surface isa CylinderSurface, ap) == 1
+    @test sort([sum(cav.elem_area[elements(cav, c.name)]) for c in ap]) ≈ [2π * 1.2 * 0.1, π * 0.5^2, π * 0.5^2] rtol = 1e-3
+    @test sum(length(cav.comp_elems[i]) for (i, c) in enumerate(cav.components) if c.kind === :surface) == nelements(halves)
     # The remaining checks cover smaller elements, names that skip those in use, and the
     # `closed` keyword.
     fine = fit_apertures(wide; size = 0.1, closed = false)

@@ -1,0 +1,17 @@
+# The magnetic recoil spectrometer of NIF (MRS) measures the neutron spectrum at θ 77°,
+# φ 324° (NIF User Guide 2024-09, Appendix E, location 77,324). Its conversion foil is held
+# 26 cm from the target. The location is not a port of Table 5-1.
+
+schema = 1
+id = "nif_mrs"
+name = "NIF MRS"
+kind = "line_of_sight"
+facility = "NIF"
+public = true
+radiation = "neutron"
+source = "NIF User Guide (2024-09), Appendix E"
+confidence = "H"
+
+[line_of_sight]
+theta_deg = 77.0
+phi_deg = 324.0

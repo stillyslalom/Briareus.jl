@@ -463,10 +463,11 @@ end
     @test count(r -> occursin(r"^\d+ surfaces < 20\.0%$", r.name), rows) == 1
     cap = first(p.name for p in s.target.parts[] if p.kind === :sphere)
     cmd(() -> P.br_select("part:$cap"))
-    # Without the drive's cavity, a film does not change the drive, so the status line
-    # reports only the part and the setting.
+    # The capsule has the observed role, so its film setting applies only to a cavity
+    # selection. Without the drive's cavity, the setting does not change the drive, and
+    # the status line reports only the part and the setting.
     cmd(() -> P.br_part_film(true))
-    @test s.status[] == "$cap: translucent film (excluded from drive cavity)" && !drive_stale(s)
+    @test s.status[] == "$cap: translucent film" && !drive_stale(s)
     # A flag that rebuilds the target makes the drive out of date, and the status line
     # reports that state.
     cmd(() -> P.br_part_flag("inward", true))

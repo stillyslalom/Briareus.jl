@@ -1,0 +1,17 @@
+# The neutron time-of-flight line of NIF at port P116-316 (SPEC-A). Appendix E of the NIF
+# User Guide (2024-09) prints SPEC-E beside this location and SPEC-A beside 90-174.
+# Published presentations give SPEC-A at 116-316 and SPEC-E at 90-174 (Knauer, APS DPP
+# 2013; Rinderknecht, APS DPP 2018), and this definition uses that assignment.
+
+schema = 1
+id = "nif_ntof_spec_a"
+name = "NIF nToF SPEC-A"
+kind = "line_of_sight"
+facility = "NIF"
+public = true
+radiation = "neutron"
+source = "NIF User Guide (2024-09), Appendix E; Knauer, APS DPP (2013)"
+confidence = "M"
+
+[line_of_sight]
+port = "P116-316"

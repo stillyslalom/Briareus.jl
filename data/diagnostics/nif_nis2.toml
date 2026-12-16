@@ -1,0 +1,16 @@
+# The north-pole neutron imaging system of NIF (NIS 2, also NISPNI), at θ 5°, φ 225° (NIF
+# User Guide 2024-09, Appendix E, location 5-225). The location is not a port of Table 5-1.
+
+schema = 1
+id = "nif_nis2"
+name = "NIF NIS 2 (north pole)"
+kind = "line_of_sight"
+facility = "NIF"
+public = true
+radiation = "neutron"
+source = "NIF User Guide (2024-09), Appendix E"
+confidence = "H"
+
+[line_of_sight]
+theta_deg = 5.0
+phi_deg = 225.0

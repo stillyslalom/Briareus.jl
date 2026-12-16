@@ -97,6 +97,20 @@ open field, which is the image without the object, and the transmission, which i
 radiograph normalized by the open field. Each frame of a gated radiograph is the
 emission recorded through its gate.
 
+The kind `line_of_sight` covers an instrument that is defined by its line of sight only,
+such as a neutron detector or an instrument whose response is not public. It builds a
+[`SightLine`](@ref), which the keep-out maps and the views from an instrument use. The
+kind accepts these tables:
+
+| Table | Keys |
+|---|---|
+| `[line_of_sight]` (required) | `port`, or `theta_deg` and `phi_deg` |
+| top level | `radiation`, which is `"x-ray"` (the default), `"neutron"`, `"gamma"`, or `"particle"` |
+| `[view]` | `field_of_view_mm`, and `center_part` or `center_mm` |
+
+Without `field_of_view_mm`, the line of sight has no width. A file that extends such a
+definition can supply the field of view.
+
 A field of view includes every target surface that faces the instrument, with occlusion
 by any part. A NIF Dante field is ±30 mm at TCC in the 2004 design (Dewald et al. 2004),
 which is wider than any hohlraum. Windows, packages, and shields therefore contribute to
@@ -126,12 +140,33 @@ public, which [`check_diagnostics`](@ref) reports as missing.
 | `nif_dante1_2012` | 2012–14 (May et al. 2015, Table IV) | — |
 | `nif_dante1_2009` | N091104 (Fournier et al. 2010, Table II) | — |
 | `nif_dante2` | NIF Dante 2: port P64-350, through the upper entrance hole ([`dante2`](@ref) supplies Dante 1's channels, assumed) | the channels, the field of view |
+| `nif_dante2_surrogate` | A surrogate for NIF Dante 2: the latest public Dante 1 configuration at port P64-350, with Tr over the upper entrance hole (extends `nif_dante1`). The channels and the 60 mm field are those of Dante 1, assumed | — |
 | `nif_sentinel_N170924` | NIF Sentinel on N170924-003 (Kemp et al. 2020, Table II) | the equatorial DIM (`phi_deg`); the MiniXRD responses |
 | `omega_dante` | Omega Dante (Rubery et al. 2023, Fig. 13) | the solid angles (the standoff) |
 | `nif_sxi_lower` | NIF SXI lower, hard channel: 25 µm pinhole at 2×, Be 75 + Ti 50 µm, Si CCD (Schneider et al. 2010) | — |
 | `nif_sxi_upper` | NIF SXI upper, hard channel (extends `nif_sxi_lower`; Schneider et al. 2012, a draft) | — |
 | `nif_gleh2` | NIF G-LEH-2, gated, 1× (Chen et al. 2021, Table I) | the Ti filter, the absorbing layer of the sensor, frame times and gate |
+| `nif_spider` | NIF SPIDER, the streaked x-ray burn history near 10 keV through the upper entrance hole: θ 7°, φ 90° (line of sight only) | — |
+| `nif_fflex`, `nif_ehxi` | NIF FFLEX and the hard x-ray imager behind it: port P90-110 (line of sight only) | — |
+| `nif_nis1`, `nif_nis2`, `nif_nis3` | NIF neutron imaging: port P90-315; θ 5°, φ 225°; and port P90-213 (line of sight only) | — |
+| `nif_ntof_spec_e`, `_spec_a`, `_spec_sp`, `_spec_np`, `_spec_pl` | NIF neutron time-of-flight lines: ports P90-174, P116-316, P161-56, P18-303, and P63-70 (line of sight only) | — |
+| `nif_mrs`, `nif_grh`, `nif_gcd` | NIF magnetic recoil spectrometer at θ 77°, φ 324°, and the gamma detectors at ports P64-20 and P64-275 (line of sight only) | — |
 | `nif_inflight_radiography` | NIF in-flight radiography: Ge He-α area backlighter, pinholes at 8×, two gated MCP strips of ≈ 90 ps (Rygg et al. 2014) | equatorial port, pinhole diameter and distance, filters, detector efficiency, pulse, frame times, field |
+
+The line-of-sight definitions take their locations from the NIF User Guide (2024-09,
+Table 6-1 and Appendix E), which states no field of view for these instruments. The
+guide disagrees with itself or with other sources in three places, and the definitions
+record the choice made in each case:
+
+- For the first neutron imager, Appendix E lists 93-315 and Table 6-1 lists 90-315.
+  The definition uses port P90-315.
+- For the third neutron imager, Appendix E lists 90-213 and Table 6-1 lists 90-124.
+  The definition uses port P90-213, which is nearly orthogonal to the other two lines.
+- Appendix E lists SPEC-A beside 90-174 and SPEC-E beside 116-316. Published
+  presentations place SPEC-E at 90-174 and SPEC-A at 116-316 (Knauer, APS DPP 2013;
+  Rinderknecht, APS DPP 2018), and the definitions use that assignment.
+
+Compare these three lines with the shot records before relying on them.
 
 A user group completes a built-in definition by extending it with the values that the
 group holds. For Omega Dante, for example, the extension gives the solid angles in one
@@ -170,7 +205,9 @@ response_csv = "calibrations/ch19.csv"
 definition, and `public` is `false` when any of them sets `public = false`.
 [`check_diagnostics`](@ref) reports a value that a definition needs but lacks as
 `:missing`, with the key to supply. The channels of Dante 2, for example, are not
-public.
+public. `nif_dante2_surrogate` is a separate definition that assumes the Dante 1
+channels and field of view at the Dante 2 port, and [`dante2`](@ref) assumes the Dante 1
+channels for the view through the hole.
 
 ## Definitions in sessions
 

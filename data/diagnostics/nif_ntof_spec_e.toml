@@ -1,0 +1,18 @@
+# The equatorial neutron time-of-flight line of NIF (SPEC-E) at port P90-174. Appendix E of
+# the NIF User Guide (2024-09) lists the nToF locations 18-303, 63-70, 90-174, 116-316, and
+# 161-156, and prints SPEC-A beside 90-174 and SPEC-E beside 116-316. Published
+# presentations give SPEC-E at 90-174 and SPEC-A at 116-316 (Knauer, APS DPP 2013;
+# Rinderknecht, APS DPP 2018), and this definition uses that assignment.
+
+schema = 1
+id = "nif_ntof_spec_e"
+name = "NIF nToF SPEC-E"
+kind = "line_of_sight"
+facility = "NIF"
+public = true
+radiation = "neutron"
+source = "NIF User Guide (2024-09), Appendix E; Knauer, APS DPP (2013)"
+confidence = "M"
+
+[line_of_sight]
+port = "P90-174"

@@ -1,0 +1,15 @@
+# The north-pole neutron time-of-flight line of NIF (SPEC-NP) at port P18-303 (NIF User
+# Guide 2024-09, Appendix E).
+
+schema = 1
+id = "nif_ntof_spec_np"
+name = "NIF nToF SPEC-NP"
+kind = "line_of_sight"
+facility = "NIF"
+public = true
+radiation = "neutron"
+source = "NIF User Guide (2024-09), Appendix E"
+confidence = "H"
+
+[line_of_sight]
+port = "P18-303"

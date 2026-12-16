@@ -367,6 +367,7 @@ export interface Properties {
   diagIssues: number;
   diagKindLabels: string[];
   diagKinds: string[];
+  diagNotes: string[];
   diagTitle: string;
   displayLabels: string[];
   driveBlocked: string;

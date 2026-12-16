@@ -70,6 +70,14 @@ csv(dir, name, E, v) = (open(joinpath(dir, name), "w") do io
               all(c -> c.field_of_view === nothing, d2.channels)
         @test dante2(pixels = 50).pixels == 50 && dante2(channels = old_dante1()[1:2]).channels[2].R == old_dante1()[2].R
         @test_throws ArgumentError diagnostic("nif_dante2"; paths = diagnostic_paths()[1:1])   # no channels
+        # The surrogate definition is Dante 1 at the Dante 2 port, with Tr over the upper
+        # entrance hole. It is a configuration of the instrument NIF Dante 2.
+        sd = diagnostics(; paths = diagnostic_paths()[1:1])["nif_dante2_surrogate"]
+        s2 = diagnostic(sd)
+        @test diagnostic_instrument(sd) == "NIF Dante 2" && sd.name == "NIF Dante 2 (Dante 1 response)"
+        @test (s2.theta, s2.phi, s2.through, s2.field_of_view, s2.area) == (d2.theta, d2.phi, :leh_top, v.field_of_view, nothing)
+        @test all(s2.channels .=== v.channels)
+        @test sight_line(sd).axis == d2.direction && sight_line(sd).radius == 30.0
         @test dante1(channels = dante1_channels(model = :gaussian)).channels[1] isa DanteChannel
         # the built-ins report only values that are not public ("public definitions")
         @test all(i -> i.level === :missing, check_diagnostics(; paths = diagnostic_paths(builtin = true)[1:1]))
@@ -403,5 +411,40 @@ csv(dir, name, E, v) = (open(joinpath(dir, name), "w") do io
             @test diagnostic("counter2"; paths = [dir]) == 5.0
         end
         delete!(Briareus._DIAGNOSTIC_KINDS, :test_counter)
+    end
+
+    @testset "lines of sight without a field of view" begin
+        # The fixed NIF instruments that are public by location only build a line without
+        # width. The angles are the NIF User Guide's (2024-09, Table 6-1 and Appendix E):
+        # a port of Table 5-1 where the location is one, and the printed angles otherwise.
+        builtin = diagnostic_paths()[1:1]
+        defs = diagnostics(; paths = builtin)
+        los = sort!([id for (id, d) in defs if d.kind === :line_of_sight])
+        ref = Dict("nif_spider" => (7.0, 90.0), "nif_fflex" => port_angles(:nif, "P90-110"),
+                   "nif_ehxi" => port_angles(:nif, "P90-110"), "nif_nis1" => port_angles(:nif, "P90-315"),
+                   "nif_nis2" => (5.0, 225.0), "nif_nis3" => port_angles(:nif, "P90-213"),
+                   "nif_ntof_spec_e" => port_angles(:nif, "P90-174"), "nif_ntof_spec_a" => port_angles(:nif, "P116-316"),
+                   "nif_ntof_spec_sp" => port_angles(:nif, "P161-56"), "nif_ntof_spec_np" => port_angles(:nif, "P18-303"),
+                   "nif_ntof_spec_pl" => port_angles(:nif, "P63-70"), "nif_mrs" => (77.0, 324.0),
+                   "nif_grh" => port_angles(:nif, "P64-20"), "nif_gcd" => port_angles(:nif, "P64-275"))
+        @test los == sort!(collect(keys(ref)))
+        lines = Dict(id => diagnostic(defs[id]) for id in los)
+        @test all(id -> lines[id] isa SightLine && lines[id].radius == 0 && lines[id].end_radius == 0 &&
+                        lines[id].distance == Inf && lines[id].center == zero(Vec3), los)
+        @test all(id -> isapprox(lines[id].axis, port_vector(ref[id]...); rtol = 1e-12), los)
+        @test all(id -> lines[id] == sight_line(defs[id]) && lines[id].name == defs[id].name, los)
+        @test Set(get(defs[id].data, "radiation", "") for id in los) == Set(["x-ray", "neutron", "gamma"])
+        # A file that extends such a definition can specify the instrument's field of view.
+        mktempdir() do dir
+            put(dir, "f.toml", "schema = 1\nid = \"fflex_field\"\nextends = \"nif_fflex\"\n[view]\nfield_of_view_mm = 20.0\n")
+            l = diagnostic("fflex_field"; paths = [builtin; dir])
+            @test l.radius == 10.0 && l.axis == lines["nif_fflex"].axis
+            put(dir, "g.toml", "schema = 1\nid = \"bad\"\nkind = \"line_of_sight\"\nradiation = \"light\"\n" *
+                               "[line_of_sight]\ntheta_deg = 90.0\nphi_deg = 0.0\n")
+            @test ("g.toml", "radiation", :error) in
+                  [(basename(i.file), i.key, i.level) for i in check_diagnostics(; paths = [builtin; dir])]
+        end
+        # A definition of another kind without a field of view gives no line of sight.
+        @test_throws ArgumentError sight_line("nif_dante2"; paths = builtin)
     end
 end

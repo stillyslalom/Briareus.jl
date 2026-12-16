@@ -1,0 +1,17 @@
+# NIF FFLEX, the filter-fluorescer spectrometer, measures the hard x-ray power in ten bands
+# from 18 to 400 keV on the equator at port P90-110 (NIF User Guide 2024-09, Appendix E and
+# Table 6-1). Its field of view is not public, so this definition states the line of sight
+# only.
+
+schema = 1
+id = "nif_fflex"
+name = "NIF FFLEX"
+kind = "line_of_sight"
+facility = "NIF"
+public = true
+radiation = "x-ray"
+source = "NIF User Guide (2024-09), Appendix E and Table 6-1"
+confidence = "H"
+
+[line_of_sight]
+port = "P90-110"

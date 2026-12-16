@@ -46,6 +46,9 @@ end
 The [`SightLine`](@ref) of a diagnostic definition. The direction comes from the
 `line_of_sight` table of the definition, the field of view from `view.field_of_view_mm` or
 else from the detector size over the magnification, and the center from `view.center_mm`.
+A definition with `kind = "line_of_sight"` that states no field of view gives a line
+without width (`field_of_view = 0`), for an instrument whose location is its only
+public value.
 A definition with an `optic.distance_mm` gives a cone that narrows to the pinhole diameter
 at that distance, and any other definition gives a cylinder. A keyword replaces the value
 of the definition, and a value that the definition lacks, such as the azimuth of a line of
@@ -88,6 +91,8 @@ function sight_line(def::DiagnosticDefinition; name = def.name, theta = nothing,
             field_of_view = Float64(v["field_of_view_mm"])
         elseif haskey(det, "pixel_um") && haskey(det, "pixels") && haskey(o, "magnification")
             field_of_view = 1e-3 * det["pixel_um"] * maximum(det["pixels"]) / o["magnification"]
+        elseif def.kind === :line_of_sight
+            field_of_view = 0.0
         else
             need("a field of view")
         end

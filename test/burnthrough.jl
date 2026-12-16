@@ -164,6 +164,20 @@ end
     end
     @test energy_balance(early).transmitted[:window_1] == 0
     @test energy_balance(late).transmitted[:window_1] > 0.5 * energy_balance(late).absorbed[:window_1]
+    # A detector outside the window, on its normal, receives the transmitted flux as
+    # diffuse emission from the outer side of the foil, and nothing from an intact foil.
+    # The reference is the projection of the window facets along the line of sight.
+    los = port_vector(90, 0)
+    facing(e) = sum(t.tri_area[k] * abs(dot(t.tri_normal[k], los)) for k in t.elem_tris[e])
+    outside = DanteView(90, 0; through = nothing, field_of_view = 2.4, center = :window_1)
+    @test dante(outside, early).intensity == 0
+    @test all(s -> isapprox(dante(outside, s).intensity, sum(s.transmission[e] * s.H[e] * facing(e) for e in ew) / π;
+                            rtol = 2e-3), (mid, late))
+    # The group intensities of a spectral solution sum to the gray intensity, since the
+    # foil transmits every group with its gray transmission.
+    groups = Briareus._los_spectrum(Briareus._footprint(outside, t), spectral_solve(late; edges = [0.0, 2000.0, Inf]))
+    @test length(groups) == 2 && all(>(0), groups)
+    @test sum(groups) ≈ dante(outside, late).intensity rtol = 1e-12
     # a burned-through window costs drive
     c = elements(t, :capsule)
     @test sum(late.H[c]) < sum(solve(m, laser; time = 2.0, burnthrough = fill(Inf, nelements(t))).H[c])

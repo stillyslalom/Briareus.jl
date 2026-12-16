@@ -978,6 +978,10 @@ per-channel fields. `kwargs` replace these defaults with keywords of
 [`DanteView`](@ref), such as the `channels` of a group. `diagnostic("nif_dante2")` takes
 definitions from the search path, where the channels can be given in a file that
 extends `nif_dante2`.
+
+The built-in definition `nif_dante2_surrogate` is a second assumption for the same port.
+It places the latest public Dante 1 configuration, with its 60 mm field of view, on the
+Dante 2 line of sight, and `diagnostic("nif_dante2_surrogate")` builds it.
 """
 dante2(; kwargs...) =
     _builtin_diagnostic("nif_dante2"; merge((; channels = _with_field.(dante1_channels(), nothing)), values(kwargs))...)
@@ -1171,3 +1175,24 @@ function _build_radiography(def::DiagnosticDefinition; kwargs...)
 end
 
 register_diagnostic_kind(:radiography, _RADIOGRAPHY_SPEC, _build_radiography)
+
+# ---- kind "line_of_sight": instruments defined by their line of sight only ---------------
+
+const _LINE_OF_SIGHT_RADIATION = ("x-ray", "neutron", "gamma", "particle")
+
+const _LINE_OF_SIGHT_SPEC = Dict(
+    "line_of_sight" => DiagnosticField(_LOS_SPEC; required = true),
+    "radiation" => DiagnosticField(String; doc = "the detected radiation: x-ray (default), neutron, gamma, or particle"),
+    "view" => DiagnosticField(Dict(
+        "field_of_view_mm" => DiagnosticField(Real; doc = "the field diameter at the center; default 0, a line"),
+        "center_part" => DiagnosticField(String; doc = "the field's center: a part's centroid"),
+        "center_mm" => DiagnosticField(Vector{Real}; doc = "the field's center: x, y, z"))))
+
+function _build_line_of_sight(def::DiagnosticDefinition; kwargs...)
+    r = get(def.data, "radiation", "x-ray")
+    r in _LINE_OF_SIGHT_RADIATION ||
+        throw(_KeyedError("radiation", "must be x-ray, neutron, gamma, or particle"))
+    return sight_line(def; kwargs...)
+end
+
+register_diagnostic_kind(:line_of_sight, _LINE_OF_SIGHT_SPEC, _build_line_of_sight)

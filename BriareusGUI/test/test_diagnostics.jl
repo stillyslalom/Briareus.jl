@@ -18,13 +18,16 @@ end
         byid = Dict(r.id => r for r in rows)
         @test byid["nif_dante1"].origin === :builtin && byid["nif_dante1"].usable && isempty(byid["nif_dante1"].changed)
         @test !byid["nif_dante2"].usable && occursin("channel", byid["nif_dante2"].problem)
+        # The surrogate configuration of Dante 2 builds, with the Dante 1 response.
+        @test byid["nif_dante2_surrogate"].usable && byid["nif_dante2_surrogate"].instrument == "NIF Dante 2" &&
+              byid["nif_dante2_surrogate"].config == "Dante 1 response"
         @test all(r -> r.origin === :builtin, rows) && issorted([r.id for r in rows])
         @test isempty(diagnostic_folders())
         # The picker groups list every row once, by kind in the fixed order, with the
         # catalog order within a group and a heading on the first row of each group.
         gs = Controllers._diagnostic_groups(rows)
         @test sort([g.row.id for g in gs]) == sort([r.id for r in rows])
-        @test unique([g.group for g in gs]) == ["X-ray power", "X-ray imagers", "Radiography"]
+        @test unique([g.group for g in gs]) == ["X-ray power", "X-ray imagers", "Radiography", "Line of sight"]
         @test [g.group for g in gs if g.head] == unique([g.group for g in gs])
         @test all(g -> Controllers._diagnostic_group(g.row.kind) == g.group, gs)
         @test [g.row.id for g in gs if g.row.kind === :xray_power] == [r.id for r in rows if r.kind === :xray_power]
@@ -77,7 +80,13 @@ end
         h = tm.history[]
         @test [d.id for d in h.diagnostics] == tm.diagnostics[]
         fov, blind, d1, sxi = h.diagnostics
-        @test all(isnan, blind.Tr) && blind.note == "the view passes through no_such_hole, which the target lacks"
+        # A view through a hole that the target lacks uses the aperture through which it
+        # observes the most surface, which is the lower entrance hole for Dante 1, and the
+        # note reports the substitution.
+        @test blind.Tr == d1.Tr && blind.intensity == d1.intensity
+        @test startswith(blind.note, "Tr uses the area of aperture hohlraum_leh_bottom (") &&
+              endswith(blind.note, "because the target has no no_such_hole.")
+        @test Controllers._diagnostic_notes(sess) == [blind.name * ": " * blind.note]
         @test isempty(fov.note) && isempty(d1.note) && all(isfinite, d1.Tr)
         # Independent of the definition path, a 12 mm field about TCC and the 60 mm field of
         # Dante 1 over the whole target see the same emission, since the walls radiate only
@@ -86,7 +95,7 @@ end
         @test fov.intensity[k] ≈ d1.intensity[k] rtol = 2e-2
         @test fov.Tr[k] ≈ d1.Tr[k] rtol = 1e-2
         ch = time_chart(sess, :diagnostics)
-        @test isempty(ch.empty) && length(ch.left.series) == 2 && length(ch.right.series) == 3
+        @test isempty(ch.empty) && length(ch.left.series) == 3 && length(ch.right.series) == 4
         # The integrated image of the imager is the time integral of the detected intensity;
         # the blur keeps the total of a target inside the field.
         @test sxi.kind === :xray_imager && isempty(sxi.note) && all(isnan, sxi.Tr) && maximum(sxi.intensity) > 0
@@ -109,7 +118,7 @@ end
         @test sess.drive.image[].unit == "W/cm²/sr (detected)"
         @test sum(sess.drive.image[].values) * a ≈ to_Wcm2(maximum(sxi.intensity)) rtol = 1e-5
         @test [s.label for s in time_chart(sess, :drive).left.series] ==
-              ["Capsule Tr", "Dante 1, 12 mm field", "NIF Dante 1"]
+              ["Capsule Tr", "Dante 1, 12 mm field", "NIF Dante 1", "NIF Dante 1"]
 
         # The session saves the definitions and the CSV they read.
         file = joinpath(root, "s.briar")

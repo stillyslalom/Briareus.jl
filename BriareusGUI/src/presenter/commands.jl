@@ -510,7 +510,7 @@ end
 const _PART_FLAG_TEXT = Dict(:two_sided => ("two-sided", "one-sided"),
                              :inward => ("radiating side flipped (inside or back)", "radiating side outside or front"),
                              :aperture => ("aperture", "not an aperture"),
-                             :film => ("translucent film (excluded from drive cavity)", "not a translucent film"))
+                             :film => ("translucent film", "not a translucent film"))
 # Return the status line for an edit of the parts `names` to the setting `what`, in the
 # form of a role change's line (`Controllers._role_change_text`): the parts and the new
 # setting. When the drive was current before the edit (`current`) and is not after it, the
@@ -1890,11 +1890,12 @@ function br_find_port(text)
                        found[] = [q.name, @sprintf("%g", q.theta), @sprintf("%g", q.phi)]), _DIRTY_OBSERVED)
     return found[]
 end
-# The diagnostics the view can look from, as "id<TAB>name" (the dialog's list).
+# The instruments that the view can look from, as "id<TAB>name<TAB>group" lines. The group
+# is empty or "Nuclear", and the Look from menu lists the nuclear lines in a submenu.
 function br_diagnostic_sights()
     sh = current_presenter()
     sh === nothing && return String[]
-    return String[r.id * "\t" * r.name for r in diagnostic_sights(sh.sess)]
+    return String[join((r.id, r.name, r.group), "\t") for r in diagnostic_sights(sh.sess)]
 end
 # Every model tree row, expanded or not, as "id<TAB>kind<TAB>label<TAB>detail", for the
 # command palette's search.
@@ -1910,17 +1911,21 @@ function br_look_from_diagnostic(id)
         sess = sh.sess
         v = look_from_diagnostic(sess, String(id))
         _show_scene!(sh)
-        # the field of view, or the target where the field is wider than it
-        view_command!(sh.view, :look_from_sight, v.line;
-                      radius = min(2 * v.line.radius, 1.2 * sess.target.target[].scale))
+        # The view fits the field of view. It fits the whole target where the field is wider
+        # than the target or the line of sight has no width.
+        whole = 1.2 * sess.target.target[].scale
+        wide = v.line.radius > 0
+        view_command!(sh.view, :look_from_sight, v.line; radius = wide ? min(2 * v.line.radius, whole) : whole)
         ids = [component_id(sess.target, r.part) for r in v.hardware]
         isempty(ids) ? select!(sess.view, "") : select!(sess.view, ids[1])
         foreach(i -> select_add!(sess.view, i), ids[2:end])
         # the outline of the view and the image it sees, laid over the CAD
         im = view_command!(sh.view, :show_sight, String(id))
         im === nothing && (im = sight_image(sess, String(id)))
-        seen = @sprintf("Visible observed and foil area: %.3g mm².", im.visible_area)
-        sess.status[] = v.text * " " * (im.field === :visible ? seen : "Overlay: " * lowercasefirst(replace(im.label, r" \([^)]*\)$" => "")) * ". " * seen)
+        # A line of sight without width has no field, so the status shows no area for it.
+        seen = wide ? @sprintf(" Visible observed and foil area: %.3g mm².", im.visible_area) : ""
+        overlay = im.field === :visible ? "" : " Overlay: " * lowercasefirst(replace(im.label, r" \([^)]*\)$" => "")) * "."
+        sess.status[] = v.text * overlay * seen
     end
 end
 # Return step `step` of the guided preparation of a CAD target (Target ▸ Prepare CAD

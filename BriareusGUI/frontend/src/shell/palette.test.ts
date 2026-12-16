@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchScore, menuEntries, rankEntries, sightEntries, treeEntries, type PaletteEntry } from "./palette";
+import { groupSights, matchScore, menuEntries, rankEntries, sightEntries, treeEntries, type PaletteEntry } from "./palette";
 
 const entry = (text: string, where = ""): PaletteEntry => ({ text, where, run: () => undefined });
 const texts = (entries: readonly PaletteEntry[]) => entries.map((e) => e.text);
@@ -42,6 +42,15 @@ describe("the palette's entries", () => {
     expect(sights[0].text).toBe("Look from NIF Dante 1");
     sights[0].run();
     expect(done.at(-1)).toBe("sight dante1");
+  });
+
+  it("separates the instruments of a group for a submenu", () => {
+    const lines = ["dante1\tNIF Dante 1\t", "spider\tNIF SPIDER", "grh\tNIF GRH\tNuclear", "mrs\tNIF MRS\tNuclear"];
+    const { plain, groups } = groupSights(lines);
+    expect(plain.map((s) => s.id)).toEqual(["dante1", "spider"]);
+    expect(groups).toEqual([["Nuclear", [{ id: "grh", name: "NIF GRH", group: "Nuclear" }, { id: "mrs", name: "NIF MRS", group: "Nuclear" }]]]);
+    const entries = sightEntries(lines, () => undefined);
+    expect(entries.map((e) => e.where)).toEqual(["Diagnostic view", "Diagnostic view", "Diagnostic view, nuclear", "Diagnostic view, nuclear"]);
   });
 });
 

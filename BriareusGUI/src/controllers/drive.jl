@@ -279,7 +279,9 @@ elements reduce to a few thousand, which keeps the x-ray view factors affordable
 models as closed solids, such as a capsule tent or an entrance-hole window, which would
 otherwise seal the point into a pocket; they transmit x-rays at their thickness. A film
 that encloses the point alone is a shell, such as a hollow capsule, and stays in the
-drive: the cavity is then the free space outside it.
+drive: the cavity is then the free space outside it. A drive on the whole target is
+built without the film parts that have no role, so the beams and the x-rays pass through
+a film in both cases ([`part_in_drive`](@ref)).
 
 The surface outside the cavity stays in the drive as obstacles without elements
 (`Briareus.enclosure(...; obstacles = true)`). The laser and lines of sight therefore
@@ -1765,8 +1767,8 @@ contains two sentences for the Drive pane: the first states a fact, and the seco
 names the cause or a remedy. `short` is a phrase for the model tree. `observed` is the
 design's observed surface ([`observed_name`](@ref)), or `nothing`. `roled` is the set of
 parts that have a role or are hohlraums ([`roled_parts`](@ref)), or `nothing` to skip
-the note on parts without a role. `cavity` states that the drive ran on the cavity
-around a point, which adds clearing it to the remedies for a cavity without flux. The
+the note on parts without a role. `cavity` is `true` for a drive on the cavity around a
+point, which adds clearing it to the remedies for a cavity without flux. The
 notes cover these cases:
 
 - a drive with x-rays but neither an observed surface nor a foil, which therefore reports
@@ -1852,8 +1854,7 @@ const _SHIELD_NAMED = 3
 
 # Return the note on a shielded observed surface (`DriveResult.shielding`) as a row of
 # `drive_notes`, or `nothing` without shielding. The note lists the parts between the
-# surface and the walls, followed by the remedy. The Translucent film remedy applies only
-# to a drive on a cavity, because only the cavity selection excludes films.
+# surface and the walls, followed by the remedy.
 function _shield_note(sh)
     sh === nothing && return nothing
     share = _pct_text(sh.share)
@@ -1867,11 +1868,8 @@ function _shield_note(sh)
     named = named[1:min(_SHIELD_NAMED, end)]
     who = _and_list([string(p, " (", _pct_text(f), " of wall rays)") for (p, f) in named])
     verb = length(named) == 1 ? " lies" : " lie"
-    remedy = sh.cavity ?
-             "For a capsule tent or entrance-hole window, enable Translucent film in Properties. To " *
-             "exclude other hardware from the drive, uncheck Include in laser and x-ray drive." :
-             "To exclude capsule tents, entrance-hole windows, or other hardware from the drive, uncheck " *
-             "Include in laser and x-ray drive in Properties."
+    remedy = "For a capsule tent or entrance-hole window, enable Translucent film in Properties. To " *
+             "exclude other hardware from the drive, uncheck Include in laser and x-ray drive."
     return (; text = _nobreak(fact * " because " * who * verb * " between them. " * remedy),
             short = "observed surface shielded by " * join((String(p) for (p, _) in named), ", "))
 end

@@ -1238,6 +1238,7 @@ function _refresh_time!(sh::Presenter)
     _set!(sh, "diagKindLabels", [l for (_, l) in Controllers._DIAGNOSTIC_GROUPS])
     dch = time_chart(sess, :diagnostics)
     _set!(sh, "diagEmpty", dch.empty)
+    _set!(sh, "diagNotes", Controllers._diagnostic_notes(sess))
     _set!(sh, "diagTitle", dch.title)
     if get(sh.shown, "_catalog", nothing) !== rows             # the folders and problems, once per reading
         sh.shown["_catalog"] = rows

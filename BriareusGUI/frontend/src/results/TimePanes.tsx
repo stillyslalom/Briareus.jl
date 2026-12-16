@@ -133,6 +133,7 @@ export function DiagnosticsResults({ dock }: { dock: DockviewApi }) {
   const category = useProperty("diagCategory") ?? "";
   const title = useProperty("diagTitle") ?? "";
   const empty = useProperty("diagEmpty") ?? "";
+  const notes = useProperty("diagNotes") ?? [];
   const count = useProperty("diagCount") ?? 0;
   const issues = useProperty("diagIssues") ?? 0;
   const rows = useRows("diagModel");
@@ -205,6 +206,9 @@ export function DiagnosticsResults({ dock }: { dock: DockviewApi }) {
               </h3>
               <Note text={empty} />
               {empty === "" && <Button text="Waveforms" tip="Open recorded x-ray power waveforms in a plot tab" onClick={() => openPlot(dock, "diagnostics", { chart: undefined })} />}
+              {notes.map((note) => (
+                <Note key={note} text={note} />
+              ))}
             </>
           )}
           {category === "xray_imager" && (

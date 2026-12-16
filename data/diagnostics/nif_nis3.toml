@@ -1,0 +1,18 @@
+# The second equatorial neutron imaging system of NIF (NIS 3). Appendix E of the NIF User
+# Guide (2024-09) gives the location 90-213, and Table 6-1 prints 90-124. This definition
+# uses 90-213, which is nearly orthogonal to the other two neutron imaging lines. A 2016
+# presentation by F. Merrill at LLE describes the third line as equatorial and orthogonal
+# to the 90-315 line and the polar line.
+
+schema = 1
+id = "nif_nis3"
+name = "NIF NIS 3 (90-213)"
+kind = "line_of_sight"
+facility = "NIF"
+public = true
+radiation = "neutron"
+source = "NIF User Guide (2024-09), Appendix E"
+confidence = "M"
+
+[line_of_sight]
+port = "P90-213"

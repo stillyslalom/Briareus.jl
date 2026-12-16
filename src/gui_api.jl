@@ -16,7 +16,7 @@ exported and can change with any release.
   `unconverted_at!`, `part_series`, `close_cavity`, `cavity_sets`, `closable_cavities`.
 - Diagnostics and files: `builtin_diagnostics`, `read_definitions`,
   `checked_definitions`, `definitions`, `resolve_definition`, `saved_paths`,
-  `imager_view`, `map_csv!`.
+  `imager_view`, `view_aperture`, `map_csv!`.
 """
 module GUIAPI
 
@@ -31,6 +31,7 @@ using ..Briareus: _step_refs as step_references, _step_axis as step_axis, _relat
                   _closable as closable_cavities,
                   _builtin_diagnostics as builtin_diagnostics, _read_all as read_definitions,
                   _checked as checked_definitions, _definitions as definitions, _resolve as resolve_definition,
-                  _saved_paths as saved_paths, _imager_view as imager_view, _map_csv! as map_csv!
+                  _saved_paths as saved_paths, _imager_view as imager_view,
+                  _view_aperture as view_aperture, _map_csv! as map_csv!
 
 end # module GUIAPI

@@ -160,8 +160,77 @@ end
     # beams into the upper entrance hole of the hohlraum at TCC: the drive uses its cavity
     s = imported((0.0, 0.0, 0.17))
     @test s.drive.cavity[] && !occursin("cavity around target chamber center", s.status[])
+    # The cavity contains both halves. Fitted apertures close the two entrance holes and
+    # the gap between the halves, and none closes the open end of a half.
+    use_pulse_shape!(s; step = 3.0)
+    start_history!(s)
+    t = s.drive.scenario[].target
+    aps = [c.name for c in t.components if c.kind === :aperture]
+    height(n) = (es = elements(t, n); sum(t.elem_centroid[e][3] * t.elem_area[e] for e in es) / sum(t.elem_area[es]))
+    @test sort([round(height(n); digits = 2) for n in aps]) == [-1.7, 0.0, 1.7]
+    walls = [e for (ci, c) in enumerate(t.components) if c.kind === :surface for e in t.comp_elems[ci]]
+    @test sum(t.elem_area[e] for e in walls if t.elem_centroid[e][3] > 0) ≈
+          sum(t.elem_area[e] for e in walls if t.elem_centroid[e][3] < 0) rtol = 1e-2
+    # Dante 1 is defined through the lower entrance hole of a hohlraum part, which a CAD
+    # cavity lacks. The history records it through the fitted aperture on that hole, and
+    # the note reports the aperture. The brightness temperature of the wall seen through
+    # the hole lies near the mean wall temperature.
+    h = s.time.history[]
+    d = only(h.diagnostics)
+    low = only(n for n in aps if height(n) < -1)
+    @test d.id == "nif_dante1" && all(isfinite, d.Tr) && all(>(0), d.intensity)
+    @test d.note == "Tr uses the area of aperture $low (0.785 mm² at x 0.00, y 0.00, z -1.70 mm), because the target has no leh_bottom."
+    @test all(k -> 0.9 < d.Tr[k] / h.Tr[k] < 1.1, eachindex(h.Tr))
+    @test Controllers._diagnostic_notes(s) == ["NIF Dante 1: " * d.note] && isempty(time_chart(s, :diagnostics).empty)
+    # The image of the view is drawn on the surfaces that the diagnostic observes through
+    # the hole, which are the bore of the hole (radius 0.5 mm) and the wall beyond it. No
+    # pixel lies in the plane through TCC across the open cavity. The image covers the
+    # region with values, which is far narrower than the 60 mm field.
+    layers = scene_layers(s)
+    im = show_sight!(layers, "nif_dante1")
+    px = scene_layer(layers, :sight).pixels.positions
+    @test im.field === :radiosity && length(px) == 6 * count(!isnan, im.values) > 0
+    @test all(p -> abs(p[3]) < 1.8 && 0.45 < hypot(p[1], p[2]) < 1.25, px)
+    @test im.camera.width < 4 && count(!isnan, im.values) > 0.05 * length(im.values)
     # beams into the side halfraum: no firing beam reaches the cavity at TCC
     s = imported((0.5, 0.0, 0.17))
     @test !s.drive.cavity[] &&
           occursin("No firing beam reaches the cavity around target chamber center, so the drive uses the whole target.", s.status[])
+end
+
+@testset "CAD import: a capsule tent is a translucent film" begin
+    # A hohlraum of two CAD halves contains a capsule and a tent around it. The tent is a
+    # closed shell 10 µm thick, as a CAD file models a film, and VisRad includes it in its
+    # calculations.
+    half(down) = halfraum_shell(; ri = 1.0, ro = 1.2, rl = 0.5, z0 = 0.05, z1 = 1.5, t = 0.2, down)
+    tent = merge_meshes(sphere_mesh(0.5; ntheta = 12, nphi = 24), sphere_mesh(0.49; ntheta = 12, nphi = 24, outward = false))
+    objects = [cad_object("Upper", half(false)), cad_object("Lower", half(true)),
+               cad_object("Capsule", sphere_mesh(0.3; ntheta = 12, nphi = 24)), cad_object("Tent", tent)]
+    beams = [(; name = "B$i", cluster = "Drive", theta = θ, phi = φ, aim = (0.0, 0.0, 0.17), geometry = 0,
+              ref = "Target Chamber", power = 1.0, red = false) for (i, (θ, φ)) in enumerate(((30, 0), (40, 60), (40, -60)))]
+    path = joinpath(mktempdir(), "film.vrw")
+    write(path, synthetic_workspace(; meshes = objects, beams, defaults = false))
+    s = DesignSession(starter = :none, resolution = :coarse)
+    import_visrad_workspace!(s, path; spawn = false)
+    ts, dr = s.target, s.drive
+    # The import marks the tent, and only the tent, as a film. The tent remains in the
+    # target, in neither the drive nor the checks, and the beams pass through it.
+    @test dr.films[] == Set([:Tent]) && dr.cavity[] && isempty(ts.excluded[]) && isempty(dr.omitted[])
+    @test endswith(s.status[], "Translucent film, excluded from drive and checks: Tent.")
+    @test !part_in_drive(s, :Tent) && !part_in_checks(s, :Tent) && s.review.transparent[] == [:Tent]
+    @test all(n -> part_in_drive(s, n) && part_in_checks(s, n), (:Upper, :Lower, :Capsule))
+    details = Dict(r.label => r.detail for r in Controllers._tree_rows(s, Controllers._AllExpanded()))
+    @test details["Tent"] == "translucent film" && details["Capsule"] == ""
+    # The drive has the capsule and no tent, before any search for a film at the build.
+    build_scenario!(s)
+    names = component_names(dr.scenario[].target)
+    @test :Capsule in names && !(:Tent in names) && dr.films[] == Set([:Tent]) && !drive_stale(s)
+    # Including the tent in the drive removes the film setting, and the drive is stale.
+    @test set_part_included!(s, [:Tent], :drive, true) && isempty(dr.films[]) && part_in_drive(s, :Tent) && drive_stale(s)
+    # Excluding a film from the checks changes nothing. A film that is included in the
+    # checks is a film no longer, and it is then in the checks only.
+    set_cavity!(dr, true; films = [:Tent])
+    @test set_part_included!(s, [:Tent], :checks, false) && dr.films[] == Set([:Tent]) && isempty(ts.excluded[])
+    @test set_part_included!(s, [:Tent], :checks, true) && isempty(dr.films[]) && dr.omitted[] == Set([:Tent])
+    @test !part_in_drive(s, :Tent) && part_in_checks(s, :Tent) && isempty(s.review.transparent[])
 end

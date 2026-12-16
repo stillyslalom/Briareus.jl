@@ -19,12 +19,25 @@ function drive_stale(sess::DesignSession)
     k === nothing && return false
     return sess.target.building[] || k[1] !== sess.target.target[] || k[2] != _ports(sess.beams.beams[]) ||
            k[3] != _cavity_key(sess.drive) || k[4] != _profile_state(_deposition_profile(sess.drive)) ||
-           k[5] !== observed_name(sess.target) || k[7] != _omitted_parts(sess.drive, sess.target.target[]) ||
+           k[5] !== observed_name(sess.target) || k[7] != _omitted_parts(sess, sess.target.target[]) ||
            !_aims_resolved(sess)
 end
 
-# Return the parts of `t` that the drive leaves out (`DriveState.omitted`).
-_omitted_parts(dr::DriveState, t::Target) = Set{Symbol}(n for n in dr.omitted[] if _has_part(t, n))
+# Return the parts of `t` that the drive is built without. These are the parts in the
+# checks only (`DriveState.omitted`) and, for a drive on the whole target, the translucent
+# films. A drive on a cavity excludes its films in the cavity selection (`_open_cavity`),
+# which restores a film that is a shell around the cavity point.
+function _omitted_parts(sess::DesignSession, t::Target)
+    dr = sess.drive
+    out = Set{Symbol}(n for n in dr.omitted[] if _has_part(t, n))
+    dr.cavity[] || union!(out, (n for n in dr.films[] if _has_part(t, n) && _is_film(sess, n)))
+    return out
+end
+
+# Whether part `name` is a translucent film through which the beams and the x-rays pass. A
+# hohlraum part and a part with a role intercept the beams, so the film setting of such a
+# part applies only to the cavity selection.
+_is_film(sess::DesignSession, name::Symbol) = name in sess.drive.films[] && !_needs_drive(sess.target, name)
 
 const _AIMS_MEMO = Ref{Any}(nothing)
 const _AIMS_LOCK = ReentrantLock()
@@ -119,7 +132,7 @@ function build_scenario!(sess::DesignSession)
     # Parts with a role keep their elements outside the cavity, as do the parts that a
     # beam is aimed at (`_aimed_parts`).
     keep = unique!(Symbol[foil_names(ts); observed === nothing ? Symbol[] : [observed]])
-    omit = _omitted_parts(dr, t)
+    omit = _omitted_parts(sess, t)
     runner(function ()
                # The drive is built on the target without the parts that it leaves out,
                # and `base` is the target element of each element of that target.
@@ -403,7 +416,7 @@ function _radiation_note(t::Target; prefix::Bool = true, omit = ())
            "or increase the CAD element size"
 end
 _radiation_note(sess::DesignSession; prefix::Bool = true) =
-    _radiation_note(sess.target.target[]; prefix, omit = _omitted_parts(sess.drive, sess.target.target[]))
+    _radiation_note(sess.target.target[]; prefix, omit = _omitted_parts(sess, sess.target.target[]))
 
 """
 The average facet count per flat element above which a component's view factors are
@@ -596,10 +609,11 @@ _check_names(t::Target, name::Symbol) =
     part_in_drive(sess::DesignSession, name::Symbol) -> Bool
 
 Return whether the laser deposition and the x-ray drive use part `name`
-([`set_part_included!`](@ref)).
+([`set_part_included!`](@ref)). The result is `false` for a translucent film
+([`set_cavity!`](@ref)) without a role, because the beams and the x-rays pass through it.
 """
 part_in_drive(sess::DesignSession, name::Symbol) =
-    !(name in sess.target.excluded[]) && !(name in sess.drive.omitted[])
+    !(name in sess.target.excluded[]) && !(name in sess.drive.omitted[]) && !_is_film(sess, name)
 
 """
     part_in_checks(sess::DesignSession, name::Symbol) -> Bool
@@ -670,6 +684,11 @@ and TaLIS checks.
 - A part in the drive only has no role in either check, so the checks ignore it.
 - A part in neither group is excluded from the target and drawn as a ghost
   ([`include_components!`](@ref)).
+- A translucent film ([`set_cavity!`](@ref)) without a role, such as a capsule tent, is
+  in neither group and remains in the target, because the beams and the x-rays pass
+  through it. Including a film in a group removes its film setting, so a film that is
+  included in the checks is then in the checks only. Excluding a film from a group
+  leaves it unchanged.
 
 A hohlraum part and a part with a role (observed, foil, or wall) cannot be in the checks
 without the drive. Such a request leaves the design unchanged and returns `false`. It
@@ -693,8 +712,13 @@ function set_part_included!(sess::DesignSession, names, which::Symbol, on::Bool)
     end
     omit = copy(dr.omitted[])
     restore, exclude, role, unrole = Symbol[], Symbol[], Symbol[], Symbol[]
+    films = copy(dr.films[])
     for n in names
-        if which === :drive
+        # A film is in neither group, and a film that joins one is a film no longer.
+        film = _is_film(sess, n)
+        film && on && delete!(films, n)
+        if which === :drive && film
+        elseif which === :drive
             if on
                 ghost(n) && (push!(restore, n); push!(unrole, n))
                 delete!(omit, n)
@@ -704,14 +728,16 @@ function set_part_included!(sess::DesignSession, names, which::Symbol, on::Bool)
         elseif !_checkable(ts, n)
             # an aperture has no role in the checks
         elseif on
-            ghost(n) ? (push!(restore, n); push!(omit, n)) : push!(role, n)
-        elseif !ghost(n)
+            # A ghost or a film that joins the checks is not in the drive.
+            ghost(n) ? (push!(restore, n); push!(omit, n)) : (push!(role, n); film && push!(omit, n))
+        elseif !ghost(n) && !film
             n in omit ? (push!(exclude, n); delete!(omit, n)) : push!(unrole, n)
         end
     end
     isempty(exclude) || include_components!(sess, exclude, false)
     isempty(restore) || include_components!(sess, restore, true; checks_only = which === :checks)
     _assign!(dr.omitted, omit)
+    films == dr.films[] || set_cavity!(dr, dr.cavity[]; films)
     # A CAD part in the checks only is built from its file facets, and a part that returns
     # to the drive is remeshed.
     _facet_parts(ts.parts[], omit) == ts.facets[] || _try_build!(ts; facets = omit)
@@ -865,6 +891,12 @@ temperature ([`DriveResult`](@ref)). `status` also names the firing beams whose 
 intersects no part, which points to a wrong aim point, and counts the beams disabled for
 lack of power.
 
+A CAD part that is a thin closed shell around the capsule, such as a capsule support
+tent, is imported as a translucent film (`Briareus.cad_roles`, [`set_cavity!`](@ref)).
+VisRad models such a part as a solid, but the beams and the x-rays pass through it, so
+the drive and the checks exclude it. `status` lists these parts, and *Include in laser
+and x-ray drive* returns one to the drive as a solid.
+
 CAD workspaces include shields and mounting hardware, with parts of 10⁵ facets that
 reach tens of mm from the target. In the drive, these parts would account for most of
 the elements, put the x-ray view factors out of reach (see [`radiation_size`](@ref)),
@@ -925,10 +957,16 @@ Base.@nospecializeinfer function import_visrad_workspace!(
         report("$file: building the target…")
         built = _split_components(_target_components(mesh, parts; raw = names, facets),
                                   names)
+        # A CAD part that is a thin closed shell around the capsule, such as a tent, is a
+        # translucent film. VisRad includes such an object in its calculations as a solid.
+        solids = Set{Symbol}(Symbol(o.name) for o in supported if o.kind === :mesh && include(o))
+        films = isempty(solids) ? Symbol[] :
+                sort!(Symbol[x.part for x in cad_roles(built[1]).parts
+                             if x.kind === :film && x.part in solids && !(x.part in facets)])
         # The objects that VisRad hides, and how many of them its calculations include.
         hidden = Set{Symbol}(Symbol(o.name) for o in supported if !o.visible)
         hidden_in = count(o -> !o.visible && include(o), supported)
-        return (; ws, parts, names, far, facets, built, hidden, hidden_in, profile = visrad_profile(ws))
+        return (; ws, parts, names, far, facets, built, films, hidden, hidden_in, profile = visrad_profile(ws))
     end
     commit = function (out)
         g == sess.mesh_generation[] || return
@@ -938,7 +976,7 @@ Base.@nospecializeinfer function import_visrad_workspace!(
             spawn || throw(out.err)
             return
         end
-        (; ws, parts, names, far, facets, built, hidden, hidden_in, profile) = out.value
+        (; ws, parts, names, far, facets, built, films, hidden, hidden_in, profile) = out.value
         # After a target edit during the worker run, build again from the current settings.
         same = ts.mesh[] == mesh
         if !_try_build!(ts; parts, excluded = names, facets,
@@ -976,12 +1014,15 @@ Base.@nospecializeinfer function import_visrad_workspace!(
         # cavity that wall parts bound reports its temperature (`_cad_cavities`). The
         # drive also uses the whole target when no firing beam reaches the cavity around
         # TCC, as for a sealed package at TCC beside a halfraum.
+        # The beams and the x-rays pass through the films, so these tests run on the target
+        # without them.
         t = ts.target[]
+        t === nothing || (t = first(_without_parts(t, films)))
         pass = Set{Symbol}(Symbol.(far))
         cad = any(o -> o.kind === :mesh, ws.objects)
         offset = cad && t !== nothing && _escape_fraction(t, zero(Vec3), pass) > CAVITY_MAX_ESCAPE
         unlit = cad && t !== nothing && !offset && !_tcc_cavity_lit(t, bs, pass)
-        set_cavity!(sess.drive, cad && !offset && !unlit; point = (0.0, 0.0, 0.0), films = Symbol[])
+        set_cavity!(sess.drive, cad && !offset && !unlit; point = (0.0, 0.0, 0.0), films)
         misses = t === nothing ? String[] : _missing_beams(t, bs, pass)
         dark = count(b -> b.power <= 0, bs)
         # Deposit with the VisRad beam model, using the workspace envelopes and focal length.
@@ -1001,6 +1042,8 @@ Base.@nospecializeinfer function import_visrad_workspace!(
                         (isempty(far) ? "" :
                          " Far from target, included in clearance and TaLIS checks only: " * join(far, ", ") *
                          " (enable Include in laser and x-ray drive to add to drive).") *
+                        (isempty(films) ? "" :
+                         " Translucent film, excluded from drive and checks: " * join(films, ", ") * ".") *
                         (isempty(misses) ? "" :
                          " " * uppercasefirst(counted(length(misses), "firing beam")) *
                          (length(misses) == 1 ? " intersects" : " intersect") * " no part: " *

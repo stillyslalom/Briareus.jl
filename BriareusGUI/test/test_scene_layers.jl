@@ -323,6 +323,11 @@ end
     @test im !== nothing && l.image === im && l.id == "nif_sxi_upper" && seen[end] == (:sight,)
     @test length(l.pixels.positions) == 6 * count(!isnan, im.values) && length(l.frame.positions) == 2 * (2 * 48 + 8)
     @test im.field === :radiosity && length(l.values) == count(!isnan, im.values) && isempty(l.pixels.colors)
+    # Each pixel is drawn on the surface that its line of sight meets, so the pixels span
+    # a depth along the axis of the view and lie within the target.
+    depth = [sum(p .* im.line.axis) for p in l.pixels.positions]
+    reach = 1.05 * sess.target.target[].scale
+    @test maximum(depth) - minimum(depth) > 1 && all(p -> sqrt(sum(abs2, p)) < reach, l.pixels.positions)
     # with the same field on the body, the image takes the body's scale
     set_color!(sess, :radiosity)
     @test scene_layer(s, :sight).image.field === :radiosity && scene_layer(s, :sight).limits == scene_layer(s, :coloring).limits

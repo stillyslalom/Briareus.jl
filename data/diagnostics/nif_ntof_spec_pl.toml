@@ -1,0 +1,15 @@
+# The neutron time-of-flight line of NIF at port P63-70 (SPEC-PL), as Appendix E of the NIF
+# User Guide (2024-09) lists it. Table 6-1 of the guide does not list this location.
+
+schema = 1
+id = "nif_ntof_spec_pl"
+name = "NIF nToF SPEC-PL"
+kind = "line_of_sight"
+facility = "NIF"
+public = true
+radiation = "neutron"
+source = "NIF User Guide (2024-09), Appendix E"
+confidence = "M"
+
+[line_of_sight]
+port = "P63-70"

@@ -104,6 +104,9 @@ const SIGHT_FRAME = _rgba(0.0, 0.62, 0.45)
 const SIGHT_SEEN = _rgba(0.0, 0.75, 0.9, 0.6)          # the observed surface and foils in the image
 const SIGHT_OTHER = _rgba(0.55, 0.55, 0.55, 0.3)       # the other parts it meets
 const SIGHT_OPACITY = 0.8f0                            # a field image over the geometry
+const SIGHT_LIFT = 0.25                                # image lift off the surfaces, in pixel sizes
+const SIGHT_PIXELS = 256                               # pixels across the image of the view
+const SIGHT_GRAZING = 0.15                             # least cosine in the projection of an image pixel
 const FOCUS_SHEET = _rgba(0.84, 0.37, 0.0, 0.3)
 const FOCUS_PINCH = _rgba(0.8, 0.47, 0.65, 0.3)
 const FOCUS_CONE = _rgba(0.9, 0.62, 0.0, 0.22)
@@ -391,9 +394,10 @@ end
     clear_sight!(s::SceneLayers) -> s
 
 Show the view from diagnostic `id` in the `:sight` layer, or remove it. The layer contains
-the outline of the line-of-sight volume and the diagnostic image ([`sight_image`](@ref)),
-placed in the plane through the center of the diagnostic view. The outline consists of
-the field of view at that center, generators toward the optic, and the pinhole when it
+the outline of the line-of-sight volume and the diagnostic image ([`sight_image`](@ref)).
+Each image pixel is drawn on the surface that its line of sight meets, so the image
+covers the observed surfaces from every camera direction. The outline consists of the
+field of view at the view center, generators toward the optic, and the pinhole when it
 lies within reach of the target.
 
 The image shows the body's drive field on the body's scale when the body shows one.
@@ -1076,11 +1080,12 @@ function _sight_layer(s::SceneLayers)
     f = sess.view.color[]
     # Use the body field, or the drive default otherwise. A removed definition gives no image.
     im = try
-        f in DRIVE_FIELDS ? sight_image(sess, id; field = f) : sight_image(sess, id)
+        f in DRIVE_FIELDS ? sight_image(sess, id; field = f, pixels = SIGHT_PIXELS) :
+        sight_image(sess, id; pixels = SIGHT_PIXELS)
     catch err
         err isa ArgumentError || rethrow()
         try
-            sight_image(sess, id)
+            sight_image(sess, id; pixels = SIGHT_PIXELS)
         catch err2
             err2 isa ArgumentError || rethrow()
             s.sight[] = nothing
@@ -1109,17 +1114,30 @@ function _sight_layer(s::SceneLayers)
         w = cos(a) * e1 + sin(a) * e2
         push!(seg, _point(l.center + s0 * l.axis + l.radius * w), _point(l.center + L * l.axis + rad(L) * w))
     end
-    # the image in the plane of the center of the view, as the diagnostic sees it: one
-    # square per pixel that the line of sight meets (row 1 at the top)
+    # The image is drawn on the surfaces that the diagnostic observes, with one
+    # quadrilateral per pixel that has a value (row 1 at the top). Each pixel is projected
+    # along the line of sight onto the plane of the facet that its center ray meets, and is
+    # lifted toward the instrument so that it does not coincide with the facet.
     vals = im.values
     ny, nx = size(vals)
     w, h = cam.width / nx, cam.height / ny
-    corner(i, j) = l.center + (j - 1 - nx / 2) * w * e1 + (ny / 2 - i + 1) * h * e2
+    far = 4 * (t.scale + norm(cam.center)) + 1
+    lift = SIGHT_LIFT * max(w, h)
     pts, cols, values = ScenePoint[], SceneColor[], Float64[]
     for j in 1:nx, i in 1:ny
         x = vals[i, j]
         isnan(x) && continue
-        a, b, c, d = _point(corner(i, j)), _point(corner(i, j + 1)), _point(corner(i + 1, j + 1)), _point(corner(i + 1, j))
+        o = cam.center + ((j - 0.5) * w - cam.width / 2) * e1 + (cam.height / 2 - (i - 0.5) * h) * e2 - far * cam.dir
+        τ, tri = Briareus.closest_hit(t.bvh, o, cam.dir)
+        # A pixel without a facet on its ray lies in the plane through the view center.
+        p = tri == 0 ? o + far * cam.dir : o + τ * cam.dir
+        n = tri == 0 ? cam.dir : t.tri_normal[tri]
+        # Near grazing incidence the projection is limited, or a pixel would extend far
+        # beyond its facet.
+        dn = dot(cam.dir, n)
+        dn = (dn < 0 ? -1 : 1) * max(abs(dn), SIGHT_GRAZING)
+        corner(u, v) = _point(p + u * e1 + v * e2 - ((u * dot(e1, n) + v * dot(e2, n)) / dn + lift) * cam.dir)
+        a, b, c, d = corner(-w / 2, h / 2), corner(w / 2, h / 2), corner(w / 2, -h / 2), corner(-w / 2, -h / 2)
         push!(pts, a, b, c, a, c, d)
         if im.field === :visible
             k = x > 0.5 ? SIGHT_SEEN : SIGHT_OTHER

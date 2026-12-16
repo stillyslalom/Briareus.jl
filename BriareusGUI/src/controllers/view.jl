@@ -908,9 +908,12 @@ function _tree_rows(sess, ex)
                 kindtxt = c.kind === :aperture ? (c.name in lips ? "closing aperture" : "aperture") :
                           c.two_sided ? "two-sided" : ""
                 # A hidden component in the calculations is marked, so a search finds it.
+                # A translucent film is in neither the drive nor the checks.
+                film = _is_film(sess, c.part)
                 kindtxt = join(filter(!isempty, [foiltxt(c), roletxt(c), kindtxt,
+                                                 film ? "translucent film" : "",
                                                  c.part in omitted ? "checks only" : "",
-                                                 c.kind === :surface && !(c.part in checked) ?
+                                                 c.kind === :surface && !film && !(c.part in checked) ?
                                                  "drive only" : "",
                                                  display_mode(v, c.name) === :invisible ? "hidden" : ""]), ", ")
                 push!(rows, crow(component_id(ts, c.name), label(c), kindtxt, c.name;

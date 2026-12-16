@@ -2,7 +2,7 @@ import type * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { SCENE_LAYERS } from "../protocol";
 import type { Triangles } from "../session/layers";
-import { drawOrder, meshOf } from "./scene";
+import { drawOrder, matchesPixels, meshOf } from "./scene";
 
 // One triangle, with the given colors.
 const triangle = (colors: number[]): Triangles => ({
@@ -41,5 +41,13 @@ describe("the draw order of the scene", () => {
     expect(depth(meshOf(triangle([]), new Float32Array([1, 0, 0, 0.5, 0, 1, 0, 0.5, 0, 0, 1, 0.5]), false))).toEqual(opaque);
     expect(depth(meshOf(triangle([]), new Float32Array([1, 0, 0, 1]), true))).toEqual(translucent);
     expect(meshOf({ ...triangle([]), positions: new Float32Array() })).toBeNull();
+  });
+
+  it("colors a diagnostic image with one value per pixel of two triangles", () => {
+    // The server sends six positions per pixel, which are 18 coordinates.
+    expect(matchesPixels(1, 18)).toBe(true);
+    expect(matchesPixels(90, 90 * 18)).toBe(true);
+    expect(matchesPixels(2, 18)).toBe(false);
+    expect(matchesPixels(0, 0)).toBe(false);
   });
 });

@@ -74,6 +74,15 @@ and target. Channels that share the field of the view therefore cost nothing mor
 exactly what they record without a separate field. The intensity, `Tr` and the visible areas
 belong to the view.
 
+The intensity does not depend on an aperture. It is the sum over every element in the
+rays, so light that leaves through a window gap or an opening of a CAD cavity counts with
+the entrance hole. A ray that first reaches the outer side of a thin foil
+([`BurnthroughAlbedo`](@ref)) or a closing gap ([`GapClosure`](@ref)) counts the flux
+that the element transmits, `τ H` with `τ` its `sol.transmission`, plus its conversion
+leak. That flux is treated as diffuse emission from the outer side, an engineering
+assumption. An intact foil transmits nothing. Only `Tr` needs an aperture, since it
+divides the intensity by a reference area.
+
 The brightness temperature is
 
     T = (π I / (σ A cos θ_v))^¼,
@@ -161,7 +170,14 @@ end
 
 # Returns the elements, area and centroid of the reference aperture `through` (with its
 # lip) and the cosine of the viewing angle. It returns `nothing` when the view has no
-# aperture (a field-of-view view only) or the target lacks it.
+# aperture (a field-of-view view only) or the target lacks it. The cosine is the projected
+# area of the hole along the line of sight over its area, from the summed area vectors of
+# its elements. For a planar hole this is the angle to its normal. A fitted aperture has
+# sliver elements along its rim that are tilted from the plane of the opening, so the
+# normal of one element does not represent it. The summed area vectors of a band around
+# the wall cancel, since two loops bound it. The projected area of such a hole is the
+# projection of the side that faces the detector, which is the smaller of the two
+# one-sided projections.
 function _dante_hole(t::Target, v::DanteView)
     v.through === nothing && return nothing
     if !any(c -> c.name === v.through, t.components)
@@ -174,8 +190,85 @@ function _dante_hole(t::Target, v::DanteView)
     open = elements(t, v.through)
     hole = elements(t, names...)
     c = sum(t.elem_centroid[e] * t.elem_area[e] for e in open) / sum(t.elem_area[open])
-    return (; open, hole, area = sum(t.elem_area[hole]), centroid = c,
-            cosv = abs(dot(v.direction, t.elem_normal[first(hole)])))
+    area = sum(t.elem_area[hole])
+    toward = sum(max(t.elem_area[e] * dot(v.direction, t.elem_normal[e]), 0.0) for e in hole)
+    away = sum(max(-t.elem_area[e] * dot(v.direction, t.elem_normal[e]), 0.0) for e in hole)
+    return (; open, hole, area, centroid = c, cosv = max(abs(toward - away), min(toward, away)) / area)
+end
+
+# Returns the name of the aperture through which the view observes the largest projected
+# area of the radiating surface of `t`, or `nothing` when it observes none through an
+# aperture. The rays cover the field of view, or the whole target for a view without one.
+# Each ray that reaches an element counts for the first aperture that it crosses on the
+# way, and a ray through a closing lip counts for the hole of that lip. A view through a
+# hole that the target lacks, such as a named entrance hole on a CAD cavity closed by
+# fitted apertures, takes its reference hole from this result.
+function _view_aperture(t::Target, v::DanteView)
+    ks = Int32[]
+    for (ci, comp) in enumerate(t.components)
+        comp.kind === :aperture || continue
+        for e in t.comp_elems[ci]
+            append!(ks, t.elem_tris[e])
+        end
+    end
+    isempty(ks) && return nothing
+    holes = BVH(t.tri_v0[ks], t.tri_e1[ks], t.tri_e2[ks], ks)
+    d = v.direction
+    fov = v.field_of_view
+    c = fov === nothing ? zero(Vec3) : v.center isa Symbol ? part_centroid(t, v.center) : v.center
+    half = 1.0001 * _extent_across(t, c, d)
+    R2 = Inf
+    fov === nothing || (half = min(fov / 2, half); R2 = (fov / 2)^2)
+    r = normalize(cross(d, abs(d[3]) < 0.9 ? Vec3(0, 0, 1) : Vec3(1, 0, 0)))
+    u = cross(r, d)
+    far = 4 * (t.scale + norm(c)) + 1
+    seen = _aperture_rays(t, holes, c, r, u, d, Float64(half), Float64(R2), far, v.pixels)
+    isempty(seen) && return nothing
+    area = Dict{Symbol,Int}()
+    for (ci, n) in seen
+        name = t.components[ci].name
+        s = String(name)
+        base = Symbol(chopsuffix(s, "_lip"))
+        hole = endswith(s, "_lip") && any(c -> c.name === base && c.kind === :aperture, t.components) ? base : name
+        area[hole] = get(area, hole, 0) + n
+    end
+    # Among equal counts the first name in sorted order is returned, so the result does
+    # not depend on the order of the dictionary.
+    return first(sort!(collect(area); by = p -> (-last(p), String(first(p))))).first
+end
+
+# Returns the largest distance of a triangle vertex of `t` from the line through `c` along
+# `d`, which is the target extent across a line of sight.
+function _extent_across(t::Target, c::Vec3, d::Vec3)
+    ext = 0.0
+    for k in eachindex(t.tri_v0), p in (t.tri_v0[k], t.tri_v0[k] + t.tri_e1[k], t.tri_v0[k] + t.tri_e2[k])
+        q = p - c
+        ext = max(ext, norm(q - dot(q, d) * d))
+    end
+    return ext
+end
+
+# Casts the np² rays of a view toward the detector and returns the number of rays per
+# aperture component that reach an element after crossing that aperture first. The loop
+# is behind this barrier, as in `_footprint_rays`.
+function _aperture_rays(t::Target, holes::BVH, c::Vec3, r::Vec3, u::Vec3, d::Vec3, half::Float64, R2::Float64,
+                        far::Float64, np::Int)
+    px = 2half / np
+    ray = -d
+    seen = Dict{Int,Int}()
+    for i in 1:np, j in 1:np
+        x, y = -half + (i - 0.5) * px, -half + (j - 0.5) * px
+        x^2 + y^2 > R2 && continue
+        o = c + x * r + y * u + far * d
+        th, tri = closest_hit(t.bvh, o, ray)
+        tri == 0 && continue
+        (dot(ray, t.tri_normal[tri]) < 0 ? t.tri_front[tri] : t.tri_back[tri]) > 0 || continue
+        _, k = closest_hit(holes, o, ray, th)
+        k == 0 && continue
+        ci = Int(t.tri_comp[k])
+        seen[ci] = get(seen, ci, 0) + 1
+    end
+    return seen
 end
 
 # Casts the rays of a view over the field `fov` (mm), which is the view field or the
@@ -203,14 +296,8 @@ function _dante_footprint(t::Target, v::DanteView, fov = v.field_of_view)
         R2 = Inf
     else
         c = cf
-        # Measure the target extent across the line of sight about c.
-        ext = 0.0
-        for k in eachindex(t.tri_v0), p in (t.tri_v0[k], t.tri_v0[k] + t.tri_e1[k], t.tri_v0[k] + t.tri_e2[k])
-            q = p - c
-            ext = max(ext, norm(q - dot(q, d) * d))
-        end
         R = fov / 2
-        half = min(R, 1.0001 * ext)
+        half = min(R, 1.0001 * _extent_across(t, c, d))
         R2 = R^2
     end
     r = normalize(cross(d, abs(d[3]) < 0.9 ? Vec3(0, 0, 1) : Vec3(1, 0, 0)))
@@ -218,9 +305,11 @@ function _dante_footprint(t::Target, v::DanteView, fov = v.field_of_view)
     far = 4 * (t.scale + norm(c)) + 1
     np = v.pixels
     lips = _lip_bvh(t)      # of transmitting apertures, which are closing lips
-    acc = _footprint_rays(t, lips, c, cf, r, u, d, Float64(half), Float64(R2), Float64(Rc2), far, np)
+    acc, behind = _footprint_rays(t, lips, _transmitting_elements(t), c, cf, r, u, d, Float64(half), Float64(R2),
+                                  Float64(Rc2), far, np)
     ks = collect(keys(acc))
     elems, area = first.(ks), [acc[k] for k in ks]
+    bs = collect(keys(behind))
     if h === nothing
         hole_area = cosv = open_area = NaN
         lip_elems = Int[]
@@ -239,17 +328,31 @@ function _dante_footprint(t::Target, v::DanteView, fov = v.field_of_view)
         hole_area, cosv
     end
     return (; elems, lips = last.(ks), area, hole_area, cosv, open_area, lip_elems,
-            lip_area = t.elem_area[lip_elems], ref_area = A, ref_cos = cref)
+            lip_area = t.elem_area[lip_elems], ref_area = A, ref_cos = cref,
+            back_elems = first.(bs), back_lips = last.(bs), back_area = [behind[k] for k in bs])
 end
 
-# Casts the np² rays of a footprint toward the detector and returns the area per pair of
-# first element and first lip element (0 for none). The loop is behind this barrier since
-# the caller's center and extents depend on the view kind.
-function _footprint_rays(t::Target, lips::BVH, c::Vec3, cf::Vec3, r::Vec3, u::Vec3, d::Vec3,
+# Returns a mask of the elements of the surfaces that transmit part of their incident
+# flux, which are thin foils (`BurnthroughAlbedo`) and closing gaps (`GapClosure`).
+function _transmitting_elements(t::Target)
+    mask = falses(nelements(t))
+    for (ci, comp) in enumerate(t.components)
+        comp.kind === :surface && _transmits(comp.material.albedo) && (mask[t.comp_elems[ci]] .= true)
+    end
+    return mask
+end
+
+# Casts the np² rays of a footprint toward the detector. The first result is the area per
+# pair of first element and first lip element (0 for none). The second is the same area
+# for the rays that first reach the back of a one-sided element of `foils`, which is a
+# transmitting foil observed from outside its enclosure. The loop is behind this barrier
+# since the caller's center and extents depend on the view kind.
+function _footprint_rays(t::Target, lips::BVH, foils::BitVector, c::Vec3, cf::Vec3, r::Vec3, u::Vec3, d::Vec3,
                          half::Float64, R2::Float64, Rc2::Float64, far::Float64, np::Int)
     px = 2half / np
     ray = -d
     acc = Dict{Tuple{Int,Int},Float64}()
+    behind = Dict{Tuple{Int,Int},Float64}()
     for i in 1:np, j in 1:np
         x, y = -half + (i - 0.5) * px, -half + (j - 0.5) * px
         x^2 + y^2 > R2 && continue
@@ -260,12 +363,18 @@ function _footprint_rays(t::Target, lips::BVH, c::Vec3, cf::Vec3, r::Vec3, u::Ve
         o = c + x * r + y * u + far * d
         th, tri = closest_hit(t.bvh, o, ray)
         tri == 0 && continue
-        e = Int(dot(ray, t.tri_normal[tri]) < 0 ? t.tri_front[tri] : t.tri_back[tri])
-        e > 0 || continue
-        l = _first_lip(t, lips, o, ray, th)
-        acc[(e, l)] = get(acc, (e, l), 0.0) + px^2
+        front = dot(ray, t.tri_normal[tri]) < 0
+        e = Int(front ? t.tri_front[tri] : t.tri_back[tri])
+        if e > 0
+            l = _first_lip(t, lips, o, ray, th)
+            acc[(e, l)] = get(acc, (e, l), 0.0) + px^2
+        elseif !front && t.tri_front[tri] > 0 && foils[t.tri_front[tri]]
+            b = Int(t.tri_front[tri])
+            l = _first_lip(t, lips, o, ray, th)
+            behind[(b, l)] = get(behind, (b, l), 0.0) + px^2
+        end
     end
-    return acc
+    return acc, behind
 end
 
 # Returns the footprint over the field `fov`, the view field by default. Each footprint
@@ -285,6 +394,36 @@ _channel_field(v::DanteView, c) =
 _los_intensity(fp, B, τ) =
     sum(fp.area[k] * ForwardDiff.value(B[fp.elems[k]]) / π * (fp.lips[k] == 0 ? 1.0 : τ[fp.lips[k]])
         for k in eachindex(fp.elems); init = 0.0)
+
+# Returns the power per steradian toward the detector that emerges from the backs of the
+# transmitting foils in a footprint. A foil element transmits the flux `τ H` out of its
+# enclosure, plus its conversion leak, and the detector receives that flux as from a
+# diffuse surface. `H` is the incident flux per element (TW/mm²). `share` is the fraction
+# of the conversion leak of each element in `H`, which is 1 for the gray flux and the
+# source share of a group for a group flux.
+function _emergent_intensity(fp, sol::RadiationSolution, H = sol.H, share = e -> 1.0)
+    isempty(fp.back_elems) && return 0.0
+    τ = sol.transmission
+    L = _conversion_leak(sol)
+    I = 0.0
+    for (k, e) in enumerate(fp.back_elems)
+        flux = τ[e] * ForwardDiff.value(H[e]) + (L === nothing ? 0.0 : L[e] * share(e))
+        I += fp.back_area[k] * flux / π * (fp.back_lips[k] == 0 ? 1.0 : τ[fp.back_lips[k]])
+    end
+    return I
+end
+
+# Returns the power per steradian toward the detector in each group of a spectral
+# solution, from the radiosity of the observed elements and the flux that emerges from the
+# backs of transmitting foils. A foil transmits each group with its gray transmission, and
+# its conversion leak has the group shares of its source.
+function _los_spectrum(fp, s::SpectralSolution)
+    sol = s.gray
+    total = isempty(fp.back_elems) ? Float64[] : vec(sum(s.source; dims = 2))
+    return [_los_intensity(fp, view(s.B, :, g), sol.transmission) +
+            _emergent_intensity(fp, sol, view(s.H, :, g), e -> total[e] > 0 ? s.source[e, g] / total[e] : 0.0)
+            for g in 1:ngroups(s)]
+end
 
 """
     visible_area(view::DanteView, target) -> Dict{Symbol,Float64}
@@ -341,7 +480,7 @@ unfold.
 """
 function dante(v::DanteView, sol::RadiationSolution)
     fp = _footprint(v, sol.model.target)
-    I = _los_intensity(fp, sol.B, sol.transmission)
+    I = _los_intensity(fp, sol.B, sol.transmission) + _emergent_intensity(fp, sol)
     A, c = _reference(v, fp, sol.transmission, sol.time)
     return (; intensity = I, Tr = radiation_temperature(π * I / (A * c)), area = A,
             cos = c, Tr_open = _open_temperature(fp, I, sol.transmission))
@@ -365,7 +504,7 @@ function dante(v::DanteView, s::SpectralSolution; unfold = :traditional, kwargs.
     sol = s.gray
     fp = _footprint(v, sol.model.target)
     G = ngroups(s)
-    spectrum = [_los_intensity(fp, view(s.B, :, g), sol.transmission) for g in 1:G]
+    spectrum = _los_spectrum(fp, s)
     I = sum(spectrum)
     A, c = _reference(v, fp, sol.transmission, sol.time)
     Tr_open = _open_temperature(fp, I, sol.transmission)
@@ -383,7 +522,7 @@ function dante(v::DanteView, s::SpectralSolution; unfold = :traditional, kwargs.
     for f in unique(fields)
         isequal(f, v.field_of_view) && continue
         fpf = _footprint(v, sol.model.target, f)
-        sf = [_los_intensity(fpf, view(s.B, :, g), sol.transmission) for g in 1:G]
+        sf = _los_spectrum(fpf, s)
         sig = hw ? W * (1e3 .* sf) : W * sf
         for c in eachindex(signals)
             isequal(fields[c], f) && (signals[c] = sig[c])

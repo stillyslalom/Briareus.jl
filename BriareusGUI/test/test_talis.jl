@@ -517,7 +517,39 @@ end
     sess = DesignSession(resolution = :coarse)
     ds = diagnostic_sights(sess)
     ids = [d.id for d in ds]
-    @test "nif_dante1" in ids && "nif_sxi_upper" in ids && !("omega_dante" in ids) && issorted([d.name for d in ds])
+    @test "nif_dante1" in ids && "nif_sxi_upper" in ids && !("omega_dante" in ids) && issorted([(d.group, d.name) for d in ds])
+    # The fixed x-ray instruments that are defined by a line of sight only are listed with
+    # the other x-ray instruments, and the nuclear lines form a group. The Diagnostics list
+    # omits both, because a history records nothing for them.
+    plain, nuclear = [d.id for d in ds if d.group == ""], [d.id for d in ds if d.group == "Nuclear"]
+    @test issubset(["nif_spider", "nif_fflex", "nif_ehxi", "nif_dante1", "nif_sxi_lower"], plain)
+    @test issetequal(nuclear, ["nif_nis1", "nif_nis2", "nif_nis3", "nif_ntof_spec_a", "nif_ntof_spec_e", "nif_ntof_spec_np",
+                               "nif_ntof_spec_pl", "nif_ntof_spec_sp", "nif_mrs", "nif_grh", "nif_gcd"])
+    @test length(plain) + length(nuclear) == length(ds)
+    @test !any(r -> r.kind === :line_of_sight, diagnostic_instruments(sess)) &&
+          any(r -> r.kind === :line_of_sight, diagnostic_instruments(sess; sights = true))
+    set_instrument!(sess, "NIF FFLEX")
+    @test sess.status[] == "NIF FFLEX cannot be recorded. Its definition specifies a line of sight only." &&
+          !("nif_fflex" in sess.time.diagnostics[])
+    # A line of sight without a stated field of view is a line without width. The view
+    # reports its direction and the parts that the line crosses. The image starts from the
+    # whole target and narrows to the surfaces with a value, which SPIDER observes through
+    # the upper entrance hole.
+    v = look_from_diagnostic(sess, "nif_ntof_spec_e")
+    @test v.line.radius == 0 && v.line.axis ≈ Briareus.port_vector(90, 174) && isempty(v.hardware)
+    @test v.text == "Looking from NIF nToF SPEC-E (θ 90°, φ 174°, field of view not specified). " *
+                    "Observing capsule, hohlraum. Line of sight crosses no other part."
+    im = sight_image(sess, "nif_spider")
+    @test im.field === :visible && 0 < im.camera.width < 2.4 * sess.target.target[].scale &&
+          any(==(1.0), im.values) && any(==(0.0), im.values)
+    # Each instrument is listed once, under its name, however many configurations it has.
+    # Dante 2 and G-LEH-2 have a line of sight without a public response.
+    @test allunique(d.name for d in ds) && count(d -> occursin("Dante 1", d.name), ds) == 1
+    @test ("nif_dante2_surrogate", "NIF Dante 2") in [(d.id, d.name) for d in ds] && "nif_gleh2" in ids
+    # The view uses the recorded configuration of an instrument.
+    set_configuration!(sess, "nif_dante1", "nif_dante1_2012")
+    @test "nif_dante1_2012" in [d.id for d in diagnostic_sights(sess)] && length(diagnostic_sights(sess)) == length(ds)
+    set_configuration!(sess, "nif_dante1_2012", "nif_dante1")
     v = look_from_diagnostic(sess, "nif_sxi_upper")
     @test v.line == sight_line("nif_sxi_upper")
     @test v.intrusions == sight_intrusions(sess.target.target[], v.line; tolerance = 0.025)

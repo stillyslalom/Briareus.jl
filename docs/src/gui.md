@@ -694,8 +694,11 @@ sphere fitted to a CAD capsule.
   wall-part faces that see that center. The outer faces of a closed CAD solid therefore
   do not lower the temperature, and neither does a neighboring volume that the free
   space reaches through a narrow gap.
-- *Translucent film* leaves the part out of the drive cavity (see CAD workspaces and
-  large targets below).
+- *Translucent film* marks a thin film that a CAD file models as a solid, such as a
+  capsule tent or an entrance-hole window. The beams and the x-rays pass through the
+  part, so the drive and the checks exclude it, and *Include in laser and x-ray drive* is
+  cleared for it, as is *Include in clearance and TaLIS checks*. Checking either box
+  removes the film setting (see CAD workspaces and large targets below).
 
 Two check boxes in the same section set the calculations that use the part
 (`set_part_included!`). *Include in laser and x-ray drive* covers the laser deposition and
@@ -850,17 +853,32 @@ ends with the point's chamber coordinates in millimeters from TCC, as in *Wall,
 
 #### Diagnostic lines of sight
 
-*Look from ▾* in the heads-up bar lists the facility diagnostics whose definitions give a
-line of sight (`sight_line`), and the command palette lists the same views. The view
-turns to look along the chosen line from the instrument. The window selects the hardware
+*Look from ▾* in the heads-up bar lists the facility instruments whose definitions give a
+line of sight (`sight_line`), and the command palette lists the same views. Each
+instrument appears once, because its configurations share the line of sight, and the
+view uses the recorded configuration. A line of sight needs no channel data, so the list
+includes an instrument whose response is not public, such as NIF Dante 2. The view
+turns to look along the chosen line from the instrument.
+
+The list also contains the fixed NIF instruments that are public by location only. The
+x-ray instruments SPIDER, FFLEX, and EHXI appear with the others, and the *Nuclear
+diagnostics* submenu lists the neutron imaging lines, the neutron time-of-flight lines,
+MRS, GRH, and GCD. A nuclear line is useful for orientation: when one line reports an
+asymmetry, the view shows the target as that detector faces it. No field of view is
+public for these instruments, so the line of sight has no width. The view fits the whole
+target, and the status line shows the direction and the parts that the line crosses on
+the way to the instrument. The Diagnostics tab does not list these instruments,
+because a drive history records nothing for them. The window selects the hardware
 that enters the line-of-sight volume within the target positioning error and names it in
 the status line, together with the observed parts. It also draws the outline of the
 volume: the field of view at the center of the view and the generators toward the optic,
 either a cone to the pinhole or a cylinder.
 
-The diagnostic image (`sight_image`) is laid over the geometry in the plane through the
-center of the view, with one square per pixel of an orthographic image along the line of
-sight. The image shows the drive field that colors the target, on the color scale of the
+The diagnostic image (`sight_image`) is an orthographic image along the line of sight.
+The window draws each pixel on the surface that its line of sight meets, so the image
+covers the observed surfaces from every camera direction. Where the observed surfaces
+span less than half of the field of view, the image covers only the region around them.
+The image shows the drive field that colors the target, on the color scale of the
 target, or otherwise the drive radiosity as a synthetic x-ray image. Without a drive, it
 marks where the observed surface and the foils are visible, and the status line gives
 that visible area as projected along the line of sight. A radiography line is drawn the
@@ -1197,8 +1215,11 @@ found in the definitions ([`check_diagnostics`](@ref)), and *Refresh* loads them
 Each instrument appears once, however many definitions it has. Its definitions share an
 `instrument` key, as the Dante 1 channel sets of several years and shots do. Each
 instrument is recorded in one configuration, which can be changed from the menu of its
-chip (right click or double click). A new session records NIF Dante 1. An instrument that
-cannot be built cannot be added, as with Dante 2, whose channels are not public.
+chip (right click or double click). A new session records NIF Dante 1. An instrument
+without a configuration that builds cannot be added. The channels of NIF Dante 2 are not
+public, so the tab records it in a surrogate configuration, *Dante 1 response*, which
+places the Dante 1 channels and field of view at the Dante 2 port. The intensity and Tᵣ
+along that line of sight do not depend on the channels.
 
 *Waveforms* opens the Diagnostics plot tab with the Tᵣ of each recorded diagnostic and
 the intensity toward it in TW/sr on the right axis. For the x-ray imagers, the tab lists
@@ -1207,6 +1228,16 @@ the history images of each imager, at the time cursor or for the whole recording
 plot tab. On a target with closing entrance holes, a line of sight through a lip is
 weighted by the open fraction of the lip at each step, so the images dim behind the lip
 as it closes. Radiography definitions are listed but do not record anything yet.
+
+The intensity toward an x-ray power diagnostic does not depend on an aperture. It sums
+every radiating surface in the view, including walls observed through a window gap, and
+the flux that a burned-through window foil transmits toward the detector. Only Tᵣ needs a
+reference hole, because it divides the intensity by the area of that hole. A definition
+states the hole by name, such as the lower entrance hole of a hohlraum part. On a target
+without that hole, such as a CAD cavity closed by fitted apertures, the history uses the
+aperture through which the view observes the most surface. A line under *Waveforms*
+then shows the aperture, its area, and its position. To choose a different reference,
+record a definition whose `through` key is the name of that aperture.
 
 ![The Diagnostics tab on its x-ray imagers after a drive history. The tab lists the categories with the number recorded in each, shows the recorded instrument as a chip, and lists the history images of the lower SXI. The chosen image is open in the Diagnostics plot tab beside the 3D view.](assets/gui/diagnostics.png)
 
@@ -1496,6 +1527,11 @@ and the drive leaves it out, so it adds no elements to the x-ray drive. It still
 and intercepts light in the checks, as a dimpled shield around the target must. The
 status line names these parts, and *Include in laser and x-ray drive* in Properties adds
 one to the drive, which remeshes it.
+
+A CAD file models a capsule support tent as a thin closed shell around the capsule, and
+VisRad includes it in its calculations as a solid. The import gives such a part the
+*Translucent film* setting, because the beams and the x-rays pass through it. The model
+tree marks the part *translucent film*, and the status line names it.
 
 An object that the workspace hides is hidden after the import. VisRad's visibility flag
 affects only the drawing, so a hidden object that VisRad includes stays in the

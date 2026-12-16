@@ -1,0 +1,15 @@
+# The gamma reaction history diagnostic of NIF (GRH) records the fusion gamma-ray history
+# at port P64-20 (NIF User Guide 2024-09, Table 6-1 and Appendix E).
+
+schema = 1
+id = "nif_grh"
+name = "NIF GRH"
+kind = "line_of_sight"
+facility = "NIF"
+public = true
+radiation = "gamma"
+source = "NIF User Guide (2024-09), Table 6-1 and Appendix E"
+confidence = "H"
+
+[line_of_sight]
+port = "P64-20"

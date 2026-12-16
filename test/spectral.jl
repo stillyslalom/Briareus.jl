@@ -367,6 +367,22 @@ using Briareus: RadiationSolution, _planck_tail, _channel_matrix, _color_tempera
         @test_throws ArgumentError DanteView(143, 274; through = nothing)
         @test isnan(dante(dante1(through = nothing), sol).Tr)
         @test_throws ArgumentError dante(DanteView(143, 274; through = :window), sol)
+        # The view observes the cavity through the lower hole only, so a search over the
+        # apertures returns that hole for either region of rays. Dante 2 looks from above.
+        @test Briareus._view_aperture(t, dante1()) === :leh_bottom
+        @test Briareus._view_aperture(t, through) === :leh_bottom
+        @test Briareus._view_aperture(t, DanteView(37, 0; field_of_view = 60.0)) === :leh_top
+        @test Briareus._view_aperture(Target([c for c in t.components if c.kind !== :aperture]), dante1()) === nothing
+        # An aperture band around a wall has canceling area vectors. Its reference area is
+        # the projection of the side that faces the detector, 2 R h sin θ for a band of
+        # radius R and height h on the axis, to the polygon error of 64 facets.
+        Rb, hb = 1.5, 0.2
+        band = Target([Component(:wall, cylinder_mesh(Rb, hb / 2, 2.0; nz = 4, nphi = 64), gold()),
+                       aperture(:gap, cylinder_mesh(Rb, -hb / 2, hb / 2; nz = 1, nphi = 64))])
+        side = Briareus._dante_hole(band, DanteView(60, 20; through = :gap))
+        @test side.area * side.cosv ≈ 2 * Rb * hb * sind(60) rtol = 2e-3
+        # A planar hole of tilted pieces keeps the cosine of its net area vector.
+        @test Briareus._dante_hole(t, through).cosv ≈ abs(through.direction[3]) rtol = 1e-12
 
         # a flat Lambertian disk facing the detector: I = B/π × the area seen
         R, Bd = 2.0, 1.0

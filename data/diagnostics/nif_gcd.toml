@@ -1,0 +1,15 @@
+# The gas Cherenkov detector of NIF (GCD) is inserted to 4 m from the target at port
+# P64-275 and records the fusion gamma-ray history (NIF User Guide 2024-09, Appendix E).
+
+schema = 1
+id = "nif_gcd"
+name = "NIF GCD"
+kind = "line_of_sight"
+facility = "NIF"
+public = true
+radiation = "gamma"
+source = "NIF User Guide (2024-09), Appendix E"
+confidence = "H"
+
+[line_of_sight]
+port = "P64-275"

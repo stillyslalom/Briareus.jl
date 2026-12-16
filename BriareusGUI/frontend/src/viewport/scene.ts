@@ -66,6 +66,13 @@ const LAYER_ORDER: Record<SceneLayerName, number> = {
   measure: 17,
 };
 const LINE_ORDER = 100;
+// The positions of one pixel of a diagnostic image, which is drawn as two triangles.
+const PIXEL_CORNERS = 6;
+
+/** Whether `values` image values are one value per pixel of triangles with `coordinates` position coordinates. */
+export function matchesPixels(values: number, coordinates: number): boolean {
+  return values > 0 && 3 * PIXEL_CORNERS * values === coordinates;
+}
 // The measurements are drawn over the scene without a depth test, after every other layer,
 // so no part hides a measured segment or its ends.
 const OVERLAY_ORDER = 1000;
@@ -128,10 +135,13 @@ export function colorScaleOf(layer: Layer | undefined): ColorScale | null {
   };
 }
 
-function coloringOf(layer: Layer | undefined): Coloring {
+// The coloring that a layer specifies. `byValues` selects the coloring by values on the
+// layer's colormap, which the coloring layer states in its `kind`. The image of a
+// diagnostic has values and no `kind`, so its caller sets `byValues`.
+function coloringOf(layer: Layer | undefined, byValues = value<string>(layer, "kind") === "values"): Coloring {
   const colors = field(layer, "colors", "array")?.data;
   const values = field(layer, "values", "array")?.data;
-  if (value<string>(layer, "kind") === "values" && values !== undefined) {
+  if (byValues && values !== undefined) {
     const [lo, hi] = value<[number, number]>(layer, "limits") ?? [0, 1];
     const colormap = value<string>(layer, "colormap") ?? "inferno";
     const nan = value<number[]>(layer, "nan_color") ?? [...DEFAULT_COLOR];
@@ -404,13 +414,15 @@ export class SceneView {
     }
   }
 
-  // The image that a diagnostic sees: one value per triangle on the layer's colormap.
+  // The image that a diagnostic sees: one value per pixel on the layer's colormap. A pixel
+  // is two triangles, which are six positions.
   private valueMesh(layer: Layer, key: string, t: Triangles): THREE.Mesh | null {
     const values = field(layer, "values", "array")?.data;
-    if (layer.name !== "sight" || key !== "pixels" || values === undefined || 9 * values.length !== t.positions.length) return null;
+    if (layer.name !== "sight" || key !== "pixels" || values === undefined) return null;
+    if (!matchesPixels(values.length, t.positions.length)) return null;
     const source = Int32Array.from(values, (_, i) => i + 1);
     const opacity = value<number>(layer, "opacity") ?? 1;
-    return meshOf(t, sourceColors(coloringOf(layer), source, 3, opacity));
+    return meshOf(t, sourceColors(coloringOf(layer, true), source, PIXEL_CORNERS, opacity));
   }
 
   private buildBody(body: Layer, put: (key: string, object: THREE.Object3D | null) => void): void {

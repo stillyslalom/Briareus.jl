@@ -1,0 +1,18 @@
+# NIF SPIDER is a fixed x-ray streak camera that records the burn history near 10 keV
+# through the upper entrance hole, 7° from the hohlraum axis (NIF User Guide 2024-09,
+# Appendix E and Table 6-1, location 7-90). Its field of view is not public, so this
+# definition states the line of sight only. The location is not a port of Table 5-1.
+
+schema = 1
+id = "nif_spider"
+name = "NIF SPIDER"
+kind = "line_of_sight"
+facility = "NIF"
+public = true
+radiation = "x-ray"
+source = "NIF User Guide (2024-09), Appendix E and Table 6-1"
+confidence = "H"
+
+[line_of_sight]
+theta_deg = 7.0
+phi_deg = 90.0

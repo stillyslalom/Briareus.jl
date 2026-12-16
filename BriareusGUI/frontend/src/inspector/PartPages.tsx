@@ -386,7 +386,7 @@ export function PartPage() {
         {one && role === 2 && foils.length > 1 && (
           <CheckRow label="Active foil" tip="Use this foil for drive and optimization statistics" checked={foils[activeFoil] === name} onToggle={(on) => on && call("br_active_foil", foils.indexOf(name))} />
         )}
-        {surface && <CheckRow label="Translucent film" tip="Exclude a capsule tent or LEH window from the drive cavity" checked={film} mixed={mixed("partFilm")} onToggle={(on) => call("br_part_film", on)} />}
+        {surface && <CheckRow label="Translucent film" tip="Exclude a capsule tent or LEH window from the drive and the checks" checked={film} mixed={mixed("partFilm")} onToggle={(on) => call("br_part_film", on)} />}
         <CheckRow label="Include in laser and x-ray drive" tip="Include this part in laser deposition and x-ray drive" checked={inDrive} mixed={mixed("partInDrive")} onToggle={(on) => call("br_part_include", "drive", on)} />
         <CheckRow label="Include in clearance and TaLIS checks" tip={aperture && !mixed("partAperture") ? "Checks apply to surfaces only, not apertures" : "Include this part in beam clearance and TaLIS checks"} checked={inChecks} mixed={mixed("partInChecks")} disabled={aperture && !mixed("partAperture")} onToggle={(on) => call("br_part_include", "checks", on)} />
         {includeError !== "" && (

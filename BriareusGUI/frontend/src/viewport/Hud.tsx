@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useProperty, useSession } from "../session/session";
 import { useOverlays, type MenuItem } from "../shell/overlays";
+import { groupSights, type Sight } from "../shell/palette";
 import { cutComponentItems, formatOffset, rangeBounds } from "./cut";
 import { namedPortItems, parsePorts, portListPrompt } from "./ports";
 
@@ -87,19 +88,20 @@ export function Hud({ colorShown, onPicture }: { colorShown: string; onPicture: 
 
   // The views along a direction: the selected beam from its port, each diagnostic that has
   // a line of sight, and the facility's named ports. The presenter lists those diagnostics
-  // as "id<TAB>name". A port name goes to the presenter as the first bound with an empty
-  // second one, and the presenter looks the name up.
+  // as "id<TAB>name<TAB>group", and the lines with a group form a submenu. A port name
+  // goes to the presenter as the first bound with an empty second one, and the presenter
+  // looks the name up.
   const lookItems = async (): Promise<MenuItem[]> => {
     const [sights, ports] = await Promise.all([client.call("br_diagnostic_sights"), client.call("br_port_list", "diagnostic")]);
     const lookFrom = (name: string) => void client.call("br_look_from_port", name, "");
     const portList = parsePorts(ports);
+    const { plain, groups } = groupSights((sights as string[] | null) ?? []);
+    const sightItem = (sight: Sight): MenuItem => ({ text: sight.name, run: () => void client.call("br_look_from_diagnostic", sight.id) });
     return [
       { text: "Selected beam from its port", enabled: ["group", "quad", "beam"].includes(selKind), run: () => void client.call("br_look_along_beam") },
       null,
-      ...((sights as string[] | null) ?? []).map((sight): MenuItem => {
-        const [id, name] = sight.split("\t");
-        return { text: name ?? id, run: () => void client.call("br_look_from_diagnostic", id) };
-      }),
+      ...plain.map(sightItem),
+      ...groups.map(([group, lines]): MenuItem => ({ text: `${group} diagnostics`, items: lines.map(sightItem) })),
       null,
       ...namedPortItems(portList, lookFrom, () => overlays.search(portListPrompt(portList, "Look from a port", lookFrom))),
       null,

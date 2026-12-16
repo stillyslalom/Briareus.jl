@@ -697,7 +697,23 @@ end
     @test sh !== nothing && sh.share < SHIELD_FLUX_SHARE && first(sh.parts) == (:tent, 1.0) && !sh.cavity
     n = only(n for n in notes() if startswith(n.short, "observed surface shielded"))
     @test n.short == "observed surface shielded by tent" &&
-          occursin(r"^The observed surface receives .+% of the wall mean incident x-ray flux because tent \(100\.0% of wall rays\) lies between them\. To exclude capsule tents",
+          occursin(r"^The observed surface receives .+% of the wall mean incident x-ray flux because tent \(100\.0% of wall rays\) lies between them\. For a capsule tent or entrance-hole window, enable Translucent film",
                    n.text)
     @test task_status(sess, :drive)[1] === :attention
+    # With the Translucent film setting, the shell is in neither the drive nor the checks.
+    # The drive on the whole target is built without it, and the capsule again receives
+    # about the wall flux.
+    @test part_in_drive(sess, :tent) && part_in_checks(sess, :tent)
+    set_cavity!(dr, false; films = [:tent])
+    @test drive_stale(sess) && !part_in_drive(sess, :tent) && !part_in_checks(sess, :tent)
+    build_scenario!(sess)
+    @test dr.result[].shielding === nothing && !(:tent in component_names(dr.scenario[].target)) &&
+          :tent in component_names(ts.target[])
+    # Excluding a film from the drive changes nothing, and including it removes the setting.
+    @test set_part_included!(sess, [:tent], :drive, false) && dr.films[] == Set([:tent]) && isempty(ts.excluded[])
+    @test set_part_included!(sess, [:tent], :drive, true) && isempty(dr.films[])
+    @test part_in_drive(sess, :tent) && part_in_checks(sess, :tent) && drive_stale(sess)
+    # The film setting of a part with a role applies only to a cavity selection.
+    set_cavity!(dr, false; films = [:capsule])
+    @test part_in_drive(sess, :capsule) && isempty(Controllers._omitted_parts(sess, ts.target[]))
 end

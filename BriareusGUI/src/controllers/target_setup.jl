@@ -500,13 +500,22 @@ end
 # refers to no component that the target lacks.
 function _view_on(v, names)
     T = typeof(v)
-    refs = (:through, :center, :area)
     fs = fieldnames(T)
-    any(f -> f in refs && getfield(v, f) isa Symbol && !(getfield(v, f) in names), fs) || return v
+    # The reference area `:open` is the open area of the hole and refers to no component.
+    ref(f, x) = f in (:through, :center, :area) && x isa Symbol && !(f === :area && x === :open)
+    any(f -> ref(f, getfield(v, f)) && !(getfield(v, f) in names), fs) || return v
     vals = map(fs) do f
         x = getfield(v, f)
-        f in refs && x isa Symbol ? _piece_named(names, x) :
-        x isa Union{IdDict,WeakKeyDict} ? typeof(x)() : x isa ReentrantLock ? ReentrantLock() : x
+        ref(f, x) ? _piece_named(names, x) : _fresh_cache(x)
     end
     return T(vals...)
 end
+
+# Return an empty cache or a new lock in place of a view's cache or lock, and any other
+# field value unchanged, so that a copy of a view shares no state with the original.
+_fresh_cache(x) = x isa Union{IdDict,WeakKeyDict} ? typeof(x)() : x isa ReentrantLock ? ReentrantLock() : x
+
+# Return a copy of the Dante view `v` whose reference hole is the aperture `hole`, with a
+# separate cache.
+_view_through(v::DanteView, hole::Symbol) =
+    DanteView(map(f -> f === :through ? hole : _fresh_cache(getfield(v, f)), fieldnames(DanteView))...)

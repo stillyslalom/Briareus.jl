@@ -1,0 +1,25 @@
+# A surrogate for NIF Dante 2, whose channel set, solid angles, and fields of view are
+# not public (see nif_dante2.toml). This definition is the latest public Dante 1
+# configuration at the Dante 2 port, with Tr over the upper entrance hole. The channels
+# and the 60 mm collimated field are assumptions. They follow the 2009 Dante 2, whose 16
+# channels were set up like those of Dante 1 (Fournier et al. 2010). Only the line of
+# sight is a facility value. The intensity and the gray Tr along that line of sight do not
+# depend on the channels, and the channel signals do.
+
+schema = 1
+id = "nif_dante2_surrogate"
+extends = "nif_dante1"
+name = "NIF Dante 2 (Dante 1 response)"
+instrument = "NIF Dante 2"
+public = true
+source = "Line of sight: NIF User Guide (2024-09), Table 5-1. Channels and field of view: those of NIF Dante 1, assumed"
+confidence = "L"
+
+[line_of_sight]
+# P64-350, θ 64°, φ 350°: a shallow view of the upper entrance hole (Rubery et al., RSI
+# 2023 §II)
+port = "P64-350"
+source = "NIF User Guide (2024-09), Table 5-1"
+
+[view]
+through = "leh_top"

@@ -256,9 +256,15 @@ end
     set_instrument!(s, "NIF Dante 1")                                  # recorded already, so unchanged
     @test tm.diagnostics[] == ["nif_dante1_2012", "nif_sxi_lower"]
     # an instrument that does not build is not recorded, and the status says why
-    set_instrument!(s, "NIF Dante 2")
-    @test tm.diagnostics[] == ["nif_dante1_2012", "nif_sxi_lower"] && occursin("NIF Dante 2 cannot be recorded", s.status[])
+    set_instrument!(s, "NIF G-LEH-2")
+    @test tm.diagnostics[] == ["nif_dante1_2012", "nif_sxi_lower"] && occursin("NIF G-LEH-2 cannot be recorded", s.status[])
     @test Controllers._definition(s, "nif_dante2") === nothing
+    # The default configuration of Dante 2 lacks its channels, which are not public, so
+    # the instrument is recorded in its surrogate configuration, the first that builds.
+    set_instrument!(s, "NIF Dante 2")
+    @test tm.diagnostics[] == ["nif_dante1_2012", "nif_sxi_lower", "nif_dante2_surrogate"]
+    set_instrument!(s, "NIF Dante 2", false)
+    @test tm.diagnostics[] == ["nif_dante1_2012", "nif_sxi_lower"]
     # a script may record several definitions of one instrument side by side
     set_diagnostic!(s, "nif_dante1")
     @test diagnostic_instruments(s)[1].recorded == ["nif_dante1_2012", "nif_dante1"]

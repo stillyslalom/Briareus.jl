@@ -79,12 +79,35 @@ export function treeEntries(rows: readonly string[], a: TreeActions): PaletteEnt
   return out;
 }
 
-/** The entries for the diagnostics with a line of sight: "id<TAB>name" lines, as `br_diagnostic_sights` returns them. */
-export function sightEntries(sights: readonly string[], look: (id: string) => void): PaletteEntry[] {
+/** An instrument with a line of sight. `group` is empty, or the name of the submenu that lists the instrument. */
+export type Sight = { id: string; name: string; group: string };
+
+/** The instruments of "id<TAB>name<TAB>group" lines, as `br_diagnostic_sights` returns them. */
+export function parseSights(sights: readonly string[]): Sight[] {
   return sights.map((sight) => {
-    const [id, name] = sight.split("\t");
-    return { text: `Look from ${name ?? id}`, where: "Diagnostic view", run: () => look(id) };
+    const [id, name, group = ""] = sight.split("\t");
+    return { id, name: name ?? id, group };
   });
+}
+
+/** The instruments without a group, and those of each group in the order of its first line. */
+export function groupSights(sights: readonly string[]): { plain: Sight[]; groups: [string, Sight[]][] } {
+  const plain: Sight[] = [];
+  const groups = new Map<string, Sight[]>();
+  for (const sight of parseSights(sights)) {
+    if (sight.group === "") plain.push(sight);
+    else groups.set(sight.group, [...(groups.get(sight.group) ?? []), sight]);
+  }
+  return { plain, groups: [...groups] };
+}
+
+/** The entries for the instruments with a line of sight. */
+export function sightEntries(sights: readonly string[], look: (id: string) => void): PaletteEntry[] {
+  return parseSights(sights).map((sight) => ({
+    text: `Look from ${sight.name}`,
+    where: sight.group === "" ? "Diagnostic view" : `Diagnostic view, ${sight.group.toLowerCase()}`,
+    run: () => look(sight.id),
+  }));
 }
 
 const isWordStart = (text: string, i: number) => i === 0 || /[\s▸,.:(/_-]/.test(text[i - 1]);

@@ -311,6 +311,8 @@ export const pages: HelpPage[] = [
 
             Clear the drive box for hardware that matters only for clearance, such as a shield or a stalk far from the cavity. Clear the checks box for a part that the checks should ignore.
 
+            Both boxes are cleared for a part with the **Translucent film** setting, such as a capsule tent, because the beams and the x-rays pass through it. A VisRad import applies that setting to a thin closed shell around the capsule. Checking either box removes the setting.
+
             A part with both boxes cleared is drawn as a gray ghost. **Include in calculations** in the model tree's context menu sets both boxes together.
 
             Hohlraum parts and parts with an assigned role cannot be included in checks while excluded from the drive. Set **Role** to **None** first, or clear the checks box before clearing the drive box. A part excluded from the drive is re-included automatically if a role is assigned.`) },
@@ -540,7 +542,7 @@ export const pages: HelpPage[] = [
 
             Thin films drawn as solids, such as a capsule tent or an LEH window, would enclose the point. Select **Translucent film** on those parts.
 
-            The clearance and TaLIS checks exclude parts with the **Translucent film** setting, because the beams pass through them. The diagnostic windows of a hohlraum part remain in the checks as hardware.`) },
+            The drive, with or without a cavity, and the clearance and TaLIS checks exclude parts with the **Translucent film** setting, because the beams and the x-rays pass through them. The diagnostic windows of a hohlraum part remain in the checks as hardware.`) },
         { key: "drive.unconverted", title: "Unconverted light",
           tip: "1ω and 2ω light in the drive",
           text: md(`
@@ -651,6 +653,10 @@ export const pages: HelpPage[] = [
           tip: "Each recorded diagnostic's Tr and intensity",
           text: md(`
             The chart shows each recorded power diagnostic's radiation temperature (eV) and the intensity toward that diagnostic (TW/sr, dashed) against time.
+
+            The intensity sums every radiating surface in the view. Tr divides it by the area of a reference hole.
+
+            On a target without the hole of the definition, such as a CAD cavity, Tr uses the aperture through which the view observes the most surface. A line under **Waveforms** shows that aperture.
 
             Click or drag on the chart to move the time cursor.`) },
         { key: "diagnostics.images", title: "X-ray imagers",
@@ -861,7 +867,13 @@ export const pages: HelpPage[] = [
             - The second TANDM port: 90-124, the User Guide's text name, or P90-123, its name in the port table. Briareus treats them as one port, an identification inferred from the angles.
             - NIF quads: Q31B. Other beam ports: the beam's name.
 
-            **Look from ▾** lists the NIF manipulator ports (DIM and TANDM), and **Other port…** searches all 110 diagnostic ports by name or angle. **Port by name or θ, φ…** accepts a name or two angles. In **Cut settings…**, **Port name** sets the line of sight.`) },
+            **Look from ▾** lists the NIF manipulator ports (DIM and TANDM), and **Other port…** searches all 110 diagnostic ports by name or angle. **Port by name or θ, φ…** accepts a name or two angles. In **Cut settings…**, **Port name** sets the line of sight.
+
+            **Look from ▾** also lists each facility instrument that has a line of sight.
+
+            - Instruments with a field of view, such as Dante and SXI: the view shows the field outline and the image over that field.
+            - Fixed instruments known by location only, such as SPIDER, FFLEX, and EHXI: the view shows the whole target, and the status line lists the parts that the line of sight crosses.
+            - **Nuclear diagnostics**: the neutron imaging and time-of-flight lines, MRS, GRH, and GCD, shown the same way.`) },
         { key: "view.display", title: "Display modes",
           tip: "Opaque, semi-transparent, wireframe, or hidden",
           text: md(`

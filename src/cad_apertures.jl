@@ -177,7 +177,7 @@ function _fit_apertures(t::Target, point, extra::Vector{Component}; size::Union{
     # free candidates.
     shapes = Tuple{Mesh,Union{Nothing,CurvedSurface}}[]
     for (i, l) in enumerate(loops)
-        contact[i] && continue
+        (contact[i] || _bounds_face(l, edges)) && continue
         h = size === nothing ? l.size : Float64(size)
         m, surf = l.circle === nothing ? (_polygon_cap(l, h), nothing) :
                   (_disk_cap(l, h), DiskSurface(l.circle.center, l.circle.normal))
@@ -712,6 +712,24 @@ function _rim_loop(edges::Vector{_RimEdge}, p::Vector{Vec3}, es::Vector{Int})
     D = 2 * maximum(norm(q - c) for q in p)
     sizes = sort!([edges[i].size for i in es])
     return _RimLoop(p, es, c, nrm, D, sag, sizes[(length(sizes) + 1) ÷ 2], n >= 6 ? _fit_circle(p, c, nrm) : nothing)
+end
+
+# Returns whether loop `l` is the outer edge of a flat face, such as the end face of a
+# wall. More than half of the loop length then belongs to triangles that lie in the loop
+# plane, within 30°, on the side of the loop center. A cap across such a loop would
+# coincide with the face, so the loop receives no cap. The area test in `_fit_apertures`
+# misses this case when the face is narrow, because the face then covers a small part of
+# the cap.
+function _bounds_face(l::_RimLoop, edges::Vector{_RimEdge})
+    inside = total = 0.0
+    for k in l.edges
+        e = edges[k]
+        L = norm(e.b - e.a)
+        total += L
+        abs(dot(e.normal, l.normal)) > cosd(30) || continue
+        dot(e.away, (e.a + e.b) / 2 - l.center) > 0 && (inside += L)
+    end
+    return inside > total / 2
 end
 
 # Returns the circle `(; center, normal, radius)` through the points `p`, fitted in the

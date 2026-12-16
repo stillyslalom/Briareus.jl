@@ -1,0 +1,16 @@
+# The south-pole neutron time-of-flight line of NIF (SPEC-SP) at port P161-56. Appendix E
+# of the NIF User Guide (2024-09) prints the location 161-156, which is not a port. Table
+# 6-1 gives 161-056, and Table 5-1 lists P161-56.
+
+schema = 1
+id = "nif_ntof_spec_sp"
+name = "NIF nToF SPEC-SP"
+kind = "line_of_sight"
+facility = "NIF"
+public = true
+radiation = "neutron"
+source = "NIF User Guide (2024-09), Table 6-1 and Appendix E"
+confidence = "H"
+
+[line_of_sight]
+port = "P161-56"

@@ -1156,7 +1156,12 @@ Cr / Co 1.4 + CH 0.2; 12 Cr / Si 20; 13 Ni / Al 20; 14 Al / Saran 44; 15 Ni / Ti
 
 **Dante 2:** no channel table is public (16 channels like Dante 1 in 2009, Fournier
 2010; "like Dante 1 but missing several 3–5 keV channels" in 2012–14, May 2015;
-normalized responses only in Opachich 2021 Fig. 5). Users supply it.
+normalized responses only in Opachich 2021 Fig. 5). Users supply it. The built-in
+definition `nif_dante2_surrogate` (2026-12-15) is an assumption, not a measurement: the
+latest public Dante 1 configuration and its 60 mm field at port P64-350, with Tr over
+the upper entrance hole. Only the port is a facility value (confidence L for the rest).
+The GUI records it for the gray Tr and the intensity along that line of sight, which do
+not depend on the channels.
 
 **Z** (Jones 2014): five XRD filters (µm): Kimfol 4; V 1; Zn 0.75 + parylene N 0.5; Be 8
 + parylene N 1; Be 10 + V 0.8.
@@ -1443,6 +1448,57 @@ table, requires every labeled port to be a table port, and checks the alias in e
 form; the GUI's
 `test_user_frames.jl` ("named ports") covers the name lookup and its error, the lists,
 the view, and port frames on diagnostic ports.
+
+## Fixed diagnostics defined by a line of sight (2026-12-15)
+
+The definitions of kind `line_of_sight` (`data/diagnostics/`) add the fixed NIF
+instruments whose location is their only public value to the GUI's Look from menu. The
+source is
+the NIF User Guide PDF (2024-09, "Revised: September 18, 2024", a public LLNL document),
+Table 6-1 (p. 61–63 of the PDF) and Appendix E (p. 106–123), read from page images
+because the text layer scrambles the table columns. No field of view is stated for any
+of them, so each line has no width.
+
+| Definition | Location adopted | Source statement | Conf. |
+|---|---|---|---|
+| `nif_spider` | θ 7°, φ 90° (not a Table 5-1 port) | Table 6-1 "TC007-090"; App. E "7,90", through the upper LEH at 7° off vertical, about 10 keV | H |
+| `nif_fflex` | P90-110 | Table 6-1 "TC090-110"; App. E "90-110", ten bands from 18 to 400 keV | H |
+| `nif_ehxi` | P90-110 | App. E "TC90-110" and "90-110", behind FFLEX through its central channel, magnification 0.69, 250–600 µm | H |
+| `nif_nis1` | P90-315 | Table 6-1 "TC090-315"; App. E prints "93-315" | M |
+| `nif_nis2` | θ 5°, φ 225° (not a Table 5-1 port) | App. E "5-225", NIS north pole | H |
+| `nif_nis3` | P90-213 | App. E "90-213"; Table 6-1 prints "TC090-124" | M |
+| `nif_ntof_spec_e` | P90-174 | App. E lists 90-174 beside SPEC-A | M |
+| `nif_ntof_spec_a` | P116-316 | App. E lists 116-316 beside SPEC-E | M |
+| `nif_ntof_spec_sp` | P161-56 | Table 6-1 "TC161-056"; App. E prints "161-156", which is not a port | H |
+| `nif_ntof_spec_np` | P18-303 | App. E "18-303" | H |
+| `nif_ntof_spec_pl` | P63-70 | App. E "63-70"; not in Table 6-1 | M |
+| `nif_mrs` | θ 77°, φ 324° (not a Table 5-1 port) | App. E "77,324 with use of DIM appendage", foil 26 cm from the target | H |
+| `nif_grh` | P64-20 | Table 6-1 "TC064-020"; App. E "64, 20" | H |
+| `nif_gcd` | P64-275 | App. E "TC064-275", inserted to 4 m | H |
+
+Open points, each **M**:
+
+- **SPEC-A and SPEC-E.** Appendix E prints SPEC-A beside 90-174 and SPEC-E beside
+  116-316. Two public presentations give the opposite assignment, which the definitions
+  adopt: Knauer (APS DPP 2013, LLE) lists Spec E at 90-174, Spec SP at 161-56, and Spec A
+  at 116-316, and Rinderknecht (APS DPP 2018, LLE) lists SPEC-E at 90-175, SPEC-A at
+  115-319, SPEC-SP at 161-57, and SPEC-NP at 18-304. The angle tables of Hatarik et al.
+  (RSI 2018, OSTI 1545515) were not read.
+- **NIS 3.** Table 6-1 lists 90-124, the TANDM port, and Appendix E lists 90-213. A 2016
+  LLE presentation by Merrill describes the third line as equatorial and orthogonal to
+  90-315 and the polar line, which fits 90-213 (102° from 315°) and not 90-124.
+- **Table 6-1's nToF list** is 161-056, 116-316, 090-174, 064-136, and 064-309. The last
+  two have no name in the guide and no definition here, and Appendix E's 18-303 and
+  63-70 are not in that list.
+
+Not defined: the neutron activation detectors (20 flange locations that the guide does
+not tabulate), RAGS at (180, 0), and the DIM-borne instruments, whose DIM a shot's setup
+fixes.
+
+Checks: `test/diagnostics.jl` ("lines of sight without a field of view") compares each
+definition's axis with the port table or the printed angles, and the GUI's
+`test_talis.jl` covers the Look from list, its nuclear group, and the view along a line
+without width.
 
 ## Public diagnostic definitions and the time-dependent Tr area (2026-10-29) *derived*
 

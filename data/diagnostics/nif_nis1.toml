@@ -1,0 +1,16 @@
+# The equatorial neutron imaging system of NIF, on the line of sight of DIM 90-315. Table
+# 6-1 of the NIF User Guide (2024-09) gives the location 90-315, and Appendix E prints
+# 93-315. This definition uses the port of Table 6-1, which is a port of Table 5-1.
+
+schema = 1
+id = "nif_nis1"
+name = "NIF NIS 1 (90-315)"
+kind = "line_of_sight"
+facility = "NIF"
+public = true
+radiation = "neutron"
+source = "NIF User Guide (2024-09), Table 6-1"
+confidence = "M"
+
+[line_of_sight]
+port = "P90-315"

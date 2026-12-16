@@ -217,6 +217,22 @@ layer_array(data, d, T) = collect(reinterpret(T, data[d["offset"]+1:d["offset"]+
           look["options"]["center"] == [0.0, 0.0, 1.0] && look["options"]["direction"] == collect(-line.axis)
     G.view_command!(view, :look_from_sight, line; radius = 3.5)
     @test view.outbox[end]["options"]["radius"] == 3.5
+    # The view from an instrument fits its field of view. A line of sight without width
+    # has no field, so the view fits the whole target and the status shows no area.
+    whole = 1.2 * sess.target.target[].scale
+    G.with_presenter(() -> G.br_look_from_diagnostic("nif_sxi_upper"), sh)
+    look = view.outbox[end]
+    @test look["command"] == "look_from_sight" &&
+          look["options"]["radius"] == min(2 * Briareus.sight_line("nif_sxi_upper").radius, whole) &&
+          occursin("Visible observed and foil area", sess.status[])
+    G.with_presenter(() -> G.br_look_from_diagnostic("nif_ntof_spec_e"), sh)
+    look = view.outbox[end]
+    @test look["options"]["radius"] == whole &&
+          look["options"]["direction"] ≈ collect(-Briareus.port_vector(Briareus.port_angles(:nif, "P90-174")...)) &&
+          endswith(sess.status[], "field of view not specified). Observing capsule, hohlraum. Line of sight crosses no other part.")
+    @test [split(s, "\t"; keepempty = true)[3] for s in G.with_presenter(G.br_diagnostic_sights, sh)] ==
+          [r.group for r in diagnostic_sights(sess)]
+    G.view_command!(view, :clear_sight)
     resize!(view.outbox, 2)
 
     # The file in the repository is the generated source, and it declares every command,

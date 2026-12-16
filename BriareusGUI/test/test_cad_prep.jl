@@ -147,7 +147,11 @@ end
     kw = clearance_kwargs(rv)
     @test kw.transparent == (tent,) && isempty(kw.leh)
     @test issetequal(C._with_entrance_edges(ts.target[], kw, rv.walls[]).leh, [cap_a, cap_b])
+    # The tent is in neither the drive nor the checks, and the model tree marks it.
+    @test !part_in_drive(sess, tent) && !part_in_checks(sess, tent) && part_in_drive(sess, upper)
+    details = [r.detail for r in C._tree_rows(sess, C._AllExpanded())]
+    @test count(==("translucent film"), details) == 1 && !("drive only" in details)
     # A part that stops being a film is checked as hardware again.
-    set_cavity!(dr, dr.cavity[]; films = Set{Symbol}())
+    @test set_part_included!(sess, [tent], :drive, true) && isempty(dr.films[]) && part_in_drive(sess, tent)
     @test isempty(rv.transparent[]) && tent in rv.hardware[] && tent in tl.hardware[]
 end
