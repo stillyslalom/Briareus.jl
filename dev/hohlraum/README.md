@@ -9,6 +9,9 @@ The [late Dante study](late_dante.md) extends the volume calculation to moving
 hohlraums with capsules and compares prompt and delayed emission on three shots.
 The [pulse comparison](fall.md) separates the deficit during the laser power
 drop from the subsequent cooling and compares Dante with total x-ray escape.
+The [blow-off study](blowoff.md) replaces the wall closure with the one-dimensional
+wall in the full model, stops the blow-off at a boundary, and inverts Dante for the
+missing x-ray source.
 
 Run each script from the repository root. Each prints its comparison and runs the
 associated checks. The wall study also recomputes the one-dimensional reference.

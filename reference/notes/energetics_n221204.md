@@ -2420,3 +2420,182 @@ Sources read for `examples/hydro_scaling.jl`, `ablator(:CH)` / `ablator(:HDC)` i
   - Companion Build-A-Hohlraum studies tracing both the hohlraum drive deficit and the
     30–50% M-band overprediction (ROADMAP items 12 and 13) to gold NLTE collisional-excitation
     and dielectronic-recombination rates.
+
+## Wall blow-off, stagnation, and the Dante energy audit (2026-12-16) *derived*
+
+This section covers the wall contribution to the synthetic Dante error of ROADMAP item 12.
+The scripts are `dev/hohlraum/blowoff.jl`, `wall_replay.jl`, and `source_audit.jl`, and
+`dev/hohlraum/blowoff.md` contains the complete tables. Measured Dante 1 and the HYDRA
+internal temperature are checks. Nothing was fitted to them, and no default or calibrated
+constant changed. The runs use the coarse mesh (0.8 and 0.4 mm), the full model at commit
+5e420f19, 0.25 ns steps, and `mband = nothing`, as in `dev/hohlraum/late_dante.jl`.
+Confidence: **H** primary text, **M** abstract or a reading by a literature search that
+was not checked against the source here, **L** this construction.
+
+### Inputs read
+
+| Quantity | Value | Source | Conf. |
+|---|---|---|---|
+| Cooling after the pulse in a 0-D model | wall store E ≈ σT⁴ A_w (1 − ᾱ) t_p; T⁴ ∝ exp(−Δt/t_cool) with t_cool = t_p/{1 + A_loss/[A_w (1 − ᾱ)]}; 1.4 ns on N210117 (2.9 heV, t_p 2 ns, ᾱ 0.89) | Baker et al., PoP 30, 092708 (2023) Sec. IV.B, after Moody et al., PoP 24, 042709 (2017) (closed) | M |
+| Ramped drive | gold E = 0.58 T^3.3 t^0.59 hJ/mm² at constant T and 0.39 T^3.3 t^1.18 for T ∝ t^0.18, a ratio 0.672 at equal T and t | Schein et al., PRL 98, 175003 (2007) Eqs. 7 and 11 | M |
+| Falling surface temperature | for T_s ∝ t^τ, κ ∝ T^−α, and u ∝ T^β in a supersonic wave at constant density, the net surface flux is zero at τ = −1/(4 + α + β) and negative down to τ = −1/(4 + α) | Krief & McClarren, arXiv:2405.04981 Eqs. 20 and 25 | M |
+| Simulated fall | simulations with the earlier settings fall faster than Dante after laser-off; the revised model (κ_LTE × 0.94 with the specific energy × 1/0.94, among other changes) reproduces the fall on N220501 | Farmer et al., PoP (2026), LLNL-JRNL-2020264 (OSTI 17428775) | M |
+| Dante after laser-off | the measured flux remains above all simulations | Jones et al., PoP 24, 056312 (2017) Sec. IV | M |
+| Plume collision | colliding wall plumes convert kinetic energy to radiation "with a practically full conversion" in a 180 J hohlraum (RALEF-2D) | Basko et al., arXiv:1304.7027 | M |
+| Conversion fit | η = 0.70 t^0.12 is fitted to the Dante history of a 1 ns constant-power Nova hohlraum; the stated cause is conversion of blow-off kinetic energy, then radiation from accumulated blow-off | Lindl et al., PoP 11, 339 (2004) Eq. 4-36 and Sec. IV | M |
+| Thermal-band LEH | closes during the low-power part, reopens at peak power, and is 15–20% larger than the model at peak | Schneider et al., PoP 22, 122705 (2015) abstract | M |
+| Dante correction | T_hohl = DANTE_CORR^0.25 T_Dante with DANTE_CORR near 1.15, or +10 eV at 300 eV | Schneider & Meezan, RSI 83, 10E525 (2012), LLNL-CONF-555011 | M |
+| Measured gold albedo | 0.56–0.63 at 70–100 eV and 1.5 ns (Lindl's formula gives 0.65–0.73); 0.74–0.76 at 2–2.5 ns with a 160 eV peak (0.82–0.84) | Jones et al., PRL 93, 065002 (2004); Zhang et al., MRE 9, 037601 (2024) | M |
+
+The effective time of the closure is exact for a power-law ramp: t_eff = t/(1 + 0.18 a/b)
+gives an energy ratio 0.663 for a = 3.3 and b = 0.59, against 0.672 from Schein's
+solution. The closure error below is therefore specific to histories that are not
+self-similar. The literature search also reported figure readings of simulated
+temperature histories for N221204 (Djordjević et al., arXiv:2601.02588 Fig. 2). They are
+not used, because the text read does not state whether the curve is an internal or a
+Dante-equivalent temperature.
+
+### 1. Energy audit of the Dante error *L*
+
+`source_audit.jl` adds a uniform x-ray source on the cylindrical wall at every step from
+4 ns and selects its power so that synthetic Dante 1 equals the measured temperature
+within 0.05 eV. The wall histories follow the matched temperatures. The first block
+matches Dante over the initial aperture area and the second over the open area. The
+source and capsule columns apply at the end of the flat top.
+
+| Shot | End of flat top (ns) | Initial area: extra source (TW) | X-ray source / delivered power | Extra energy by 9.35 ns (kJ) | Capsule Tr (eV) | Open area: lowest cumulative energy (kJ) | Cumulative at 9.35 ns (kJ) | Capsule Tr (eV) |
+|---|---|---|---|---|---|---|---|---|
+| N221204 | 8.0 | +103.0 | 1.03 | +406.6 | 329.0 | −114.3 | −11.0 | 303.3 |
+| N191118 | 7.0 | +90.8 | 0.99 | +364.7 | 305.1 | −160.6 | +13.7 | 280.6 |
+| N210601 | 7.5 | +103.4 | 1.06 | +430.6 | 314.1 | −89.3 | +65.8 | 289.4 |
+
+- **The initial-area deficit is not an energy deficit.** Matching it requires an x-ray
+  source of 99–106% of the delivered laser power at the end of the flat top (the model
+  converts 79–80%), 365–431 kJ of extra energy, and a capsule temperature of 329 eV on
+  N221204 against about 300 eV in HYDRA ("Wall material, conversion and capsule
+  energetics"). The 20 eV deficit at 8 ns on the Dante convention is an aperture
+  brightness error.
+- **The open-area error is a store.** The required source is 25 / 34 / 27% below the
+  converted power at 5.0 ns (N221204 / N191118 / N210601), 1–13% below it from 5.75 ns
+  until the laser falls, and 70–160 TW above it in the following 1–1.5 ns. The withdrawn
+  energy is 114 / 161 / 89 kJ, and the returned energy by 9.35 ns is 103 / 174 / 155 kJ.
+- **Time scale.** The stored energy divided by the converted power at the end of the flat
+  top is 0.33 / 0.46 / 0.29 ns. After the N191118 laser is off, the required source
+  decreases from 161 TW at 8.25 ns to 23 TW at 9.35 ns (e-folding time near 0.55 ns).
+- **Limits.** The inversion uses Dante as its target, so these numbers are diagnostic and
+  are not model constants. A brightness between the two readings moves energy from the
+  withdrawal to the return. The required power depends on the assumed source profile,
+  because Dante 1 views part of the wall directly.
+
+### 2. The closure against the ablating wall after a foot *L*
+
+`blowoff.jl` drives the ablating wall of `examples/late_time_wall.jl` with an incident
+temperature that rises linearly from a foot value to 300 eV between 4 and 5 ns. The
+closure uses the constant-temperature law of the same wall (K = 0.003899, a = 3.476,
+b = 0.675). Closure loss divided by reference loss:
+
+| Foot | 5.5 ns | 6.0 | 7.0 | 8.0 | 9.0 |
+|---|---|---|---|---|---|
+| none | 1.063 | 1.037 | 1.040 | 1.053 | 1.066 |
+| 100 eV | 1.245 | 1.197 | 1.148 | 1.128 | 1.121 |
+| 170 eV | 1.270 | 1.292 | 1.257 | 1.223 | 1.203 |
+
+- The effective time credits a 4 ns, 100 eV foot with 0.014 ns at 300 eV. In the
+  reference the main blow-off expands against the gold that the foot ablated. At 8 ns the
+  absorbed energy is 0.3548 MJ/cm² after the 100 eV foot and 0.3670 without a foot, and
+  the kinetic energy is 0.0955 against 0.1140 MJ/cm².
+- The reference loss after the 100 eV foot divided by the loss without a foot is 0.818 at
+  5.5 ns and 0.925 at 8 ns. Doubling the zone count changes the ratio by 0.002. Removing
+  the flux limiter lowers it by 0.007–0.015. A cold pressure with a 1.8 Mbar bulk modulus
+  (a scratch calculation) changes it by less than 0.006 while the peak density falls from
+  825 to 54 g/cc.
+
+### 3. A stopped blow-off *L*
+
+The same script stops the surface node at a rigid boundary a distance d from the initial
+surface. The boundary does no work. Loss with the 100 eV foot divided by the free loss,
+and the kinetic energy at 9 ns:
+
+| d (mm) | 6.0 ns | 7.0 | 7.5 | 8.0 | 8.5 | 9.0 | Kinetic energy (MJ/cm²) |
+|---|---|---|---|---|---|---|---|
+| free | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0.1194 |
+| 2.00 | 0.997 | 0.995 | 0.991 | 0.982 | 0.976 | 0.970 | 0.1169 |
+| 0.86 | 0.973 | 0.947 | 0.931 | 0.838 | 0.319 | 0.388 | 0.0802 |
+| 0.60 | 0.955 | 0.916 | 0.650 | 0.430 | 0.395 | 0.407 | 0.0518 |
+| 0.45 | 0.938 | 0.680 | 0.341 | 0.418 | 0.426 | 0.433 | 0.0354 |
+
+- The loss drops to 0.32–0.43 of the free loss within 0.5 ns once the bulk of the
+  blow-off reaches the boundary. The free wall and the rigid boundary are opposite
+  limits, since a real tamper is compressed and absorbs work.
+- The surface of optical depth 1 in the free wall lies 0.151 mm from the initial surface
+  at 6 ns and 0.683 mm at 9 ns (0.17–0.19 mm/ns at 300 eV) and never stops. The wall
+  radius of Young 2020, which `WallMotion` reproduces, stops 0.45 mm in and remains there
+  through the peak. With d = 0.45 mm the same surface stops 0.44 mm in at 7.5 ns.
+- The ridge of Izumi 2023 at 0.73 R is 0.86 mm from the wall of this hohlraum
+  (`BubbleAbsorption`'s `ridge`).
+
+### 4. The full model with the ablating wall *L*
+
+`wall_replay.jl` re-solves each step at fixed laser deposition with 20 ablating walls on
+0.8 mm bands of the 672 wall elements. Each wall receives the area-mean incident flux of
+its band and applies the factor of `du_wall_loss()` after the heat front crosses the
+liner. The replay with the unmodified closure reproduces the baseline within 0.02 eV.
+"Matched" is the closure with the constant-temperature law of the reference. Dante 1 over
+the initial area, eV:
+
+| Shot, t (ns) | Measured | Closure | Matched | Free | Stop 0.86 mm | Stop 0.60 mm | Stop 0.45 mm |
+|---|---|---|---|---|---|---|---|
+| N221204 5.0 | 237.9 | 242.5 | 246.7 | 244.5 | 245.8 | 247.4 | 248.7 |
+| N221204 6.0 | 275.5 | 263.9 | 266.1 | 271.1 | 273.1 | 274.3 | 275.2 |
+| N221204 7.0 | 291.3 | 276.4 | 277.5 | 281.7 | 284.7 | 286.2 | 288.7 |
+| N221204 8.0 | 310.1 | 289.7 | 289.9 | 294.8 | 299.1 | 303.7 | 308.9 |
+| N221204 8.25 | 311.9 | 287.6 | 287.5 | 294.0 | 299.2 | 305.0 | 309.5 |
+| N221204 9.0 | 301.5 | 263.8 | 261.1 | 269.8 | 279.3 | 286.4 | 287.5 |
+| N221204 9.35 | 293.8 | 247.1 | 242.3 | 252.0 | 265.2 | 269.5 | 269.8 |
+| N221204 capsule Tr, 8.0 | — | 306.3 | 306.5 | 312.0 | 316.9 | 322.1 | 327.9 |
+| N221204 open area, 8.0 | — | 312.9 | 313.1 | 318.4 | 323.1 | 328.1 | 333.7 |
+| N191118 7.0 | 293.0 | 277.8 | 278.6 | 283.8 | 286.2 | 287.5 | 289.6 |
+| N191118 8.0 | 281.4 | 243.5 | 241.3 | 247.9 | 251.8 | 256.3 | 261.3 |
+| N191118 9.0 | 238.2 | 192.5 | 186.3 | 185.8 | 198.5 | 207.1 | 206.2 |
+| N191118 9.35 | 226.0 | 185.6 | 179.6 | 175.8 | 196.9 | 199.6 | 198.7 |
+| N210601 7.5 | 297.1 | 276.2 | 276.9 | 281.9 | 285.4 | 288.2 | 291.5 |
+| N210601 8.0 | 301.1 | 269.8 | 269.5 | 277.1 | 281.6 | 285.5 | 290.3 |
+| N210601 9.0 | 277.7 | 223.6 | 217.8 | 227.0 | 236.2 | 243.8 | 244.4 |
+| N210601 9.35 | 261.4 | 210.5 | 204.3 | 210.3 | 224.8 | 230.9 | 230.4 |
+
+- **The closure error is a level error.** The free wall raises Dante by 5–7 eV from
+  5.5 ns to the fall on all three shots. On N221204 the fall from 8.0 to 9.0 ns remains
+  25.0 eV against 25.9 eV with the closure and 8.6 eV measured. After the laser is off,
+  the closure releases more than the free wall (N191118 at 9.35 ns: 185.6 against
+  175.8 eV).
+- **Stagnation acts late.** A stop at 0.86 mm adds 4.3 eV at 8.0 ns, 9.5 eV at 9.0 ns,
+  and 13.2 eV at 9.35 ns on N221204. The Dante peak moves from 8.0 to 8.25 ns, the time
+  of the measured peak, and the fall from 8.0 to 9.0 ns decreases to 19.8 eV. The blow-off
+  contains 246 kJ of kinetic energy at 9.35 ns when free and 180 kJ when stopped.
+- **Shorter pulses gain little.** The laser falls from 7.0 ns on N191118 and from 7.5 ns
+  on N210601. From 7.0 to 9.0 ns on N191118, Dante falls 54.8 eV, the closure 85.3 eV, the
+  free wall 98.0 eV, and the wall stopped at 0.86 mm 87.7 eV. From 7.5 to 9.0 ns on
+  N210601, the same changes are 19.4, 52.6, 54.9, and 49.2 eV.
+- **Short stop distances overdrive the capsule.** A stop at 0.45 mm reproduces the
+  initial-area Dante on N221204 within 4 eV from 6.0 to 8.25 ns, with a capsule
+  temperature of 327.9 eV at 8 ns. §1 and HYDRA's internal temperature near 300 eV
+  exclude that level without additional sinks.
+
+### 5. Consequences for ROADMAP item 12
+
+- The rise on the Dante convention is an aperture brightness question (§1). No wall
+  variant lowers the drive on the rise, so the withdrawal on the open-area reading has
+  another origin. It has the form of a conversion efficiency near 0.6 at the main rise
+  that recovers most of its value within about 1 ns, or of an x-ray source that lags the
+  laser by 0.3–0.5 ns. `nif_conversion()` uses absolute time, and Lindl's fit is for a
+  1 ns pulse. Neither description is adopted, because both are inferences from Dante.
+- The return after the fall is partly computed. The wall blow-off is a kinetic store of
+  about 250 kJ on N221204, and stagnation at the ridge distance returns 66 kJ of it by
+  9.35 ns. On the open-area reading the N221204 deficit at 9.35 ns decreases from 26.9 to
+  7.3 eV, with a 13.0 eV excess at 8 ns.
+- The closure error after a foot (5–7 eV) has the opposite sign and a similar size to the
+  omitted sinks of "Absolute energetics without new data: the early peak and the missing
+  sinks" §3, so correcting one without
+  the other moves the capsule temperature away from HYDRA.
+- An ablating wall on bands is a candidate wall model for `drive_history`. It needs an
+  independent stop distance and a treatment of the work on the tamper before adoption.

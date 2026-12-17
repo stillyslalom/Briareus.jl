@@ -269,13 +269,34 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       thermal-band LEH radius, or HYDRA's loss history through the peak. A second
       public history to check the rise on: N230729's laser power and Dante temperature
       (Haines et al. 2026, Fig. 1(a)); its pointing is not public, so the check would
-      use a mock-up pointing.
+      use a mock-up pointing. An energy audit (`dev/hohlraum/blowoff.md`; "Wall blow-off,
+      stagnation, and the Dante energy audit") shows that the initial-area deficit is not
+      an energy deficit: matching it requires an x-ray source of 99–106% of the delivered
+      laser power at the end of the flat top on three shots. On the open area the error is
+      a store, with 89–161 kJ withdrawn on the rise and 103–174 kJ returned by 9.35 ns.
+      No wall variant lowers the drive on the rise. *Data:* a conversion-efficiency
+      history for a shaped pulse, since `nif_conversion()` uses absolute time and Lindl's
+      fit is for a 1 ns pulse.
     - The drive after the laser falls: 30 / 38 / 47 eV low at 8.5 / 9.0 / 9.35 ns (37–54
       eV at bang on three shots); the missing ~250–450 kJ is in the plasma, with an
       unpublished return rate (also limits quantitative modeling of long-coast designs such
-      as Weber et al. 2026's 6.9 ns CH coast). *Data:* HYDRA's energy inventory through the coast, a
+      as Weber et al. 2026's 6.9 ns CH coast). Part of the return is now computed. The wall
+      blow-off contains about 250 kJ of kinetic energy at 9.35 ns on N221204, and stopping
+      it 0.86 mm from the wall (the ridge distance of Izumi 2023) returns 66 kJ. The Dante
+      peak then moves from 8.0 to 8.25 ns, and the fall from 8.0 to 9.0 ns decreases from
+      25.9 to 19.8 eV against 8.6 eV measured. The same stop changes the fall on N191118 and
+      N210601 by less than 4 eV, because their pulses end before the blow-off arrives.
+      *Data:* HYDRA's energy inventory through the coast, a
       post-shot synthetic Dante, Dante spectra between laser-off and bang, gated LEH
       images after laser-off.
+    - An ablating wall for `drive_history`: after a foot, the effective-time closure loses
+      12–29% more than the one-dimensional reference at equal constant-temperature
+      scaling, which lowers the drive by 5–7 eV, and it cannot represent a stopped
+      blow-off. `dev/hohlraum/wall_replay.jl` couples 20 one-dimensional walls on bands to
+      the radiosity solve at fixed deposition. The free wall raises the capsule Tr at 8 ns
+      from 306 to 312 eV against about 300 eV in HYDRA, so this change belongs with the
+      omitted sinks below. *Needs:* an independent stop distance, the work done on the
+      tamper, and a published internal Tr history to check the level.
     - Hydrodynamic scaling (`examples/hydro_scaling.jl`, "Hydrodynamic scaling, CH ablator
       albedo, and NLTE drive deficit"): at fixed static geometry and `du_wall_loss()`,
       constant peak $T_r$ across $S = 1 \to 1.8$ scales as $P_L \propto S^{1.85}$ (constant
