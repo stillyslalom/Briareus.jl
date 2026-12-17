@@ -119,6 +119,7 @@ Wall loss, energetics and the N221204 benchmark.
 - [Drive histories: sliver steps and the albedo of a phase (2026-11-18) *measured*](notes/energetics_n221204.md#drive-histories-sliver-steps-and-the-albedo-of-a-phase-2026-11-18-measured)
 - [Hydrodynamic scaling, CH ablator albedo, and NLTE drive deficit (2026-12-05) *published & derived*](notes/energetics_n221204.md#hydrodynamic-scaling-ch-ablator-albedo-and-nlte-drive-deficit-2026-12-05-published--derived)
 - [Wall blow-off, stagnation, and the Dante energy audit (2026-12-16) *derived*](notes/energetics_n221204.md#wall-blow-off-stagnation-and-the-dante-energy-audit-2026-12-16-derived)
+- [Ablating walls in `drive_history` and the helium tamper (2026-12-16) *derived*](notes/energetics_n221204.md#ablating-walls-in-drive_history-and-the-helium-tamper-2026-12-16-derived)
 
 ### [notes/diagnostics_spectral.md](notes/diagnostics_spectral.md)
 

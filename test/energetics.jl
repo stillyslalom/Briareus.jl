@@ -391,6 +391,86 @@ end
         @test hf.Tr[findfirst(≈(x), fine)] ≈ on.Tr[findfirst(≈(x), times)] atol = 0.1
     end
 end
+
+# Runs a one-dimensional wall at the incident temperature T(t) (100 eV units) with the gas
+# heated by the laser flux Q(t) (MJ/(ns cm²)) over the path ℓ (cm). Returns, at each of
+# `times`, the radiation energy absorbed, the laser energy that the gas absorbed, the gold
+# energy and the gas energy (MJ/cm²), and the wall.
+function _ablating_run(T, times; mgas = 0.0, L = 0.129, Q = t -> 0.0, ℓ = 0.49)
+    B = Briareus
+    w = B._Wall1D(220, 20, mgas, L)
+    t = E = 0.0
+    return map(times) do stop
+        while stop - t > 1e-12
+            dt = min(0.002, B._aw_dt(w), stop - t)
+            B._aw_hydro!(w, dt)
+            B._aw_heat_gas!(w, Q(t + dt / 2), ℓ, dt)
+            E += dt * B._aw_radiation!(w, T(t + dt), dt)
+            t += dt
+        end
+        (; E, laser = w.gas_laser, gold = B._aw_gold_internal(w) + B._aw_gold_kinetic(w),
+         gas = B._aw_gas_energy(w), edge = -w.x[1], wall = copy(w))
+    end
+end
+
+@testset "ablating wall" begin
+    B = Briareus
+    # Without gas the wall is the ablating gold wall of examples/late_time_wall.jl, which
+    # reproduces the self-similar solution of Hammer and Rosen. Its constant-temperature
+    # loss E = K T^a t^b, fitted there at 200 and 300 eV over 1–2 ns, is K = 0.003899,
+    # a = 3.476, b = 0.675 (research notes, "Wall blow-off, stagnation, and the Dante
+    # energy audit").
+    e31, e32 = [r.E for r in _ablating_run(t -> 3.0, (1.0, 2.0))]
+    e22 = only(_ablating_run(t -> 2.0, (2.0,))).E
+    b = log2(e32 / e31)
+    a = log(e32 / e22) / log(1.5)
+    @test isapprox(e32 / (3^a * 2^b), 0.003899; rtol = 2e-4) && isapprox(a, 3.476; atol = 1e-3) &&
+          isapprox(b, 0.675; atol = 1e-3)
+    # The inverse-bremsstrahlung coefficient in Kruer's form, (ν_c/c)(n_e/n_c)²/√(1 − n_e/n_c),
+    # with ν_c the collision rate at the critical density: 0.3 mg/cm³ of He at 3 keV.
+    ne = B._AW_HE_NE * 3e-4
+    lnΛ = 24 - log(sqrt(ne) / 3000)
+    νc = 2.91e-6 * 2 * B._AW_NC * lnΛ * 3000^-1.5
+    @test B._aw_ib(1 / 3e-4, 30.0) ≈ νc / 2.99792458e10 * (ne / B._AW_NC)^2 / sqrt(1 - ne / B._AW_NC) rtol = 1e-12
+    # With the helium of a 0.3 mg/cm³ fill over a 1.29 mm column and a NIF-like laser flux,
+    # the gold and the gas hold the absorbed radiation plus the laser energy in the gas, and
+    # the gold surface stays inside the reflecting plane.
+    Q = t -> 1e-3 * (t < 5 ? 40.0 : 440.0) / 2.75
+    T = t -> 1.0 + 2clamp(t - 4, 0, 1)
+    rows = _ablating_run(T, (3.0, 6.0, 8.0); mgas = 3e-4 * 0.129, Q)
+    @test all(r -> abs(r.gold + r.gas - r.E - r.laser) < 2e-3 * (r.E + r.laser), rows)
+    @test all(r -> 0 < r.edge < 0.129, rows)
+    @test all(r -> r.wall.gas_fraction < 0.1 && r.laser > 0, rows)
+    free = _ablating_run(T, (8.0,))
+    # The gas tamps the blow-off: the wall loses less, and less of it is kinetic energy.
+    @test rows[end].E < free[end].E
+    @test B._aw_gold_kinetic(rows[end].wall) < B._aw_gold_kinetic(free[end].wall)
+
+    # In a history the gas removes light from the deposition, the budget closes, and the
+    # energy that the walls absorb equals the energy that they and the gas hold, less the
+    # laser energy in the gas.
+    t = hohlraum(; h = 0.8, capsule_h = 0.4, wall = nif_gold())
+    # The gas volume of the default hohlraum (radius 2.875, length 9.4) less its 0.9 mm
+    # capsule, to the faceting of the mesh.
+    @test first(B._gas_volume(t, elements(t, :wall, :cap_top, :cap_bottom))) ≈
+          π * 2.875^2 * 9.4 - 4 / 3 * π * 0.9^3 rtol = 0.01
+    m = RadiationModel(t)
+    pulse = PulseShape([0.0, 0.2, 2.0, 2.2, 3.0], [0.0, 0.2, 0.2, 1.6, 1.6])
+    times = [0.25:0.25:3.0;]
+    ba = τ -> with_pulses(wl_beams, pulse, τ)
+    h = drive_history(m, wl_op, ba, times; mband = nothing, ablating = AblatingWall(fill = 0.3))
+    eb = energy_budget(h)
+    total = eb.backscattered + eb.unabsorbed + eb.gas + sum(values(eb.heating)) + sum(values(eb.escaped)) +
+            sum(values(eb.transmitted); init = 0.0) + eb.lost
+    @test total ≈ eb.setup rtol = 1e-6
+    @test eb.gas > 0 && h.gas[end] > 0 && issorted(h.ablating.gas_temperature)
+    # The records start at the first step, so the energy held then is subtracted. The
+    # trapezoids of the step-end fluxes agree with the walls to 2% at 0.25 ns steps.
+    held = h.ablating.wall[end] + h.ablating.gas[end] - h.ablating.wall[1] - h.ablating.gas[1] - eb.gas
+    @test sum(eb.absorbed[c] for c in (:wall, :cap_top, :cap_bottom)) ≈ held rtol = 0.05
+    @test_throws ArgumentError drive_history(m, wl_op, ba, times; ablating = AblatingWall(), wall_history = false)
+    @test_throws ArgumentError AblatingWall(fill = -1)
+end
 wl_beams = wl_op = nothing   # the operator (~170 MB) is not kept for the rest of the suite
 
 @testset "N221204 delivered pulse and Dante 1" begin

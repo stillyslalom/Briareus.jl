@@ -289,14 +289,20 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       *Data:* HYDRA's energy inventory through the coast, a
       post-shot synthetic Dante, Dante spectra between laser-off and bang, gated LEH
       images after laser-off.
-    - An ablating wall for `drive_history`: after a foot, the effective-time closure loses
-      12–29% more than the one-dimensional reference at equal constant-temperature
-      scaling, which lowers the drive by 5–7 eV, and it cannot represent a stopped
-      blow-off. `dev/hohlraum/wall_replay.jl` couples 20 one-dimensional walls on bands to
-      the radiosity solve at fixed deposition. The free wall raises the capsule Tr at 8 ns
-      from 306 to 312 eV against about 300 eV in HYDRA, so this change belongs with the
-      omitted sinks below. *Needs:* an independent stop distance, the work done on the
-      tamper, and a published internal Tr history to check the level.
+    - The ablating wall (`drive_history(...; ablating = AblatingWall(fill))`, opt-in;
+      "Ablating walls in `drive_history` and the helium tamper"). After a foot, the
+      effective-time closure loses 12–29% more than the one-dimensional wall, which
+      lowers the drive by 5–7 eV. `AblatingWall` runs that wall on bands of wall elements
+      behind a helium column at the fill density, heated by inverse bremsstrahlung, so the
+      stop and the work on the tamper come from the hydrodynamics. The gas absorbs
+      2.3–2.5% of the coupled laser energy (HYDRA's gas: 4.5%) and tamps the blow-off. The
+      flat-top drive is 4–8 eV above the closure, and the capsule Tr at 8 ns is 312 eV
+      against about 300 in HYDRA, so the gas does not offset the wall correction. Late
+      in the pulse it adds 5–7 eV to the free wall, a third of the rigid stop at the
+      ridge distance. *Remains:* the sink that holds the capsule near HYDRA with the
+      ablating wall, and the coupling of the ablator blow-off to the gas. *Data:* a
+      published internal Tr history to check the level, and HYDRA's gas temperature or
+      energy history.
     - Hydrodynamic scaling (`examples/hydro_scaling.jl`, "Hydrodynamic scaling, CH ablator
       albedo, and NLTE drive deficit"): at fixed static geometry and `du_wall_loss()`,
       constant peak $T_r$ across $S = 1 \to 1.8$ scales as $P_L \propto S^{1.85}$ (constant

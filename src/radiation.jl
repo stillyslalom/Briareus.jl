@@ -745,8 +745,9 @@ albedos(t::Target, time = 0.0, H = nothing; burnthrough = nothing) =
 #
 # The fourth output is the emission per element (TW/mm²) that the state of a model adds
 # to the x-ray source. Such an element is a wall-loss element of a `drive_history`
-# re-emitting stored energy (`_WallHistory`), or a thin foil whose `before` follows such
-# a history (`_FoilHistory`). The emission is zero elsewhere, and the output is `nothing`
+# re-emitting stored energy (`_WallHistory`), a wall element of an `AblatingWall`
+# (`_LinearWall`), or a thin foil whose `before` follows such a history (`_FoilHistory`).
+# The emission is zero elsewhere, and the output is `nothing`
 # when no element has an emission.
 function _albedos(t::Target, time, H, burnthrough)
     n = nelements(t)
@@ -758,14 +759,21 @@ function _albedos(t::Target, time, H, burnthrough)
         T = H === nothing ? nothing : radiation_temperature(ForwardDiff.value(H[e]))
         state = _element_value(burnthrough, e)
         wall = _element_wall(burnthrough, e)
-        if a isa WallLossAlbedo && wall !== nothing
+        if a isa WallLossAlbedo && wall isa _LinearWall
+            α[e], E = _linear_split(wall, H === nothing ? nothing : ForwardDiff.value(H[e]))
+            intact[e] = α[e]
+            if E != 0
+                emission === nothing && (emission = zeros(n))
+                emission[e] = E
+            end
+        elseif a isa WallLossAlbedo && wall isa _WallHistory
             α[e], E, _ = _wall_split(a, wall, T)
             intact[e] = α[e]
             if E != 0
                 emission === nothing && (emission = zeros(n))
                 emission[e] = E
             end
-        elseif a isa BurnthroughAlbedo && wall !== nothing
+        elseif a isa BurnthroughAlbedo && wall isa _WallHistory
             # a thin foil whose `before` follows the wall history of the element
             α[e], intact[e], transmission[e], E, _ = _foil_history_split(a, time, T, _FoilHistory(state, wall))
             if E != 0

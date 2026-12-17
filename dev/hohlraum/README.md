@@ -11,7 +11,8 @@ The [pulse comparison](fall.md) separates the deficit during the laser power
 drop from the subsequent cooling and compares Dante with total x-ray escape.
 The [blow-off study](blowoff.md) replaces the wall closure with the one-dimensional
 wall in the full model, stops the blow-off at a boundary, and inverts Dante for the
-missing x-ray source.
+missing x-ray source. [The ablating-wall comparison](ablating.jl) runs the closure and
+`AblatingWall`, free and behind the helium fill, through `drive_history` on one shot.
 
 Run each script from the repository root. Each prints its comparison and runs the
 associated checks. The wall study also recomputes the one-dimensional reference.

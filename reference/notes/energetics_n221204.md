@@ -2599,3 +2599,98 @@ the initial area, eV:
   the other moves the capsule temperature away from HYDRA.
 - An ablating wall on bands is a candidate wall model for `drive_history`. It needs an
   independent stop distance and a treatment of the work on the tamper before adoption.
+
+## Ablating walls in `drive_history` and the helium tamper (2026-12-16) *derived*
+
+`drive_history(...; ablating = AblatingWall(fill))` replaces the wall closure with the
+one-dimensional gold wall of `examples/late_time_wall.jl` on bands of wall elements, as
+`dev/hohlraum/wall_replay.jl` did (§4 above). A layer of fully ionized helium at the fill
+density now tamps each wall in place of the rigid stop. The gas column ends at a
+reflecting plane, and the laser heats the gas by inverse bremsstrahlung. The script is
+`dev/hohlraum/ablating.jl`. Measured Dante 1 and the HYDRA capsule temperature are checks.
+Nothing was fitted, and no default changed: `ablating = nothing` leaves every history
+unchanged. Confidence follows the key of the section above.
+
+### Inputs
+
+| Quantity | Value | Source | Conf. |
+|---|---|---|---|
+| Gas column | V/A of the wall elements: 1.29 mm on the N221204 coarse mesh (V = 354 mm³ less the capsule, A = 275 mm²), fixed at the first step | geometry | **H** |
+| Beam path in the gas | the mean chord 4V/S of the gas volume: 4.62 mm | geometry (Cauchy) | **L** |
+| Gas equation of state | fully ionized He, e = (3/2)(1 + Z) kT/(A m_u) = 10.85 MJ/g per 100 eV, γ = 5/3 | ideal gas | **H** |
+| Inverse bremsstrahlung | κ = ν_ei (n_e/n_c)/(c √(1 − n_e/n_c)), ν_ei = 2.91e-6 Z n_e lnΛ T_e^-3/2 s⁻¹, lnΛ = 24 − ln(√n_e/T_e), n_c = 9.05e21 cm⁻³ at 351 nm | NRL Plasma Formulary; Kruer, *The Physics of Laser Plasma Interactions* | **H** |
+| Gas electron temperature, measured | 2.6 and 4.5 keV peak in C₃H₈- and CH₄-filled Nova hohlraums; steep gradients read as inhibited electron transport | Glenzer et al., PRL 79, 1277 (1997), and the review UCRL-JC-131357 (search excerpts) | **M** |
+| NIF design range | 1e20–1e21 cm⁻³ and 2.5–5 keV in gas-filled hohlraums (Thomson diagnostic design) | UCRL-JC-134883 (search excerpt) | **M** |
+
+The model neglects electron conduction between the gas and the gold, the gas emission,
+the convergence of the cylinder, and the ablator blow-off. The free wall (`fill = 0`)
+equals the wall of `examples/late_time_wall.jl` to 1e-13 relative in absorbed energy at
+2–9 ns, since both take the same steps. The gas run conserves energy to 7e-4 relative.
+Within a history, the trapezoid of the recorded wall absorption agrees with the energy
+that the walls and gas gain to 2% at 0.25 ns steps and 0.7% at 0.1 ns steps
+(`test/energetics.jl`). The replay of §4 switched the DU factor on when the heated mass
+passed the liner. `AblatingWall` blends it as `WallLossAlbedo` does, with the heated mass
+of the 1-D wall (gold above half the band temperature).
+
+### Results
+
+Dante 1 over the initial area (eV), and the capsule Tr at the end of the flat top. The
+fill is 0.3 mg/cm³ on all three shots; the runs use the coarse mesh, 0.25 ns steps, and
+`mband = nothing`, at commit 2f47b7a5 plus this change.
+
+| Shot, t (ns) | Measured | Closure | Free | Gas |
+|---|---|---|---|---|
+| N221204 5.0 | 237.9 | 242.5 | 242.7 | 241.6 |
+| N221204 6.0 | 275.5 | 263.9 | 269.7 | 269.2 |
+| N221204 7.0 | 291.3 | 276.4 | 280.5 | 280.7 |
+| N221204 8.0 | 310.1 | 289.7 | 293.6 | 294.9 |
+| N221204 8.25 | 311.9 | 287.6 | 293.0 | 294.8 |
+| N221204 9.0 | 301.5 | 263.8 | 269.0 | 272.6 |
+| N221204 9.35 | 293.8 | 247.1 | 251.3 | 255.9 |
+| N221204 capsule Tr, 8.0 | — | 306.3 | 310.8 | 312.3 |
+| N191118 7.0 | 293.0 | 277.8 | 282.8 | 282.7 |
+| N191118 8.0 | 281.4 | 243.5 | 247.4 | 248.6 |
+| N191118 9.0 | 238.2 | 192.5 | 185.5 | 190.4 |
+| N191118 9.35 | 226.0 | 185.6 | 175.6 | 182.9 |
+| N210601 7.5 | 297.1 | 276.2 | 280.8 | 281.5 |
+| N210601 8.0 | 301.1 | 269.8 | 276.1 | 277.4 |
+| N210601 9.0 | 277.7 | 223.6 | 226.4 | 229.5 |
+| N210601 9.35 | 261.4 | 210.5 | 209.8 | 214.7 |
+
+| Shot | Coupled (kJ) | Wall x-ray absorption, closure / free / gas (kJ) | Laser in the gas (kJ) | Gas energy at 9.35 ns (kJ) | Gas temperature at 9.35 ns (keV) | Blow-off kinetic energy at 9.35 ns, free / gas (kJ) |
+|---|---|---|---|---|---|---|
+| N221204 | 1778 | 867 / 826 / 789 | 41.7 | 65 | 6.6 | 242 / 184 |
+| N191118 | 1440 | 579 / 543 / 515 | 34.5 | 54 | 5.6 | 204 / 156 |
+| N210601 | 1480 | 703 / 665 / 634 | 37.0 | 59 | 6.0 | 217 / 164 |
+
+- **The free wall reproduces the replay of §4** within 1.2 eV on all three shots (N221204
+  at 8.0 ns: 293.6 against 294.8; N191118 at 9.35 ns: 175.6 against 175.8). The
+  difference is the liner blend.
+- **The gas absorbs 2.3–2.5% of the coupled laser energy.** The gas temperature rises to
+  5.4 keV at 8 ns on N221204, above the measured 2.6–4.5 keV, as the blow-off compresses
+  the column. The gas holds 53 kJ at 8 ns and 65 kJ at 9.35 ns; HYDRA's partition gives
+  80 kJ (4.5%, "Absolute energetics without new data" §3).
+- **The gas tamps the blow-off.** The wall absorbs 4–5% less x-ray energy than the free
+  wall, and the blow-off contains 24% less kinetic energy at 9.35 ns. The tamping
+  outweighs the light that the gas absorbs: Dante 1 changes by −1.1 to +1.3 eV through
+  the flat top against the free wall, and the capsule Tr on N221204 rises to 312.3 eV
+  (HYDRA about 300).
+- **The tamper returns energy late, less than the rigid stop.** At 9.35 ns the gas adds
+  4.6, 7.3, and 4.9 eV to the free wall on the three shots (the stop at 0.86 mm added 13.2,
+  21.1, and 14.5). On N221204 the drive is flat from 8.0 to 8.25 ns, and the fall from 8.0
+  to 9.0 ns is 22.3 eV against 24.6 free, 25.9 with the closure, and 8.6 measured. From
+  7.0 to 9.0 ns on N191118 the gas run falls 92.3 eV (measured 54.8); from 7.5 to 9.0 ns
+  on N210601 it falls 52.0 eV (measured 19.4).
+
+### Consequences for ROADMAP item 12
+
+- The omitted gas sink does not offset the wall correction. With the gas as a tamper, the
+  net drive at the flat top is 4–8 eV above the closure, and the capsule overdrive
+  against HYDRA grows from 6 to 12 eV. The terms that the model omits, conduction from
+  the gas into the gold corona and radiation from the compressed gas, return energy to
+  the wall and would raise the drive further.
+- The helium column stops the blow-off softly. It recovers a third of the late return of
+  the rigid stop at the ridge distance, so the plasma return after the laser falls is
+  still mostly missing.
+- `AblatingWall` stays opt-in. Its cost is about four times the closure (153–305 s
+  against 48–80 s per history on this mesh).
