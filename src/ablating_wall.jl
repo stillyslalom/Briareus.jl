@@ -5,7 +5,7 @@
 
 """
     AblatingWall(; fill = 0.0, column = nothing, path = nothing, band = 0.8,
-                 zones = 220, gas_zones = 20)
+                 flux_limiter = 0.15, zones = 220, gas_zones = 20)
 
 A wall model for [`drive_history`](@ref) (its `ablating` keyword) that replaces the
 effective-time closure of [`WallLossAlbedo`](@ref) walls by one-dimensional radiation
@@ -39,35 +39,54 @@ the gas of a band absorbs the fraction `1 − exp(−κ_ib ℓ)` of the power `P
 reaches each unit of wall area. The coefficient `κ_ib` takes the mass-mean density and
 temperature of the band gas. The collision rate is `2.91e-6 Z n_e lnΛ T_e^-3/2` s⁻¹,
 with the electron–ion Coulomb logarithm of the NRL Plasma Formulary. The light that the
-gas absorbs is removed from the laser deposition of the step. The model neglects
-electron heat conduction between the gas and the gold, and the gas emission. Thomson
-scattering in gas-filled hohlraums found steep electron temperature gradients, which
-indicate inhibited heat transport (Glenzer et al., Phys. Rev. Lett. 79, 1277 (1997)).
+gas absorbs is removed from the laser deposition of the step.
+
+**Heat conduction.** Electrons conduct heat through the gas and from the gas into the
+gold surface zone. The conductivity is the Spitzer–Härm value for a Z = 2 plasma,
+`κ = 4.890 n_e T_e τ_e / m_e` (Braginskii, Rev. Plasma Phys. 1, 205 (1965)), with the
+Coulomb logarithm above. A sum limiter caps the flux at `flux_limiter` times the
+free-streaming flux `n_e T_e (T_e/m_e)^1/2`. The default 0.15 is the limiter of the
+high-flux model (Rosen et al., High Energy Density Phys. 7, 180 (2011)), and
+`flux_limiter = 0` turns conduction off. Thomson scattering in gas-filled hohlraums found
+steep electron temperature gradients, which indicate inhibited heat transport (Glenzer et
+al., Phys. Rev. Lett. 79, 1277 (1997)).
+
+The energy that crosses the interface heats the gold surface zone, and the radiation
+transport of the wall re-emits it. The model gives electrons and ions in the gas one
+temperature. It neglects the gas emission and electron conduction inside the gold, where
+radiation carries the heat. It also omits the laser heating of the gold corona. The gold
+surface zone remains near the radiation temperature everywhere, whereas the laser heats
+the gold at the beam spots far above it, so the model overstates the heat that the gas
+loses to the wall.
 
 `zones` and `gas_zones` set the resolution. The gold zones grow in areal mass by 4% from
 2e-6 g/cm² at the surface, and the gas zones have equal mass. `fill = 0` gives a free
 blow-off into vacuum. The wall model is an *engineering* reference with no fitted
-constant: the band size, column, and path are geometric, and the gas temperature follows
-from the laser heating and the compression.
+constant. The band size, column, and path are geometric, the flux limiter is the
+published high-flux value, and the gas temperature results from the laser heating,
+compression, and conduction.
 """
 struct AblatingWall
     fill::Float64
     column::Union{Nothing,Float64}
     path::Union{Nothing,Float64}
     band::Float64
+    flux_limiter::Float64
     zones::Int
     gas_zones::Int
     function AblatingWall(; fill::Real = 0.0, column::Union{Nothing,Real} = nothing,
                           path::Union{Nothing,Real} = nothing, band::Real = 0.8,
-                          zones::Integer = 220, gas_zones::Integer = 20)
+                          flux_limiter::Real = 0.15, zones::Integer = 220, gas_zones::Integer = 20)
         fill >= 0 || throw(ArgumentError("fill must not be negative"))
         column === nothing || column > 0 || throw(ArgumentError("column must be positive"))
         path === nothing || path > 0 || throw(ArgumentError("path must be positive"))
         band > 0 || throw(ArgumentError("band must be positive"))
+        flux_limiter >= 0 || throw(ArgumentError("flux_limiter must not be negative"))
         zones >= 10 || throw(ArgumentError("zones must be at least 10"))
         fill == 0 || gas_zones >= 2 || throw(ArgumentError("gas_zones must be at least 2"))
         return new(Float64(fill), column === nothing ? nothing : Float64(column),
-                   path === nothing ? nothing : Float64(path), Float64(band), Int(zones), Int(gas_zones))
+                   path === nothing ? nothing : Float64(path), Float64(band), Float64(flux_limiter),
+                   Int(zones), Int(gas_zones))
     end
 end
 
@@ -82,19 +101,28 @@ const _AW_HE_Z = 2.0
 const _AW_HE_E = 1.5 * (1 + _AW_HE_Z) * 1.602176634e-17 / (4.002602 * 1.66053906660e-24) * 1e-6
 const _AW_HE_NE = _AW_HE_Z / (4.002602 * 1.66053906660e-24)
 const _AW_NC = 1.1148e21 / 0.351^2    # critical density at 351 nm (cm⁻³)
+# Spitzer–Härm conduction in helium, q = (_AW_SH/lnΛ) T^5/2 dT/dx in MJ/(ns cm²) with T in
+# heV and x in cm: Braginskii's γ0 = 4.890 at Z = 2 times n_e T_e τ_e/m_e, where
+# τ_e = 3.44e5 T_e^3/2/(Z n_e lnΛ) s (T_e in eV). The free-streaming flux is
+# n_e T_e (T_e/m_e)^1/2 = _AW_FS n_e T^3/2.
+const _AW_SH = 4.890 / _AW_HE_Z * 3.44e5 * 1.602176634e-12^2 / 9.1093837015e-28 * 1e-15
+const _AW_FS = 1.602176634e-17 * 100 * sqrt(1.602176634e-17 / 9.1093837015e-31) * 1e-15
 
 _aw_e(T, V) = 3.4 * T^1.6 * V^0.14
 _aw_temperature(e, V) = (max(e, 1e-12) / (3.4 * V^0.14))^(1 / 1.6)
 _aw_kappa(T, V) = 7200 * T^-1.5 * V^-0.2
 _aw_cv(T, V) = 3.4 * 1.6 * T^0.6 * V^0.14
 
+# The electron–ion Coulomb logarithm at electron density `ne` (cm⁻³) and temperature `T`
+# (heV), for T_e above 10 Z² eV (NRL Plasma Formulary), and at least 1.
+_aw_coulomb(ne, T) = max(1.0, 24 - log(sqrt(ne) / (100 * max(T, 1e-4))))
+
 # Returns the inverse-bremsstrahlung coefficient (cm⁻¹) of helium at specific volume `V`
 # (cm³/g) and temperature `T` (heV).
 function _aw_ib(V, T)
     ne = _AW_HE_NE / V
     Te = 100 * max(T, 1e-4)
-    lnΛ = max(1.0, 24 - log(sqrt(ne) / Te))
-    ν = 2.91e-6 * _AW_HE_Z * ne * lnΛ * Te^-1.5 * 1e-9     # ns⁻¹
+    ν = 2.91e-6 * _AW_HE_Z * ne * _aw_coulomb(ne, T) * Te^-1.5 * 1e-9     # ns⁻¹
     r = min(ne / _AW_NC, 0.99)
     return ν * r / (29.9792458 * sqrt(1 - r))
 end
@@ -103,7 +131,8 @@ end
 # node n+1 is rigid. Gas zone 1 lies next to the gold, its inner node is gold node 1, and
 # `gx[k]` is the outer node of gas zone k. The outer node of the last gas zone is the
 # reflecting plane. `work` contains scratch vectors: the tridiagonal system and the old
-# energies of the radiation solve, the gold and gas pressures, and the gas absorption.
+# energies of the radiation solve, the gold and gas pressures, the gas absorption, and
+# the tridiagonal system, iterate, and old temperatures of the conduction solve.
 mutable struct _Wall1D
     dm::Vector{Float64}
     x::Vector{Float64}
@@ -118,10 +147,12 @@ mutable struct _Wall1D
     ge::Vector{Float64}
     gas_laser::Float64     # laser energy absorbed by the gas (MJ/cm²)
     gas_fraction::Float64  # fraction of the laser that the gas absorbs at the last time
-    work::NTuple{8,Vector{Float64}}
+    gas_conducted::Float64 # energy conducted from the gas into the gold (MJ/cm²)
+    work::NTuple{14,Vector{Float64}}
 end
 
-_aw_work(n, ng) = (zeros(n - 1), zeros(n), zeros(n - 1), zeros(n), zeros(n), zeros(n), zeros(ng), zeros(ng))
+_aw_work(n, ng) = (zeros(n - 1), zeros(n), zeros(n - 1), zeros(n), zeros(n), zeros(n), zeros(ng), zeros(ng),
+                   zeros(ng), zeros(ng + 1), zeros(ng), zeros(ng + 1), zeros(ng + 1), zeros(ng + 1))
 
 # Returns a cold wall with `n` gold zones, and `ng` gas zones of total areal mass `mgas`
 # (g/cm²) over the column `L` (cm).
@@ -134,12 +165,13 @@ function _Wall1D(n::Integer, ng::Integer, mgas::Real, L::Real; dm0 = 2e-6, q = 1
     gV = fill(L / max(mgas, eps()), ng)
     gx = [-L * k / ng for k in 1:ng]
     return _Wall1D(dm, [0.0; cumsum(dm .* V)], zeros(n + 1), V, T, _aw_e.(T, V), gm, gx, zeros(ng),
-                   gV, fill(_AW_HE_E * _AW_T0, ng), 0.0, 0.0, _aw_work(n, ng))
+                   gV, fill(_AW_HE_E * _AW_T0, ng), 0.0, 0.0, 0.0, _aw_work(n, ng))
 end
 
 Base.copy(w::_Wall1D) =
     _Wall1D(copy(w.dm), copy(w.x), copy(w.u), copy(w.V), copy(w.T), copy(w.e), copy(w.gm), copy(w.gx),
-            copy(w.gu), copy(w.gV), copy(w.ge), w.gas_laser, w.gas_fraction, _aw_work(length(w.dm), length(w.gm)))
+            copy(w.gu), copy(w.gV), copy(w.ge), w.gas_laser, w.gas_fraction, w.gas_conducted,
+            _aw_work(length(w.dm), length(w.gm)))
 
 # Energies per unit area (MJ/cm²) above the cold wall: the internal and kinetic energy of
 # the gold, and the internal and kinetic energy of the gas.
@@ -289,10 +321,76 @@ function _aw_heat_gas!(w::_Wall1D, Q, ℓ, dt)
     return w
 end
 
+# Returns the conductance (MJ/(ns cm² heV)) of helium at electron density `ne` (cm⁻³)
+# over the distance `Δx` (cm) between the temperatures `Ta` and `Tb` (heV), with the flux
+# limiter `f`. The Spitzer–Härm flux in the Kirchhoff form, (_AW_SH/lnΛ)(Ta^7/2 − Tb^7/2)/(7/2 Δx),
+# is exact for a steady flux at a fixed Coulomb logarithm, which takes the hotter side.
+function _aw_conductance(Ta, Tb, ne, Δx, f)
+    Th, Tl = max(Ta, Tb), min(Ta, Tb)
+    C = _AW_SH / _aw_coulomb(ne, Th) / Δx
+    G = Th - Tl > 1e-9 * Th ? C * (Th^3.5 - Tl^3.5) / (3.5 * (Th - Tl)) : C * Th^2.5
+    return G / (1 + G * (Th - Tl) / (f * _AW_FS * ne * Th^1.5))
+end
+
+# Takes a backward-Euler step of electron heat conduction through the gas and from gas
+# zone 1 into the gold surface zone, with the flux limiter `f`. The unknowns are the
+# temperature of the gold surface zone and the gas temperatures, iterated with lagged
+# conductances. The gold surface zone receives the energy that the gas loses, so the
+# step conserves energy at any iterate.
+function _aw_conduct!(w::_Wall1D, f, dt)
+    ng = length(w.gm)
+    (ng == 0 || f <= 0) && return w
+    dl, d, du, x, T, T0 = w.work[9], w.work[10], w.work[11], w.work[12], w.work[13], w.work[14]
+    T0[1] = w.T[1]
+    for k in 1:ng
+        T0[k+1] = w.ge[k] / _AW_HE_E
+    end
+    T .= T0
+    for _ in 1:30
+        fill!(dl, 0.0); fill!(du, 0.0)
+        d[1] = w.dm[1] * _aw_cv(T[1], w.V[1]) / dt
+        x[1] = d[1] * T0[1]
+        for k in 1:ng
+            d[k+1] = w.gm[k] * _AW_HE_E / dt
+            x[k+1] = d[k+1] * T0[k+1]
+        end
+        # Face k lies between unknown k (the gold for k = 1) and gas zone k.
+        for k in 1:ng
+            if k == 1
+                Δx, ne = _aw_thickness(w, 1) / 2, _AW_HE_NE / w.gV[1]
+            else
+                Δx = (_aw_thickness(w, k - 1) + _aw_thickness(w, k)) / 2
+                ne = _AW_HE_NE / w.gV[T[k] > T[k+1] ? k - 1 : k]
+            end
+            G = _aw_conductance(T[k], T[k+1], ne, Δx, f)
+            d[k] += G; d[k+1] += G; du[k] -= G; dl[k] -= G
+        end
+        LinearAlgebra.LAPACK.gtsv!(dl, d, du, x)
+        δ = 0.0
+        for k in eachindex(T)
+            Tn = max(x[k], 1e-6)
+            δ = max(δ, abs(Tn - T[k]) / Tn)
+            T[k] = Tn
+        end
+        δ < 1e-6 && break
+    end
+    E = 0.0
+    for k in 1:ng
+        enew = _AW_HE_E * T[k+1]
+        E -= w.gm[k] * (enew - w.ge[k])
+        w.ge[k] = enew
+    end
+    w.e[1] += E / w.dm[1]
+    w.T[1] = _aw_temperature(w.e[1], w.V[1])
+    w.gas_conducted += E
+    return w
+end
+
 # Advances a copy of the wall from t0 to t1 while the incident temperature (heV) and the
-# laser flux per unit wall area (MJ/(ns cm²)) change linearly from T0, Q0 to T1, Q1.
-# Returns the wall and the net flux into the gold at t1.
-function _aw_advance(w0::_Wall1D, T0, T1, Q0, Q1, ℓ, t0, t1)
+# laser flux per unit wall area (MJ/(ns cm²)) change linearly from T0, Q0 to T1, Q1, with
+# the gas path `ℓ` (cm) and the flux limiter `f`. Returns the wall and the net flux into
+# the gold at t1.
+function _aw_advance(w0::_Wall1D, T0, T1, Q0, Q1, ℓ, f, t0, t1)
     w = copy(w0)
     t, F = t0, 0.0
     while t1 - t > 1e-12
@@ -300,6 +398,7 @@ function _aw_advance(w0::_Wall1D, T0, T1, Q0, Q1, ℓ, t0, t1)
         s = (t + dt / 2 - t0) / (t1 - t0)
         _aw_hydro!(w, dt)
         _aw_heat_gas!(w, Q0 + (Q1 - Q0) * s, ℓ, dt)
+        _aw_conduct!(w, f, dt)
         F = _aw_radiation!(w, T0 + (T1 - T0) * (t + dt - t0) / (t1 - t0), dt)
         t += dt
     end
@@ -413,7 +512,8 @@ function _ablating_linearize(s::_AblatingState, τ, Tb, P, Ab)
     Threads.@threads for k in 1:2nb
         j, hi = (k + 1) ÷ 2, iseven(k)
         T1 = Tb[j] * (hi ? 1.02 : 1.0)
-        w, F = _aw_advance(s.walls[j], start ? T1 : s.T[j], T1, start ? Q1 : s.Q, Q1, s.path, t0, τ)
+        w, F = _aw_advance(s.walls[j], start ? T1 : s.T[j], T1, start ? Q1 : s.Q, Q1, s.path,
+                           s.model.flux_limiter, t0, τ)
         hi ? (F1[j] = F) : (F0[j] = F; walls[j] = w)
     end
     lin = Vector{_LinearWall}(undef, nb)
@@ -438,13 +538,15 @@ end
 
 # Records of the ablating walls at the committed time on target `t` (kJ and eV): the
 # internal and kinetic energy of the gold, the kinetic energy of the gold alone, the gas
-# energy, and the mass-mean gas temperature.
+# energy, the energy conducted from the gas into the gold since the start, and the
+# mass-mean gas temperature.
 function _ablating_records(s::_AblatingState, t::Target)
     Ab = [sum(t.elem_area[e] for e in g) / 100 for g in s.bands]       # cm²
     wall = 1e3 * sum((_aw_gold_internal(w) + _aw_gold_kinetic(w)) * a for (w, a) in zip(s.walls, Ab))
     kinetic = 1e3 * sum(_aw_gold_kinetic(w) * a for (w, a) in zip(s.walls, Ab))
     gas = 1e3 * sum(_aw_gas_energy(w) * a for (w, a) in zip(s.walls, Ab))
+    conducted = 1e3 * sum(w.gas_conducted * a for (w, a) in zip(s.walls, Ab))
     M = sum(sum(w.gm; init = 0.0) * a for (w, a) in zip(s.walls, Ab))
     Tg = M > 0 ? 100 * sum(_aw_gas_temperature(w) * sum(w.gm) * a for (w, a) in zip(s.walls, Ab)) / M : 0.0
-    return (; wall, kinetic, gas, gas_temperature = Tg)
+    return (; wall, kinetic, gas, conducted, gas_temperature = Tg)
 end

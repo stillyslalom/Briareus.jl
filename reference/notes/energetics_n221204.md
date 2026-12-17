@@ -2694,3 +2694,65 @@ fill is 0.3 mg/cm³ on all three shots; the runs use the coarse mesh, 0.25 ns st
   still mostly missing.
 - `AblatingWall` stays opt-in. Its cost is about four times the closure (153–305 s
   against 48–80 s per history on this mesh).
+
+### Electron conduction from the gas into the gold (2026-12-16) *derived*
+
+`AblatingWall` now conducts heat through the gas and from the gas into the gold surface
+zone, with a sum flux limiter `flux_limiter` (0.15 by default). The "Gas" columns of the
+tables above are the same model with `flux_limiter = 0`, which the script
+`dev/hohlraum/ablating.jl` now runs as the "tamper" variant. Nothing was fitted. HYDRA's
+4.5% gas share and the measured gas temperatures are checks.
+
+| Quantity | Value | Source | Conf. |
+|---|---|---|---|
+| Conductivity | κ = γ0 n_e T_e τ_e/m_e, γ0 = 4.890 at Z = 2, τ_e = 3.44e5 T_e^3/2/(Z n_e lnΛ) s; in the Kirchhoff form between zones | Braginskii, Rev. Plasma Phys. 1, 205 (1965), from memory; the Z = 2 to Z = 1 ratio 0.773 matches Spitzer's ε δ_T/Z ratio 0.774, and the Z = 1 value reproduces Spitzer's 1.84e-5 T^5/2/lnΛ erg/(s cm K) to 1% | **M** |
+| Flux limiter | 0.15, the high-flux model; 0.05 in the earlier LASNEX standard | Rosen et al., HEDP 7, 180 (2011), through search excerpts of a review of the hohlraum drive model (PMC5438280) and the accepted text of PRL 106, 085003 (0.05 as the earlier limiter) | **M** |
+| Free-streaming flux | n_e T_e (T_e/m_e)^1/2 | definition | **H** |
+
+The step is backward Euler in the gas temperatures and the gold surface temperature,
+with lagged conductances. The gold surface zone receives the energy that the gas loses,
+so conduction conserves energy to round-off (`test/energetics.jl`). Gold zones below the
+surface receive no conducted heat, and electrons and ions in the gas share one
+temperature. In a 1-D run at the test drive (40 then 440 TW over 2.75 cm²), the
+mass-mean gas temperature at 8 ns is 4.42 keV without conduction, 2.21 keV at f = 0.05,
+and 1.59 keV at f = 0.15. At 8 ns the hottest gas zone is 4% above the mean, so the
+interface flux, at the limiter, controls the loss.
+
+| Shot | Laser in the gas, f = 0 / 0.05 / 0.15 (kJ, % of coupled) | Conducted into the gold by 9.35 ns, f = 0.15 (kJ) | Gas temperature at the end of the flat top, f = 0.15 (keV) |
+|---|---|---|---|
+| N221204 | 41.7 (2.3%) / 126.3 (7.1%) / 269.4 (15.2%) | 279 | 1.99 at 8.0 ns (2.66 at f = 0.05) |
+| N191118 | 34.5 (2.4%) / — / 136.8 (9.5%) | 152 | 1.64 at 7.0 ns |
+| N210601 | 37.0 (2.5%) / — / 197.6 (13.4%) | 214 | 1.69 at 7.5 ns |
+
+Dante 1 over the initial area (eV), with the no-conduction tamper and f = 0.15:
+
+| Shot, t (ns) | Measured | Tamper | f = 0.15 |
+|---|---|---|---|
+| N221204 8.0 | 310.1 | 294.9 | 294.3 |
+| N221204 9.0 | 301.5 | 272.6 | 271.9 |
+| N221204 9.35 | 293.8 | 255.9 | 257.9 |
+| N191118 7.0 | 293.0 | 282.7 | 283.2 |
+| N191118 9.35 | 226.0 | 182.9 | 182.6 |
+| N210601 7.5 | 297.1 | 281.5 | 281.3 |
+| N210601 9.0 | 277.7 | 229.5 | 235.0 |
+| N210601 9.35 | 261.4 | 214.7 | 218.4 |
+
+The capsule Tr at 8 ns on N221204 is 312.5 eV (312.3 without conduction). At f = 0.05,
+Dante 1 on N221204 is within 0.8 eV of the f = 0.15 run at every recorded time.
+
+- **The gas absorption depends on the conduction model, and the drive does not.** The
+  laser energy that the gas absorbs ranges from 2.3% to 15% of the coupled energy
+  between f = 0 and f = 0.15. The conducted energy heats the gold surface, which
+  re-emits it, so Dante 1 changes by less than 1 eV through the flat top on all three
+  shots. After the laser falls, conduction adds up to 5.5 eV (N210601 at 9.0 ns).
+- **The two limits bracket the checks.** Without conduction, the gas runs at 5.4–6.6 keV
+  and absorbs 2.3–2.5% (HYDRA: 4.5%). At f = 0.15 it runs at 1.6–2.0 keV and absorbs
+  9.5–15%. The measured gas temperatures, 2.6–4.5 keV, and the f = 0.05 run (2.7 keV,
+  7.1%) lie between the limits.
+- **Cold gold overstates the conduction loss.** The gold surface zone remains near the
+  radiation temperature, while the laser heats the gold at the beam spots far above it.
+  The gas also loses heat into a planar wall at the column distance, whereas inverse
+  bremsstrahlung heats the gas along the beams. Both errors increase the loss. A
+  laser-heated corona in the 1-D wall would address the first.
+- **The gas is not the sink that holds the capsule near HYDRA.** With any limiter, the
+  capsule Tr at the end of the flat top stays about 12 eV above HYDRA's.

@@ -294,15 +294,20 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       effective-time closure loses 12–29% more than the one-dimensional wall, which
       lowers the drive by 5–7 eV. `AblatingWall` runs that wall on bands of wall elements
       behind a helium column at the fill density, heated by inverse bremsstrahlung, so the
-      stop and the work on the tamper come from the hydrodynamics. The gas absorbs
-      2.3–2.5% of the coupled laser energy (HYDRA's gas: 4.5%) and tamps the blow-off. The
-      flat-top drive is 4–8 eV above the closure, and the capsule Tr at 8 ns is 312 eV
-      against about 300 in HYDRA, so the gas does not offset the wall correction. Late
-      in the pulse it adds 5–7 eV to the free wall, a third of the rigid stop at the
-      ridge distance. *Remains:* the sink that holds the capsule near HYDRA with the
-      ablating wall, and the coupling of the ablator blow-off to the gas. *Data:* a
-      published internal Tr history to check the level, and HYDRA's gas temperature or
-      energy history.
+      stop and the work on the tamper come from the hydrodynamics. The gas tamps the
+      blow-off. The flat-top drive is 4–8 eV above the closure, and the capsule Tr at 8 ns
+      is 312 eV against about 300 in HYDRA, so the gas does not offset the wall
+      correction. Late in the pulse it adds 5–7 eV to the free wall, a third of the rigid
+      stop at the ridge distance. Electron conduction from the gas into the gold
+      (Spitzer–Härm, flux limiter 0.15) cools the gas from 5.4 to 1.6–2.0 keV and raises
+      its share of the coupled laser energy from 2.3–2.5% to 9.5–15% (HYDRA's gas: 4.5%;
+      measured gas temperatures: 2.6–4.5 keV). The gold re-emits the conducted energy, so
+      the drive changes by less than 1 eV through the flat top. *Remains:* the sink that
+      holds the capsule near HYDRA with the ablating wall, the laser-heated gold corona
+      (the gas conducts into gold at the radiation temperature, which overstates its
+      loss), and the coupling of the ablator blow-off to the gas. *Data:* a published
+      internal Tr history to check the level, and HYDRA's gas temperature or energy
+      history.
     - Hydrodynamic scaling (`examples/hydro_scaling.jl`, "Hydrodynamic scaling, CH ablator
       albedo, and NLTE drive deficit"): at fixed static geometry and `du_wall_loss()`,
       constant peak $T_r$ across $S = 1 \to 1.8$ scales as $P_L \propto S^{1.85}$ (constant
@@ -314,10 +319,10 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       each other under every input except a lower wall loss, which the DU calibration
       rules out. *Data:* the blow-off opacity or HYDRA's absorbing radius; the shell
       thickness at 5–7 ns; the radius histories.
-    - Some sinks are sized from published numbers and not modeled: the He gas (4.5% in
-      HYDRA, or 80 kJ and 3–4 eV of drive at every time), LEH windows, diffusely scattered
-      laser light (5–9% of the light not absorbed at the first hit; one bounce sends 72% of
-      it back to the wall) and specular glint, each under 2 eV.
+    - Some sinks are sized from published numbers and not modeled: LEH windows, diffusely
+      scattered laser light (5–9% of the light not absorbed at the first hit; one bounce
+      sends 72% of it back to the wall) and specular glint, each under 2 eV. The He gas
+      (4.5% in HYDRA) is modeled with the ablating wall, where it is not a drive sink.
     - The LEH difference of the Zylstra pair is 2–4 eV too large (N191118's pointing and
       cone fraction are unpublished), and the hot-spot velocity needs per-quad delivered
       powers.

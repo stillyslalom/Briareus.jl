@@ -93,10 +93,11 @@ with time- and temperature-dependent albedos, and the following records are kept
   `nothing`.
 - `gas` — the laser power that the fill gas of an `ablating` wall absorbs (TW); zero
   without one.
-- `ablating` — with `ablating`, `(; wall, kinetic, gas, gas_temperature)`: the internal
-  and kinetic energy of the gold walls (kJ), the kinetic energy of the gold blow-off
-  (kJ), the internal and kinetic energy of the fill gas (kJ), and the mass-mean gas
-  temperature (eV) at each step; otherwise `nothing`.
+- `ablating` — with `ablating`, `(; wall, kinetic, gas, conducted, gas_temperature)`:
+  the internal and kinetic energy of the gold walls (kJ), the kinetic energy of the gold
+  blow-off (kJ), the internal and kinetic energy of the fill gas (kJ), the energy that
+  electron conduction has carried from the gas into the gold since the start (kJ), and
+  the mass-mean gas temperature (eV) at each step; otherwise `nothing`.
 
 **Unconverted light.** `unconverted` gives the unconverted power per color of `colors`
 ([`UnconvertedColor`](@ref)s, the NIF 1ω and 2ω by default) as a fraction of the 3ω
@@ -482,7 +483,7 @@ Base.@nospecializeinfer function _init_history_state(
      escaped, transmitted, front, window_loss, albedo_steps, transmission_steps, recorded, setup,
      lost, laser, source, released, absorbed, lip_radius, mband_moments, mband_clm, mband_laser, uc_delivered,
      ablated = (; gas = Float64[], wall = Float64[], kinetic = Float64[], energy = Float64[],
-                temperature = Float64[]))
+                conducted = Float64[], temperature = Float64[]))
     return cx, st, rec, spectral
 end
 
@@ -785,6 +786,7 @@ Base.@nospecializeinfer function _record_history_step!(cx, st::_MarchState, rec,
         push!(rec.ablated.wall, r.wall)
         push!(rec.ablated.kinetic, r.kinetic)
         push!(rec.ablated.energy, r.gas)
+        push!(rec.ablated.conducted, r.conducted)
         push!(rec.ablated.temperature, r.gas_temperature)
     else
         push!(rec.ablated.gas, 0.0)
@@ -919,7 +921,7 @@ function _assemble_history_output(cx, st::_MarchState, rec)
             gas = rec.ablated.gas,
             ablating = cx.abl === nothing ? nothing :
                        (; wall = rec.ablated.wall, kinetic = rec.ablated.kinetic, gas = rec.ablated.energy,
-                        gas_temperature = rec.ablated.temperature))
+                        conducted = rec.ablated.conducted, gas_temperature = rec.ablated.temperature))
 end
 
 """

@@ -393,10 +393,10 @@ end
 end
 
 # Runs a one-dimensional wall at the incident temperature T(t) (100 eV units) with the gas
-# heated by the laser flux Q(t) (MJ/(ns cm²)) over the path ℓ (cm). Returns, at each of
-# `times`, the radiation energy absorbed, the laser energy that the gas absorbed, the gold
-# energy and the gas energy (MJ/cm²), and the wall.
-function _ablating_run(T, times; mgas = 0.0, L = 0.129, Q = t -> 0.0, ℓ = 0.49)
+# heated by the laser flux Q(t) (MJ/(ns cm²)) over the path ℓ (cm), with the flux limiter
+# f. Returns, at each of `times`, the radiation energy absorbed, the laser energy that the
+# gas absorbed, the gold energy and the gas energy (MJ/cm²), and the wall.
+function _ablating_run(T, times; mgas = 0.0, L = 0.129, Q = t -> 0.0, ℓ = 0.49, f = 0.15)
     B = Briareus
     w = B._Wall1D(220, 20, mgas, L)
     t = E = 0.0
@@ -405,6 +405,7 @@ function _ablating_run(T, times; mgas = 0.0, L = 0.129, Q = t -> 0.0, ℓ = 0.49
             dt = min(0.002, B._aw_dt(w), stop - t)
             B._aw_hydro!(w, dt)
             B._aw_heat_gas!(w, Q(t + dt / 2), ℓ, dt)
+            B._aw_conduct!(w, f, dt)
             E += dt * B._aw_radiation!(w, T(t + dt), dt)
             t += dt
         end
@@ -440,11 +441,35 @@ end
     rows = _ablating_run(T, (3.0, 6.0, 8.0); mgas = 3e-4 * 0.129, Q)
     @test all(r -> abs(r.gold + r.gas - r.E - r.laser) < 2e-3 * (r.E + r.laser), rows)
     @test all(r -> 0 < r.edge < 0.129, rows)
-    @test all(r -> r.wall.gas_fraction < 0.1 && r.laser > 0, rows)
+    @test all(r -> r.wall.gas_fraction < 0.25 && r.laser > 0, rows)
     free = _ablating_run(T, (8.0,))
     # The gas tamps the blow-off: the wall loses less, and less of it is kinetic energy.
     @test rows[end].E < free[end].E
     @test B._aw_gold_kinetic(rows[end].wall) < B._aw_gold_kinetic(free[end].wall)
+    # Electron conduction carries gas energy into the gold. It cools the gas, which then
+    # absorbs more of the laser.
+    hot = only(_ablating_run(T, (8.0,); mgas = 3e-4 * 0.129, Q, f = 0.0))
+    @test rows[end].wall.gas_conducted > 0 && hot.wall.gas_conducted == 0
+    @test B._aw_gas_temperature(rows[end].wall) < B._aw_gas_temperature(hot.wall) && rows[end].laser > hot.laser
+
+    # The Spitzer conductivity: Spitzer's 1.84e-5 T^5/2/lnΛ erg/(s cm K) at Z = 1 (Physics of
+    # Fully Ionized Gases, 1962) times his Z = 2 to Z = 1 ratio of ε δ_T / Z, 0.774.
+    @test B._AW_SH * 1e22 / 1.160452e6^3.5 ≈ 1.84e-5 * 0.774 rtol = 0.02
+    # At a small flux limiter the interface flux from hot gas into cold gold is the limiter
+    # times the free-streaming flux n_e T_e (T_e/m_e)^1/2, here in SI and then MJ/(ns cm²).
+    w = B._Wall1D(220, 20, 3e-4 * 0.129, 0.129)
+    w.ge .= 30 * B._AW_HE_E
+    ne = B._AW_HE_NE * 3e-4
+    Te = 3000 * 1.602176634e-19
+    qfs = ne * 1e6 * Te * sqrt(Te / 9.1093837015e-31) * 1e-4 * 1e-15
+    E0 = B._aw_gold_internal(w) + B._aw_gas_energy(w)
+    B._aw_conduct!(w, 1e-3, 1e-6)
+    @test w.gas_conducted ≈ 1e-3 * qfs * 1e-6 rtol = 1e-3
+    # Conduction alone conserves the energy of the gold and gas to round-off.
+    for _ in 1:200
+        B._aw_conduct!(w, 0.15, 1e-3)
+    end
+    @test B._aw_gold_internal(w) + B._aw_gas_energy(w) ≈ E0 rtol = 1e-12
 
     # In a history the gas removes light from the deposition, the budget closes, and the
     # energy that the walls absorb equals the energy that they and the gas hold, less the
@@ -464,12 +489,16 @@ end
             sum(values(eb.transmitted); init = 0.0) + eb.lost
     @test total ≈ eb.setup rtol = 1e-6
     @test eb.gas > 0 && h.gas[end] > 0 && issorted(h.ablating.gas_temperature)
-    # The records start at the first step, so the energy held then is subtracted. The
-    # trapezoids of the step-end fluxes agree with the walls to 2% at 0.25 ns steps.
+    # The records start at the first step, so the energy held then is subtracted. The gas
+    # conducts its laser energy into the gold, which re-emits it, so the net x-ray
+    # absorption is a small difference. The trapezoids of the step-end fluxes agree with
+    # the walls to 0.3% of the laser energy in the gas at 0.25 ns steps.
     held = h.ablating.wall[end] + h.ablating.gas[end] - h.ablating.wall[1] - h.ablating.gas[1] - eb.gas
-    @test sum(eb.absorbed[c] for c in (:wall, :cap_top, :cap_bottom)) ≈ held rtol = 0.05
+    @test sum(eb.absorbed[c] for c in (:wall, :cap_top, :cap_bottom)) ≈ held atol = 0.005eb.gas
+    @test h.ablating.conducted[end] > 0
     @test_throws ArgumentError drive_history(m, wl_op, ba, times; ablating = AblatingWall(), wall_history = false)
     @test_throws ArgumentError AblatingWall(fill = -1)
+    @test_throws ArgumentError AblatingWall(flux_limiter = -0.1)
 end
 wl_beams = wl_op = nothing   # the operator (~170 MB) is not kept for the rest of the suite
 
