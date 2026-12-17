@@ -299,13 +299,19 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       is 312 eV against about 300 in HYDRA, so the gas does not offset the wall
       correction. Late in the pulse it adds 5–7 eV to the free wall, a third of the rigid
       stop at the ridge distance. Electron conduction from the gas into the gold
-      (Spitzer–Härm, flux limiter 0.15) cools the gas from 5.4 to 1.6–2.0 keV and raises
-      its share of the coupled laser energy from 2.3–2.5% to 9.5–15% (HYDRA's gas: 4.5%;
+      (Spitzer–Härm, flux limiter 0.15) cools the gas to 1.05–1.18 keV and raises its
+      share of the coupled laser energy from 1.5–1.7% to 5.9–9.1% (HYDRA's gas: 4.5%;
       measured gas temperatures: 2.6–4.5 keV). The gold re-emits the conducted energy, so
-      the drive changes by less than 1 eV through the flat top. *Remains:* the sink that
-      holds the capsule near HYDRA with the ablating wall, the laser-heated gold corona
-      (the gas conducts into gold at the radiation temperature, which overstates its
-      loss), and the coupling of the ablator blow-off to the gas. *Data:* a published
+      the drive changes by less than 1 eV through the flat top. The ablator exhaust
+      (`exhaust = RocketModel()`, the capsule's absorbed power entering the gas columns)
+      acts as a piston: it halves the blow-off kinetic energy, keeps 80–85% of its energy
+      through 9.35 ns, and raises Dante 1 by 4–10 eV in the flat top and 10–15 eV after
+      the laser falls. The late error on N221204 falls from 38 to 28 eV, but the capsule
+      Tr at 8 ns rises to 324 eV against about 300 in HYDRA. With conduction the exhaust
+      crushes the cooled gas, which then absorbs half the laser. *Remains:* the
+      laser-heated gold corona (the gas conducts into gold at the radiation temperature,
+      which overstates its loss and drives that runaway), the sink that holds the capsule
+      near HYDRA while Dante rises, and the rest of the late deficit. *Data:* a published
       internal Tr history to check the level, and HYDRA's gas temperature or energy
       history.
     - Hydrodynamic scaling (`examples/hydro_scaling.jl`, "Hydrodynamic scaling, CH ablator

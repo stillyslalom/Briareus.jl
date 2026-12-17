@@ -394,9 +394,11 @@ end
 
 # Runs a one-dimensional wall at the incident temperature T(t) (100 eV units) with the gas
 # heated by the laser flux Q(t) (MJ/(ns cm²)) over the path ℓ (cm), with the flux limiter
-# f. Returns, at each of `times`, the radiation energy absorbed, the laser energy that the
-# gas absorbed, the gold energy and the gas energy (MJ/cm²), and the wall.
-function _ablating_run(T, times; mgas = 0.0, L = 0.129, Q = t -> 0.0, ℓ = 0.49, f = 0.15)
+# f, and the exhaust mass flux and power X(t) per unit wall area. Returns, at each of
+# `times`, the radiation energy absorbed, the laser energy that the gas absorbed, the gold
+# energy and the gas and exhaust energy (MJ/cm²), and the wall.
+function _ablating_run(T, times; mgas = 0.0, L = 0.129, Q = t -> 0.0, ℓ = 0.49, f = 0.15,
+                       X = t -> (0.0, 0.0))
     B = Briareus
     w = B._Wall1D(220, 20, mgas, L)
     t = E = 0.0
@@ -405,6 +407,8 @@ function _ablating_run(T, times; mgas = 0.0, L = 0.129, Q = t -> 0.0, ℓ = 0.49
             dt = min(0.002, B._aw_dt(w), stop - t)
             B._aw_hydro!(w, dt)
             B._aw_heat_gas!(w, Q(t + dt / 2), ℓ, dt)
+            B._aw_inject!(w, X(t + dt / 2)..., dt)
+            B._aw_split!(w)
             B._aw_conduct!(w, f, dt)
             E += dt * B._aw_radiation!(w, T(t + dt), dt)
             t += dt
@@ -470,10 +474,32 @@ end
         B._aw_conduct!(w, 0.15, 1e-3)
     end
     @test B._aw_gold_internal(w) + B._aw_gas_energy(w) ≈ E0 rtol = 1e-12
+    # The exhaust enters with exactly its power and mass, and the zone splits conserve both.
+    w = B._Wall1D(220, 20, 3e-4 * 0.129, 0.129)
+    M0, t, err = sum(w.gm), 0.0, 0.0
+    while t < 1.0
+        dt = min(2e-3, B._aw_dt(w), 1.0 - t)
+        E1 = B._aw_gas_energy(w)
+        B._aw_inject!(w, 4e-4, 0.014, dt)
+        B._aw_split!(w)
+        err = max(err, abs(B._aw_gas_energy(w) - E1 - 0.014dt) / (0.014dt))
+        B._aw_hydro!(w, dt)
+        t += dt
+    end
+    @test err < 1e-9 && length(w.gm) - w.nhe > 5 && isapprox(w.exhaust_in, 0.014; rtol = 1e-12)
+    @test sum(w.gm) - M0 ≈ 4e-4 rtol = 1e-12
+    # A history-like drive with the exhaust of an N221204-like capsule (1.05 mm radius,
+    # 35% absorption, rocket mass flux): the column conserves energy, and the exhaust
+    # stops the gold blow-off.
+    X = t -> (1e-3 * RocketModel().Cj * (100T(t))^3 * 0.0503, 0.35 * B._AW_SIGMA * T(t)^4 * 0.0503)
+    ex = only(_ablating_run(T, (8.0,); mgas = 3e-4 * 0.129, Q, X))
+    @test abs(ex.gold + ex.gas - ex.E - ex.laser - ex.wall.exhaust_in) < 5e-3 * (ex.E + ex.laser + ex.wall.exhaust_in)
+    @test ex.edge < rows[end].edge && B._aw_gold_kinetic(ex.wall) < B._aw_gold_kinetic(rows[end].wall)
 
     # In a history the gas removes light from the deposition, the budget closes, and the
-    # energy that the walls absorb equals the energy that they and the gas hold, less the
-    # laser energy in the gas.
+    # energy that the walls absorb equals the energy that they, the gas, and the exhaust
+    # hold, less the laser energy in the gas and the exhaust energy that entered. The
+    # exhaust energy equals the energy that the capsule absorbs.
     t = hohlraum(; h = 0.8, capsule_h = 0.4, wall = nif_gold())
     # The gas volume of the default hohlraum (radius 2.875, length 9.4) less its 0.9 mm
     # capsule, to the faceting of the mesh.
@@ -483,7 +509,8 @@ end
     pulse = PulseShape([0.0, 0.2, 2.0, 2.2, 3.0], [0.0, 0.2, 0.2, 1.6, 1.6])
     times = [0.25:0.25:3.0;]
     ba = τ -> with_pulses(wl_beams, pulse, τ)
-    h = drive_history(m, wl_op, ba, times; mband = nothing, ablating = AblatingWall(fill = 0.3))
+    h = drive_history(m, wl_op, ba, times; mband = nothing,
+                      ablating = AblatingWall(fill = 0.3, exhaust = RocketModel()))
     eb = energy_budget(h)
     total = eb.backscattered + eb.unabsorbed + eb.gas + sum(values(eb.heating)) + sum(values(eb.escaped)) +
             sum(values(eb.transmitted); init = 0.0) + eb.lost
@@ -493,9 +520,12 @@ end
     # conducts its laser energy into the gold, which re-emits it, so the net x-ray
     # absorption is a small difference. The trapezoids of the step-end fluxes agree with
     # the walls to 0.3% of the laser energy in the gas at 0.25 ns steps.
-    held = h.ablating.wall[end] + h.ablating.gas[end] - h.ablating.wall[1] - h.ablating.gas[1] - eb.gas
-    @test sum(eb.absorbed[c] for c in (:wall, :cap_top, :cap_bottom)) ≈ held atol = 0.005eb.gas
-    @test h.ablating.conducted[end] > 0
+    a = h.ablating
+    held(k) = a.wall[k] + a.gas[k] + a.exhaust[k] - a.exhaust_injected[k]
+    @test sum(eb.absorbed[c] for c in (:wall, :cap_top, :cap_bottom)) ≈ held(length(times)) - held(1) - eb.gas atol = 0.005eb.gas
+    @test a.conducted[end] > 0 && a.exhaust[end] > 0
+    # Both are trapezoids of the converged step-end capsule absorption.
+    @test a.exhaust_injected[end] - a.exhaust_injected[1] ≈ eb.absorbed[:capsule] rtol = 1e-4
     @test_throws ArgumentError drive_history(m, wl_op, ba, times; ablating = AblatingWall(), wall_history = false)
     @test_throws ArgumentError AblatingWall(fill = -1)
     @test_throws ArgumentError AblatingWall(flux_limiter = -0.1)

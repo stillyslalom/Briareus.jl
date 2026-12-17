@@ -2713,42 +2713,47 @@ The step is backward Euler in the gas temperatures and the gold surface temperat
 with lagged conductances. The gold surface zone receives the energy that the gas loses,
 so conduction conserves energy to round-off (`test/energetics.jl`). Gold zones below the
 surface receive no conducted heat, and electrons and ions in the gas share one
-temperature. In a 1-D run at the test drive (40 then 440 TW over 2.75 cm²), the
-mass-mean gas temperature at 8 ns is 4.42 keV without conduction, 2.21 keV at f = 0.05,
-and 1.59 keV at f = 0.15. At 8 ns the hottest gas zone is 4% above the mean, so the
-interface flux, at the limiter, controls the loss.
+temperature. In a 1-D run at the test drive (40 then 440 TW over 2.75 cm²) with
+f = 0.15, the mass-mean gas temperature at 8 ns is 1.04 keV, and the hottest gas zone
+lies within a few percent of the mean. The interface flux, at the limiter, therefore
+controls the loss.
 
-| Shot | Laser in the gas, f = 0 / 0.05 / 0.15 (kJ, % of coupled) | Conducted into the gold by 9.35 ns, f = 0.15 (kJ) | Gas temperature at the end of the flat top, f = 0.15 (keV) |
+The optical depth of the gas is the mean chord times the volume-mean absorption
+coefficient of the column. The first version of this section multiplied the chord by the
+mass-mean coefficient. Inverse bremsstrahlung scales as the density squared, so that
+average overstated a compressed column by its compression factor, 3.7 in the 1-D run at
+8 ns. The tables below use the volume mean, and the "Gas" columns of the section above
+(2.3–2.5% in the gas) used the mass mean.
+
+| Shot | Laser in the gas, f = 0 / 0.15 (kJ, % of coupled) | Conducted into the gold by 9.35 ns, f = 0.15 (kJ) | Gas temperature at the end of the flat top, f = 0.15 (keV) |
 |---|---|---|---|
-| N221204 | 41.7 (2.3%) / 126.3 (7.1%) / 269.4 (15.2%) | 279 | 1.99 at 8.0 ns (2.66 at f = 0.05) |
-| N191118 | 34.5 (2.4%) / — / 136.8 (9.5%) | 152 | 1.64 at 7.0 ns |
-| N210601 | 37.0 (2.5%) / — / 197.6 (13.4%) | 214 | 1.69 at 7.5 ns |
+| N221204 | 27.4 (1.5%) / 161.0 (9.1%) | 175 | 1.18 at 8.0 ns |
+| N191118 | 24.1 (1.7%) / 84.4 (5.9%) | 99 | 1.18 at 7.0 ns |
+| N210601 | 24.9 (1.7%) / 117.2 (7.9%) | 134 | 1.05 at 7.5 ns |
 
 Dante 1 over the initial area (eV), with the no-conduction tamper and f = 0.15:
 
 | Shot, t (ns) | Measured | Tamper | f = 0.15 |
 |---|---|---|---|
-| N221204 8.0 | 310.1 | 294.9 | 294.3 |
-| N221204 9.0 | 301.5 | 272.6 | 271.9 |
-| N221204 9.35 | 293.8 | 255.9 | 257.9 |
-| N191118 7.0 | 293.0 | 282.7 | 283.2 |
-| N191118 9.35 | 226.0 | 182.9 | 182.6 |
-| N210601 7.5 | 297.1 | 281.5 | 281.3 |
-| N210601 9.0 | 277.7 | 229.5 | 235.0 |
-| N210601 9.35 | 261.4 | 214.7 | 218.4 |
+| N221204 8.0 | 310.1 | 295.2 | 294.9 |
+| N221204 9.0 | 301.5 | 272.7 | 272.0 |
+| N221204 9.35 | 293.8 | 255.7 | 256.4 |
+| N191118 7.0 | 293.0 | 283.1 | 283.8 |
+| N191118 9.35 | 226.0 | 181.7 | 181.8 |
+| N210601 7.5 | 297.1 | 281.8 | 282.0 |
+| N210601 9.0 | 277.7 | 229.8 | 232.6 |
+| N210601 9.35 | 261.4 | 214.3 | 216.5 |
 
-The capsule Tr at 8 ns on N221204 is 312.5 eV (312.3 without conduction). At f = 0.05,
-Dante 1 on N221204 is within 0.8 eV of the f = 0.15 run at every recorded time.
+The capsule Tr at 8 ns on N221204 is 312.8 eV (312.5 without conduction).
 
 - **The gas absorption depends on the conduction model, and the drive does not.** The
-  laser energy that the gas absorbs ranges from 2.3% to 15% of the coupled energy
-  between f = 0 and f = 0.15. The conducted energy heats the gold surface, which
+  laser energy that the gas absorbs ranges from 1.5–1.7% of the coupled energy at
+  f = 0 to 5.9–9.1% at f = 0.15. The conducted energy heats the gold surface, which
   re-emits it, so Dante 1 changes by less than 1 eV through the flat top on all three
-  shots. After the laser falls, conduction adds up to 5.5 eV (N210601 at 9.0 ns).
-- **The two limits bracket the checks.** Without conduction, the gas runs at 5.4–6.6 keV
-  and absorbs 2.3–2.5% (HYDRA: 4.5%). At f = 0.15 it runs at 1.6–2.0 keV and absorbs
-  9.5–15%. The measured gas temperatures, 2.6–4.5 keV, and the f = 0.05 run (2.7 keV,
-  7.1%) lie between the limits.
+  shots. After the laser falls, conduction adds up to 2.8 eV (N210601 at 9.0 ns).
+- **The two limits bracket HYDRA's gas share.** Without conduction, the gas absorbs
+  1.5–1.7% (HYDRA: 4.5%). At f = 0.15 it runs at 1.05–1.18 keV, below the measured
+  2.6–4.5 keV, and absorbs 5.9–9.1%.
 - **Cold gold overstates the conduction loss.** The gold surface zone remains near the
   radiation temperature, while the laser heats the gold at the beam spots far above it.
   The gas also loses heat into a planar wall at the column distance, whereas inverse
@@ -2756,3 +2761,65 @@ Dante 1 on N221204 is within 0.8 eV of the f = 0.15 run at every recorded time.
   laser-heated corona in the 1-D wall would address the first.
 - **The gas is not the sink that holds the capsule near HYDRA.** With any limiter, the
   capsule Tr at the end of the flat top stays about 12 eV above HYDRA's.
+
+### The ablator exhaust in the gas columns (2026-12-16) *derived*
+
+`AblatingWall(; fill, exhaust = RocketModel())` puts the plasma that the capsule ablates
+into every gas column at the reflecting plane, as fully ionized carbon with γ = 5/3. The
+exhaust power is the power that the capsule absorbs in the radiosity solve, and the
+exhaust mass flux is the rocket mass flux j = Cj T_c³ (Weber et al., arXiv:2612.00400,
+Appendix A, N240210 HDC fit to 1D HYDRA, Cj = 3.657e-7 g/(cm² μs eV³)). Both are spread
+uniformly over the wall area. The exhaust enters at rest with its energy as heat, and the
+zone at the plane splits into zones of 3e-5 g/cm² between history steps. Carbon conducts
+with the Spitzer–Härm coefficient interpolated in 1/Z to Z = 6, 0.579 times helium at
+equal n_e and T_e (**L**), and it absorbs no laser light. Nothing was fitted.
+
+The rocket model and the radiosity solve agree on the energy flow. At 300 eV the rocket
+mass flux over a 1.05 mm capsule is 1.37 mg/ns. Its sonic exhaust, with
+c_s = Cu √T/(1 + 1/γ) = 133 km/s, carries 2 c_s² ṁ = 48 TW, against about 40 TW that the
+capsule absorbs on N221204. The injected energy equals the capsule absorption to 1e-6 in
+`test/energetics.jl`, and the 1-D column conserves energy to 0.4%.
+
+Dante 1 over the initial area (eV), and the capsule Tr, with the exhaust and no
+conduction (`flux_limiter = 0`):
+
+| Shot, t (ns) | Measured | Tamper | Exhaust |
+|---|---|---|---|
+| N221204 7.0 | 291.3 | 281.0 | 285.9 |
+| N221204 8.0 | 310.1 | 295.2 | 305.5 |
+| N221204 9.0 | 301.5 | 272.7 | 282.7 |
+| N221204 9.35 | 293.8 | 255.7 | 265.4 |
+| N221204 capsule Tr, 8.0 | — | 312.5 | 324.1 |
+| N191118 7.0 | 293.0 | 283.1 | 287.0 |
+| N191118 8.0 | 281.4 | 248.7 | 259.2 |
+| N191118 9.0 | 238.2 | 190.5 | 204.1 |
+| N191118 9.35 | 226.0 | 181.7 | 196.9 |
+| N210601 7.5 | 297.1 | 281.8 | 287.7 |
+| N210601 9.0 | 277.7 | 229.8 | 240.5 |
+| N210601 9.35 | 261.4 | 214.3 | 226.4 |
+
+| Shot | Exhaust energy injected / held at 9.35 ns (kJ) | Gold blow-off kinetic energy at 9.35 ns, gas at f = 0.15 → exhaust (kJ) | Gas temperature at 9.35 ns (keV) |
+|---|---|---|---|
+| N221204 | 273 / 233 | 211 → 108 (free: 242) | 8.0 |
+| N191118 | 235 / 189 | 182 → 87 (free: 204) | 7.7 |
+| N210601 | 242 / 201 | 190 → 97 (free: 217) | 7.4 |
+
+- **The exhaust acts as a piston, not as a store.** It holds 80–85% of the energy it
+  received at 9.35 ns, so the exhaust returns only 40–46 kJ. It stops the gold blow-off
+  near 0.7 mm and halves the blow-off kinetic energy, and the gold keeps that energy as
+  heat and re-emits it.
+- **Dante 1 rises 4–10 eV in the flat top and 10–15 eV after the laser falls.** The
+  error at the end of the flat top on N221204 falls from 15 to 5 eV, and at 9.35 ns from
+  38 to 28 eV. The fall from 8.0 to 9.0 ns is 22.8 eV against 8.6 eV measured, so most
+  of the late deficit remains.
+- **The capsule overdrive grows.** The capsule Tr at 8 ns rises to 324 eV against about
+  300 in HYDRA. Dante and the capsule now disagree with HYDRA in opposite directions,
+  which no change in the wall loss alone can fix.
+- **With conduction the gas runs away.** At f = 0.15 the gas loses its heat to the
+  gold, the exhaust compresses it toward the critical density, and it absorbs 53% of
+  the coupled laser energy on N221204 (949 kJ) and 47% on N210601 (701 kJ). Dante 1 then
+  differs from the no-conduction exhaust by −4.5 eV at 8.0 ns and +9.4 eV at 9.35 ns on
+  N221204, and by +13.9 eV at 9.0 ns on N210601. The N191118 history with conduction and
+  exhaust does not converge at 8.25 ns. The cold gold surface
+  drives this result, so the docstring tells users to run the exhaust with
+  `flux_limiter = 0` until the wall models the laser-heated corona.
