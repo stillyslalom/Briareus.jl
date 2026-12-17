@@ -94,13 +94,16 @@ with time- and temperature-dependent albedos, and the following records are kept
 - `gas` — the laser power that the fill gas of an `ablating` wall absorbs (TW); zero
   without one.
 - `ablating` — with `ablating`, `(; wall, kinetic, gas, conducted, gas_temperature,
-  exhaust, exhaust_injected)`. At each step these are the internal and kinetic energy of
-  the gold walls (kJ), the kinetic energy of the gold blow-off (kJ), and the internal and
-  kinetic energy of the fill gas (kJ). They continue with the energy that electron
-  conduction has carried into the gold since the start (kJ), the mass-mean gas
-  temperature (eV), the internal and kinetic energy of the ablator exhaust in the gas
-  columns (kJ), and the exhaust energy that has entered the columns since the start (kJ).
-  Without `ablating` the record is `nothing`.
+  exhaust, exhaust_injected, corona, corona_deposited, corona_temperature)`. At each step
+  these are the internal and kinetic energy of the gold walls, corona heat included (kJ),
+  the kinetic energy of the gold blow-off (kJ), and the internal and kinetic energy of
+  the fill gas (kJ). They continue with the energy that electron conduction has carried
+  into the gold since the start (kJ), the mass-mean gas temperature (eV), the internal
+  and kinetic energy of the ablator exhaust in the gas columns (kJ), and the exhaust
+  energy that has entered the columns since the start (kJ). The last three are the corona
+  heat (kJ), the unconverted laser energy deposited in the corona since the start (kJ),
+  and the mean corona electron temperature, weighted by the corona heat (eV). Without
+  `ablating` the record is `nothing`.
 
 **Unconverted light.** `unconverted` gives the unconverted power per color of `colors`
 ([`UnconvertedColor`](@ref)s, the NIF 1ω and 2ω by default) as a fraction of the 3ω
@@ -226,8 +229,11 @@ flux, solves the radiosity, and updates the band temperatures from the solution.
 light that the fill gas absorbs is removed from the deposition of the step and the
 M-band, and the `gas` record contains it. With an `exhaust`, the power that the capsule
 absorbs in the solution of a pass enters the gas columns as ablator exhaust in the
-next pass, and the iteration also converges that power. The re-emission of a band whose net flux
-is negative is recorded in `released`. The wall needs `wall_history = true`, and
+next pass, and the iteration also converges that power. With the `corona` of the wall,
+the laser power that the walls absorb and do not convert in the solution of a pass heats
+the gold corona in the next pass, and the iteration converges that power too. That
+power then appears in both the `heating` of `energy_budget` and the corona record. The
+re-emission of a band whose net flux is negative is recorded in `released`. The wall needs `wall_history = true`, and
 `wall_release` does not apply to it. A first step at a positive time advances the walls
 from `t = 0` at the temperature of that step.
 
@@ -488,7 +494,8 @@ Base.@nospecializeinfer function _init_history_state(
      escaped, transmitted, front, window_loss, albedo_steps, transmission_steps, recorded, setup,
      lost, laser, source, released, absorbed, lip_radius, mband_moments, mband_clm, mband_laser, uc_delivered,
      ablated = (; gas = Float64[], wall = Float64[], kinetic = Float64[], energy = Float64[],
-                conducted = Float64[], temperature = Float64[], exhaust = Float64[], injected = Float64[]))
+                conducted = Float64[], temperature = Float64[], exhaust = Float64[], injected = Float64[],
+                corona = Float64[], deposited = Float64[], corona_temperature = Float64[]))
     return cx, st, rec, spectral
 end
 
@@ -608,10 +615,10 @@ _history_solve(::Nothing, mτ, dep, τ, bs, guess, tol, ucs) =
 # With ablating walls `s`, the band temperatures are iterated to `tol / 4`: each pass
 # advances and linearizes the walls (`_ablating_linearize`), sets the linear state of
 # the wall elements in `bs`, removes the light absorbed by the gas from the deposition
-# `dep`, and solves. The exhaust rates of a pass come from the capsule in the solution of
-# the previous pass. The second output contains the advanced walls, the band
-# temperatures, the laser flux, the exhaust rates, the gas fraction, the deposited power
-# before the gas absorption, and the deposition that was solved.
+# `dep`, and solves. The exhaust and corona rates of a pass (`_wall_rates`) come from the
+# solution of the previous pass. The second output contains the advanced walls, the band
+# temperatures, the laser flux, the rates, the gas fraction, the deposited power before
+# the gas absorption, and the deposition that was solved.
 function _history_solve(s::_AblatingState, mτ, dep, τ, bs::_StepState, guess, tol, ucs)
     t = mτ.target
     Ab = [sum(t.elem_area[e] for e in g) for g in s.bands]
@@ -625,7 +632,8 @@ function _history_solve(s::_AblatingState, mτ, dep, τ, bs::_StepState, guess, 
     end
     sol = guess
     Tb = _band_temperatures(s, t, sol.H)
-    X = _exhaust_rates(s, t, sol, sum(Ab))
+    X = _wall_rates(s, t, sol, sum(Ab))
+    rel(a, b) = abs(a - b) / max(b, eps())
     for _ in 1:40
         walls, lin, Q, f = _ablating_linearize(s, τ, Tb, P, Ab, X)
         for (j, g) in enumerate(s.bands), e in g
@@ -634,8 +642,8 @@ function _history_solve(s::_AblatingState, mτ, dep, τ, bs::_StepState, guess, 
         depg = _scale_deposition(dep, 1 - f)
         sol = solve(mτ, depg; time = τ, burnthrough = bs, guess = sol, tol, unconverted = ucs)
         Tn = _band_temperatures(s, t, sol.H)
-        Xn = _exhaust_rates(s, t, sol, sum(Ab))
-        δT, δX = maximum(abs.(Tn .- Tb) ./ Tb), abs(Xn[2] - X[2]) / max(X[2], eps())
+        Xn = _wall_rates(s, t, sol, sum(Ab))
+        δT, δX = maximum(abs.(Tn .- Tb) ./ Tb), max(rel(Xn[2], X[2]), rel(Xn[3], X[3]))
         δT < tol / 4 && δX <= tol / 4 && return sol, (; walls, T = Tb, Q, X, f, P, dep = depg)
         get(ENV, "BRIAREUS_ABLATING_TRACE", "") == "" ||
             @info "ablating pass" τ δT δX X Xn extrema(Tb)
@@ -801,6 +809,9 @@ Base.@nospecializeinfer function _record_history_step!(cx, st::_MarchState, rec,
         push!(rec.ablated.temperature, r.gas_temperature)
         push!(rec.ablated.exhaust, r.exhaust)
         push!(rec.ablated.injected, r.injected)
+        push!(rec.ablated.corona, r.corona)
+        push!(rec.ablated.deposited, r.deposited)
+        push!(rec.ablated.corona_temperature, r.corona_temperature)
     else
         push!(rec.ablated.gas, 0.0)
     end
@@ -935,7 +946,9 @@ function _assemble_history_output(cx, st::_MarchState, rec)
             ablating = cx.abl === nothing ? nothing :
                        (; wall = rec.ablated.wall, kinetic = rec.ablated.kinetic, gas = rec.ablated.energy,
                         conducted = rec.ablated.conducted, gas_temperature = rec.ablated.temperature,
-                        exhaust = rec.ablated.exhaust, exhaust_injected = rec.ablated.injected))
+                        exhaust = rec.ablated.exhaust, exhaust_injected = rec.ablated.injected,
+                        corona = rec.ablated.corona, corona_deposited = rec.ablated.deposited,
+                        corona_temperature = rec.ablated.corona_temperature))
 end
 
 """

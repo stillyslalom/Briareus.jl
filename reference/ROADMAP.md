@@ -307,13 +307,20 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       acts as a piston: it halves the blow-off kinetic energy, keeps 80–85% of its energy
       through 9.35 ns, and raises Dante 1 by 4–10 eV in the flat top and 10–15 eV after
       the laser falls. The late error on N221204 falls from 38 to 28 eV, but the capsule
-      Tr at 8 ns rises to 324 eV against about 300 in HYDRA. With conduction the exhaust
-      crushes the cooled gas, which then absorbs half the laser. *Remains:* the
-      laser-heated gold corona (the gas conducts into gold at the radiation temperature,
-      which overstates its loss and drives that runaway), the sink that holds the capsule
-      near HYDRA while Dante rises, and the rest of the late deficit. *Data:* a published
-      internal Tr history to check the level, and HYDRA's gas temperature or energy
-      history.
+      Tr at 8 ns rises to 324 eV against about 300 in HYDRA. The laser-heated gold corona
+      (`corona = true`, the default) takes the unconverted share 1 − η of the wall's laser
+      light as non-radiating heat that exchanges energy with the gas. On N221204 the
+      helium then absorbs 3.5% of the coupled energy (HYDRA: 4.5%) at 3.6–3.9 keV (measured:
+      2.6–4.5 keV), against 9.1% at 1.1 keV with cold gold, and Dante 1 rises 3–6 eV. The
+      corona keeps its 225–239 kJ after the laser falls, so the late deficit remains.
+      With conduction the non-absorbing exhaust still drains and compresses the helium
+      (16% of the laser), and an absorbing exhaust spread over the planar column is
+      opaque. *Remains:* the corona emission after the laser falls (the return of its
+      store), the sink that holds the capsule near HYDRA while Dante rises, the rest of the
+      late deficit, and exhaust absorption, which needs the density and temperature
+      profile of the capsule blow-off along the beam paths. *Data:* a published internal
+      Tr history to check the level, HYDRA's gas and corona energy history, and the
+      corona's emission or cooling time after the laser falls.
     - Hydrodynamic scaling (`examples/hydro_scaling.jl`, "Hydrodynamic scaling, CH ablator
       albedo, and NLTE drive deficit"): at fixed static geometry and `du_wall_loss()`,
       constant peak $T_r$ across $S = 1 \to 1.8$ scales as $P_L \propto S^{1.85}$ (constant

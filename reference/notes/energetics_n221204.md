@@ -2822,4 +2822,91 @@ conduction (`flux_limiter = 0`):
   N221204, and by +13.9 eV at 9.0 ns on N210601. The N191118 history with conduction and
   exhaust does not converge at 8.25 ns. The cold gold surface
   drives this result, so the docstring tells users to run the exhaust with
-  `flux_limiter = 0` until the wall models the laser-heated corona.
+  `flux_limiter = 0` until the wall models the laser-heated corona. The corona of the
+  next section lowers the gas share to 16%, which is still too high (see there).
+
+### The laser-heated gold corona (2026-12-16) *derived*
+
+`AblatingWall(; corona = true)`, now the default, puts the laser energy that the walls
+absorb and do not convert into the gold blow-off as heat. The history converts the share
+η at the wall elements, as before, with η the `nif_conversion()` of the wall (0.7 t^0.12,
+Lindl 2004). The remaining share 1 − η, which the fixed-albedo history books as heating,
+enters the corona. Kline et al., PRL 106, 085003 (2011) define 1 − η as the energy
+"retained in the hot, under-dense coronal plasma", 15–30% of the energy on NIF. The power
+comes from the radiosity solve of each step, spread uniformly over the wall area, and is
+deposited by inverse bremsstrahlung from the gold surface down to the critical density.
+
+The corona heat is a separate energy of each gold zone. It is an ideal plasma at a mean
+ionization Z = 50 (**L**: an engineering estimate for gold at 2–4 keV, where charge states
+near the Ni-like Z = 51 dominate; no published average-ionization fit was verified), with
+the pressure (2/3) ρ h. It conducts with the Spitzer–Härm coefficient interpolated in 1/Z
+to Z = 50 (0.102 times helium at equal n_e and T_e) and the NRL Coulomb logarithm for
+T_e < 10 Z² eV. The design keeps two exchanges out, because η already contains them:
+
+- **The corona does not radiate.** Its emission is part of the conversion.
+- **No heat conducts from the corona into the gold above the critical density.** That
+  inward conduction heats the converting layer. With it, the flux-limited inward flux at
+  the critical density, about 8e14 W/cm² at 2 keV, would drain the 1 − η deposit
+  (about 4e13 W/cm²) immediately and turn η into 1.
+
+The corona therefore exchanges energy with the gas by conduction and with the gas and
+gold by pressure. Heat that flows from the gas into the gold surface zone is converted as
+laser heat is: the share η heats the radiating gold, and 1 − η joins the corona heat.
+The stored energy returns as x-rays only through the hydrodynamics (blow-off kinetic
+energy that stagnates in the radiating gold), so the model gives a lower bound on the
+return. The ionization energy of the corona is neglected. With `corona = false`, the
+history matches the previous section to the last digit printed (gas 161.0 kJ, wall
+absorbed 674.6 kJ on N221204).
+
+The 1-D test drive of `test/energetics.jl` (40 then 440 TW over 2.75 cm², η = 0.7 t^0.12)
+at f = 0.15 gives a corona of 5.4e-4 g/cm² (63 zones) at 3.9 keV and helium at 4.2 keV
+at 8 ns, against 1.06 keV helium without the corona. The column conserves energy to
+0.2%. N221204 histories, fill 0.3 mg/cm³, coarse mesh, dt 0.25 ns, Dante 1 over the
+initial area (eV):
+
+| t (ns) | Measured | Tamper (f = 0) | f = 0.15, no corona | f = 0.15, corona | Exhaust, f = 0.15, corona |
+|---|---|---|---|---|---|
+| 5.0 | 237.9 | 243.8 | 242.8 | 243.3 | 237.5 |
+| 7.0 | 291.3 | 282.4 | 281.9 | 287.1 | 273.6 |
+| 8.0 | 310.1 | 297.2 | 294.9 | 297.7 | 292.7 |
+| 9.0 | 301.5 | 275.1 | 272.0 | 278.2 | 267.4 |
+| 9.35 | 293.8 | 257.8 | 256.4 | 261.3 | 251.7 |
+| Capsule Tr, 8.0 | HYDRA ~300 | 314.9 | 312.8 | 315.6 | 310.8 |
+
+The tamper and exhaust columns include the corona. At f = 0.15 with the corona:
+
+| Quantity | Value | Check |
+|---|---|---|
+| Laser energy in the helium | 62.7 kJ, 3.5% of coupled (no corona: 161.0 kJ, 9.1%) | HYDRA 4.5% (PRE 109 App. 3) |
+| Helium temperature, 7.0–8.5 ns | 3.6–3.9 keV (no corona: 1.1–1.2 keV) | measured 2.6–4.5 keV |
+| Corona temperature, 7.0–8.5 ns | 3.4–3.8 keV | — |
+| Corona energy at 8.0 / 9.35 ns | 188 / 239 kJ (deposited 197 / 225 kJ) | Kline 15–30% retained |
+| Conducted from the gas into the gold by 9.35 ns | 67 kJ (no corona: 175 kJ) | — |
+| Free wall: blow-off kinetic energy at 8 ns | 251 kJ (no corona: 167 kJ) | — |
+
+- **The gas agrees with both independent checks.** The helium absorbs 3.5% of the
+  coupled laser energy against HYDRA's 4.5%, and it runs at 3.6–3.9 keV inside the
+  measured 2.6–4.5 keV. Without the corona it absorbed 9.1% at 1.1–1.2 keV. The corona,
+  at nearly the helium temperature, no longer cools the gas.
+- **The corona share is close to Kline's, partly by construction.** The deposit is the
+  1 − η share of the wall's absorbed laser energy, 12.7% of the coupled energy. The
+  store keeps all of it and gains the conducted gas heat, 13.4% at 9.35 ns.
+- **The store does not return.** The corona energy rises from 230 to 239 kJ between 9.0
+  and 9.35 ns, after the laser falls. Dante 1 rises 3–6 eV over the no-corona wall, from
+  the lower gas absorption, and the late deficit (32.5 eV at 9.35 ns) remains. A return
+  needs the corona emission after the laser falls, which no published number constrains.
+- **The capsule overdrive remains.** The capsule Tr at 8 ns is 315.6 eV, about 15 eV
+  above HYDRA. The 1 − η share was already a sink in the fixed-albedo history, so a
+  corona store cannot lower the flat-top drive.
+- **The exhaust with conduction still overloads the helium.** The exhaust absorbs no laser
+  light, conducts heat out of the helium (197 kJ from the gold side into the gas by
+  9.35 ns, ending in the exhaust, which holds 641 kJ against about 274 kJ injected), and
+  compresses it. The helium absorbs 286 kJ (16.1%). Letting the exhaust absorb as
+  carbon at Z = 6 makes it opaque instead: the rocket mass flux (1.4 mg/ns at 300 eV)
+  spread over the planar column is near 0.6 n_c at about 0.5 keV, an optical depth of
+  about 100 along the mean chord. The 1-D column then absorbed all the light by 6 ns, and
+  the N221204 history did not converge at 5.0 ns. The dense, cool exhaust lies near the
+  capsule, away from the beams. Exhaust absorption needs the density and temperature
+  profile of the blow-off along the beam paths, from a spherical radiation-hydrodynamic
+  model of the capsule blow-off, not a geometric correction. The docstring keeps the
+  exhaust at `flux_limiter = 0`.

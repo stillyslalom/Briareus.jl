@@ -394,11 +394,12 @@ end
 
 # Runs a one-dimensional wall at the incident temperature T(t) (100 eV units) with the gas
 # heated by the laser flux Q(t) (MJ/(ns cm²)) over the path ℓ (cm), with the flux limiter
-# f, and the exhaust mass flux and power X(t) per unit wall area. Returns, at each of
-# `times`, the radiation energy absorbed, the laser energy that the gas absorbed, the gold
-# energy and the gas and exhaust energy (MJ/cm²), and the wall.
+# f, and the exhaust mass flux and power X(t) per unit wall area. With a conversion
+# efficiency η(t), the corona receives the share 1 − η of the laser that the gas passes.
+# Returns, at each of `times`, the radiation energy absorbed, the laser energy that the
+# gas absorbed, the gold energy and the gas and exhaust energy (MJ/cm²), and the wall.
 function _ablating_run(T, times; mgas = 0.0, L = 0.129, Q = t -> 0.0, ℓ = 0.49, f = 0.15,
-                       X = t -> (0.0, 0.0))
+                       X = t -> (0.0, 0.0), η = nothing)
     B = Briareus
     w = B._Wall1D(220, 20, mgas, L)
     t = E = 0.0
@@ -409,7 +410,13 @@ function _ablating_run(T, times; mgas = 0.0, L = 0.129, Q = t -> 0.0, ℓ = 0.49
             B._aw_heat_gas!(w, Q(t + dt / 2), ℓ, dt)
             B._aw_inject!(w, X(t + dt / 2)..., dt)
             B._aw_split!(w)
-            B._aw_conduct!(w, f, dt)
+            if η === nothing
+                B._aw_conduct!(w, f, dt)
+            else
+                ηt = η(t + dt / 2)
+                B._aw_heat_corona!(w, (1 - ηt) * Q(t + dt / 2) * (1 - w.gas_fraction), dt)
+                B._aw_conduct_corona!(w, f, ηt, dt)
+            end
             E += dt * B._aw_radiation!(w, T(t + dt), dt)
             t += dt
         end
@@ -496,10 +503,39 @@ end
     @test abs(ex.gold + ex.gas - ex.E - ex.laser - ex.wall.exhaust_in) < 5e-3 * (ex.E + ex.laser + ex.wall.exhaust_in)
     @test ex.edge < rows[end].edge && B._aw_gold_kinetic(ex.wall) < B._aw_gold_kinetic(rows[end].wall)
 
+    # The gold corona absorbs in Kruer's form at Z = 50 with the Coulomb logarithm of the
+    # NRL Plasma Formulary for T_e < 10 Z² eV, and the light does not pass the critical
+    # density, 0.0593 g/cm³ of gold.
+    ne = B._AW_NC / 2
+    lnΛ = 23 - log(sqrt(ne) * 50 * 2000^-1.5)
+    V = B._AW_AU_NE / ne
+    @test B._aw_ib_au(V, 20.0) ≈ 2.91e-6 * 50 * ne * lnΛ * 2000^-1.5 / 2.99792458e10 / 2 / sqrt(0.5) rtol = 1e-12
+    @test B._aw_ib_au(0.99 / 0.0593, 20.0) == Inf && B._aw_ib_au(1.01 / 0.0593, 20.0) < Inf
+    # Conduction through the corona and the gas conserves energy to round-off, with heat
+    # flowing from a hot corona into the gas and from hot gas into the gold.
+    w = B._Wall1D(220, 20, 3e-4 * 0.129, 0.129)
+    w.V[1:10] .= 1 / 0.01
+    w.x .= [0.0; cumsum(w.dm .* w.V)]
+    w.h[1:10] .= 20 * B._AW_AU_E
+    w.ge[11:20] .= 40 * B._AW_HE_E
+    E0 = B._aw_gold_internal(w) + B._aw_gas_energy(w)
+    for _ in 1:200
+        B._aw_conduct_corona!(w, 0.15, 0.9, 1e-3)
+    end
+    @test B._aw_gold_internal(w) + B._aw_gas_energy(w) ≈ E0 rtol = 1e-12
+    @test B._aw_corona_zones(w) == 10 && w.h[11] == 0 && all(>(0), w.h[1:10])
+    # The corona receives the unconverted laser light (1 − η, η = 0.7 t^0.12 of Lindl). It
+    # heats the gas, which then absorbs less of the laser, and the column conserves energy.
+    η = t -> min(0.95, 0.7 * max(t, 0.1)^0.12)
+    co = only(_ablating_run(T, (8.0,); mgas = 3e-4 * 0.129, Q, η))
+    @test abs(co.gold + co.gas - co.E - co.laser - co.wall.corona_in) < 3e-3 * (co.E + co.laser + co.wall.corona_in)
+    @test co.wall.corona_in > 0 && B._aw_corona_energy(co.wall) > 0
+    @test B._aw_gas_temperature(co.wall) > B._aw_gas_temperature(rows[end].wall) && co.laser < rows[end].laser
+
     # In a history the gas removes light from the deposition, the budget closes, and the
     # energy that the walls absorb equals the energy that they, the gas, and the exhaust
-    # hold, less the laser energy in the gas and the exhaust energy that entered. The
-    # exhaust energy equals the energy that the capsule absorbs.
+    # hold, less the laser energy in the gas and the corona and the exhaust energy that
+    # entered. The exhaust energy equals the energy that the capsule absorbs.
     t = hohlraum(; h = 0.8, capsule_h = 0.4, wall = nif_gold())
     # The gas volume of the default hohlraum (radius 2.875, length 9.4) less its 0.9 mm
     # capsule, to the faceting of the mesh.
@@ -521,9 +557,9 @@ end
     # absorption is a small difference. The trapezoids of the step-end fluxes agree with
     # the walls to 0.3% of the laser energy in the gas at 0.25 ns steps.
     a = h.ablating
-    held(k) = a.wall[k] + a.gas[k] + a.exhaust[k] - a.exhaust_injected[k]
+    held(k) = a.wall[k] + a.gas[k] + a.exhaust[k] - a.exhaust_injected[k] - a.corona_deposited[k]
     @test sum(eb.absorbed[c] for c in (:wall, :cap_top, :cap_bottom)) ≈ held(length(times)) - held(1) - eb.gas atol = 0.005eb.gas
-    @test a.conducted[end] > 0 && a.exhaust[end] > 0
+    @test a.exhaust[end] > 0 && a.corona[end] > 0 && a.corona_deposited[end] > 0
     # Both are trapezoids of the converged step-end capsule absorption.
     @test a.exhaust_injected[end] - a.exhaust_injected[1] ≈ eb.absorbed[:capsule] rtol = 1e-4
     @test_throws ArgumentError drive_history(m, wl_op, ba, times; ablating = AblatingWall(), wall_history = false)

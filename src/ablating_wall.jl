@@ -5,7 +5,8 @@
 
 """
     AblatingWall(; fill = 0.0, column = nothing, path = nothing, band = 0.8,
-                 flux_limiter = 0.15, exhaust = nothing, zones = 220, gas_zones = 20)
+                 flux_limiter = 0.15, exhaust = nothing, corona = true, zones = 220,
+                 gas_zones = 20)
 
 A wall model for [`drive_history`](@ref) (its `ablating` keyword) that replaces the
 effective-time closure of [`WallLossAlbedo`](@ref) walls by one-dimensional radiation
@@ -43,23 +44,46 @@ collision rate is `2.91e-6 Z n_e lnΛ T_e^-3/2` s⁻¹,
 with the electron–ion Coulomb logarithm of the NRL Plasma Formulary. The light that the
 gas absorbs is removed from the laser deposition of the step.
 
-**Heat conduction.** Electrons conduct heat through the gas and from the gas into the
-gold surface zone. The conductivity is the Spitzer–Härm value for a Z = 2 plasma,
+**The gold corona.** With `corona = true` (the default), the laser light that the walls
+absorb heats the gold blow-off below the critical density, the corona. The history
+converts the share `η` of that light into x-rays at the wall elements, as it does
+without the wall model, with `η` the `conversion` of the wall material. The rest, the
+share `1 − η` that a fixed-albedo history books as heating, enters the corona as heat.
+Kline et al., Phys. Rev. Lett. 106, 085003 (2011), identify `1 − η` with the energy
+that the hot, underdense corona retains. The power comes from the radiosity solve of
+each step and is spread uniformly over the wall area. It is deposited by inverse
+bremsstrahlung from the gold surface inward, and the light that reaches the critical
+density is absorbed there.
+
+The corona heat is an ideal plasma of mean ionization Z = 50, an engineering estimate for
+gold at 2–4 keV, where charge states near the Ni-like Z = 51 dominate. It raises the
+electron temperature of its zone above the radiation-hydrodynamic temperature and adds
+the pressure `(2/3) ρ h`. It does not radiate, and no heat conducts from it into the
+gold above the critical density, because the conversion efficiency already contains
+both. The corona therefore exchanges energy with the gas by conduction and with the gas
+and gold by pressure. Its energy returns as x-rays only through the hydrodynamics, so the
+model gives a lower bound on that return. The ionization energy of the corona is
+neglected.
+
+**Heat conduction.** Electrons conduct heat through the gas, through the corona, and
+between the gas and the gold surface zone. The conductivity is the Spitzer–Härm value for a Z = 2 plasma,
 `κ = 4.890 n_e T_e τ_e / m_e` (Braginskii, Rev. Plasma Phys. 1, 205 (1965)), with the
 Coulomb logarithm above. A sum limiter caps the flux at `flux_limiter` times the
 free-streaming flux `n_e T_e (T_e/m_e)^1/2`. The default 0.15 is the limiter of the
 high-flux model (Rosen et al., High Energy Density Phys. 7, 180 (2011)), and
 `flux_limiter = 0` turns conduction off. Thomson scattering in gas-filled hohlraums found
 steep electron temperature gradients, which indicate inhibited heat transport (Glenzer et
-al., Phys. Rev. Lett. 79, 1277 (1997)).
+al., Phys. Rev. Lett. 79, 1277 (1997)). In the corona the conductivity is the
+Spitzer–Härm value interpolated in 1/Z to Z = 50, with the Coulomb logarithm for
+`T_e < 10 Z²` eV.
 
-The energy that crosses the interface heats the gold surface zone, and the radiation
-transport of the wall re-emits it. The model gives electrons and ions in the gas one
-temperature. It neglects the gas emission and electron conduction inside the gold, where
-radiation carries the heat. It also omits the laser heating of the gold corona. The gold
-surface zone remains near the radiation temperature everywhere, whereas the laser heats
-the gold at the beam spots far above it, so the model overstates the heat that the gas
-loses to the wall.
+The heat that flows from the gas into the gold surface zone is converted as laser heat
+is: the share `η` heats the radiating gold, whose radiation transport re-emits it, and
+the rest joins the corona heat. Heat flows from the corona into the gas when the corona
+is hotter. With `corona = false`, the gas conducts into the gold surface zone at its
+radiation-hydrodynamic temperature, which remains near the radiation temperature, and
+the gold re-emits all of that heat. The model gives electrons and ions in the gas one
+temperature, and it neglects the gas emission.
 
 **The ablator exhaust.** With `exhaust` set to a [`RocketModel`](@ref) and `fill > 0`, the
 plasma that the capsule ablates enters every gas column at the reflecting plane. The
@@ -70,25 +94,27 @@ al., arXiv:2612.00400 (2026), Appendix A). Both are spread uniformly over the wa
 The exhaust is fully ionized carbon with `γ = 5/3`. It enters at rest with its energy as
 heat, expands from the plane, compresses the helium, and stops the gold blow-off.
 
-The exhaust absorbs no laser light, because the beams cross the gas and the dense
-exhaust lies near the capsule. Electrons conduct heat in it with the Spitzer–Härm
+The exhaust absorbs no laser light. The dense, cool part of the ablated plasma lies near
+the capsule, where the beams do not pass, whereas a planar column places it across every
+beam path. The ablated mass, spread over the column, would be near the critical density
+and opaque. Electrons conduct heat in the exhaust with the Spitzer–Härm
 coefficient interpolated to Z = 6, 0.58 times the helium value at the same density and
 temperature. The exhaust receives all the energy that the capsule absorbs, including the
 work on the imploding shell, so it overstates the exhaust energy by that work, about a
 tenth.
 
-Do not combine the exhaust with conduction. The gas then loses its heat to the gold
-surface, which remains near the radiation temperature, and the exhaust compresses the
-cooled gas toward the critical density. On the N221204 benchmark that gas absorbs half
-the laser light, far more than the few percent that published simulations give. Set
-`flux_limiter = 0` with an exhaust until the wall models the laser-heated gold corona.
+Do not combine the exhaust with conduction. The exhaust, heated by no laser light,
+conducts heat out of the helium and compresses it. On the N221204 benchmark the helium
+then absorbs 16% of the laser light with the corona and about half without it, well
+above the few percent that published simulations give. Set `flux_limiter = 0` with an
+exhaust.
 
 `zones` and `gas_zones` set the resolution. The gold zones grow in areal mass by 4% from
 2e-6 g/cm² at the surface, and the gas zones have equal mass. `fill = 0` gives a free
 blow-off into vacuum. The wall model is an *engineering* reference with no fitted
 constant. The band size, column, and path are geometric, the flux limiter is the
-published high-flux value, and the gas temperature results from the laser heating,
-compression, and conduction.
+published high-flux value, the corona ionization is an engineering estimate, and the gas
+and corona temperatures result from the laser heating, compression, and conduction.
 """
 struct AblatingWall
     fill::Float64
@@ -97,12 +123,13 @@ struct AblatingWall
     band::Float64
     flux_limiter::Float64
     exhaust::Float64       # the rocket mass-flux coefficient Cj, or 0 without exhaust
+    corona::Bool
     zones::Int
     gas_zones::Int
     function AblatingWall(; fill::Real = 0.0, column::Union{Nothing,Real} = nothing,
                           path::Union{Nothing,Real} = nothing, band::Real = 0.8,
-                          flux_limiter::Real = 0.15, exhaust = nothing, zones::Integer = 220,
-                          gas_zones::Integer = 20)
+                          flux_limiter::Real = 0.15, exhaust = nothing, corona::Bool = true,
+                          zones::Integer = 220, gas_zones::Integer = 20)
         fill >= 0 || throw(ArgumentError("fill must not be negative"))
         column === nothing || column > 0 || throw(ArgumentError("column must be positive"))
         path === nothing || path > 0 || throw(ArgumentError("path must be positive"))
@@ -116,7 +143,7 @@ struct AblatingWall
         Cj = exhaust === nothing ? 0.0 : Float64(ForwardDiff.value(exhaust.Cj))
         return new(Float64(fill), column === nothing ? nothing : Float64(column),
                    path === nothing ? nothing : Float64(path), Float64(band), Float64(flux_limiter),
-                   Cj, Int(zones), Int(gas_zones))
+                   Cj, corona, Int(zones), Int(gas_zones))
     end
 end
 
@@ -146,6 +173,18 @@ const _AW_C_E = 1.5 * 7 * 1.602176634e-17 / (12.011 * 1.66053906660e-24) * 1e-6
 const _AW_C_SH = 0.579
 # The areal mass (g/cm²) at which the exhaust zone at the plane splits.
 const _AW_EX_DM = 3e-5
+# The gold corona at the mean ionization Z = 50, an engineering estimate for gold at
+# 2–4 keV, where charge states near the Ni-like Z = 51 dominate. Electrons per gram, the
+# ideal-plasma specific energy per unit temperature (3/2)(1 + Z) k (100 eV)/(A m_u) in
+# MJ/g, and the Spitzer–Härm coefficient relative to helium at equal n_e and T_e:
+# ε δ_T / Z interpolated in 1/Z to Z = 50 between Z = 16 (0.3959, 0.7907) and the
+# Lorentz limit (0.4, 1).
+const _AW_AU_Z = 50.0
+const _AW_AU_NE = _AW_AU_Z / (196.96657 * 1.66053906660e-24)
+const _AW_AU_E = 1.5 * (1 + _AW_AU_Z) * 1.602176634e-17 / (196.96657 * 1.66053906660e-24) * 1e-6
+const _AW_AU_SH = (0.4 - (0.4 - 0.3959 * 0.7907) * 16 / _AW_AU_Z) / _AW_AU_Z / (0.4100 * 0.3563 / _AW_HE_Z)
+# The gold density at the critical density of 351 nm light (g/cm³).
+const _AW_AU_RHOC = _AW_NC / _AW_AU_NE
 
 _aw_e(T, V) = 3.4 * T^1.6 * V^0.14
 _aw_temperature(e, V) = (max(e, 1e-12) / (3.4 * V^0.14))^(1 / 1.6)
@@ -155,6 +194,20 @@ _aw_cv(T, V) = 3.4 * 1.6 * T^0.6 * V^0.14
 # The electron–ion Coulomb logarithm at electron density `ne` (cm⁻³) and temperature `T`
 # (heV), for T_e above 10 Z² eV (NRL Plasma Formulary), and at least 1.
 _aw_coulomb(ne, T) = max(1.0, 24 - log(sqrt(ne) / (100 * max(T, 1e-4))))
+# The same for gold, for T_e below 10 Z² eV, and at least 1.
+_aw_coulomb_au(ne, T) = max(1.0, 23 - log(sqrt(ne) * _AW_AU_Z * (100 * max(T, 1e-4))^-1.5))
+
+# Returns the inverse-bremsstrahlung coefficient (cm⁻¹) of the gold corona at specific
+# volume `V` (cm³/g) and electron temperature `T` (heV), or Inf at and above the critical
+# density.
+function _aw_ib_au(V, T)
+    ne = _AW_AU_NE / V
+    ne < _AW_NC || return Inf
+    Te = 100 * max(T, 1e-4)
+    ν = 2.91e-6 * _AW_AU_Z * ne * _aw_coulomb_au(ne, T) * Te^-1.5 * 1e-9     # ns⁻¹
+    r = ne / _AW_NC
+    return ν * r / (29.9792458 * sqrt(1 - r))
+end
 
 # Returns the inverse-bremsstrahlung coefficient (cm⁻¹) of helium at specific volume `V`
 # (cm³/g) and temperature `T` (heV).
@@ -170,10 +223,12 @@ end
 # node n+1 is rigid. Gas zone 1 lies next to the gold, its inner node is gold node 1, and
 # `gx[k]` is the outer node of gas zone k. The outer node of the last gas zone is the
 # reflecting plane. The first `nhe` gas zones are helium, and the zones after them are
-# carbon exhaust; the last exhaust zone receives the exhaust at the plane. `work`
-# contains scratch vectors: the tridiagonal system and the old energies of the radiation
-# solve, the gold and gas pressures, the gas absorption, and the tridiagonal system,
-# iterate, and old temperatures of the conduction solve.
+# carbon exhaust; the last exhaust zone receives the exhaust at the plane. `h` is the
+# corona heat of each gold zone (MJ/g), which adds the temperature h/_AW_AU_E to the
+# electrons and does not radiate. `work` contains scratch vectors: the tridiagonal system
+# and the old energies of the radiation solve, the gold and gas pressures, the gas
+# absorption, and the tridiagonal system, iterate, and old temperatures of the conduction
+# solve.
 mutable struct _Wall1D
     dm::Vector{Float64}
     x::Vector{Float64}
@@ -181,6 +236,7 @@ mutable struct _Wall1D
     V::Vector{Float64}
     T::Vector{Float64}
     e::Vector{Float64}
+    h::Vector{Float64}
     gm::Vector{Float64}
     gx::Vector{Float64}
     gu::Vector{Float64}
@@ -191,11 +247,13 @@ mutable struct _Wall1D
     gas_conducted::Float64 # energy conducted from the gas into the gold (MJ/cm²)
     nhe::Int
     exhaust_in::Float64    # exhaust energy that has entered at the plane (MJ/cm²)
+    corona_in::Float64     # laser energy deposited in the corona (MJ/cm²)
     work::NTuple{14,Vector{Float64}}
 end
 
 _aw_work(n, ng) = (zeros(n - 1), zeros(n), zeros(n - 1), zeros(n), zeros(n), zeros(n), zeros(ng), zeros(ng),
-                   zeros(ng), zeros(ng + 1), zeros(ng), zeros(ng + 1), zeros(ng + 1), zeros(ng + 1))
+                   zeros(n + ng - 1), zeros(n + ng), zeros(n + ng - 1), zeros(n + ng), zeros(n + ng),
+                   zeros(n + ng))
 
 # Returns a cold wall with `n` gold zones, and `ng` gas zones of total areal mass `mgas`
 # (g/cm²) over the column `L` (cm).
@@ -207,14 +265,14 @@ function _Wall1D(n::Integer, ng::Integer, mgas::Real, L::Real; dm0 = 2e-6, q = 1
     gm = fill(mgas / max(ng, 1), ng)
     gV = fill(L / max(mgas, eps()), ng)
     gx = [-L * k / ng for k in 1:ng]
-    return _Wall1D(dm, [0.0; cumsum(dm .* V)], zeros(n + 1), V, T, _aw_e.(T, V), gm, gx, zeros(ng),
-                   gV, fill(_AW_HE_E * _AW_T0, ng), 0.0, 0.0, 0.0, ng, 0.0, _aw_work(n, ng))
+    return _Wall1D(dm, [0.0; cumsum(dm .* V)], zeros(n + 1), V, T, _aw_e.(T, V), zeros(n), gm, gx,
+                   zeros(ng), gV, fill(_AW_HE_E * _AW_T0, ng), 0.0, 0.0, 0.0, ng, 0.0, 0.0, _aw_work(n, ng))
 end
 
 Base.copy(w::_Wall1D) =
-    _Wall1D(copy(w.dm), copy(w.x), copy(w.u), copy(w.V), copy(w.T), copy(w.e), copy(w.gm), copy(w.gx),
-            copy(w.gu), copy(w.gV), copy(w.ge), w.gas_laser, w.gas_fraction, w.gas_conducted, w.nhe,
-            w.exhaust_in, _aw_work(length(w.dm), length(w.gm)))
+    _Wall1D(copy(w.dm), copy(w.x), copy(w.u), copy(w.V), copy(w.T), copy(w.e), copy(w.h), copy(w.gm),
+            copy(w.gx), copy(w.gu), copy(w.gV), copy(w.ge), w.gas_laser, w.gas_fraction, w.gas_conducted,
+            w.nhe, w.exhaust_in, w.corona_in, _aw_work(length(w.dm), length(w.gm)))
 
 # The specific energy per unit temperature (MJ/(g heV)) of gas zone `k`.
 _aw_gas_cv(w::_Wall1D, k) = k <= w.nhe ? _AW_HE_E : _AW_C_E
@@ -222,7 +280,25 @@ _aw_gas_cv(w::_Wall1D, k) = k <= w.nhe ? _AW_HE_E : _AW_C_E
 # Energies per unit area (MJ/cm²) above the cold wall: the internal and kinetic energy of
 # the gold, and the internal and kinetic energy of the gas and exhaust. The exhaust enters
 # with its full energy, so its zones count from zero.
-_aw_gold_internal(w::_Wall1D) = sum(w.dm[i] * (w.e[i] - _aw_e(_AW_T0, 1 / _AW_RHO)) for i in eachindex(w.dm))
+_aw_gold_internal(w::_Wall1D) =
+    sum(w.dm[i] * (w.e[i] - _aw_e(_AW_T0, 1 / _AW_RHO) + w.h[i]) for i in eachindex(w.dm))
+_aw_corona_energy(w::_Wall1D) = sum(w.dm[i] * w.h[i] for i in eachindex(w.dm))
+# The electron temperature (heV) of gold zone `i`, and the mean electron temperature of
+# the corona weighted by the corona heat (0 without corona heat).
+_aw_te(w::_Wall1D, i) = w.T[i] + w.h[i] / _AW_AU_E
+function _aw_corona_temperature(w::_Wall1D)
+    E = _aw_corona_energy(w)
+    return E > 0 ? sum(w.dm[i] * w.h[i] * _aw_te(w, i) for i in eachindex(w.dm)) / E : 0.0
+end
+# The number of corona zones: the gold zones below the critical density, counted from
+# the surface, and at least the surface zone.
+function _aw_corona_zones(w::_Wall1D)
+    m = 1
+    while m < length(w.dm) && 1 / w.V[m] < _AW_AU_RHOC && 1 / w.V[m+1] < _AW_AU_RHOC
+        m += 1
+    end
+    return m
+end
 _aw_gold_kinetic(w::_Wall1D) =
     sum(((w.u[i] + w.u[i+1]) / 2)^2 / (2_AW_C2) * w.dm[i] for i in eachindex(w.dm))
 function _aw_gas_energy(w::_Wall1D, ks = eachindex(w.gm))
@@ -253,7 +329,7 @@ _aw_thickness(w::_Wall1D, k) = (k == 1 ? w.x[1] : w.gx[k-1]) - w.gx[k]
 function _aw_dt(w::_Wall1D)
     dt = Inf
     for i in eachindex(w.dm)
-        c = sqrt((1 + _AW_R) * _AW_R * w.e[i] * _AW_C2) + abs(w.u[i+1] - w.u[i])
+        c = sqrt(((1 + _AW_R) * _AW_R * w.e[i] + 10 / 9 * w.h[i]) * _AW_C2) + abs(w.u[i+1] - w.u[i])
         dt = min(dt, 0.25 * (w.x[i+1] - w.x[i]) / (c + 1e-30))
     end
     for k in eachindex(w.gm)
@@ -270,8 +346,9 @@ end
 function _aw_hydro!(w::_Wall1D, dt)
     n, ng = length(w.dm), length(w.gm)
     P, Pg = w.work[6], w.work[7]
+    # The corona heat is an ideal plasma, with pressure (2/3) h/V.
     for i in 1:n
-        P[i] = _AW_R * w.e[i] / w.V[i] +
+        P[i] = _AW_R * w.e[i] / w.V[i] + (2 / 3) * w.h[i] / w.V[i] +
                (w.u[i+1] < w.u[i] ? 2.0 * (w.u[i+1] - w.u[i])^2 / w.V[i] / _AW_C2 : 0.0)
     end
     # A gas zone is compressed when its inner node moves out faster than its outer node.
@@ -293,7 +370,13 @@ function _aw_hydro!(w::_Wall1D, dt)
     end
     for i in 1:n
         Vn = (w.x[i+1] - w.x[i]) / w.dm[i]
-        w.e[i] -= P[i] * (Vn - w.V[i])
+        Ph = (2 / 3) * w.h[i] / w.V[i]
+        w.e[i] -= (P[i] - Ph) * (Vn - w.V[i])
+        w.h[i] -= Ph * (Vn - w.V[i])
+        if w.h[i] < 0
+            w.e[i] += w.h[i]
+            w.h[i] = 0.0
+        end
         w.V[i] = Vn
         w.T[i] = _aw_temperature(w.e[i], Vn)
     end
@@ -349,8 +432,8 @@ end
 # Heats the helium for `dt` with the laser flux `Q` (MJ/(ns cm²)) that crosses a gas path
 # `ℓ` (cm) per unit wall area. The optical depth is the mean chord times the
 # volume-mean coefficient over the column, ℓ Σ κ_ib Δx / L, with L the distance from the
-# cold gold surface to the plane. Each helium zone receives a share of the absorbed
-# energy proportional to its depth, κ_ib Δx. The exhaust absorbs no laser light.
+# gold surface to the plane. Each helium zone receives a share of the absorbed energy
+# proportional to its depth, κ_ib Δx. The exhaust absorbs no laser light.
 function _aw_heat_gas!(w::_Wall1D, Q, ℓ, dt)
     w.nhe == 0 && return w
     K = 0.0
@@ -371,14 +454,33 @@ function _aw_heat_gas!(w::_Wall1D, Q, ℓ, dt)
     return w
 end
 
+# Deposits the unconverted laser flux `q` (MJ/(ns cm²)) for `dt` in the corona as heat.
+# The light crosses the corona zones from the surface inward at normal incidence and is
+# absorbed by inverse bremsstrahlung. The light that reaches the last corona zone is
+# absorbed there, at the critical density.
+function _aw_heat_corona!(w::_Wall1D, q, dt)
+    q > 0 || return w
+    m = _aw_corona_zones(w)
+    E = q * dt
+    for i in 1:m
+        τ = _aw_ib_au(w.V[i], _aw_te(w, i)) * (w.x[i+1] - w.x[i])
+        dE = i == m ? E : -expm1(-τ) * E
+        w.h[i] += dE / w.dm[i]
+        E -= dE
+    end
+    w.corona_in += q * dt
+    return w
+end
+
 # Returns the conductance (MJ/(ns cm² heV)) of a plasma at electron density `ne` (cm⁻³)
 # over the distance `Δx` (cm) between the temperatures `Ta` and `Tb` (heV), with the flux
-# limiter `f` and the Spitzer–Härm coefficient `s` relative to helium. The Spitzer–Härm
-# flux in the Kirchhoff form, (s _AW_SH/lnΛ)(Ta^7/2 − Tb^7/2)/(7/2 Δx), is exact for a
-# steady flux at a fixed Coulomb logarithm, which takes the hotter side.
-function _aw_conductance(Ta, Tb, ne, Δx, f, s = 1.0)
+# limiter `f`, the Spitzer–Härm coefficient `s` relative to helium, and the Coulomb
+# logarithm `lnΛ`. The Spitzer–Härm flux in the Kirchhoff form,
+# (s _AW_SH/lnΛ)(Ta^7/2 − Tb^7/2)/(7/2 Δx), is exact for a steady flux at a fixed Coulomb
+# logarithm, which takes the hotter side.
+function _aw_conductance(Ta, Tb, ne, Δx, f, s = 1.0, lnΛ = _aw_coulomb(ne, max(Ta, Tb)))
     Th, Tl = max(Ta, Tb), min(Ta, Tb)
-    C = s * _AW_SH / _aw_coulomb(ne, Th) / Δx
+    C = s * _AW_SH / lnΛ / Δx
     G = Th - Tl > 1e-9 * Th ? C * (Th^3.5 - Tl^3.5) / (3.5 * (Th - Tl)) : C * Th^2.5
     return G / (1 + G * (Th - Tl) / (f * _AW_FS * ne * Th^1.5))
 end
@@ -391,7 +493,8 @@ end
 function _aw_conduct!(w::_Wall1D, f, dt)
     ng = length(w.gm)
     (ng == 0 || f <= 0) && return w
-    dl, d, du, x, T, T0 = w.work[9], w.work[10], w.work[11], w.work[12], w.work[13], w.work[14]
+    dl, d, du = view(w.work[9], 1:ng), view(w.work[10], 1:ng+1), view(w.work[11], 1:ng)
+    x, T, T0 = view(w.work[12], 1:ng+1), view(w.work[13], 1:ng+1), view(w.work[14], 1:ng+1)
     T0[1] = w.T[1]
     for k in 1:ng
         T0[k+1] = w.ge[k] / _aw_gas_cv(w, k)
@@ -435,6 +538,99 @@ function _aw_conduct!(w::_Wall1D, f, dt)
     end
     w.e[1] += E / w.dm[1]
     w.T[1] = _aw_temperature(w.e[1], w.V[1])
+    w.gas_conducted += E
+    return w
+end
+
+# Takes a backward-Euler step of electron heat conduction through the corona zones and
+# the gas, with the flux limiter `f`. The unknowns are the electron temperatures of the
+# corona zones, from the innermost zone to the surface zone, and the gas temperatures,
+# iterated with lagged conductances. The corona zones exchange corona heat at the heat
+# capacity _AW_AU_E. No heat conducts into the gold above the critical density, because
+# the conversion efficiency of the wall contains that conduction. The heat that flows
+# from the gas into the surface zone is converted as laser heat is: the share `η` joins
+# the radiating energy of that zone, and the rest joins its corona heat. The step
+# conserves energy at any iterate.
+function _aw_conduct_corona!(w::_Wall1D, f, η, dt)
+    f <= 0 && return w
+    ng, m = length(w.gm), _aw_corona_zones(w)
+    N = m + ng
+    dl, d, du = view(w.work[9], 1:N-1), view(w.work[10], 1:N), view(w.work[11], 1:N-1)
+    x, T, T0 = view(w.work[12], 1:N), view(w.work[13], 1:N), view(w.work[14], 1:N)
+    # Unknown u ≤ m is gold zone m + 1 - u, and unknown m + k is gas zone k.
+    for u in 1:m
+        T0[u] = _aw_te(w, m + 1 - u)
+    end
+    for k in 1:ng
+        T0[m+k] = w.ge[k] / _aw_gas_cv(w, k)
+    end
+    T .= T0
+    Gs = 0.0                    # the conductance of the gold–gas face in the last solve
+    for _ in 1:30
+        fill!(dl, 0.0); fill!(du, 0.0)
+        for u in 1:m
+            d[u] = w.dm[m+1-u] * _AW_AU_E / dt
+            x[u] = d[u] * T0[u]
+        end
+        for k in 1:ng
+            d[m+k] = w.gm[k] * _aw_gas_cv(w, k) / dt
+            x[m+k] = d[m+k] * T0[m+k]
+        end
+        # The face between unknowns u and u + 1 takes the density and material of the
+        # hotter side.
+        for u in 1:N-1
+            Ta, Tb = T[u], T[u+1]
+            if u < m
+                i = m + 1 - u
+                ne = _AW_AU_NE / w.V[Ta > Tb ? i : i - 1]
+                G = _aw_conductance(Ta, Tb, ne, (w.x[i+1] - w.x[i-1]) / 2, f, _AW_AU_SH,
+                                    _aw_coulomb_au(ne, max(Ta, Tb)))
+            elseif u == m
+                Δx = (w.x[2] - w.x[1] + _aw_thickness(w, 1)) / 2
+                if Ta > Tb
+                    ne = _AW_AU_NE / w.V[1]
+                    G = _aw_conductance(Ta, Tb, ne, Δx, f, _AW_AU_SH, _aw_coulomb_au(ne, Ta))
+                else
+                    G = _aw_conductance(Ta, Tb, _AW_HE_NE / w.gV[1], Δx, f, w.nhe >= 1 ? 1.0 : _AW_C_SH)
+                end
+                Gs = G
+            else
+                k = u - m + 1
+                z = Ta > Tb ? k - 1 : k
+                G = _aw_conductance(Ta, Tb, _AW_HE_NE / w.gV[z],
+                                    (_aw_thickness(w, k - 1) + _aw_thickness(w, k)) / 2, f,
+                                    z <= w.nhe ? 1.0 : _AW_C_SH)
+            end
+            d[u] += G; d[u+1] += G; du[u] -= G; dl[u] -= G
+        end
+        LinearAlgebra.LAPACK.gtsv!(dl, d, du, x)
+        δ = 0.0
+        for u in 1:N
+            Tn = max(x[u], 1e-6)
+            δ = max(δ, abs(Tn - T[u]) / Tn)
+            T[u] = Tn
+        end
+        δ < 1e-6 && break
+    end
+    E = 0.0
+    for k in 1:ng
+        enew = _aw_gas_cv(w, k) * T[m+k]
+        E -= w.gm[k] * (enew - w.ge[k])
+        w.ge[k] = enew
+    end
+    for u in 1:m
+        w.h[m+1-u] += _AW_AU_E * (T[u] - T0[u])
+    end
+    q = ng > 0 ? η * max(Gs * (T[m+1] - T[m]) * dt, 0.0) / w.dm[1] : 0.0
+    w.h[1] -= q
+    w.e[1] += q
+    for i in 1:m
+        if w.h[i] < 0
+            w.e[i] += w.h[i]
+            w.h[i] = 0.0
+        end
+        w.T[i] = _aw_temperature(w.e[i], w.V[i])
+    end
     w.gas_conducted += E
     return w
 end
@@ -492,20 +688,28 @@ function _aw_split!(w::_Wall1D)
 end
 
 # Advances a copy of the wall from t0 to t1 while the incident temperature (heV), the
-# laser flux per unit wall area (MJ/(ns cm²)), and the exhaust mass flux and power per
-# unit wall area change linearly from T0, Q0, X0 = (mdot, p) to T1, Q1, X1, with the gas
-# path `ℓ` (cm) and the flux limiter `f`. Returns the wall and the net flux into the gold
-# at t1.
-function _aw_advance(w0::_Wall1D, T0, T1, Q0, Q1, ℓ, f, X0, X1, t0, t1)
+# laser flux per unit wall area (MJ/(ns cm²)), and the rates X = (mdot, p, q, η) change
+# linearly from T0, Q0, X0 to T1, Q1, X1, with the gas path `ℓ` (cm) and the flux limiter
+# `f`. The rates are the exhaust mass flux (g/(ns cm²)) and power (MJ/(ns cm²)) per unit
+# wall area, and with `corona`, the unconverted laser flux per unit wall area
+# (MJ/(ns cm²)) and the conversion efficiency. Returns the wall and the net flux into the
+# gold at t1.
+function _aw_advance(w0::_Wall1D, T0, T1, Q0, Q1, ℓ, f, X0, X1, t0, t1, corona = false)
     w = copy(w0)
     t, F = t0, 0.0
     while t1 - t > 1e-12
         dt = min(0.002, _aw_dt(w), t1 - t)
         s = (t + dt / 2 - t0) / (t1 - t0)
+        X = X0 .+ (X1 .- X0) .* s
         _aw_hydro!(w, dt)
         _aw_heat_gas!(w, Q0 + (Q1 - Q0) * s, ℓ, dt)
-        _aw_inject!(w, X0[1] + (X1[1] - X0[1]) * s, X0[2] + (X1[2] - X0[2]) * s, dt)
-        _aw_conduct!(w, f, dt)
+        _aw_inject!(w, X[1], X[2], dt)
+        if corona
+            _aw_heat_corona!(w, X[3], dt)
+            _aw_conduct_corona!(w, f, X[4], dt)
+        else
+            _aw_conduct!(w, f, dt)
+        end
         F = _aw_radiation!(w, T0 + (T1 - T0) * (t + dt - t0) / (t1 - t0), dt)
         t += dt
     end
@@ -514,9 +718,8 @@ end
 
 # The ablating walls of a history: the bands of wall elements, the wall model of each
 # band, one committed wall per band at `time` (NaN before the first step), the band
-# temperatures (heV), laser flux per unit wall area (MJ/(ns cm²)), and exhaust mass flux
-# and power per unit wall area (g/(ns cm²) and MJ/(ns cm²)) at that time, the gas column
-# and path (cm), and the capsule elements.
+# temperatures (heV), laser flux per unit wall area (MJ/(ns cm²)), and rates of
+# `_aw_advance` at that time, the gas column and path (cm), and the capsule elements.
 mutable struct _AblatingState
     model::AblatingWall
     bands::Vector{Vector{Int}}
@@ -524,7 +727,7 @@ mutable struct _AblatingState
     walls::Vector{_Wall1D}
     T::Vector{Float64}
     Q::Float64
-    X::NTuple{2,Float64}
+    X::NTuple{4,Float64}
     time::Float64
     column::Float64
     path::Float64
@@ -593,26 +796,45 @@ function _AblatingState(m::AblatingWall, t::Target, es)
     walls = [_Wall1D(m.zones, m.gas_zones, m.fill * 1e-3 * column, column) for _ in bands]
     capsule = Int[e for (ci, c) in enumerate(t.components) if _is_capsule(c) for e in t.comp_elems[ci]]
     m.exhaust > 0 && isempty(capsule) && throw(ArgumentError("an exhaust needs a capsule in the target"))
-    return _AblatingState(m, bands, mats, walls, zeros(length(bands)), 0.0, (0.0, 0.0), NaN, column, path,
+    return _AblatingState(m, bands, mats, walls, zeros(length(bands)), 0.0, (0.0, 0.0, 0.0, 1.0), NaN, column, path,
                           capsule)
 end
 
-# Returns the exhaust mass flux (g/(ns cm²)) and power (MJ/(ns cm²)) per unit wall area
-# for the solution `sol` on target `t`, with the wall area `Aw` (mm²): the power that the
-# capsule absorbs, and the rocket mass flux `Cj T_c³` (g/(cm² μs), T_c in eV) at the
-# radiation temperature of the mean flux incident on the capsule.
-function _exhaust_rates(s::_AblatingState, t::Target, sol, Aw)
-    s.model.exhaust > 0 || return (0.0, 0.0)
-    Ac = Pc = Hc = 0.0
-    for e in s.capsule
-        a, H = t.elem_area[e], ForwardDiff.value(sol.H[e])
-        Ac += a
-        Hc += H * a
-        Pc += (1 - ForwardDiff.value(sol.albedo[e])) * H * a
+# Returns the rates of `_aw_advance` for the solution `sol` on target `t`, with the wall
+# area `Aw` (mm²). The exhaust mass flux (g/(ns cm²)) and power (MJ/(ns cm²)) per unit
+# wall area are the rocket mass flux `Cj T_c³` (g/(cm² μs), T_c in eV) at the radiation
+# temperature of the mean flux incident on the capsule, and the power that the capsule
+# absorbs. With a corona, the unconverted laser flux per unit wall area (MJ/(ns cm²)) is
+# the laser power that the walls absorb less the power that they convert, and the
+# conversion efficiency is their ratio. Without laser light on the walls, the efficiency
+# remains that of the committed state.
+function _wall_rates(s::_AblatingState, t::Target, sol, Aw)
+    mdot = p = 0.0
+    if s.model.exhaust > 0
+        Ac = Pc = Hc = 0.0
+        for e in s.capsule
+            a, H = t.elem_area[e], ForwardDiff.value(sol.H[e])
+            Ac += a
+            Hc += H * a
+            Pc += (1 - ForwardDiff.value(sol.albedo[e])) * H * a
+        end
+        Tc = (Hc / Ac / SIGMA_SB)^0.25
+        mdot = 1e-3 * s.model.exhaust * Tc^3 * Ac / 100 / (Aw / 100)
+        p = 1e-3 * Pc / (Aw / 100)
     end
-    Tc = (Hc / Ac / SIGMA_SB)^0.25
-    mdot = 1e-3 * s.model.exhaust * Tc^3 * Ac / 100          # g/ns
-    return (mdot / (Aw / 100), 1e-3 * Pc / (Aw / 100))
+    q, η = 0.0, s.X[4]
+    if s.model.corona
+        L = C = 0.0
+        for g in s.bands, e in g
+            L += ForwardDiff.value(sol.laser[e])
+            C += ForwardDiff.value(sol.converted[e]) * t.elem_area[e]
+        end
+        if L > 0
+            q = 1e-3 * max(L - C, 0.0) / (Aw / 100)
+            η = min(C / L, 1.0)
+        end
+    end
+    return (mdot, p, q, η)
 end
 
 # The loss ratio of the band material to gold at temperature `T` (heV), blended from 1
@@ -631,11 +853,11 @@ _band_temperatures(s::_AblatingState, t::Target, H) =
                 SIGMA_SB)^0.25 / 100) for g in s.bands]
 
 # Advances every band from the committed state at `s.time` to τ under the band
-# temperatures `Tb` (heV), laser power `P` (TW), and exhaust rates `X` per unit wall area
-# at τ, at Tb and at 1.02 Tb. `Ab` is the area of each band (mm²) on the target of the
-# step. Returns the advanced walls, the linear wall of each band, the laser flux per unit
-# wall area, and the fraction of the laser that the gas absorbs at τ.
-function _ablating_linearize(s::_AblatingState, τ, Tb, P, Ab, X = (0.0, 0.0))
+# temperatures `Tb` (heV), laser power `P` (TW), and the rates `X` of `_aw_advance` at τ,
+# at Tb and at 1.02 Tb. `Ab` is the area of each band (mm²) on the target of the step.
+# Returns the advanced walls, the linear wall of each band, the laser flux per unit wall
+# area, and the fraction of the laser that the gas absorbs at τ.
+function _ablating_linearize(s::_AblatingState, τ, Tb, P, Ab, X = (0.0, 0.0, 0.0, 1.0))
     nb = length(s.bands)
     Q1 = P * 1e-3 / (sum(Ab) / 100)
     start = isnan(s.time)
@@ -646,7 +868,7 @@ function _ablating_linearize(s::_AblatingState, τ, Tb, P, Ab, X = (0.0, 0.0))
         j, hi = (k + 1) ÷ 2, iseven(k)
         T1 = Tb[j] * (hi ? 1.02 : 1.0)
         w, F = _aw_advance(s.walls[j], start ? T1 : s.T[j], T1, start ? Q1 : s.Q, Q1, s.path,
-                           s.model.flux_limiter, start ? X : s.X, X, t0, τ)
+                           s.model.flux_limiter, start ? X : s.X, X, t0, τ, s.model.corona)
         hi ? (F1[j] = F) : (F0[j] = F; walls[j] = w)
     end
     lin = Vector{_LinearWall}(undef, nb)
@@ -676,8 +898,9 @@ _aw_helium_mass(w::_Wall1D) = sum(w.gm[k] for k in 1:w.nhe; init = 0.0)
 # Records of the ablating walls at the committed time on target `t` (kJ and eV): the
 # internal and kinetic energy of the gold, the kinetic energy of the gold alone, the
 # helium energy, the energy conducted from the gas and exhaust into the gold since the
-# start, the mass-mean helium temperature, the exhaust energy, and the exhaust energy that
-# has entered the columns.
+# start, the mass-mean helium temperature, the exhaust energy, the exhaust energy that
+# has entered the columns, the corona heat, the laser energy deposited in the corona, and
+# the mean corona electron temperature weighted by the corona heat.
 function _ablating_records(s::_AblatingState, t::Target)
     Ab = [sum(t.elem_area[e] for e in g) / 100 for g in s.bands]       # cm²
     total(f) = 1e3 * sum(f(w) * a for (w, a) in zip(s.walls, Ab))
@@ -689,5 +912,9 @@ function _ablating_records(s::_AblatingState, t::Target)
     injected = total(w -> w.exhaust_in)
     M = total(_aw_helium_mass)
     Tg = M > 0 ? 100 * total(w -> _aw_gas_temperature(w) * _aw_helium_mass(w)) / M : 0.0
-    return (; wall, kinetic, gas, conducted, gas_temperature = Tg, exhaust, injected)
+    corona = total(_aw_corona_energy)
+    deposited = total(w -> w.corona_in)
+    Tc = corona > 0 ? 100 * total(w -> _aw_corona_temperature(w) * _aw_corona_energy(w)) / corona : 0.0
+    return (; wall, kinetic, gas, conducted, gas_temperature = Tg, exhaust, injected, corona, deposited,
+            corona_temperature = Tc)
 end
