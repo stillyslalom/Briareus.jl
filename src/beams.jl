@@ -248,12 +248,15 @@ function _SGComponent(a2, b2, halfn, defocus_c, power_norm, aim_c = 0.0)
 end
 
 # Best-focus profile of one component at focal-plane coordinates (u, v); zero where it
-# is below e⁻⁴⁰ of its peak, which skips the transcendental functions off the spot.
-@inline function _sg_focal(c::_SGComponent, u, v)
+# is below e⁻⁴⁰ of its peak, which skips the transcendental functions off the spot. The
+# peak intensity enters only as the last factor, so `peak` may come from another frame
+# of the same beam that differs only in the number type of its power
+# (`_sum_points_frames`).
+@inline function _sg_focal(c::_SGComponent, u, v, peak = c.peak)
     q = u^2 / c.a2 + v^2 / c.b2
-    q > c.qcut && return zero(c.power_norm * q)
-    q > 0 || return c.peak * one(q)
-    return c.peak * exp(-_pow(q, c.halfn))
+    q > c.qcut && return zero(peak * q)
+    q > 0 || return peak * one(q)
+    return peak * exp(-_pow(q, c.halfn))
 end
 
 # Computes `q^h` for q > 0 as exp(h log q). This costs half as much as `^`, whose extra
@@ -532,9 +535,12 @@ function _VRComponent(c::_SGComponent, F, env, taper, active::Bool)
     ntab = active ? _vr_ntab(ForwardDiff.value(a), ForwardDiff.value(b), n, Float64(F), Float64(env),
                              Float64(taper)) : _VR_NONE
     return _VRComponent(c.a2, c.b2, 1 / (2F^2), c.halfn, 1 / za, za * zb, dl0, dls,
-                        c.power_norm * _sg_norm(n), ntab, _VR_NTAB_H, Float64(taper),
+                        _vr_power(c), ntab, _VR_NTAB_H, Float64(taper),
                         max(1.0, _VR_FAR_CUT^(1 / c.halfn)), _vr_far_powers(c.halfn)...)
 end
+
+# Returns the power (TW) of a component under the VisRad profile.
+_vr_power(c::_SGComponent) = c.power_norm * _sg_norm(2 * c.halfn)
 
 # Returns the integer and quarter parts (k, j) of a Gaussian exponent n₀/2 ≥ k + j/4, for
 # the bound q^(n₀/2) ≥ q^k (q^(1/4))^j of `_vr_far` at q ≥ 1.
@@ -575,12 +581,22 @@ end
 # (u, v), a distance s from best focus, and 0 beyond the cut-off. With a taper, exp(−α)
 # is multiplied by the smoothstep of (ln 1000 − α)/taper, which reaches zero at the cut
 # with its first two derivatives, so the support is unchanged.
-@inline function _vr_eval(c::_VRComponent, u, v, s)
+#
+# `power` may come from another frame of the same beam that differs only in the number
+# type of its power (`_sum_points_frames`).
+@inline function _vr_eval(c::_VRComponent, u, v, s, power = c.power)
     α, a2, b2, z = _vr_alpha(c, u, v, s)
-    α >= _VR_CUT && return zero(c.power * α)
-    I = c.power / (sqrt(a2 * b2) * _vr_norm(c, z)) * exp(-α)
+    α >= _VR_CUT && return zero(power * α)
+    I = _vr_quotient(power, sqrt(a2 * b2) * _vr_norm(c, z)) * exp(-α)
     return c.taper > 0 ? I * _vr_smoothstep((_VR_CUT - α) / c.taper) : I
 end
+
+# Returns p/d. For a dual power over a Float64 denominator, the partials are those of the
+# quotient of two duals when d has zero partials, ∂p · inv(d), so the result equals the
+# quotient that a dual frame with no partials in its geometry computes.
+@inline _vr_quotient(p, d) = p / d
+@inline _vr_quotient(p::ForwardDiff.Dual{G,Float64,N}, d::Float64) where {G,N} =
+    ForwardDiff.Dual{G}(ForwardDiff.value(p) / d, ForwardDiff.partials(p) * inv(d))
 
 # The quintic smoothstep: 0 at t = 0 and 1 from t = 1 on, with continuous first and
 # second derivatives (C²).
@@ -760,9 +776,9 @@ end
 @inline _vr_coords(f::_VRFrame, x, uvs) = _vr_coords(f, x)
 
 @inline _vr_intensity(f::_VRFrame, x) = _vr_intensity(f, _vr_coords(f, x)...)
-@inline function _vr_intensity(f::_VRFrame, u, v, s)
-    I = _vr_eval(f.core, u, v, s)
-    f.has_halo && (I += _vr_eval(f.halo, u, v, s))
+@inline function _vr_intensity(f::_VRFrame, u, v, s, (pc, ph) = (f.core.power, f.halo.power))
+    I = _vr_eval(f.core, u, v, s, pc)
+    f.has_halo && (I += _vr_eval(f.halo, u, v, s, ph))
     return I
 end
 

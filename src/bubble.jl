@@ -509,6 +509,26 @@ function iris_fraction(b::Beam, z, ρ; edge = 0.05, nr::Integer = 12, nangle::In
     return acc
 end
 
+# Returns `iris_fraction` for `bubble_fractions`. A dual beam whose aim, focus, and spot
+# carry no partials is evaluated on its values, since the fraction does not depend on its
+# power. With no partials in the height `z` and radius `ρ` either, the result equals the
+# dual evaluation exactly. With partials in `z` alone, they are the derivative in z, from
+# one dual partial, times those of `z`, and they agree with the dual evaluation to
+# rounding. In a gradient chunk the footprint height carries partials whenever the chunk
+# seeds a footprint beam, and the inner beams then carry them only in their power.
+_iris_fraction(b::Beam, z, ρ; kw...) = iris_fraction(b, z, ρ; kw...)
+function _iris_fraction(b::Beam{D}, z::Union{Float64,D}, ρ::Union{Float64,D};
+                        kw...) where {D<:ForwardDiff.Dual{<:Any,Float64}}
+    (_no_partials(b.aim..., b.defocus, b.spot.a, b.spot.b) && _no_partials(ρ)) ||
+        return iris_fraction(b, z, ρ; kw...)
+    bv, ρv = _value_beam(b), ForwardDiff.value(ρ)
+    _no_partials(z) && return D(iris_fraction(bv, ForwardDiff.value(z), ρv; kw...))
+    f = iris_fraction(bv, ForwardDiff.Dual{_IrisTag}(ForwardDiff.value(z), 1.0), ρv; kw...)
+    return D(ForwardDiff.value(f), ForwardDiff.partials(f, 1) * ForwardDiff.partials(z))
+end
+
+struct _IrisTag end
+
 function _iris_component(foci, e1, e2, ds, wd, a, b, radii, cs, sn, z, ρ, edge)
     acc = zero(promote_type(eltype(eltype(foci)), typeof(a), typeof(z), typeof(ρ)))
     w = 1 / (length(radii) * length(cs))
@@ -562,8 +582,8 @@ function bubble_fractions(m::BubbleAbsorption, beams::AbstractVector{Beam{S}}, t
             b.group in m.inner || continue
             z = zb[_hemisphere(b) == 1 ? 1 : 2]
             z === nothing && continue
-            clipped[i] = iris_fraction(b, z, ρ; edge = m.edge, nr = m.nr, nangle = m.nangle,
-                                       ncone = m.ncone)
+            clipped[i] = _iris_fraction(b, z, ρ; edge = m.edge, nr = m.nr, nangle = m.nangle,
+                                        ncone = m.ncone)
         end
     end
     return (depth = x, transmission = T, footprint_z = zb, ridge = ridge_fraction(m, t),
@@ -649,7 +669,10 @@ function _ridge_add(m::BubbleAbsorption, op::DepositionOperator, beams::Abstract
     for (i, b) in enumerate(beams)
         b.group in m.inner || continue
         P = b.power * g
-        δ = P .* _ridge_weights(m, op.target, es, b)
+        # The band depends on the beam axis only. An aim without partials gives Float64
+        # weights, which equal the dual weights to rounding.
+        δ = _fixed_aim(b) ? P .* _ridge_weights(m, op.target, es, _value_beam(b)) :
+            P .* _ridge_weights(m, op.target, es, b)
         E[es] .+= δ
         split === nothing || split[1][i] == 0 || (split[2][es, split[1][i]] .+= ForwardDiff.value.(δ))
         PB[i] += P
@@ -657,6 +680,10 @@ function _ridge_add(m::BubbleAbsorption, op::DepositionOperator, beams::Abstract
     end
     return Deposition(E, L, PB, convert(T, dep.delivered + added))
 end
+
+# Whether the aim of a dual beam carries no partials. Nested duals are not tested.
+_fixed_aim(::Beam) = false
+_fixed_aim(b::Beam{<:ForwardDiff.Dual{<:Any,Float64}}) = _no_partials(b.aim...)
 
 function _ridge_elements(m::BubbleAbsorption, t)
     es = reduce(vcat, (t.comp_elems[ci] for (ci, c) in enumerate(t.components)

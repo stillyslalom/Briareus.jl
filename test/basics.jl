@@ -484,6 +484,36 @@ end
     oc = Briareus._origin_coords(cd)
     @test all(x -> isapprox(vp(Briareus._cone_coords(cd, oc, x, Briareus._cone_coords(cv, x))),
                             vp(Briareus._cone_coords(cd, x)); atol = 1e-13), xs[1:7:end])
+    # A dual beam whose aim, focus, and spot carry no partials is deposited on the Float64
+    # frame of its values, with the power of the dual frame as the last factor
+    # (`_sum_points`). The values and partials agree with those of the general dual path
+    # to rounding. The cases are a power with and without partials and a dual absorption,
+    # on the f-cone model of a round beam with a halo and of a defocused quad, and on the
+    # VisRad model.
+    Dp = ForwardDiff.Dual{:p,Float64,2}
+    function fast_equals_general(o, bx, η = nothing)
+        f = Briareus.BeamFrame(bx)
+        fv = Briareus._screen_frame(f, bx)
+        slopes, r, ne = Briareus._cone_slopes(o.dirs[1], f), eachindex(o.w[1]), nelements(o.target)
+        function run(deposit!)
+            E = zeros(Dp, ne + length(o.target.components))
+            acc = deposit!((d, v) -> (E[d > 0 ? d : ne - d] += v))
+            return vp([E; acc])
+        end
+        fast = run(s -> Briareus._sum_points(s, o, 1, f, fv, slopes, r, Dp, η))
+        general = run(s -> Briareus._sum_points_frames(s, o, 1, f, f, fv, slopes, r, Dp, η))
+        return Briareus._fixed_geometry(f) && count(!iszero, fast) > 10 && isapprox(fast, general; rtol = 1e-12)
+    end
+    haloed = remake(b; spot = SuperGaussianSpot(a0, b0; order = n, halo = 0.2, halo_scale = 2.0))
+    quad = remake(nif_quads()[3]; defocus = 1.5)
+    tq = Target(foil(:q, (0, 0, 0), Tuple(-direction(quad)); width = 8.0, n = 30))
+    powered(bx) = remake(bx; power = Dp(bx.power, ForwardDiff.Partials((1.0, 0.5))))
+    unpowered(bx) = remake(bx; power = Dp(bx.power))
+    cases = [(DepositionOperator(tf, [haloed]), haloed), (DepositionOperator(tq, [quad]), quad),
+             (DepositionOperator(tf, [b]; profile = prof), b)]
+    @test all(((o, bx),) -> fast_equals_general(o, powered(bx)) && fast_equals_general(o, unpowered(bx)) &&
+                            fast_equals_general(o, powered(bx), Dp(0.8, ForwardDiff.Partials((0.0, 1.0)))), cases)
+    @test !Briareus._fixed_geometry(Briareus.BeamFrame(bd))
     @test_throws ArgumentError VisRadProfile(; envelope = 0)
     @test_throws ArgumentError VisRadProfile(; envelope = Dict("b" => -1.0))
     # the same spot with its axes swapped (a < b, turned 90°) is the same beam

@@ -93,6 +93,19 @@
         @test iris_fraction(b, -1.0, ρ; edge = 0.01, nr = 400, nangle = 8, ncone = 1) ≈
               exp(-(ρ / 0.5)^2) atol = 3e-3
     end
+    # On a dual beam whose aim, focus, and spot carry no partials, `bubble_fractions`
+    # evaluates the clipped fraction on the beam values (`_iris_fraction`), with the
+    # partials of the footprint height by the chain rule. They agree with the dual
+    # evaluation to rounding: with partials in the height, without them, and with a dual
+    # radius that carries none.
+    Dz = ForwardDiff.Dual{:z,Float64,3}
+    qi = first(x for x in quads if x.group === :inner23)
+    qd = remake(qi; power = Dz(qi.power, ForwardDiff.Partials((1.0, 0.0, 2.0))))
+    zd = Dz(2.6, ForwardDiff.Partials((0.3, -1.0, 0.0)))
+    vpz(y) = [ForwardDiff.value(y); collect(ForwardDiff.partials(y))]
+    @test all(((z, ρ),) -> isapprox(vpz(Briareus._iris_fraction(qd, z, ρ)), vpz(iris_fraction(qd, z, ρ)); rtol = 1e-12),
+              [(zd, 1.9), (Dz(2.6), 1.9), (zd, Dz(1.9))])
+    @test 0 < ForwardDiff.value(iris_fraction(qd, zd, 1.9)) < 1 && ForwardDiff.partials(iris_fraction(qd, zd, 1.9), 1) != 0
 
     m = BubbleAbsorption(radius = 2.875)
     # before the launch nothing moves

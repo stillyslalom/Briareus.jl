@@ -967,12 +967,57 @@ end
 # of `deposit`. The coordinates of a point in the beam frame are taken once, on values
 # (for the screens). Those of a dual beam are built from them with the partials that
 # every point shares (`_cone_coords`).
+#
+# Most beams of a gradient chunk carry no partials in their aim, focus, or spot. Only
+# the beams that the chunk seeds do, and the others carry partials in their power at
+# most. The profile of such a beam is evaluated on the Float64 frame `fv`, and the power
+# of the dual frame enters as the last factor (`_sum_points_frames`). A beam with no
+# partials in its power either is deposited entirely in Float64. The partials that both
+# paths omit are exact zeros, and the arithmetic on the values is that of the dual frame.
+# The results agree with the dual path to rounding, since `exp` and `log` use `muladd`,
+# which the compiler may fuse differently in Float64 and dual code. On the f-cone model
+# the Jacobians of a pointing study are identical.
 @inline function _sum_points(sink::F, op::DepositionOperator, bi, f::BeamFrame,
-                             fv::BeamFrame{Float64}, (κ, α, β, a, b), r, ::Type{T}, η = nothing) where {F,T}
+                             fv::BeamFrame{Float64}, slopes, r, ::Type{T}, η = nothing) where {F,T}
+    _fixed_geometry(f) || return _sum_points_frames(sink, op, bi, f, f, fv, slopes, r, T, η)
+    _fixed_power(f) && return _sum_points_frames(sink, op, bi, fv, _value_frame(f), fv, slopes, r, T, η)
+    return _sum_points_frames(sink, op, bi, fv, f, fv, slopes, r, T, η)
+end
+
+# Whether the aim, focus, and spot of a dual frame carry no partials. Nested duals are
+# not tested, and their frames are deposited in full.
+_fixed_geometry(::BeamFrame) = false
+_fixed_geometry(f::BeamFrame{<:ForwardDiff.Dual{<:Any,Float64}}) =
+    _no_partials(f.focus..., f.defocus, f.core.a2, f.core.b2, f.halo.a2, f.halo.b2)
+
+# Whether the power of a dual frame carries no partials.
+_fixed_power(f::BeamFrame) =
+    _no_partials(f.core.power_norm, f.core.peak, f.halo.power_norm, f.halo.peak)
+
+_no_partials(xs...) = all(x -> iszero(ForwardDiff.partials(x)), xs)
+
+# Returns the frame of the values of a dual frame. Its power is that of the dual frame,
+# which may differ from that of the screen frame (`_deposit_sets`).
+_value_frame(f::BeamFrame) =
+    BeamFrame(f.k, f.e1, f.e2, _fvalue.(f.focus), _value_component(f.core), _value_component(f.halo),
+              f.has_halo, f.fnumber, _fvalue(f.defocus), f.quad, f.offsets)
+_value_component(c::_SGComponent) =
+    _SGComponent{Float64}(_fvalue(c.a2), _fvalue(c.b2), c.halfn, c.defocus_c, c.aim_c,
+                          _fvalue(c.power_norm), c.qcut, _fvalue(c.peak))
+
+# Runs the deposition loop of `_sum_points` with the geometry of the frame `g` and the
+# power of the frame `p`, which belong to the same beam. Only the peak intensities and
+# component powers of `p` are used.
+@inline function _sum_points_frames(sink::F, op::DepositionOperator, bi, g::BeamFrame, p::BeamFrame,
+                                    fv::BeamFrame{Float64}, (κ, α, β, a, b), r, ::Type{T},
+                                    η = nothing) where {F,T}
     prof = op.profile
-    prof === nothing ||
-        return _sum_points_visrad(sink, op, bi, _VRFrame(f, op.envelope[bi], prof.taper),
-                                  _VRFrame(fv, op.envelope[bi], prof.taper), r, T, η)
+    if prof !== nothing
+        gv = _VRFrame(g, op.envelope[bi], prof.taper)
+        sv = g isa BeamFrame{Float64} ? gv : _VRFrame(fv, op.envelope[bi], prof.taper)
+        return _sum_points_visrad(sink, op, bi, gv, sv, r, T, η, (_vr_power(p.core), _vr_power(p.halo)))
+    end
+    pk = (p.core.peak, p.halo.peak)
     ds = op.dirs[bi]
     P, W, S, M, D = op.pts[bi], op.w[bi], op.side[bi], op.mask[bi], op.dest[bi]
     Ns = op.side_normal
@@ -980,7 +1025,7 @@ end
     # The beams of a quad converge off the quad axis, by at most this distance.
     amax = isempty(a) ? 0.0 : abs(fv.defocus) * maximum(abs, a)
     bmax = isempty(b) ? 0.0 : abs(fv.defocus) * maximum(abs, b)
-    o = _origin_coords(f)
+    o = _origin_coords(g)
     acc = zero(T)
     @inbounds for q in r
         x = P[q]
@@ -988,7 +1033,7 @@ end
         _beyond(fv, αmax, βmax, suv, amax, bmax) && continue
         m = T === Float64 ? M[q] : _live_directions(fv, α, β, a, b, M[q], suv)
         m == 0 && continue
-        val = W[q] * _cone_intensity(f, ds, α, β, κ, a, b, m, _cone_coords(f, o, x, suv), Ns[S[q]], η)
+        val = W[q] * _cone_intensity(g, ds, α, β, κ, a, b, m, _cone_coords(g, o, x, suv), Ns[S[q]], η, pk)
         sink(D[q], val)
         acc += val
     end
@@ -1065,9 +1110,10 @@ end
 #   at the points beyond its cut. Screening those points on values first would cost more
 #   than the few evaluations it would skip.
 # The coordinates of a point are taken once, on values. Those of a dual beam carry the
-# partials that every point shares (`_vr_coords(f, x, uvs)`).
+# partials that every point shares (`_vr_coords(f, x, uvs)`). `pw` contains the powers of
+# the core and halo (`_sum_points_frames`).
 function _sum_points_visrad(sink::F, op::DepositionOperator, bi, f::_VRFrame, fv::_VRFrame{Float64},
-                            r, ::Type{T}, η = nothing) where {F,T}
+                            r, ::Type{T}, η = nothing, pw = (f.core.power, f.halo.power)) where {F,T}
     P, W, S, D, Ns = op.pts[bi], op.w[bi], op.side[bi], op.dest[bi], op.side_normal
     tiles = op.plan.tiles[bi]
     k = f.k
@@ -1079,7 +1125,7 @@ function _sum_points_visrad(sink::F, op::DepositionOperator, bi, f::_VRFrame, fv
             x = P[q]
             uvs = _vr_coords(fv, x)
             _vr_far(fv, uvs...) && continue
-            val = W[q] * _vr_intensity(f, _vr_coords(f, x, uvs)...) * _absorbed(η, abs(dot(Ns[S[q]], k)))
+            val = W[q] * _vr_intensity(f, _vr_coords(f, x, uvs)..., pw) * _absorbed(η, abs(dot(Ns[S[q]], k)))
             sink(D[q], val)
             acc += val
         end
@@ -1100,17 +1146,19 @@ _deposit_beam!(Ec, Lc, op::DepositionOperator, bi, f::BeamFrame) =
 # the footprint but break that consistency, and 0.6% of a beam clipped by an LEH edge
 # would be lost. With `η`, the `absorption` of `deposit`, the incidence factor of each
 # direction includes its absorbed fraction η_a. `(s, u₀, v₀)` are the coordinates of the
-# point (`_cone_coords`).
-@inline function _cone_intensity(f::BeamFrame, ds, α, β, κ, a, b, m::UInt16, (s, u0, v0), n, η = nothing)
-    acc = zero(_absorbed(η, f.core.power_norm * s))
+# point (`_cone_coords`), and `(pc, ph)` are the peak intensities of the core and halo
+# (`_sum_points_frames`).
+@inline function _cone_intensity(f::BeamFrame, ds, α, β, κ, a, b, m::UInt16, (s, u0, v0), n, η = nothing,
+                                 (pc, ph) = (f.core.peak, f.halo.peak))
+    acc = zero(_absorbed(η, pc * s))
     shifted = !isempty(a)                     # a quad: each beam has a separate focus
     for j in eachindex(ds)
         (m >> (j - 1)) & 0x1 == 0x1 || continue
         u = u0 - s * α[j]                     # crossing of the best-focus plane
         v = v0 - s * β[j]
         shifted && ((u, v) = (u - f.defocus * a[j], v - f.defocus * b[j]))
-        I = _sg_focal(f.core, u, v)
-        f.has_halo && (I += _sg_focal(f.halo, u, v))
+        I = _sg_focal(f.core, u, v, pc)
+        f.has_halo && (I += _sg_focal(f.halo, u, v, ph))
         acc += I * (_absorbed(η, abs(dot(n, ds[j]))) / κ[j])
     end
     return acc / length(ds)
