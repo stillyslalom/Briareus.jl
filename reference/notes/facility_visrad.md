@@ -2566,7 +2566,9 @@ as the source and with Briareus's.
   temperature agrees within 0.1 eV. The aperture therefore moves this benchmark by 0.001
   in P2/P0 or less. The published −0.181 and 290.9 / 314.2 eV dated from 2026-10-27 and
   had moved with later commits; the README and the validation page now state the values
-  above. **H**
+  above. **H** (Not reproduced on 2026-12-18: the example gives −0.181 and 289.7 / 312.9
+  eV at this commit. See `hohlraum_dynamics.md`, "Both outer cones as the bubble
+  footprint".)
 - **Size of the change for polar direct drive.** The Ba24 design has 4.7–9.1 mm of
   defocus, where the aperture shape sets the spot. The remeasured numbers are in
   `implosion_direct_drive.md`, "Remeasured with the square aperture (2026-12-16)": σ₁ at

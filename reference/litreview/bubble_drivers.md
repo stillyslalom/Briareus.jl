@@ -73,7 +73,7 @@ inference. Cite-only papers: numbers with citations, no text or figures reproduc
   the research notes' E = 1.23 run, −0.09 ns for +12%).
 - What Briareus already models: `BubbleAbsorption` takes the picket fluence ratio as a
   scalar input (`picket_ratio`, speed ∝ E^0.2, Iz21) and computes the clipping from the
-  actual outer pointing (the bubble plane where the 50° axes reach the wall) and the
+  actual outer pointing (the bubble plane where the outer-cone axes reach the wall) and the
   actual inner beams. Re-pointing therefore already moves the bubble's effect through
   geometry when the model is in the laser–plasma chain; it does not see the wall
   irradiance.

@@ -286,7 +286,7 @@ motion, LEH closure, the bubble, CBET, and backscatter are reduced models, calib
 published simulations and measurements that each model's docstring cites. Briareus does
 not solve hydrodynamics, trace refraction, or store energy in the hohlraum plasma.
 
-As a result, the synthetic Dante is 37–54 eV low at 9 ns on three shots after the laser
+As a result, the synthetic Dante is 35–54 eV low at 9 ns on three shots after the laser
 turns off ([Verification and validation](@ref)). The CBET model assumes a uniform LEH
 plasma, so calibrate it before relying on its transfer magnitudes. Briareus does not
 model the implosion itself, and [`capsule_drive`](@ref) prepares the capsule flux

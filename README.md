@@ -138,9 +138,9 @@ page links each item to its test, example, or tutorial.
 - **Monte Carlo**: LEH escape and capsule fractions agree with a photon random walk in
   the exact N210808 geometry within sampling error (10⁻⁴ of source power).
 - **N221204** (Kritcher et al., PRE 109, 025204 (2024)): No parameter is fitted to
-  Fig. 10 or the Dante data. The capsule-flux P2/P0 swing reaches −0.188 at 5.25 ns and
-  turns positive at 6.19 ns (compared with −0.170 at 5.6 ns and 6.67 ns in Fig. 10). At
-  8 ns, synthetic Dante 1 yields 290–314 eV across the initial and open LEH area bounds
+  Fig. 10 or the Dante data. The capsule-flux P2/P0 swing reaches −0.156 at 5.25 ns and
+  turns positive at 6.13 ns (compared with −0.170 at 5.6 ns and 6.67 ns in Fig. 10). At
+  8 ns, synthetic Dante 1 yields 292–316 eV across the initial and open LEH area bounds
   (310 eV measured).
 
 ## Scope and limitations
@@ -151,7 +151,7 @@ inner-beam bubble enter as reduced models calibrated to published simulations an
 measurements.
 
 - **Radiation energy storage**: The radiosity solve is quasi-static with no plasma energy
-  storage, so synthetic Dante temperatures fall 37–54 eV below measurements at 9 ns
+  storage, so synthetic Dante temperatures fall 35–54 eV below measurements at 9 ns
   (after laser shutoff) across three benchmark shots.
 - **Laser propagation**: `DepositionOperator` traces straight rays through the hohlraum
   without refraction. For direct drive, `CoronaOperator` refracts rays in a spherical

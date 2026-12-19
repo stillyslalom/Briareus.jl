@@ -97,10 +97,9 @@ beams of a later call carry the pulse of that time, after any CBET before the bu
 The localization adds no fitted parameter: no 3D bubble data
 constrain ``σ_φ``, so it is meant as a bracket (quad-local at 15°, laterally spread at
 45°) and not as a fit. As ``σ_φ`` grows the model tends to the axisymmetric one. On a
-symmetric NIF pointing with both outer cones in the footprint, ``σ_φ`` = 15° changes the
-mean absorbed fraction of the inner beams by less than 10⁻³, so the calibration of
-`opacity` carries over. The depth, the clipping radius and ``T_b`` are tabulated on 1° bins of φ and
-interpolated linearly.
+symmetric NIF pointing, ``σ_φ`` = 15° changes the mean absorbed fraction of the inner
+beams by less than 10⁻³, so the calibration of `opacity` carries over. The depth, the
+clipping radius and ``T_b`` are tabulated on 1° bins of φ and interpolated linearly.
 
 The edge of the bubble is smoothed over `edge` (mm, a logistic step), which keeps `f`
 smooth in time, in the bubble depth and in the pointing of the beams. Everything is
@@ -111,10 +110,10 @@ calibrations. The model composes with CBET as `lpi = (cbet, bubble)`. The transf
 first, and the bubble then takes its share of the power in the inner beams.
 
 **Keywords**, by role (defaults in parentheses):
-- Shot and geometry: `radius` R (required; the initial wall radius, mm), `turn_on`
+- Shot and geometry: `radius` R (required, the initial wall radius in mm), `turn_on`
   (0.0; the turn-on of the outer cones, ns), `fill` (0.3 mg/cc), `picket_ratio` E (1.0),
   `capsule_radius` ``r_{cap}`` (0.908 mm), `inner` (`(:inner23, :inner30)`) and
-  `footprint` (`(:outer50,)`), the beam groups that lose and receive the power;
+  `footprint` (`(:outer44, :outer50)`), the beam groups that lose and receive the power;
   `wall` (`nothing`), a [`WallMotion`](@ref) that moves the footprint plane with the
   radiating wall. The axes of the outer beams reach the moved wall nearer the entrance
   hole. The bubble tip, the density factor R/(R − ``x_{bub}``) and the ridge stay on the
@@ -158,6 +157,13 @@ Defaults (the data are [`izumi2021_bubble`](@ref Briareus.Benchmarks.izumi2021_b
   fraction, the calibrated quantity, within 0.01. ``T_b`` at 5.5 ns is then 0.36 at
   0.3 mg/cc and 0.58 at 0.15 mg/cc; the model of Izumi gives 0.29 and 0.54, with an
   annulus for f.
+- `footprint` `(:outer44, :outer50)` is an *engineering* default. The plane ``z_b`` of a
+  hemisphere is the mean height at which the axes of its footprint beams reach the
+  wall, so on a NIF pointing it lies between the 44.5° and 50° spots. The published
+  bubble scalings use the picket fluence of both outer cones (Callahan et al., Phys.
+  Plasmas 25, 056305 (2018); Izumi et al. 2021), and no published measurement separates
+  the two cones quantitatively. The fit of `opacity` fixes the plane with `footprint_z`,
+  so it does not depend on `footprint`.
 - `stagnation` 0.80 R and `stagnation_width` 0.08 R are *engineering* values. The tip is
   exactly ballistic to 0.72 R (2.07 mm in a 2.88 mm hohlraum), past the measured depths
   at 0.3 mg/cc (2.07 mm at 6.2 ns) and near those at 0.15 mg/cc (up to 2.28 mm,
@@ -220,7 +226,7 @@ function BubbleAbsorption(; radius::Real, turn_on::Real = 0.0, delay::Real = _BU
                           capsule_radius::Real = _BASECAMP.capsule,
                           collision::Real = _collision_time(turn_on, radius, capsule_radius, picket_ratio),
                           ridge::Real = 0.73, ridge_width::Real = 0.5, ridge_rise::Real = 0.2,
-                          inner = (:inner23, :inner30), footprint = (:outer50,),
+                          inner = (:inner23, :inner30), footprint = (:outer44, :outer50),
                           ridge_components = (:wall,),
                           wall::Union{Nothing,WallMotion} = nothing, footprint_z = nothing,
                           edge::Real = 0.05, nr::Integer = 12, nangle::Integer = 24,

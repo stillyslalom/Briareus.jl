@@ -8,37 +8,14 @@ those under "Correctness" were read in the code, the rest are leads to confirm f
 
 Items are grouped by theme, and an item keeps its number for as long as it is open: code
 comments, data headers and the literature reviews cite items by number. A closed item
-leaves a gap (1, 3 and 5 are closed), and a new item takes the next free number wherever
-its theme puts it (34–36 under "Re-pointing studies", 37 under "Correctness", 38 under "Next").
+leaves a gap (1, 3, 5 and 38 are closed), and a new item takes the next free number wherever
+its theme puts it (34–36 under "Re-pointing studies", 37 under "Correctness").
 
 **Priorities** (user review, 2026-11-18). First, the hohlraum physics against shot data:
 the gold bubble (item 10), CBET (item 11), then the energetics and the wall and spectral
 closures (items 12, 4, 13, 17). Second, re-pointing studies: the public API they need
 (item 34), capture and clearance rules inside the optimization (item 35) and the
 constrained runs that stall at their bounds and force staged tolerances (item 36).
-
-## Next
-
-38. **Make both outer cones the default bubble footprint** (user, 2026-12-06). *State:*
-    `BubbleAbsorption`'s `footprint` defaults to `(:outer50,)`. It sets both the bubble
-    plane (where those beams' axes reach the wall) and the beams that receive the absorbed
-    inner power. Nothing on record justifies leaving out the 44.5° beams: the commit
-    (3f6cad26) gives no reason, and the one source that tells the cones apart (Schneider
-    2015, `litreview/bubble_drivers.md`) is qualitative. With the 50° cone alone, a missing
-    44.5° quad changes neither the plane nor the receivers. `PicketLinkedBubble`
-    already counts both cones.
-    *Measured* (`examples/n221204.jl`, h 0.45 / capsule 0.25 mm, joint, `+bubble`), 50° only
-    against both cones. The plane moves from 3.16 to 2.83 mm on the mock pointing (the 44.5° plane
-    alone is 2.50 mm), and the inner power absorbed rises from 0.10 to 0.16 at 5.0 ns and from
-    0.37 to 0.45 at 6.0 ns. The swing minimum goes from −0.194 to −0.168 at 5.25 ns
-    (Fig. 10: −0.170), the upward crossing from 6.24 to 6.19 ns (Fig. 10: 6.67), and the
-    rms against Fig. 10 from 0.042 to 0.045. Dante 1 peaks at 293.8 eV (was 290.9; measured
-    310–313), and the capsule takes 14.0% of the coupled energy in both. The opacity fit fixed the plane
-    at 3.0 mm, between the two, so it favors neither.
-    *Remains:* change the default, update the benchmark numbers in the docs, notes and item
-    10, and run the bubble and benchmark tests. A per-cone model, which clips each inner
-    beam at both cones' planes with each bubble weighted by its cone's picket fluence, is
-    the even-handed alternative. It needs a recheck against Izumi's absorbed fractions.
 
 ## Release
 
@@ -166,9 +143,12 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
 ("Literature review against Kritcher et al. 2024"; `reference/litreview/`).
 
 10. **The P2 swing (N221204, PRE 109 Fig. 10).** *State:* nothing is fitted to Fig. 10. The
-    swing reaches −0.181 at 5.25 ns and turns positive at 6.19 ns (Fig. 10: −0.170 at 5.6
-    ns, 6.67 ns). Every published input tried moves the crossing by −0.10 to +0.16 ns; ~0.3
-    ns remains, which only the least constrained bubble inputs can carry ("The P2 swing",
+    swing reaches −0.156 at 5.25 ns and turns positive at 6.13 ns (Fig. 10: −0.170 at 5.6
+    ns, 6.67 ns). Both outer cones are the bubble footprint since 2026-12-18 ("Both outer
+    cones as the bubble footprint"). With the 50° cone as the footprint the swing reached
+    −0.181 and turned positive at 6.19 ns, and the sensitivities in this item were measured
+    on that footprint. Every published input tried moves the crossing by −0.10 to +0.16 ns;
+    ~0.4 ns remains, which only the least constrained bubble inputs can carry ("The P2 swing",
     "Inner-cone SBS time histories"). A remeasurement on 874dcca without new data ("The
     swing and the bubble without new data"; `litreview/bubble_drivers.md`) found the swing
     unchanged since 2026-10-25. Lips held at a thermal-band depth (0.30–0.36 mm, an
@@ -177,9 +157,12 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     N221204's trough contrast (16× total, 12× outer) lies at Izumi 2023's 15× ballistic
     criterion, so the slowed tip is not adopted. *Remains:* a HYBRID-E bubble speed and
     collision time (none found published); a thermal-band LEH radius or the warm lip's
-    opacity; the rise (0.063 above Fig. 10 at 4.5 ns and 0.075 below at 5.0 ns, since the
-    model falls into the minimum later and more steeply) and the foot at 3–4 ns (0.015–0.054
-    above). The benchmark keeps its hand-set picket ratio, and re-pointing studies use the
+    opacity; the rise (0.072 above Fig. 10 at 4.5 ns and 0.054 below at 5.0 ns, since the
+    model falls into the minimum later and more steeply) and the foot at 3–4 ns (0.016–0.054
+    above); a per-cone bubble, which clips each inner beam at the plane of each outer cone
+    and weights each bubble by the picket fluence of its cone, in place of one plane at the
+    mean height (it needs a recheck against the absorbed fractions of Izumi 2021). The
+    benchmark keeps its hand-set picket ratio, and re-pointing studies use the
     link relative to their reference (user, 2026-11-18). The link (46d88e6, §5 of the same
     section) is opt-in: `picket_fluence`, `picket_ratio` and `remake(bubble; picket_ratio)`
     take the bubble speed from the energy-weighted picket fluence of the outer cones on the
@@ -257,12 +240,15 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     beside the three inferred values as a check.
 12. **Absolute energetics on N221204** (`reference/litreview/energetics.md`,
     `late_time_drive.md`; "Absolute energetics without new data: the early peak and the
-    missing sinks"). *State* (coarse mesh, 90e28c4): the capsule share is 13.9% and the LEH
-    share 24.2% (HYDRA 16.2 / 25.2); Dante 1 at 8 ns gives 289.7 / 312.9 eV over the initial
-    / open area (310.1 measured); the whole-field view equals the view through the hole on
-    N221204 within 0.1 eV. *Remains:*
-    - The rise through the peak: Dante rises 72 eV from 5 to 8 ns, the model 47 eV over
-      the initial area and 57 eV over the open area. The "early peak" (13–20 eV above
+    missing sinks"). *State* (coarse mesh, 2026-12-18, both outer cones as the bubble
+    footprint): the capsule share is 13.8% and the LEH share 24.2% (HYDRA 16.2 / 25.2);
+    Dante 1 at 8 ns gives 292.5 / 315.9 eV over the initial / open area (310.1 measured);
+    the whole-field view equals the view through the hole on N221204 within 0.1 eV. The
+    numbers below that this State does not repeat were measured with the 50° cone as the
+    footprint, which gave 13.9%, 289.7 / 312.9 eV and a Dante 1 about 3 eV lower through the
+    flat top. *Remains:*
+    - The rise through the peak: Dante rises 72 eV from 5 to 8 ns, the model 49 eV over
+      the initial area and 60 eV over the open area. The "early peak" (13–20 eV above
       Dante at 5.0–5.5 ns) is the open-area face of this one error; on the Dante
       convention the model is within 6 eV there and 0.07 ns early. No existing input
       within its documented range adds more than 4 eV to the rise. *Data:* a
@@ -277,8 +263,8 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       No wall variant lowers the drive on the rise. *Data:* a conversion-efficiency
       history for a shaped pulse, since `nif_conversion()` uses absolute time and Lindl's
       fit is for a 1 ns pulse.
-    - The drive after the laser falls: 30 / 38 / 47 eV low at 8.5 / 9.0 / 9.35 ns (37–54
-      eV at bang on three shots); the missing ~250–450 kJ is in the plasma, with an
+    - The drive after the laser falls: 27 / 35 / 45 eV low at 8.5 / 9.0 / 9.35 ns (35–54
+      eV at 9 ns on three shots); the missing ~250–450 kJ is in the plasma, with an
       unpublished return rate (also limits quantitative modeling of long-coast designs such
       as Weber et al. 2026's 6.9 ns CH coast). Part of the return is now computed. The wall
       blow-off contains about 250 kJ of kinetic energy at 9.35 ns on N221204, and stopping
@@ -328,7 +314,7 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       in 2D HYDRA; `WallMotion`, `LipClosure`, `BubbleAbsorption`, and `nif_conversion()`
       have NIF-scale ($S = 1$) defaults. Chen et al. 2025 and Farmer et al. 2025 trace the
       hohlraum drive deficit and M-band overprediction to gold NLTE atomic rates.
-    - The capsule share is 2.3–4.2 points below HYDRA. It and the LEH share move against
+    - The capsule share is 2.4–4.2 points below HYDRA. It and the LEH share move against
       each other under every input except a lower wall loss, which the DU calibration
       rules out. *Data:* the blow-off opacity or HYDRA's absorbing radius; the shell
       thickness at 5–7 ns; the radius histories.

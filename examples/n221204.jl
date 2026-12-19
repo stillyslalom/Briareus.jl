@@ -573,9 +573,9 @@ end
 # The mock pointing is up-down and azimuthally symmetric and the hohlraum has no windows, so
 # its mode 1 is the residual of the mesh and the beams. The flux P2 is compared as a time
 # average with that of Fig. 10 (HYDRA). It is also converted to a hot-spot P2 shift with the
-# transfer of −9.2 µm per % of flux P2 over 4.5–6.5 ns from the research notes ("Callahan
-# 2018 and Izumi 2018", a sensitivity from another platform, *L*). Briareus does not ship a
-# hot-spot P2 kernel.
+# transfer of −9.6 µm per % of flux P2 over 4.5–6.5 ns from `examples/izumi2018_trends.jl`
+# (research notes, "Both outer cones as the bubble footprint"; a sensitivity from another
+# platform, *L*). Briareus does not ship a hot-spot P2 kernel.
 if metrics
     rise = pulse_rise((pt, total))
     println("\nimplosion metrics, drive window $(round(rise, digits = 2))–$(bang) ns (rise to bang)")
@@ -604,7 +604,7 @@ if metrics
                 mh = sum((th[j+1] - th[j]) * (yh[j] + yh[j+1]) / 2 for j in 1:length(th)-1) / (th[end] - th[1])
                 mb = swing_metrics(r; window = w).mean
                 @printf("  %-22s %.2f–%.2f ns: mean flux P2/P0 %+.4f, Fig. 10 %+.4f; difference %+.4f → hot-spot P2 %+.1f µm from HYDRA's\n",
-                        "", w..., mb, mh, mb - mh, -9.2 * 100 * (mb - mh))
+                        "", w..., mb, mh, mb - mh, -9.6 * 100 * (mb - mh))
             end
         end
     end

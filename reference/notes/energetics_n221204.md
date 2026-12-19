@@ -429,7 +429,8 @@ at x = 1.199 (his Eq. 4: 1.2), σ 8 µm over 39 shots. The per-shot inputs are n
 so the curve cannot be recomputed shot by shot; Briareus compares sensitivities. Transfer:
 Callahan's 2.7 µm per 1% cone fraction divided by the Briareus d(flux P2/P0)/dCF (−0.293%
 per %, peak 4.5–6.5 ns) gives −9.2 µm of hot-spot P2 per % of flux P2 (a pole-hot flux makes
-it oblate). The setup is a 10.1 × 5.75 mm Au hohlraum (albedo 0.8), 0.908 mm capsule, the
+it oblate). Since 2026-12-18 the transfer is −9.56 µm and the table below is remeasured
+(`hohlraum_dynamics.md`, "Both outer cones as the bubble footprint"). The setup is a 10.1 × 5.75 mm Au hohlraum (albedo 0.8), 0.908 mm capsule, the
 tutorials' pointing, N170827's pulses, `BubbleAbsorption` with its calibrated defaults
 (turn-on 0.25 ns), h 0.45. Izumi 2018 (LLNL-PROC-751038) single-parameter SymCaps, core P2
 against the basecamp's +5.6 µm (the assignment of Fig. 6b's points to shots follows the

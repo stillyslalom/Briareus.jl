@@ -77,8 +77,8 @@ Fig. 10 of the paper, which shows the capsule-flux P2/P0 against time, nor the m
 Dante history is a fit target.
 
 With the default settings of a coarse mesh and measured backscatter, the P2 swing
-reaches −0.188 at 5.25 ns and turns positive at 6.19 ns. Fig. 10 shows −0.170 at 5.6 ns
-and a sign change at 6.67 ns. The synthetic Dante 1 at 8 ns gives 290.3 eV over the
-initial LEH area and 313.6 eV over the open LEH area, against the measured 310.1 eV.
-After the laser turns off, the synthetic Dante is 37–54 eV low at 9 ns on three shots,
+reaches −0.156 at 5.25 ns and turns positive at 6.13 ns. Fig. 10 shows −0.170 at 5.6 ns
+and a sign change at 6.67 ns. The synthetic Dante 1 at 8 ns gives 292.5 eV over the
+initial LEH area and 315.9 eV over the open LEH area, against the measured 310.1 eV.
+After the laser turns off, the synthetic Dante is 35–54 eV low at 9 ns on three shots,
 because the quasi-static radiosity has no plasma energy store.

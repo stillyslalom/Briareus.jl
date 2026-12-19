@@ -298,7 +298,8 @@ laser–plasma model (`apply_lpi`), so it enters `drive_history(...; lpi)`,
 
 - **Model.** Tip x_bub(t) = v_b·max(0, t − t_L), t_L = outer turn-on + 0.2 ns,
   v_b = v_ref (E/E_ref)^0.2 (ρ₀/0.3)^−0.2. In the plane z_b where the `footprint`
-  (default 50°) beams' axes reach the wall (the moved wall when given a `WallMotion`),
+  (default 50° at this date, and both outer cones since 2026-12-18, "Both outer cones as
+  the bubble footprint") beams' axes reach the wall (the moved wall when given a `WallMotion`),
   the bubble is the annulus r > R₀ − x_bub. Each inner beam loses f·(1 − T_b), with f its
   power crossing z_b inside the annulus, from the beam itself: best-focus spot (core and
   halo, 12 equal-power radii × 24 angles) carried along 13 f-cone directions, as the
@@ -1872,3 +1873,127 @@ Nothing changes elsewhere: histories without thin-foil windows are unchanged
 identical to main's, `cmp`); the diagnostic-windows tutorial runs its histories with
 `wall_history = false`, so its numbers and assertions are unchanged (run as a script against
 this change).
+
+## Both outer cones as the bubble footprint (2026-12-18) *derived*
+
+ROADMAP item 38 (user, 2026-12-06), closed by this change. The `footprint` of
+`BubbleAbsorption` now defaults to `(:outer44, :outer50)`, and it was `(:outer50,)`. The
+footprint sets two things. The bubble plane z_b of a hemisphere is the mean height at
+which the axes of its footprint beams reach the wall, and the footprint beams receive the
+absorbed inner power in equal shares. The default is an engineering choice (**L**).
+
+**Reasons.**
+
+- Nothing on record justified the exclusion of the 44.5° beams. The commit that added the
+  model (3f6cad26) states no reason. The one source that distinguishes the cones
+  (Schneider et al., APS DPP 2015, `litreview/bubble_drivers.md`, **M**) is qualitative:
+  the bubble under the 50° quads grows faster than the bubble under the 44.5° quads, with
+  no numbers in the indexed text.
+- The published scalings use the picket fluence of both outer cones (Callahan 2018,
+  Izumi 2021), and `picket_fluence` and `PicketLinkedBubble` already count both.
+- With the 50° cone as the footprint, a missing 44.5° quad changed neither the plane nor
+  the receiving beams.
+- The calibration is unchanged. The tip speed and launch are fitted to tip positions.
+  The opacity fit fixes the plane at ±3.0 mm (`footprint_z`), and the absorbed fraction
+  of an inner beam does not depend on the receiving beams, so the check of
+  `test/bubble.jl` against Izumi 2021 Fig. 10a passes without a change.
+
+**N221204, measured.** The command is `examples/n221204.jl 0.8 0.4 full` (coarse mesh,
+full model, `calibrated` transfer), run on 60a9c136 and with the change. Each cell
+shows the measured backscatter (the default) and then the uniform 48 kJ cut, which is the
+setting that matches Fig. 10.
+
+| Metric | 50° footprint | both outer cones | PRE 109 Fig. 10 or measured |
+|---|---|---|---|
+| minimum, at 5.25 ns | −0.181 / −0.194 | −0.156 / −0.169 | −0.170 at 5.60 ns |
+| upward zero crossing (ns) | 6.19 / 6.24 | 6.13 / 6.18 | 6.67 |
+| P2/P0 at 8 ns | +0.080 / +0.080 | +0.081 / +0.080 | +0.095 |
+| rms against Fig. 10, 2–8.5 ns | 0.047 / 0.044 | 0.052 / 0.047 | — |
+| capsule share (%) | 13.9 / 14.0 | 13.8 / 14.0 | HYDRA 16.2 |
+| LEH share (%) | 24.2 / 24.1 | 24.2 / 24.1 | HYDRA 25.2 |
+| capsule Tr at 8 ns (eV) | 306.3 / 305.1 | 307.0 / 305.8 | ~300 (HYDRA) |
+| Dante 1 at 8 ns, initial area (eV) | 289.7 / 288.6 | 292.5 / 291.4 | 310.1 |
+| Dante 1 at 8 ns, open area (eV) | 312.9 / 311.7 | 315.9 / 314.7 | 310.1 |
+
+The remaining rows are for the measured backscatter:
+
+| Metric | 50° footprint | both outer cones | measured |
+|---|---|---|---|
+| Dante 1, initial area, at 5.0 / 8.5 / 9.0 / 9.35 ns (eV) | 242.5 / 281.2 / 263.8 / 247.1 | 243.1 / 283.9 / 266.6 / 248.5 | 237.9 / 311.3 / 301.5 / 293.8 |
+| Dante 1, open area, at 5.0 ns (eV) | 255.7 | 256.3 | 237.9 |
+| inner power absorbed, 23° / 30°, at 5.0 ns | 0.105 / 0.102 | 0.152 / 0.167 | — |
+| the same at 6.0 ns | 0.374 / 0.373 | 0.437 / 0.460 | — |
+| the same at 7.0 ns | 0.765 / 0.768 | 0.822 / 0.842 | — |
+| capsule M-band P2/P0 at 6 ns | +0.114 | +0.149 | +0.15 (Dewald 2020, another shot) |
+| P2/P0 at 3.0 / 3.5 / 4.0 / 4.5 / 5.0 ns | +0.052 / +0.047 / +0.010 / −0.029 / −0.174 | +0.052 / +0.047 / +0.013 / −0.020 / −0.153 | −0.002 / +0.031 / −0.018 / −0.092 / −0.099 (Fig. 10) |
+
+- **The swing moves earlier and up.** The plane with both cones is nearer the waist, so
+  the bubble clips the inner beams earlier, and the absorbed fraction rises by 0.05–0.09
+  over 5–7 ns. The minimum is 0.025 shallower and the crossing 0.06 ns earlier. With
+  the uniform cut the minimum is −0.169 against −0.170 in Fig. 10, while the crossing is
+  0.49 ns early (0.43 ns before) and the rms is 0.003 larger. Fig. 10 remains a blind
+  check, and it did not enter the choice.
+- **Dante 1 rises by 1.2–2.9 eV over 5.5–8 ns** (2.8 eV at 8 ns, initial area) and by
+  1.4–2.8 eV after the laser falls. The rise from 5 to 8 ns is 49.4 eV over the initial
+  area (47.2 before) and 59.6 eV over the open area (57.2 before), against 72.2 eV
+  measured. The deficit at 8.5 / 9.0 / 9.35 ns is 27.4 / 34.9 / 45.3 eV (30.1 / 37.7 /
+  46.8 before).
+- **The measurement of 2026-12-06** (mesh 0.45 / 0.25, `joint` transfer, the footprint
+  passed explicitly) shows the same shifts. The plane on the mock pointing moves from
+  3.16 to 2.83 mm, and the plane of the 44.5° cone is at 2.50 mm. The inner power
+  absorbed rises from 0.10 to 0.16 at 5.0 ns and from 0.37 to 0.45 at 6.0 ns. The
+  minimum goes from −0.194 to −0.168, the crossing from 6.24 to 6.19 ns, the rms from
+  0.042 to 0.045, and the Dante 1 peak from 290.9 to 293.8 eV. The capsule share is 14.0%
+  in both.
+- **The pair of Zylstra 2022** (`examples/n221204.jl 0.8 0.4 full joint x n191118` and
+  `n210601`, both outer cones). Dante 1 over the initial area is 245.3 / 206.6 / 192.6 eV
+  at 8.0 / 8.5 / 9.0 ns on N191118 and 272.1 / 252.8 / 223.8 eV on N210601. No run with
+  the 50° footprint was made on today's code. The values of 2026-10-25 ("Late-time Dante
+  on the three shots") were 244.1 / 206.8 / 192.8 eV on N191118 and 251.0 / 223.9 eV at
+  8.5 / 9.0 ns on N210601. The differences are −0.2 to +1.8 eV, and they include the
+  commits since that date. The capsule shares remain 14.9% and 14.7%. The deficit at 9.0 ns is 45.6 / 53.9 / 34.9 eV on N191118 /
+  N210601 / N221204, and the published range is now 35–54 eV (37–54 before).
+
+**The published −0.188 is not reproduced.** Since 5e420f19 (2026-12-16) the README and
+the validation page stated a minimum of −0.188 at 5.25 ns and 290.3 / 313.6 eV for Dante 1
+at 8 ns, from a scratch copy of the example (`facility_visrad.md`, "Size of the change
+for the N221204 benchmark"). The example itself gives −0.181, 6.19 ns, and 289.7 / 312.9
+eV at 5e420f19 and at 60a9c136 with the command above. These are the values of
+2026-11-18, so no later commit moved the benchmark, and the scratch copy differed from
+the example in a setting that was not recorded. Both pages now state the values of the
+table above.
+
+**Izumi 2018 trends** (`examples/izumi2018_trends.jl`, and a scratch copy that passes
+`footprint = (:outer50,)`, both on today's code). The numbers recorded in
+`energetics_n221204.md`, "Young 2020 validation", date from 2026-10-24 and had moved with
+later commits.
+
+| Quantity | recorded 2026-10-24 | 50° footprint, today | both outer cones |
+|---|---|---|---|
+| d(flux P2/P0)/dCF (% per %) | −0.293 | −0.286 | −0.283 |
+| hot-spot P2 per % of flux P2 (µm) | −9.2 | −9.44 | −9.56 |
+| 1.5× picket energy: flux P2 (pp), hot spot (µm) | +3.25, −30 | +3.17, −30.0 | +2.94, −28.1 |
+| 1.18× capsule | +1.31, −12 | +1.23, −11.7 | +1.24, −11.8 |
+| 1.18× capsule, view factors alone | −0.59, +5.5 | −0.57, +5.4 | −0.57, +5.4 |
+| 0.15 mg/cc fill | −2.56, +24 | −2.53, +23.9 | −2.81, +26.9 |
+
+The three signs still match Izumi 2018 (−21 to −24, −21 to −24, and +10 to +15 µm). The
+picket response moves toward the measurement, and the fill response moves away from it,
+to 1.8 times the upper measured value. `examples/n221204.jl` now converts with −9.6 µm
+per % of flux P2 (`metrics=on`).
+
+**Tests.** `test/bubble.jl` checks the default footprint, the power gained by both outer
+cones, and the plane at the mean of the two heights. It keeps the 50° footprint as an
+explicit case, in which the 44.5° beams keep their power and the plane is at the 50°
+height. The azimuthal tests use the default. `bubble.jl`, `picket_fluence.jl`,
+`uncertainty.jl`, and `phased.jl` pass (435 tests), and `inference.jl` passes without JET
+(402 tests).
+
+**Not remeasured.** The sensitivity tables of the earlier sections here and in
+`energetics_n221204.md` and `lpi_cbet.md`, the studies in `dev/hohlraum/`, and the
+ablating-wall numbers of ROADMAP item 12 were measured with the 50° footprint. No run on
+the standard mesh (0.28 / 0.16) was made.
+
+**Open.** A per-cone bubble would clip each inner beam at the plane of each outer cone
+and weight each bubble by the picket fluence of its cone. It needs a recheck against the
+absorbed fractions of Izumi 2021 (ROADMAP item 10).

@@ -96,6 +96,7 @@ Hohlraum geometry in time: wall motion, bubbles, LEH closure and windows.
 - [The published picket fluence, the trough and the inner-beam corridor (2026-11-18) *derived*](notes/hohlraum_dynamics.md#the-published-picket-fluence-the-trough-and-the-inner-beam-corridor-2026-11-18-derived)
 - [A diffusion transmission for burned-through windows (2026-11-18) *derived*](notes/hohlraum_dynamics.md#a-diffusion-transmission-for-burned-through-windows-2026-11-18-derived)
 - [Intact windows follow the wall's history (2026-11-19) *derived*](notes/hohlraum_dynamics.md#intact-windows-follow-the-walls-history-2026-11-19-derived)
+- [Both outer cones as the bubble footprint (2026-12-18) *derived*](notes/hohlraum_dynamics.md#both-outer-cones-as-the-bubble-footprint-2026-12-18-derived)
 
 ### [notes/energetics_n221204.md](notes/energetics_n221204.md)
 

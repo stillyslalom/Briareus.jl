@@ -113,7 +113,11 @@
     # An abstract vector of beams is converted to one number type first and gives the same
     # powers as a concrete vector.
     @test [x.power for x in apply_lpi(m, Beam[quads...], 5.0)] == [x.power for x in apply_lpi(m, quads, 5.0)]
-    # power is conserved, in each hemisphere, and moves from inner to 50° beams only
+    # Power is conserved in each hemisphere and moves from the inner beams to both outer
+    # cones, the default footprint. With the 50° cone as the footprint, the 44.5° beams
+    # keep their power.
+    @test m.footprint == [:outer44, :outer50]
+    m50 = BubbleAbsorption(radius = 2.875, footprint = (:outer50,))
     for t in (3.0, 5.0, 7.0)
         eff = apply_lpi(m, quads, t)
         for h in (1, -1)
@@ -121,8 +125,10 @@
             @test side(eff) ≈ side(quads) rtol = 1e-13
         end
         @test all(x.power < y.power for (x, y) in zip(eff, quads) if x.group in (:inner23, :inner30))
-        @test all(x.power > y.power for (x, y) in zip(eff, quads) if x.group === :outer50)
-        @test all(x.power == y.power for (x, y) in zip(eff, quads) if x.group === :outer44)
+        @test all(x.power > y.power for (x, y) in zip(eff, quads) if x.group in (:outer44, :outer50))
+        eff50 = apply_lpi(m50, quads, t)
+        @test all(x.power > y.power for (x, y) in zip(eff50, quads) if x.group === :outer50)
+        @test all(x.power == y.power for (x, y) in zip(eff50, quads) if x.group === :outer44)
     end
     # the absorbed fraction grows with time, from zero to all of the inner power when
     # ballistic, to a plateau below it with the stagnation
@@ -135,8 +141,12 @@
     @test A[end] < 0.98 && A[end] - A[end-4] < 1e-3                 # stagnated
     @test all(A .<= Ab .+ 1e-15)
     fr = bubble_fractions(m, quads, 5.0)
-    @test fr.footprint_z[1] ≈ 5.01 - 2.875 / tand(50) rtol = 1e-3    # 50° axes reach the wall
+    # The footprint plane is the mean height at which the axes of the footprint beams
+    # reach the wall: both outer cones by default, with as many 44.5° quads as 50° quads.
+    z50, z44 = 5.01 - 2.875 / tand(50), 5.20 - 2.875 / tand(44.5)
+    @test fr.footprint_z[1] ≈ (z44 + z50) / 2 rtol = 1e-3
     @test fr.footprint_z[2] ≈ -fr.footprint_z[1]
+    @test bubble_fractions(m50, quads, 5.0).footprint_z[1] ≈ z50 rtol = 1e-3
     @test all(fr.absorbed .<= fr.clipped)
     # a moving wall moves the footprint plane toward the entrance hole
     mw = BubbleAbsorption(radius = 2.875, wall = WallMotion(speed = 0.1))
@@ -146,7 +156,7 @@
     function moved(v, τ, dz)
         bs = [x.group === :inner23 ? remake(x; aim = x.aim .+ (0, 0, sign(x.port[3]) * dz)) : x for x in quads]
         eff = apply_lpi(remake(m; speed = v, opacity = τ), bs, 5.0)
-        return sum(x.power for x in eff if x.group === :outer50)
+        return sum(x.power for x in eff if x.group in (:outer44, :outer50))
     end
     p = [0.35, 0.144, 0.0]
     g = ForwardDiff.gradient(q -> moved(q...), p)
@@ -216,13 +226,13 @@
     @test all(gq .!= 0)
 
     # Azimuthal localization. Wide kernels give the axisymmetric bubble, and 15° keeps the
-    # mean absorbed fraction of the symmetric pointing with both outer cones in the
-    # footprint.
+    # mean absorbed fraction of the symmetric pointing with the default footprint of both
+    # outer cones.
     fp = (:outer44, :outer50)
-    ma = BubbleAbsorption(radius = 2.875, footprint = fp)
-    mwide = BubbleAbsorption(radius = 2.875, footprint = fp, azimuthal_width = 1e4)
-    m15 = BubbleAbsorption(radius = 2.875, footprint = fp, azimuthal_width = 15.0)
-    m45 = BubbleAbsorption(radius = 2.875, footprint = fp, azimuthal_width = 45.0)
+    ma = m
+    mwide = BubbleAbsorption(radius = 2.875, azimuthal_width = 1e4)
+    m15 = BubbleAbsorption(radius = 2.875, azimuthal_width = 15.0)
+    m45 = BubbleAbsorption(radius = 2.875, azimuthal_width = 45.0)
     @test_throws ArgumentError BubbleAbsorption(radius = 2.875, azimuthal_width = 0.0)
     @test remake(m15; speed = 0.3).azimuthal_width == 15.0
     @test occursin("σ_φ = 15°", sprint(show, m15))
