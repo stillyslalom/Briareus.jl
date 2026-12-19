@@ -319,10 +319,10 @@ super-Gaussian, `r_1/e = r_f / (ln(1/f))^(1/n)`. `rotation` is the minor-axis ro
 of VisRad (degrees, clockwise from vertical, 0 with the major axis horizontal); see
 `read_visrad_summary` for `rotation_sense`.
 """
-function visrad_spot(plate::AbstractString; rotation = 0.0, rotation_sense::Symbol = :beam)
+function visrad_spot(plate::AbstractString; rotation = 0.0, rotation_sense::_Name = :beam)
     p = _vr_plate(plate)
     p === nothing && throw(ArgumentError("unknown VisRad phase plate \"$plate\""))
-    return _vr_make_spot(p.major, p.minor, rotation, p.order, p.level, rotation_sense)
+    return _vr_make_spot(p.major, p.minor, rotation, p.order, p.level, _sym(rotation_sense))
 end
 
 """
@@ -535,8 +535,9 @@ warning if they differ by more than 1 µm. The header row is found by its
 Units come from the headers ("(mm)", "(cm)", "(um)"), and `units` (mm per file unit)
 overrides them.
 """
-function read_visrad_sst(path::AbstractString; template = nif_beams(), absent::Symbol = :off,
+function read_visrad_sst(path::AbstractString; template = nif_beams(), absent::_Name = :off,
                          units = nothing)
+    absent = _sym(absent)
     lines = _vr_lines(path)
     hi = findfirst(l -> occursin(r"beam\s+aim\s+point"i, l), lines)
     hi === nothing && throw(ArgumentError("$path has no \"Pointing: Beam Aim Point\" header (NIF SST format)"))
@@ -696,9 +697,10 @@ frame or naming mismatch. Template beams absent from the file follow `absent` (`
 four beams, with the mean aim and defocus and the summed power. Without a template,
 beams are built from the port angles of the file.
 """
-function read_visrad_summary(path::AbstractString; template = nothing, absent::Symbol = :off,
-                             spot_definition = :auto, rotation_sense::Symbol = :beam,
+function read_visrad_summary(path::AbstractString; template = nothing, absent::_Name = :off,
+                             spot_definition = :auto, rotation_sense::_Name = :beam,
                              angle_tol = 0.05)
+    absent, spot_definition, rotation_sense = _sym(absent), _sym(spot_definition), _sym(rotation_sense)
     _vr_sense(rotation_sense)
     lines = _vr_lines(path)
     hi = findfirst(l -> occursin(r"(^|[,\t;])\s*\"?beam(\s*(id|#))?\s*\"?\s*([,\t;]|$)"i, l), lines)
@@ -788,9 +790,10 @@ written, since VisRad has none. The file serves for records and for
 `write_visrad_sst`, whose format is documented.
 """
 function write_visrad_summary(path::AbstractString, beams::AbstractVector{<:Beam};
-                              rotation_sense::Symbol = :beam, cluster = b -> string(b.group),
+                              rotation_sense::_Name = :beam, cluster = b -> string(b.group),
                               profile = "Custom Supergaussian", extras::Bool = true)
-    _vr_sense(rotation_sense)
+    sense = _sym(rotation_sense)
+    _vr_sense(sense)
     ncol = extras ? length(_VR_SUMMARY_COLUMNS) : length(_VR_SUMMARY_COLUMNS) - 2
     open(path, "w") do io
         println(io, join(_VR_SUMMARY_COLUMNS[1:ncol], ","))
@@ -805,7 +808,7 @@ function write_visrad_summary(path::AbstractString, beams::AbstractVector{<:Beam
             row = Any[cluster(b), b.name, _vr_v(b.power) > 0 ? "On" : "Off", θ, φ,
                       "Target Chamber", "Cartesian", (aim ./ 10)..., d / 10, (focus ./ 10)...,
                       _vr_v(b.power), "Off", profile, 1000 * max(a, bb), 1000 * min(a, bb),
-                      _vr_rotation(sp, rotation_sense, _vr_reference_angle(b))]
+                      _vr_rotation(sp, sense, _vr_reference_angle(b))]
             extras && append!(row, (sp.order, "36.8% (1/e)"))
             println(io, join(_vr_field.(row), ","))
         end

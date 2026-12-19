@@ -33,7 +33,8 @@ Each row has:
   together, or `nothing`;
 - `caveats`, the pairs that are worse than both of their units alone, as text.
 """
-function roe_table(r::ROEReport; kind::Union{Nothing,Symbol} = nothing)
+function roe_table(r::ROEReport; kind::Union{Nothing,_Name} = nothing)
+    kind = _sym(kind)
     names = Tuple(c.name for c in r.criteria)
     rows = NamedTuple[]
     for (i, u) in enumerate(r.units)
@@ -63,7 +64,7 @@ Writes the rows of [`roe_table`](@ref) as CSV, one line per unit: `role`, `unit`
 per criterion with its score, `companion`, `companion_tier` and `caveats`. Lists within
 a field are separated by semicolons.
 """
-function write_roe_csv(path::AbstractString, r::ROEReport; kind::Union{Nothing,Symbol} = nothing)
+function write_roe_csv(path::AbstractString, r::ROEReport; kind::Union{Nothing,_Name} = nothing)
     open(path, "w") do io
         head = ["role", "unit", "kind", "beams", "tier", "decision", "single", "binding", "score",
                 "green", "amber", (string(c.name) for c in r.criteria)..., "companion",
@@ -93,7 +94,8 @@ criterion and threshold score, per-criterion scores, companion drop, and pair ca
 [`write_roe_markdown`](@ref) writes it to a file.
 """
 function roe_markdown(r::ROEReport; title::AbstractString = "Beam rules of engagement",
-                      kind::Union{Nothing,Symbol} = nothing)
+                      kind::Union{Nothing,_Name} = nothing)
+    kind = _sym(kind)
     io = IOBuffer()
     println(io, "# ", title, "\n")
     println(io, "An outage is a beam or quad at zero power with every other beam as planned. ",

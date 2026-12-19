@@ -163,6 +163,11 @@ translates the beam axis through `aim`. Best focus is at `aim + defocus·k`, so 
 positive defocus moves the focus along the beam, as in VisRad and the NIF CMT. Spot axes
 are given in the port's (``\hat\theta``, ``\hat\phi``) frame.
 
+Every argument that names something accepts a Symbol or a string. Names of parts,
+components, groups, and fields work this way, and so do option values such as
+`observe = :capsule` or `solver = :auto`, so `observe = "capsule"` is equivalent.
+Results report names as Symbols. Beam names, quad names, and file paths are strings.
+
 Away from focus, the spot is the focal profile convolved with the image of the beam
 aperture ([`Beam`](@ref)). The aperture is round by default, a NIF beam is square, and a
 NIF quad is its four square beams, which cross at the aim point. The deposition

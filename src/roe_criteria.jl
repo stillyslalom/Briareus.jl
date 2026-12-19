@@ -10,7 +10,7 @@ Fractional loss of the mean x-ray flux on the observed elements ([`mean_flux`](@
 the solid-angle mean about the mode center), for a capsule. The thresholds are
 engineering defaults and not facility criteria.
 """
-roe_drive(; green::Real = 0.02, amber::Real = 0.05, name = :drive, case::Symbol = :default) =
+roe_drive(; green::Real = 0.02, amber::Real = 0.05, name = :drive, case::_Name = :default) =
     ROECriterion(name, mean_flux; green, amber, measure = :loss, case, label = "fraction")
 
 """
@@ -21,7 +21,7 @@ Absolute change of the Legendre ratio `aₗ/a₀` of the observed flux
 engineering defaults and not facility criteria.
 """
 function roe_mode(l::Integer; green::Real = 0.01, amber::Real = 0.03, name = Symbol(:P, l),
-                  case::Symbol = :default)
+                  case::_Name = :default)
     1 <= l <= _CACHED_LMAX || throw(ArgumentError("the mode must lie in 1:$_CACHED_LMAX, got $l"))
     f = ev -> (a = flux_moments(ev; lmax = l); a[l+1] / a[1])
     return ROECriterion(name, f; green, amber, measure = :change, case, label = "of P0")
@@ -46,8 +46,8 @@ that of a lost NIF quad (1.3 to 1.7% of mode 1), is an upper bound of the speed.
 default thresholds lie inside the linear range and the saturation is monotone, so the
 tiers hold; a threshold above the linear range needs a saturation model.
 """
-function roe_hotspot_velocity(; green::Real = 30.0, amber::Real = 65.0, measure::Symbol = :change,
-                              name = :hotspot_velocity, case::Symbol = :default, kwargs...)
+function roe_hotspot_velocity(; green::Real = 30.0, amber::Real = 65.0, measure::_Name = :change,
+                              name = :hotspot_velocity, case::_Name = :default, kwargs...)
     f = ev -> hotspot_velocity(ev; kwargs...)
     return ROECriterion(name, f; green, amber, measure, case, label = "km/s")
 end
@@ -59,7 +59,7 @@ Fractional loss of the piston-model yield factor of [`implosion_metrics`](@ref) 
 takes `kwargs`, such as `vimp`), from the hot-spot velocity of mode 1. The thresholds
 are engineering defaults and not facility criteria.
 """
-function roe_yield(; green::Real = 0.02, amber::Real = 0.10, name = :yield, case::Symbol = :default,
+function roe_yield(; green::Real = 0.02, amber::Real = 0.10, name = :yield, case::_Name = :default,
                    kwargs...)
     f = ev -> implosion_metrics(ev; kwargs...).total
     return ROECriterion(name, f; green, amber, measure = :loss, case, label = "fraction")
@@ -72,7 +72,7 @@ Fractional loss of the area-mean x-ray flux on the observed face
 ([`face_mean_flux`](@ref)), such as a package face or sample. The thresholds are
 engineering defaults and not facility criteria.
 """
-roe_face_flux(; green::Real = 0.02, amber::Real = 0.05, name = :face_flux, case::Symbol = :default) =
+roe_face_flux(; green::Real = 0.02, amber::Real = 0.05, name = :face_flux, case::_Name = :default) =
     ROECriterion(name, face_mean_flux; green, amber, measure = :loss, case, label = "fraction")
 
 """
@@ -84,7 +84,7 @@ Rise of the RMS nonuniformity of the x-ray flux on the observed face
 defaults and not facility criteria.
 """
 roe_face_nonuniformity(; green::Real = 0.005, amber::Real = 0.02, name = :face_rms,
-                       case::Symbol = :default) =
+                       case::_Name = :default) =
     ROECriterion(name, face_nonuniformity; green, amber, measure = :rise, case, label = "of mean")
 
 """
@@ -96,7 +96,7 @@ the wall temperature of that cavity as [`wall_temperature`](@ref) defines it, at
 albedos of the scenario. A target with several cavities takes one case per cavity. The
 thresholds are engineering defaults and not facility criteria.
 """
-roe_temperature(; green::Real = 2.0, amber::Real = 5.0, name = :Tr, case::Symbol = :default) =
+roe_temperature(; green::Real = 2.0, amber::Real = 5.0, name = :Tr, case::_Name = :default) =
     ROECriterion(name, ev -> radiation_temperature(face_mean_flux(ev)); green, amber,
                  measure = :change, case, label = "eV")
 
@@ -110,7 +110,7 @@ upper against the lower halfraum of a shock tube, or the two sides of a package.
 thresholds are engineering defaults and not facility criteria.
 """
 function roe_flux_balance(a, b; green::Real = 0.02, amber::Real = 0.05, name = :balance,
-                          case::Symbol = :default)
+                          case::_Name = :default)
     na, nb = _roe_names(a), _roe_names(b)
     function f(ev)
         s = ev.scenario
@@ -129,7 +129,7 @@ function roe_flux_balance(a, b; green::Real = 0.02, amber::Real = 0.05, name = :
     return ROECriterion(name, f; green, amber, measure = :change, case, label = "balance")
 end
 
-_roe_names(n::Symbol) = (n,)
+_roe_names(n::_Name) = (_sym(n),)
 _roe_names(n) = Tuple(Symbol(x) for x in n)
 
 # The elements of a laser-lit region: side `side` of the parts `names`, within `radius`
@@ -154,7 +154,7 @@ laser-lit surface. The thresholds are engineering defaults and not facility crit
 """
 function roe_foil_irradiance(names; center = nothing, radius::Real = Inf, side::Integer = 1,
                              green::Real = 0.05, amber::Real = 0.15, name = :irradiance,
-                             case::Symbol = :default)
+                             case::_Name = :default)
     ns, c0 = _roe_names(names), _roe_center(center)
     function f(ev)
         t = ev.scenario.target
@@ -174,7 +174,7 @@ engineering defaults and not facility criteria.
 """
 function roe_foil_nonuniformity(names; center = nothing, radius::Real = Inf, side::Integer = 1,
                                 green::Real = 0.05, amber::Real = 0.15, name = :irradiance_rms,
-                                case::Symbol = :default)
+                                case::_Name = :default)
     ns, c0 = _roe_names(names), _roe_center(center)
     function f(ev)
         t = ev.scenario.target
@@ -196,7 +196,7 @@ not facility criteria.
 """
 function roe_foil_centroid(names; center = nothing, radius::Real = Inf, side::Integer = 1,
                            green::Real = 0.02, amber::Real = 0.05, name = :centroid,
-                           case::Symbol = :default)
+                           case::_Name = :default)
     ns, c0 = _roe_names(names), _roe_center(center)
     function f(ev)
         t = ev.scenario.target
@@ -217,7 +217,7 @@ The conversion efficiency depends on the irradiance, so the signal is evaluated 
 for every outage. The thresholds are engineering defaults and not facility criteria.
 """
 function roe_backlighter_signal(los; line, pulse::Real, distance::Real, green::Real = 0.10,
-                                amber::Real = 0.25, name = :backlighter, case::Symbol = :default,
+                                amber::Real = 0.25, name = :backlighter, case::_Name = :default,
                                 kwargs...)
     f = ev -> backlighter_signal(ev.scenario.target, ev.deposition, los; line, pulse, distance,
                                  kwargs...).photons
@@ -236,8 +236,8 @@ The harmonic weights of the elements are built once, at construction. With `meas
 not facility criteria.
 """
 function roe_illumination_rms(t::Target, names = (:capsule,); lmax::Integer = 30, green::Real = 0.02,
-                              amber::Real = 0.05, measure::Symbol = :rise,
-                              name = :illumination_rms, case::Symbol = :default)
+                              amber::Real = 0.05, measure::_Name = :rise,
+                              name = :illumination_rms, case::_Name = :default)
     es = elements(t, _roe_names(names)...)
     isempty(es) && throw(ArgumentError("no elements of $(join(_roe_names(names), ", "))"))
     W = ylm_weights(t, es; lmax)
@@ -257,8 +257,8 @@ increase over the full shot, and with `:value` the nonuniformity with the outage
 thresholds are engineering defaults and not facility criteria.
 """
 function roe_corona_rms(op::CoronaOperator; lmax::Integer = op.lmax, green::Real = 0.02,
-                        amber::Real = 0.05, measure::Symbol = :rise, name = :corona_rms,
-                        case::Symbol = :default)
+                        amber::Real = 0.05, measure::_Name = :rise, name = :corona_rms,
+                        case::_Name = :default)
     f = ev -> mode_rms(deposit(op, ev.effective).ylm, lmax)
     return ROECriterion(name, f; green, amber, measure, case, label = "of mean")
 end
@@ -282,8 +282,8 @@ nonuniformity of the absorbed intensity computed by Briareus on an OMEGA case, a
 rounded.
 """
 function roe_ablation_pressure(op::CoronaOperator; lmax::Integer = 30, green::Real = 0.008,
-                               amber::Real = 0.02, measure::Symbol = :rise,
-                               name = :ablation_pressure_rms, case::Symbol = :default)
+                               amber::Real = 0.02, measure::_Name = :rise,
+                               name = :ablation_pressure_rms, case::_Name = :default)
     isempty(op.shells) &&
         throw(ArgumentError("the operator has no shells: build it with CoronaOperator(...; shells)"))
     0 <= lmax <= op.lmax || throw(ArgumentError("need 0 ≤ lmax ≤ op.lmax = $(op.lmax)"))

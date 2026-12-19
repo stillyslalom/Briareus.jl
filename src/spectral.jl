@@ -125,8 +125,8 @@ struct MBandEmission
             throw(ArgumentError("group fractions must lie in [0, 1]"))
         0 <= band[1] < band[2] < Inf || throw(ArgumentError("need 0 ≤ band[1] < band[2] < ∞"))
         new(collect(Float64, intensity), collect(Float64, fraction),
-            groups === nothing ? nothing : Dict{Symbol,Float64}(groups),
-            (Float64(band[1]), Float64(band[2])), collect(Symbol, materials))
+            groups === nothing ? nothing : Dict{Symbol,Float64}(Symbol(k) => v for (k, v) in groups),
+            (Float64(band[1]), Float64(band[2])), Symbol[Symbol(x) for x in materials])
     end
 end
 MBandEmission(; intensity = [1e14, 1e15], fraction = [0.01, 0.20], groups = nothing,
@@ -406,13 +406,14 @@ which equals its solve up to the solver tolerance.
 """
 function spectral_solve(sol::RadiationSolution; edges = [0.0, Inf], albedo = nothing,
                         mband::Union{Nothing,MBandEmission} = nothing, mband_power = nothing,
-                        thermalize::Bool = false, spot::Symbol = :radiation, temperature = nothing,
+                        thermalize::Bool = false, spot::_Name = :radiation, temperature = nothing,
                         spot_temperature = nothing, tol = 1e-6, maxiter::Integer = 20)
+    sp = _sym(spot)   # a new name, since the closures below capture it
     E = collect(Float64, edges)
     length(E) >= 2 && E[1] == 0 && E[end] == Inf && issorted(E) && allunique(E) ||
         throw(ArgumentError("edges must increase from 0 to Inf"))
-    spot in (:radiation, :wall, :brightness) ||
-        throw(ArgumentError("spot must be :radiation, :wall or :brightness, got :$spot"))
+    sp in (:radiation, :wall, :brightness) ||
+        throw(ArgumentError("spot must be :radiation, :wall or :brightness, got :$sp"))
     m = sol.model
     t = m.target
     n = nelements(t)
@@ -434,16 +435,16 @@ function spectral_solve(sol::RadiationSolution; edges = [0.0, Inf], albedo = not
         SM .= min.(PM ./ t.elem_area, S)
     end
     # converted laser x-rays (the rest of the source is a re-emitting wall's stored energy)
-    SC = spot === :brightness ? copy(S) :
+    SC = sp === :brightness ? copy(S) :
          clamp.(Float64[v(x) for x in sol.converted], SM, S)
     # the wall temperature (the only one with :brightness) and that of the converted x-rays
-    wallT(Btot) = spot === :brightness ? radiation_temperature.(Btot) :
+    wallT(Btot) = sp === :brightness ? radiation_temperature.(Btot) :
                   radiation_temperature.(max.(Btot .- SC, 0.0))
-    spotT(Btot, Htot) = spot === :radiation ? radiation_temperature.(Htot) : wallT(Btot)
+    spotT(Btot, Htot) = sp === :radiation ? radiation_temperature.(Htot) : wallT(Btot)
     T = temperature === nothing ? wallT(Bgray) : collect(Float64, temperature)
     length(T) == n || throw(ArgumentError("temperature must have one entry per element"))
     Tc = spot_temperature !== nothing ? collect(Float64, spot_temperature) :
-         spot === :brightness ? T : spot === :wall ? T : spotT(Bgray, Hgray)
+         sp === :brightness ? T : sp === :wall ? T : spotT(Bgray, Hgray)
     length(Tc) == n || throw(ArgumentError("spot_temperature must have one entry per element"))
     soft = [g for g in 1:G if view(A, :, g) == α]     # groups at the gray albedo
     hard = setdiff(1:G, soft)
@@ -478,18 +479,18 @@ function spectral_solve(sol::RadiationSolution; edges = [0.0, Inf], albedo = not
         end
         # When thermalized or at the gray albedo, the totals (and so T) are the gray ones.
         fixedT = temperature !== nothing
-        fixedTc = spot_temperature !== nothing || (spot !== :radiation && fixedT)
+        fixedTc = spot_temperature !== nothing || (sp !== :radiation && fixedT)
         (fixedT && fixedTc || isempty(hard) || thermalize) && break
         Btot = vec(sum(B; dims = 2))
         Tn = fixedT ? T : wallT(Btot)
-        Tcn = fixedTc ? Tc : spot === :radiation ? radiation_temperature.(m.F * Btot) : Tn
+        Tcn = fixedTc ? Tc : sp === :radiation ? radiation_temperature.(m.F * Btot) : Tn
         rel(x, y) = maximum(abs.(x .- y) ./ max.(y, 1.0))
         max(rel(Tn, T), rel(Tcn, Tc)) < tol && break   # keep the T B was solved with
         it == maxiter && @warn "spectral temperature iteration did not converge"
         T, Tc = Tn, Tcn
     end
     H = gray ? reshape(copy(Hgray), n, 1) : m.F * B
-    return SpectralSolution(sol, E, Sg, B, H, A, T, Tc, SC, SM, shares, thermalize, spot)
+    return SpectralSolution(sol, E, Sg, B, H, A, T, Tc, SC, SM, shares, thermalize, sp)
 end
 
 # Planck fractions per element (rows) and group (columns).
@@ -603,9 +604,9 @@ end
 Per-element sum of the groups between photon energies `lo` and `hi` (eV, both group
 edges) of `field` (`:H` incident flux, `:B` radiosity, `:source`).
 """
-function band_flux(s::SpectralSolution, lo::Real, hi::Real = Inf; field::Symbol = :H)
+function band_flux(s::SpectralSolution, lo::Real, hi::Real = Inf; field::_Name = :H)
     g = _band_groups(s.edges, lo, hi)
-    X = getfield(s, field)
+    X = getfield(s, _sym(field))
     return vec(sum(view(X, :, g); dims = 2))
 end
 

@@ -140,6 +140,7 @@ struct _TaLISTol
 end
 
 function _talis_tol(tolerance, pivot)
+    pivot = _sym(pivot)
     tolerance >= 0 || throw(ArgumentError("tolerance must be ≥ 0 degrees"))
     if pivot isa Symbol
         pivot in (:tcc, :aim, :max) ||
@@ -411,6 +412,7 @@ function talis_check(t::Target, beams::AbstractVector{<:Beam}; capture,
     gap >= 0 || throw(ArgumentError("gap must be ≥ 0"))
     0 <= incidence_power <= 1 || throw(ArgumentError("incidence_power must be a fraction in [0, 1]"))
     incidence_area >= 0 || throw(ArgumentError("incidence_area must be ≥ 0"))
+    curvature, references = _symbol_keys(curvature), _symbol_keys(references)
     if !isempty(transparent)
         # Remove the parts that the beams pass through, together with their names.
         clear = Set{Symbol}(Symbol(n) for n in transparent)
@@ -1468,7 +1470,7 @@ function _talis_curvature(t::Target, ci, overrides)
     c = t.components[ci]
     if haskey(overrides, c.name) || haskey(overrides, c.part)
         v = haskey(overrides, c.name) ? overrides[c.name] : overrides[c.part]
-        v === :flat && return (:flat, Inf, NaN)
+        _sym(v) === :flat && return (:flat, Inf, NaN)
         kind = Symbol(v[1])
         kind in (:cylinder, :sphere, :dimpled) ||
             throw(ArgumentError("curvature kind must be :cylinder, :sphere, :dimpled or :flat"))
@@ -1841,6 +1843,7 @@ function omega1_disposition(t::Target, beams::AbstractVector{<:Beam}; components
     resolution > 0 || throw(ArgumentError("resolution must be > 0"))
     (tight_threshold >= 0 && margin_range >= tight_threshold) ||
         throw(ArgumentError("need 0 ≤ tight_threshold ≤ margin_range"))
+    curvature, references = _symbol_keys(curvature), _symbol_keys(references)
     vb = [_value_beam(b) for b in beams]
     table = any(_is_nif, vb) ? _nif_beam_table() : nothing
     bls = [_omega1_beamlets(b, offsets, table) for b in vb]
@@ -1995,10 +1998,11 @@ function _nearest_beamlet(x, bl, cx)
 end
 
 function _talis_open_ports(spec, beams)
-    spec === :nif && return [port_vector(θ, φ) for (_, θ, φ) in NIF_PORTS]
-    spec === :beams && return unique([_is_nif(b) ? _nif_quad_port(b.quad) : b.port for b in beams])
-    spec isa Symbol && throw(ArgumentError("open_ports must be :nif, :beams, or a list of ports"))
-    return [x isa Beam ? x.port : normalize(Vec3(x...)) for x in spec]
+    s = _sym(spec)
+    s === :nif && return [port_vector(θ, φ) for (_, θ, φ) in NIF_PORTS]
+    s === :beams && return unique([_is_nif(b) ? _nif_quad_port(b.quad) : b.port for b in beams])
+    s isa Symbol && throw(ArgumentError("open_ports must be :nif, :beams, or a list of ports"))
+    return [x isa Beam ? x.port : normalize(Vec3(x...)) for x in s]
 end
 
 # TAS stay-in zone (NIF beams), as the extent of each component above the lowest
@@ -2122,6 +2126,7 @@ Human-readable requirement of a `talis_check` rule (`:capture_3w`, `:incidence_3
 under the thresholds in `settings` (a `TaLISReport`'s `settings`).
 """
 function talis_requirement(rule, s)
+    rule = _sym(rule)
     rule === :capture_3w &&
         return @sprintf("%g%% contour ≥ %g mm inside the substrate edge", 100s.capture_contour,
                         s.capture_margin)
@@ -2153,7 +2158,8 @@ light that they reflect toward an open port, largest first
 function violations(r::TaLISReport; status = (:fail, :review))
     share = Dict((x.beam, x.component) => x.reflected_fraction for x in r.reflections)
     reflected(x) = x.rule === :management_1w ? get(share, (x.beam, x.component), 0.0) : 0.0
-    return sort(filter(x -> x.status in status, r.rows); by = x -> (_talis_rank(x), x.margin, -reflected(x)))
+    st = _sym(status)
+    return sort(filter(x -> x.status in st, r.rows); by = x -> (_talis_rank(x), x.margin, -reflected(x)))
 end
 
 function Base.show(io::IO, ::MIME"text/plain", r::TaLISReport)

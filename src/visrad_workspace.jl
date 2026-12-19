@@ -691,9 +691,10 @@ quad, group) are kept; port angles are checked to `angle_tol` degrees and `absen
 handles template beams missing from the file, as in `read_visrad_summary`. Without one,
 beams are built from the file, grouped by VisRad cluster.
 """
-function read_visrad_workspace(path::AbstractString; template = nothing, absent::Symbol = :off,
-                               spot_definition = :auto, rotation_sense::Symbol = :beam,
+function read_visrad_workspace(path::AbstractString; template = nothing, absent::_Name = :off,
+                               spot_definition = :auto, rotation_sense::_Name = :beam,
                                angle_tol = 0.05)
+    absent, spot_definition, rotation_sense = _sym(absent), _sym(spot_definition), _sym(rotation_sense)
     _vr_sense(rotation_sense)
     if _vrw_is_json(path)
         version, objects, clusters, rows = _vrj_workspace(_vrj_parse(path), path)
@@ -860,8 +861,9 @@ are used for both, with one `DepositionOperator` per target.
 function visrad_target(ws::VisRadWorkspace; select = o -> o.radiosity || o.laser,
                        materials = Dict{String,Material}(), two_sided = false,
                        orient::Bool = false, toward = (0.0, 0.0, 0.0), coarsen = nothing,
-                       remesh = nothing, fit = nothing, inside = nothing, visibility::Symbol = :sampled,
+                       remesh = nothing, fit = nothing, inside = nothing, visibility::_Name = :sampled,
                        closed::Bool = false, apertures::Bool = false)
+    visibility = _sym(visibility)
     _check_coarsen_remesh(coarsen, remesh)
     # Object names may be `String`s or `Symbol`s; a name that is not an object of the
     # workspace is an error.
@@ -980,7 +982,8 @@ Their "Power source data" lists the objects in the order of the target component
 names, with values at full precision (the text table rounds the direct source to 5
 decimals, 5 × 10⁻⁷ relative on a NIF wall).
 """
-function visrad_power_sources(path::AbstractString; stale::Symbol = :error)
+function visrad_power_sources(path::AbstractString; stale::_Name = :error)
+    stale = _sym(stale)
     stale in (:error, :nothing) || throw(ArgumentError("stale must be :error or :nothing, not :$stale"))
     _vrw_is_json(path) && return _vrj_power_sources(_vrj_parse(path), path, stale)
     lines = _vr_lines(path)

@@ -523,16 +523,18 @@ function hohlraum(; length::Union{Nothing,Real} = nothing, radius::Union{Nothing
                   leh_radius = 1.55, capsule_radius = 0.9,
                   nz::Integer = 36, nphi::Integer = 48, nr_cap::Integer = 6, nr_leh::Integer = 4,
                   capsule_ntheta::Integer = 24, capsule_nphi::Integer = 32,
-                  h = nothing, capsule_h = nothing, capsule_mesh::Symbol = :compact,
+                  h = nothing, capsule_h = nothing, capsule_mesh::_Name = :compact,
                   wall::Material = gold(), capsule::Material = ablator(),
                   capsule_center = (0.0, 0.0, 0.0), windows = (), corner_radius::Real = 0.0,
                   nr_corner::Union{Nothing,Integer} = nothing,
-                  leh_closure::Union{Nothing,Symbol,GapClosure,LipClosure} = nothing,
+                  leh_closure::Union{Nothing,_Name,GapClosure,LipClosure} = nothing,
                   leh_open_radius::Union{Nothing,Real} = nothing, nr_lip::Union{Nothing,Integer} = nothing,
                   sombrero::Union{Nothing,Bool,Sombrero} = nothing,
-                  top_end::Union{Nothing,Real,Symbol} = nothing,
-                  bottom_end::Union{Nothing,Real,Symbol} = nothing,
+                  top_end::Union{Nothing,Real,_Name} = nothing,
+                  bottom_end::Union{Nothing,Real,_Name} = nothing,
                   profile::Union{Nothing,HohlraumProfile} = nothing)
+    capsule_mesh, leh_closure = _sym(capsule_mesh), _sym(leh_closure)
+    top_end, bottom_end = _sym(top_end), _sym(bottom_end)
     if profile !== nothing
         length === nothing && radius === nothing ||
             throw(ArgumentError("cannot specify length or radius together with a profile"))

@@ -393,8 +393,8 @@ Base.@nospecializeinfer function _init_history_state(
     flux_change === nothing || flux_change > 0 || throw(ArgumentError("flux_change must be positive"))
     min_step > 0 || throw(ArgumentError("min_step must be positive"))
     issorted(times) || throw(ArgumentError("times must be sorted"))
-    obs = elements(t, (observe isa Symbol ? (observe,) : observe)...)
-    we = _wall_elements(t, wall)
+    obs = elements(t, (observe isa _Name ? (observe,) : observe)...)
+    we = _wall_elements(t, _sym(wall))
     # the wall elements of each cavity (`cavities` maps names to wall names or elements)
     cavity_elems = _cavity_elements(t, cavities)
     weights = _TargetCache(tg -> ylm_weights(tg, obs; lmax))
@@ -453,7 +453,7 @@ Base.@nospecializeinfer function _init_history_state(
     cooled = falses(N)             # elements whose deficit has ever been nonzero
     holes = holes === nothing ?
             [c.name for c in t.components if c.kind === :aperture && !(c.surface isa CylinderSurface)] :
-            collect(Symbol, holes)
+            collect(Symbol, _sym(holes))
     apertures = [c.name for c in t.components if c.kind === :aperture]
     partof = Dict(c.name => c.part for c in t.components)
     # records, one entry per step taken
@@ -1004,7 +1004,7 @@ function history_state(t::Target, h, τ::Real; mean = ())
     w = k == length(ts) ? 0.0 : (τ - ts[k]) / (ts[k+1] - ts[k])
     at(v) = w == 0 ? copy(v[k]) : (1 - w) .* v[k] .+ w .* v[k+1]
     α, tr = at(alb), at(h.transmission)
-    names = mean isa Symbol ? (mean,) : Tuple(mean)
+    names = mean isa _Name ? (mean,) : Tuple(mean)
     if !isempty(names)
         es = elements(t, names...)
         A = t.elem_area[es]

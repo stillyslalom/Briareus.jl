@@ -41,9 +41,10 @@ Batch `b` draws from a separate `Xoshiro` stream (from `seed` and `b`), and batc
 on threads, so the results do not depend on the thread count.
 """
 function montecarlo_incident(t::Target, P::AbstractVector, receivers::AbstractVector{<:Integer};
-                             paths::Integer = 10_000, batches::Integer = 32, reemit::Symbol = :hit,
+                             paths::Integer = 10_000, batches::Integer = 32, reemit::_Name = :hit,
                              albedo = albedos(t), seed::Integer = 1)
-    reemit in (:hit, :element) || throw(ArgumentError("reemit must be :hit or :element, got :$reemit"))
+    rs = _sym(reemit)   # a new name, since the threaded loop captures it
+    rs in (:hit, :element) || throw(ArgumentError("reemit must be :hit or :element, got :$rs"))
     length(P) == nelements(t) || throw(DimensionMismatch("one laser power per element"))
     S = conversions(t) .* P ./ t.elem_area
     α = collect(Float64, albedo)
@@ -57,7 +58,7 @@ function montecarlo_incident(t::Target, P::AbstractVector, receivers::AbstractVe
     n = max(1, paths ÷ batches)
     out = zeros(batches, length(receivers))
     Threads.@threads for b in 1:batches
-        _mc_batch!(view(out, b, :), t, bvh, aper, cum, S, α, receivers, n, reemit,
+        _mc_batch!(view(out, b, :), t, bvh, aper, cum, S, α, receivers, n, rs,
                    Random.Xoshiro(1_000_003 * seed + b))
     end
     return vec(sum(out; dims = 1)) ./ batches, out

@@ -15,7 +15,7 @@
                gate_shape = :gaussian)
 
 A backlit radiograph on the line of sight (θ, φ), in degrees, from the object toward
-the detector. It records the He-α `line` (an element `Symbol` of
+the detector. It records the He-α `line` (an element name of
 [`kshell_line_energy`](@ref), or keV) of the backlighter `foil`, a part of the target
 behind the object. The detector lies `distance` mm from `center`, which is a point or
 the name of a part. The object plane is a `width` × `width` mm field about `center`
@@ -99,9 +99,11 @@ end
 function Radiograph(theta::Real, phi::Real; line, distance::Real, pinhole = nothing, pinhole_distance = nothing,
                     width::Real, pixels::Integer = 128, center = zero(Vec3), up = Vec3(0, 0, 1),
                     filters = (), tables = (), detector = nothing, detector_pixel::Real = 0.0,
-                    foil::Symbol = :backlighter, angular = :isotropic, prepulse::Bool = false, ce = nothing,
-                    irradiance::Symbol = :mean, pulse::Real, start::Real = 0.0, mode::Symbol = :integrated,
-                    times = Float64[], gate::Real = 0.0, gate_shape::Symbol = :gaussian)
+                    foil::_Name = :backlighter, angular = :isotropic, prepulse::Bool = false, ce = nothing,
+                    irradiance::_Name = :mean, pulse::Real, start::Real = 0.0, mode::_Name = :integrated,
+                    times = Float64[], gate::Real = 0.0, gate_shape::_Name = :gaussian)
+    foil, angular, irradiance = _sym(foil), _sym(angular), _sym(irradiance)
+    mode, gate_shape, center, detector = _sym(mode), _sym(gate_shape), _sym(center), _sym(detector)
     distance > 0 && width > 0 && pixels > 0 && pulse > 0 ||
         throw(ArgumentError("distance, width, pixels and pulse must be positive"))
     detector_pixel >= 0 || throw(ArgumentError("detector_pixel must be nonnegative"))
@@ -121,7 +123,7 @@ function Radiograph(theta::Real, phi::Real; line, distance::Real, pinhole = noth
     mode === :gated && (isempty(times) || gate <= 0) &&
         throw(ArgumentError("a gated radiograph needs times and a positive gate"))
     hν = _line_keV(line)
-    f = Pair{Symbol,Union{Float64,Tuple{Float64,Float64}}}[k => _filter_spec(v) for (k, v) in filters]
+    f = Pair{Symbol,Union{Float64,Tuple{Float64,Float64}}}[Symbol(k) => _filter_spec(v) for (k, v) in filters]
     T = filter_transmission(f, hν)
     for c in tables
         T *= c(1000hν)

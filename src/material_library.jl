@@ -23,6 +23,8 @@ struct SourcedValue
         return new(value, basis, String(source), String(uncertainty))
     end
 end
+SourcedValue(value, basis::AbstractString, source::AbstractString, uncertainty::AbstractString) =
+    SourcedValue(value, Symbol(basis), source, uncertainty)
 
 """
     MATERIAL_BASES
@@ -63,8 +65,12 @@ end
 function MaterialDefault(name::Symbol, description, material_name::Symbol, albedo::SourcedValue,
                          conversion::SourcedValue, other = Pair{Symbol,SourcedValue}[])
     m = Material(material_name; albedo = albedo.value, conversion = conversion.value)
-    return MaterialDefault(name, String(description), m, albedo, conversion, collect(Pair{Symbol,SourcedValue}, other))
+    return MaterialDefault(name, String(description), m, albedo, conversion,
+                           Pair{Symbol,SourcedValue}[_sym(k) => v for (k, v) in other])
 end
+MaterialDefault(name::_Name, description, material_name::_Name, albedo::SourcedValue,
+                conversion::SourcedValue, other = Pair{Symbol,SourcedValue}[]) =
+    MaterialDefault(_sym(name), description, _sym(material_name), albedo, conversion, other)
 
 # Shared source strings. Each names the published citation for the number.
 const _SRC_YOUNG_STATIC = "Young et al., Phys. Plasmas 27, 082702 (2020): the static VisRad model of " *
@@ -208,7 +214,7 @@ const FOIL_ELEMENTS = ((:Au, "gold", 79), (:Ti, "titanium", 22), (:V, "vanadium"
                        (:Nb, "niobium", 41), (:Mo, "molybdenum", 42), (:Ag, "silver", 47))
 
 """
-    foil_material(element::Symbol = :Au) -> Material
+    foil_material(element = :Au) -> Material
 
 The material of a directly irradiated foil (a backlighter) of `element`, one of
 [`FOIL_ELEMENTS`](@ref). It is the material of the [`material_library`](@ref) entry
@@ -247,6 +253,7 @@ function foil_material(element::Symbol = :Au)
                             join((":" * String(e[1]) for e in FOIL_ELEMENTS), ", ")))
     return Material(element; albedo = _MIDZ_ALBEDO, conversion = _MIDZ_CONVERSION)
 end
+foil_material(element::AbstractString) = foil_material(Symbol(element))
 
 function _gold_foil_default()
     albedo = SourcedValue(_FOIL_ALBEDO_AU, :range,
@@ -287,7 +294,7 @@ function _midz_foil_default(element::Symbol, name::AbstractString, z::Integer)
 end
 
 """
-    material_default(name::Symbol) -> MaterialDefault
+    material_default(name) -> MaterialDefault
 
 The entry `name` of [`material_library`](@ref), whose `material` field is the
 `Material`. An unknown name throws an `ArgumentError` that lists the names.
@@ -299,6 +306,7 @@ function material_default(name::Symbol)
                                          join((":" * String(d.name) for d in lib), ", ")))
     return lib[i]
 end
+material_default(name::AbstractString) = material_default(Symbol(name))
 
 _value_summary(x::Real) = string(x)
 _value_summary(x::ConstantAlbedo) = string(x.value)

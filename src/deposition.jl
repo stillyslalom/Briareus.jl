@@ -1179,7 +1179,8 @@ Returns the absorbed laser power (TW) per part, plus back-side (outside) losses 
 a part split for computation (`curved_components`) are summed into the part; `by =
 :component` keys by component instead. The two agree on targets of unsplit parts.
 """
-function component_power(d::Deposition, t::Target; by::Symbol = :part)
+function component_power(d::Deposition, t::Target; by::_Name = :part)
+    by = _sym(by)
     by in (:part, :component) || throw(ArgumentError("by must be :part or :component"))
     out = Dict{Symbol,Float64}()
     for (ci, c) in enumerate(t.components)

@@ -154,7 +154,7 @@ struct CalibratedTransfer{F} <: LaserPlasmaModel
     fraction::F
 end
 CalibratedTransfer(donors, receivers, f) =
-    CalibratedTransfer(Symbol[donors...], Symbol[receivers...], f)
+    CalibratedTransfer(Symbol[_sym(donors)...], Symbol[_sym(receivers)...], f)
 
 """
     linear_transfer(f0, slope; range = (0, 1))

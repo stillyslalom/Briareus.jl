@@ -48,6 +48,7 @@ end
 
 function FramePointing(beams::AbstractVector{<:Beam}, frames; by = :group,
                        fields = (:u, :v, :defocus), relative::Bool = false)
+    by, fields = _sym(by), _sym(fields)
     by === :quad && any(b -> isempty(b.quad), beams) &&
         throw(ArgumentError("by = :quad needs quad names on every beam (OMEGA beams have none)"))
     key = by === :group ? (b -> b.group) : by === :quad ? (b -> b.quad) :

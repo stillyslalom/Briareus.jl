@@ -275,10 +275,11 @@ VisRad value is `NaN` in `visrad` and `residual`. With `relative = true` the res
 divided by the largest absolute VisRad value of the quantity, so the entries are
 fractions of the peak.
 """
-function visrad_residuals(ws::VisRadWorkspace, sol::RadiationSolution; quantity::Symbol = :laser,
+function visrad_residuals(ws::VisRadWorkspace, sol::RadiationSolution; quantity::_Name = :laser,
                           elements::AbstractDict = Dict{String,Any}(),
                           sources = visrad_power_sources(ws; stale = :nothing), relative::Bool = false,
                           index_base::Union{Nothing,Integer} = nothing)
+    quantity = _sym(quantity)
     t = sol.model.target
     v = ForwardDiff.value
     quantity === :laser && return visrad_residuals(ws, t, sol.laser; sources, relative)

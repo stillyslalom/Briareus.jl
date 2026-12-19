@@ -21,7 +21,8 @@ facility maps. Each mark has:
   `(180 − theta) / 90` (lower), with the azimuth counterclockwise from `+x` on both
   disks. The lower disk is the lower hemisphere seen from above, through the chamber.
 """
-function port_map(beams::AbstractVector{<:Beam}; by::Symbol = :auto)
+function port_map(beams::AbstractVector{<:Beam}; by::_Name = :auto)
+    by = _sym(by)
     by in (:auto, :beam, :quad) || throw(ArgumentError("by must be :auto, :beam or :quad"))
     quads = String[]
     members = Vector{Int}[]
@@ -99,17 +100,18 @@ and a backlighter, two halfraums or two foils; `true` writes them always and `fa
 never. The text of the drawing is the same for the same input: coordinates are written
 with two decimals.
 """
-function port_map_svg(beams::AbstractVector{<:Beam}; by::Symbol = :auto, kwargs...)
+function port_map_svg(beams::AbstractVector{<:Beam}; by::_Name = :auto, kwargs...)
     return _port_map_svg(port_map(beams; by); kwargs...)
 end
 
-function port_map_svg(r::ROEReport, beams::AbstractVector{<:Beam}; kind::Symbol = :auto, badges = :auto, kwargs...)
-    kind in (:auto, :beam, :quad) || throw(ArgumentError("kind must be :auto, :beam or :quad"))
+function port_map_svg(r::ROEReport, beams::AbstractVector{<:Beam}; kind::_Name = :auto, badges = :auto, kwargs...)
+    ks, badges = _sym(kind), _sym(badges)
+    ks in (:auto, :beam, :quad) || throw(ArgumentError("kind must be :auto, :beam or :quad"))
     length(beams) == length(r.beams) ||
         throw(ArgumentError("the report has $(length(r.beams)) beams and $(length(beams)) were given"))
-    kind === :auto && (kind = any(u -> u.kind === :quad, r.units) ? :quad : :beam)
-    is = [i for (i, u) in enumerate(r.units) if u.kind === kind]
-    isempty(is) && throw(ArgumentError("the report has no $kind units"))
+    k = ks === :auto ? (any(u -> u.kind === :quad, r.units) ? :quad : :beam) : ks
+    is = [i for (i, u) in enumerate(r.units) if u.kind === k]
+    isempty(is) && throw(ArgumentError("the report has no $k units"))
     marks = [_port_mark(r.units[i].name, r.units[i].beams, beams) for i in is]
     notes = map(is) do i
         o = r.singles[i]
@@ -157,11 +159,12 @@ function _port_map_svg(marks; tiers = nothing, values = nothing, notes = nothing
                        title::AbstractString = "", unit::AbstractString = "", size::Integer = 360, labels = :auto)
     size >= 100 || throw(ArgumentError("size must be at least 100 pixels"))
     tiers === nothing || values === nothing || throw(ArgumentError("give tiers or values, not both"))
-    ts = _port_lookup(tiers, marks, "tiers")
+    t0 = _port_lookup(tiers, marks, "tiers")
+    ts = t0 === nothing ? nothing : map(_sym, t0)
     vs = _port_lookup(values, marks, "values")
     ns = _port_lookup(notes, marks, "notes")
     bs = _port_lookup(badges, marks, "badges")
-    show_labels = labels === :auto ? length(marks) <= 80 : Bool(labels)
+    show_labels = _sym(labels) === :auto ? length(marks) <= 80 : Bool(labels)
     R = size / 2
     pad, top, bottom = 48, 62, 44
     W, H = 2 * size + 4 * pad, size + top + bottom

@@ -39,6 +39,7 @@ passes through it, so it receives none.
 clipped_fraction(ev::Evaluation, names::Symbol...) =
     sum(ev.deposition.backside[ci] for n in names for ci in part_pieces(ev.scenario.target, n);
         init = zero(ev.deposition.delivered)) / ev.deposition.delivered
+clipped_fraction(ev::Evaluation, names::_Name...) = clipped_fraction(ev, map(_sym, names)...)
 
 # ---------------------------------------------------------------------------------------
 # Keep-out for named hardware
@@ -160,7 +161,8 @@ end
 function HardwareKeepOut(t::Target, parts; targets = nothing, peak_fraction = nothing,
                          intensity = nothing, pointing = 0.05, target_offset = 0.025,
                          hardware_tolerance = 0.0, focus = 1.0, margin = 0.0, tolerance = 0.0,
-                         pivot = :tcc, miss::Symbol = :aim, minimum = 0.0)
+                         pivot = :tcc, miss::_Name = :aim, minimum = 0.0)
+    pivot, miss = _sym(pivot), _sym(miss)
     intensity === nothing && peak_fraction === nothing && (peak_fraction = 0.01)
     miss in (:aim, :all) || throw(ArgumentError("miss must be :aim or :all"))
     names = _part_names(parts)

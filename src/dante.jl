@@ -38,7 +38,8 @@ grid, mirror and XRD cathode. `model = :gaussian`: the fallback approximation, a
 14.4 keV) of FWHM `resolution × energy`; it has no K- or L-edge structure, mirror
 cutoffs or high-energy tails, and `resolution` is an engineering choice.
 """
-function dante1_channels(; model::Symbol = :hardware, resolution::Real = 0.3)
+function dante1_channels(; model::_Name = :hardware, resolution::Real = 0.3)
+    model = _sym(model)
     model === :hardware && return dante1_responses()
     model === :gaussian || throw(ArgumentError("model must be :hardware or :gaussian"))
     return [DanteChannel(E, resolution * E) for E in _DANTE1_ENERGIES]
@@ -121,9 +122,10 @@ struct DanteView
     lock::ReentrantLock
 end
 
-function DanteView(theta::Real, phi::Real; through::Union{Nothing,Symbol} = :leh_bottom,
+function DanteView(theta::Real, phi::Real; through::Union{Nothing,_Name} = :leh_bottom,
                    pixels::Integer = 400, channels = dante1_channels(), area = nothing,
                    field_of_view = nothing, center = zero(Vec3))
+    through, area, center = _sym(through), _sym(area), _sym(center)
     pixels >= 1 || throw(ArgumentError("pixels must be positive"))
     field_of_view === nothing && through === nothing &&
         throw(ArgumentError("a view without a field of view looks through an aperture (`through`)"))
@@ -161,6 +163,7 @@ function sentinel(dim::Symbol = :polar; through = nothing, channels = _with_fiel
     through === nothing && throw(ArgumentError("an equatorial view needs `through` (a window)"))
     return DanteView(90, φ; through, channels, kwargs...)
 end
+sentinel(dim::AbstractString; kwargs...) = sentinel(Symbol(dim); kwargs...)
 
 function Base.show(io::IO, v::DanteView)
     print(io, "DanteView(θ = ", v.theta, "°, φ = ", v.phi, "°",

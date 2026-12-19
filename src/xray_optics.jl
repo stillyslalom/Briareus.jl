@@ -108,6 +108,7 @@ function henke_mass_attenuation(mat::Symbol, E::Real)
     M = sum(n * _ATOMIC_WEIGHT[el] for (el, n) in comp)
     return 2 * _R_E * λ * _N_A * s / M
 end
+henke_mass_attenuation(mat::AbstractString, E::Real) = henke_mass_attenuation(Symbol(mat), E)
 
 """
     mirror_reflectivity(material, angle, E; roughness = 0, density = nothing) -> Float64
@@ -141,6 +142,8 @@ function mirror_reflectivity(mat::Symbol, angle::Real, E::Real; roughness::Real 
     rp = (ε * kz0 - kz1) / (ε * kz0 + kz1) * nc
     return (abs2(rs) + abs2(rp)) / 2
 end
+mirror_reflectivity(mat::AbstractString, angle::Real, E::Real; kwargs...) =
+    mirror_reflectivity(Symbol(mat), angle, E; kwargs...)
 
 # ---- tabulated curves ------------------------------------------------------------------
 
@@ -172,7 +175,8 @@ struct TabulatedCurve
     extrapolate::Symbol
     file::String
     function TabulatedCurve(E::AbstractVector{<:Real}, v::AbstractVector{<:Real};
-                            extrapolate::Symbol = :hold, file::AbstractString = "")
+                            extrapolate::_Name = :hold, file::AbstractString = "")
+        extrapolate = _sym(extrapolate)
         length(E) == length(v) || throw(ArgumentError("one value per energy"))
         length(E) >= 2 || throw(ArgumentError("a curve needs at least two points"))
         all(>(0), diff(E)) || throw(ArgumentError("energies must increase"))
@@ -182,7 +186,7 @@ struct TabulatedCurve
     end
 end
 
-function TabulatedCurve(file::AbstractString; extrapolate::Symbol = :hold)
+function TabulatedCurve(file::AbstractString; extrapolate::_Name = :hold)
     h, rows, lines = _read_csv(file)
     length(h) >= 2 || throw(ArgumentError("$file: two columns (energy eV, value) expected"))
     E = [_csv_number(r[1], file, l, h[1]) for (r, l) in zip(rows, lines)]

@@ -135,8 +135,9 @@ end
 
 function GroupPointing(beams::AbstractVector{<:Beam}; by = :group,
                        fields = (:z, :r, :defocus), mirror::Bool = true, relative::Bool = false,
-                       unit::Symbol = :quad,
+                       unit::_Name = :quad,
                        radius::Union{Nothing,Real} = nothing, center = (0.0, 0.0, 0.0))
+    by, fields, unit = _sym(by), _sym(fields), _sym(unit)
     by === :quad && any(b -> isempty(b.quad), beams) &&
         throw(ArgumentError("by = :quad needs quad names on every beam (OMEGA beams have none)"))
     key = by === :group ? (b -> b.group) : by === :quad ? (b -> b.quad) :

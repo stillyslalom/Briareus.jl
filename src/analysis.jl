@@ -280,7 +280,8 @@ azimuthally averaged field, `|aₗ/a₀|/√(2l+1)` from its `legendre_moments`.
 spectrum. The zonal part depends on the polar `axis` about which the coefficients were
 taken, and `:all` does not.
 """
-function mode_power(C::AbstractMatrix; m::Symbol = :all)
+function mode_power(C::AbstractMatrix; m::_Name = :all)
+    m = _sym(m)
     lmax = size(C, 1) - 1
     m === :all &&
         return [sqrt(sum(abs2, C[l+1, lmax+1-l:lmax+1+l])) / abs(C[1, lmax+1]) for l in 0:lmax]
@@ -322,7 +323,8 @@ element size. On the 60 OMEGA beams with SG4 spots on R = 0.5 mm, `σ` (l ≤ 30
 low at `n = 20` (edges 0.055 R) and 1.7% low at `n = 30`, and a Richardson extrapolation
 of the two is 0.3% low.
 """
-function mode_rms(c::AbstractVector, lmax::Integer; m::Symbol = :all)
+function mode_rms(c::AbstractVector, lmax::Integer; m::_Name = :all)
+    m = _sym(m)
     m in (:all, :zero, :nonzero) ||
         throw(ArgumentError("m must be :all, :zero or :nonzero, got :$m"))
     length(c) >= (lmax + 1)^2 ||

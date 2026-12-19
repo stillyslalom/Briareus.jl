@@ -915,6 +915,7 @@ fit.
 function fit_surfaces(m::Mesh; reference::Union{Nothing,Mesh} = nothing,
                       kinds = (:plane, :cylinder, :cone, :sphere, :torus), rtol::Real = 1e-3, atol::Real = 1e-4,
                       angle::Real = 30.0, minpatches::Integer = 6, minarea::Real = 0.0, tol::Real = 1e-9)
+    kinds = _sym(kinds)
     all(in((:plane, :cylinder, :cone, :sphere, :torus)), kinds) ||
         throw(ArgumentError("kinds must be among :plane, :cylinder, :cone, :sphere and :torus"))
     opts = (; rtol = Float64(rtol), atol = Float64(atol), cosmax = cosd(angle))
@@ -1309,11 +1310,12 @@ piece stays reachable by its name (see [`parts`](@ref)).
 """
 function curved_components(c::Component; kinds = (:cylinder, :cone, :sphere, :torus), regions = nothing,
                            maxradius::Real = Inf, minfraction::Real = 1e-3, kwargs...)
-    all(in((:cylinder, :cone, :sphere, :torus)), kinds) ||
+    ks = _sym(kinds)   # a new name, since the comprehension captures it
+    all(in((:cylinder, :cone, :sphere, :torus)), ks) ||
         throw(ArgumentError("kinds must be among :cylinder, :cone, :sphere and :torus"))
     c.surface === nothing || return [c]
     regs = regions === nothing ? fit_surfaces(c.mesh; kwargs...) : regions
-    sel = [r for r in regs if r.kind in kinds && r.surface !== nothing]
+    sel = [r for r in regs if r.kind in ks && r.surface !== nothing]
     if isfinite(maxradius) || minfraction > 0
         m = c.mesh
         lo, hi = Vec3(Inf, Inf, Inf), Vec3(-Inf, -Inf, -Inf)

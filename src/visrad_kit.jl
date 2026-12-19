@@ -309,7 +309,7 @@ The deposition uses `op` (default `DepositionOperator(target, beams)`) and the r
 function write_visrad_kit(dir::AbstractString, target::Target, beams::AbstractVector{<:Beam};
                           model = nothing, op = nothing, pulses = nothing, by = :group, time = 0.0,
                           observe = :capsule, terms = (0, 2, 4), lmax::Integer = 4,
-                          rotation_sense::Symbol = :beam, notes::AbstractString = "")
+                          rotation_sense::_Name = :beam, notes::AbstractString = "")
     mkpath(dir)
     files = Dict{Symbol,String}()
     bt = pulses === nothing ? beams : with_pulses(beams, pulses, time; by)
@@ -346,7 +346,8 @@ function write_visrad_kit(dir::AbstractString, target::Target, beams::AbstractVe
     push!(results, "Laser delivered" => (v(dep.delivered), "TW"))
     push!(results, "Laser missed" => (v(dep.delivered - sum(dep.per_beam)), "TW"))
 
-    obs_ok = any(c -> c.name === observe || c.part === observe, t.components)
+    obs = _sym(observe)
+    obs_ok = any(c -> c.name === obs || c.part === obs, t.components)
     if obs_ok
         ci = first(part_pieces(t, observe))     # the largest piece of a split part comes first
         es = elements(t, observe)

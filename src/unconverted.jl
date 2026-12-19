@@ -83,8 +83,9 @@ offset `c0 = edge + size/2` of its center and its half-side `h0`.
 edge of the square stays where the mode has it). The center `c0` does not move with
 `inflation`.
 """
-function omega1_contour(; mode::Symbol = :talis_10pct, edge = nothing, size = nothing, focus = nothing,
+function omega1_contour(; mode::_Name = :talis_10pct, edge = nothing, size = nothing, focus = nothing,
                         inflation::Real = 0.275)
+    mode = _sym(mode)
     mode in (:nominal, :talis_10pct, :talis_worst) ||
         throw(ArgumentError("mode must be :nominal, :talis_10pct or :talis_worst"))
     uc = first(c for c in nif_unconverted() if c.name === :omega1)
@@ -151,7 +152,7 @@ function unconverted_light_check(t::Target, beams::AbstractVector{<:Beam};
                                  hardware = nothing, zone_radius = 32.0, level::Integer = 1)
     # hardware as parts (all their surface pieces) or components
     hw = hardware === nothing ? unique!([c.part for c in t.components if c.kind === :surface]) :
-         Symbol[hardware...]
+         Symbol[_sym(hardware)...]
     hw_idx = [hardware === nothing ? [ci for ci in part_pieces(t, n) if t.components[ci].kind === :surface] :
               part_pieces(t, n) for n in hw]
     samples = Dict{Int,Vector{Vec3}}()
@@ -820,7 +821,7 @@ end
 # element 0 for the back side.
 function _part_series(h::IrradianceHistory, parts, colors)
     t = h.target
-    cols = colors === nothing ? h.colors : Symbol[colors...]
+    cols = colors === nothing ? h.colors : Symbol[_sym(colors)...]
     all(in(h.colors), cols) || throw(ArgumentError("the history has the colors $(h.colors)"))
     cis = parts === nothing ? collect(eachindex(t.components)) :
           unique!(reduce(vcat, (part_pieces(t, Symbol(p)) for p in parts); init = Int[]))
@@ -889,7 +890,7 @@ roughening) is not modeled.
 function specular_check(h::IrradianceHistory; threshold::Real = 1e8, parts = nothing, colors = nothing)
     t = h.target
     ps = parts === nothing ? unique!([c.part for c in t.components if c.kind === :surface]) :
-         Symbol[parts...]
+         Symbol[_sym(parts)...]
     return map(ps) do p
         S, _ = _part_series(h, (p,), colors)
         peak, k = isempty(S) ? (0.0, 0) : findmax(vec(maximum(S; dims = 1)))
@@ -916,11 +917,11 @@ Technol. 69, 25 (2016)). The guide puts the 1ω prepulse above it 3–5 ns befor
 nominal start of the pulse. It is a guideline for metals, and no facility criterion for
 foils sets it. A foil of another material needs a separate value.
 """
-preplasma_check(h::IrradianceHistory, arrival::IrradianceHistory; foil::Symbol = :backlighter,
+preplasma_check(h::IrradianceHistory, arrival::IrradianceHistory; foil::_Name = :backlighter,
                 threshold::Real = 1e8, colors = nothing) =
     preplasma_check(h, threshold_crossing(arrival, threshold; parts = (foil,)).time; foil, threshold, colors)
 
-function preplasma_check(h::IrradianceHistory, arrival::Real; foil::Symbol = :backlighter,
+function preplasma_check(h::IrradianceHistory, arrival::Real; foil::_Name = :backlighter,
                          threshold::Real = 1e8, colors = nothing)
     onset = threshold_crossing(h, threshold; parts = (foil,), colors).time
     a = Float64(arrival)

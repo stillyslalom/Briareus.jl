@@ -122,6 +122,7 @@ function pointing_summary(s::Scenario, beams::AbstractVector{<:Beam};
                           keepout = nothing, inner = (:inner23, :inner30),
                           drive_reference = nothing, lmax::Integer = 4, gates = nothing,
                           floor = nothing, moved = (), moved_by = :quad)
+    inner_groups, moved_by = _sym(inner), _sym(moved_by)
     ref = Dict(b.name => b for b in reference)
     for b in beams
         haskey(ref, b.name) || throw(ArgumentError("beam $(b.name) has no reference beam"))
@@ -129,7 +130,7 @@ function pointing_summary(s::Scenario, beams::AbstractVector{<:Beam};
     bs = [_value_beam(b) for b in beams]
     shifts = [norm(b.aim - _value_beam(ref[b.name]).aim) for b in bs]
     P = sum(b -> b.power, bs; init = 0.0)
-    Pin = sum(b -> b.power, (b for b in bs if b.group in inner); init = 0.0)
+    Pin = sum(b -> b.power, (b for b in bs if b.group in inner_groups); init = 0.0)
     ks = keepout === nothing ? Any[] : keepout isa Union{Tuple,AbstractVector} ? collect(Any, keepout) : Any[keepout]
     # +Inf, for a beam to which the keep-out does not apply, is left out. -Inf (a capture
     # failure) and NaN are kept so that they show, since `minimum` propagates NaN.

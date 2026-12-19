@@ -46,6 +46,7 @@ end
 
 _beam_key(by) = by === :group ? (b -> b.group) : by === :quad ? (b -> Symbol(b.quad)) :
                 by === :beam ? (b -> Symbol(b.name)) : by
+_beam_key(by::AbstractString) = _beam_key(Symbol(by))
 
 # The pulse of beam `b`: one `PulseShape` for all, or `pulses[key(b)]`.
 _beam_pulse(p::PulseShape, key, b) = p

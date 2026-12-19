@@ -165,6 +165,7 @@ function peak_irradiance(ev::Evaluation, names::Symbol...; weight = nothing)
     t = ev.scenario.target
     return _peak(_counted_power(ev, weight), t, _named_elements(t, names))
 end
+peak_irradiance(ev::Evaluation, names::_Name...; kwargs...) = peak_irradiance(ev, map(_sym, names)...; kwargs...)
 
 _peak(P, t::Target, es) = maximum(P[e] / t.elem_area[e] for e in es)
 
@@ -194,6 +195,7 @@ function irradiance_norm(ev::Evaluation, names::Symbol...; p::Real = 64, weight 
     t = ev.scenario.target
     return _irradiance_norm(_counted_power(ev, weight), t, _named_elements(t, names), Float64(p))
 end
+irradiance_norm(ev::Evaluation, names::_Name...; kwargs...) = irradiance_norm(ev, map(_sym, names)...; kwargs...)
 
 function _irradiance_norm(P::AbstractVector{T}, t::Target, es, p::Float64) where {T}
     p >= 1 || throw(ArgumentError("p must be at least 1"))
@@ -280,6 +282,8 @@ function irradiance_ceiling(reference::Evaluation, names::Symbol...;
                           _ReferenceModel(reference.scenario))
     return _ceiling_constraint(:irradiance, value, limit, pk, scale, "irradiance")
 end
+irradiance_ceiling(reference::Evaluation, names::_Name...; kwargs...) =
+    irradiance_ceiling(reference, map(_sym, names)...; kwargs...)
 
 # The parts that the ceilings on an irradiance share (`irradiance_ceiling`,
 # `picket_ceiling`). `_peak_factor` is the factor that puts the smooth p-norm of the
@@ -470,6 +474,7 @@ function light_fraction(ev::Evaluation, names::Symbol...)
     _check_names(ev.scenario.target, names)
     return power_fraction(ev, names...) + clipped_fraction(ev, names...)
 end
+light_fraction(ev::Evaluation, names::_Name...) = light_fraction(ev, map(_sym, names)...)
 
 """
     light_ceiling(reference, names...; limit = light_fraction(reference, names...),
@@ -495,6 +500,8 @@ light_ceiling(reference::Evaluation, names::Symbol...; limit = nothing, kwargs..
     _light_constraint(true, _light_limit(reference, names, limit), names; kwargs...)
 light_ceiling(limit::Real, names::Symbol...; kwargs...) =
     _light_constraint(true, Float64(limit), names; kwargs...)
+light_ceiling(reference::Evaluation, names::_Name...; kwargs...) = light_ceiling(reference, map(_sym, names)...; kwargs...)
+light_ceiling(limit::Real, names::_Name...; kwargs...) = light_ceiling(limit, map(_sym, names)...; kwargs...)
 
 """
     light_floor(reference, names...; limit = light_fraction(reference, names...),
@@ -510,6 +517,8 @@ light_floor(reference::Evaluation, names::Symbol...; limit = nothing, kwargs...)
     _light_constraint(false, _light_limit(reference, names, limit), names; kwargs...)
 light_floor(limit::Real, names::Symbol...; kwargs...) =
     _light_constraint(false, Float64(limit), names; kwargs...)
+light_floor(reference::Evaluation, names::_Name...; kwargs...) = light_floor(reference, map(_sym, names)...; kwargs...)
+light_floor(limit::Real, names::_Name...; kwargs...) = light_floor(limit, map(_sym, names)...; kwargs...)
 
 _light_limit(reference::Evaluation, names, limit) =
     limit === nothing ? Float64(ForwardDiff.value(light_fraction(reference, names...))) : Float64(limit)
@@ -552,7 +561,9 @@ orders, so that `δₗ² = δₗ(:zero)² + δₗ(:nonzero)²`, as in the split 
 departure in a degree is axisymmetric. For example, `l = 1` with `m = ±1` is a sideways
 shift of the drive from a dropped bundle.
 """
-function mode_departure(c::AbstractVector, reference::AbstractVector; lmax::Integer = 4, m::Symbol = :all)
+mode_departure(c::AbstractVector, reference::AbstractVector; lmax::Integer = 4, m::_Name = :all) =
+    _mode_departure(c, reference, lmax, _sym(m))
+function _mode_departure(c::AbstractVector, reference::AbstractVector, lmax::Integer, m::Symbol)
     n = (lmax + 1)^2
     length(c) >= n && length(reference) >= n ||
         throw(ArgumentError("the coefficient vectors need degrees through l = $lmax"))
@@ -563,7 +574,7 @@ function mode_departure(c::AbstractVector, reference::AbstractVector; lmax::Inte
     z = zero(c[1] / c[1] - reference[1] / reference[1])
     return [_departure(c, reference, l, z, m) for l in 1:lmax]
 end
-mode_departure(ev::Evaluation, reference::AbstractVector; lmax::Integer = 4, m::Symbol = :all) =
+mode_departure(ev::Evaluation, reference::AbstractVector; lmax::Integer = 4, m::_Name = :all) =
     mode_departure(flux_ylm(ev; lmax), reference; lmax, m)
 
 # Return the departure of degree l over the orders that `m` selects (:all, :zero or

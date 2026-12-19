@@ -20,6 +20,7 @@ PlacementStep
 
 # Unit vector of an axis given as :x, :y, :z or a 3-vector (local coordinates).
 function _step_axis(axis)
+    axis = _sym(axis)
     axis === :x && return Vec3(1, 0, 0)
     axis === :y && return Vec3(0, 1, 0)
     axis === :z && return Vec3(0, 0, 1)
@@ -41,6 +42,7 @@ struct Coincident <: PlacementStep
     point::Vec3
 end
 Coincident(ref::Symbol; point = (0.0, 0.0, 0.0)) = Coincident(ref, Vec3(point...))
+Coincident(ref::AbstractString; kwargs...) = Coincident(Symbol(ref); kwargs...)
 
 """
     OnAxis(ref; axis = :z, distance = nothing)
@@ -58,6 +60,7 @@ struct OnAxis <: PlacementStep
 end
 OnAxis(ref::Symbol; axis = :z, distance = nothing) =
     OnAxis(ref, _step_axis(axis), distance === nothing ? nothing : Float64(distance))
+OnAxis(ref::AbstractString; kwargs...) = OnAxis(Symbol(ref); kwargs...)
 
 """
     Concentric(ref; axis = :z, flip = false)
@@ -73,6 +76,7 @@ struct Concentric <: PlacementStep
     flip::Bool
 end
 Concentric(ref::Symbol; axis = :z, flip::Bool = false) = Concentric(ref, _step_axis(axis), flip)
+Concentric(ref::AbstractString; kwargs...) = Concentric(Symbol(ref); kwargs...)
 
 """
     Distance(ref, distance; point = (0, 0, 0))
@@ -90,6 +94,7 @@ function Distance(ref::Symbol, distance::Real; point = (0.0, 0.0, 0.0))
     distance >= 0 || throw(ArgumentError("a distance must not be negative"))
     return Distance(ref, Float64(distance), Vec3(point...))
 end
+Distance(ref::AbstractString, distance::Real; kwargs...) = Distance(Symbol(ref), distance; kwargs...)
 
 """
     Facing(ref; point = (0, 0, 0), side = :front)
@@ -104,10 +109,12 @@ struct Facing <: PlacementStep
     point::Vec3
     side::Symbol
 end
-function Facing(ref::Symbol; point = (0.0, 0.0, 0.0), side::Symbol = :front)
+function Facing(ref::Symbol; point = (0.0, 0.0, 0.0), side::_Name = :front)
+    side = _sym(side)
     side in (:front, :back) || throw(ArgumentError("side must be :front or :back"))
     return Facing(ref, Vec3(point...), side)
 end
+Facing(ref::AbstractString; kwargs...) = Facing(Symbol(ref); kwargs...)
 
 """
     Parallel(ref; axis = :z, flip = false)
@@ -121,6 +128,7 @@ struct Parallel <: PlacementStep
     flip::Bool
 end
 Parallel(ref::Symbol; axis = :z, flip::Bool = false) = Parallel(ref, _step_axis(axis), flip)
+Parallel(ref::AbstractString; kwargs...) = Parallel(Symbol(ref); kwargs...)
 
 """
     Roll(angle; from = nothing)
@@ -138,7 +146,7 @@ struct Roll <: PlacementStep
 end
 function Roll(angle::Real; from = nothing)
     from === nothing && return Roll(Float64(angle), nothing, Vec3(1, 0, 0))
-    from isa Symbol && return Roll(Float64(angle), from, Vec3(1, 0, 0))
+    from isa _Name && return Roll(Float64(angle), _sym(from), Vec3(1, 0, 0))
     return Roll(Float64(angle), Symbol(from[1]), _step_axis(from[2]))
 end
 
@@ -152,8 +160,8 @@ struct Offset <: PlacementStep
     delta::Vec3
     ref::Union{Nothing,Symbol}
 end
-Offset(dx::Real, dy::Real, dz::Real; frame::Union{Nothing,Symbol} = nothing) =
-    Offset(Vec3(dx, dy, dz), frame)
+Offset(dx::Real, dy::Real, dz::Real; frame::Union{Nothing,_Name} = nothing) =
+    Offset(Vec3(dx, dy, dz), _sym(frame))
 
 """
     Rotate(axis, angle)

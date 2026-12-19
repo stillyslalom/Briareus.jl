@@ -12,11 +12,12 @@ struct Material
     albedo::AlbedoModel
     conversion::Union{Float64,Conversion}
     Material(name, albedo, conversion) =
-        new(name, albedo, conversion isa Conversion ? conversion : Float64(conversion))
+        new(_sym(name), albedo, conversion isa Conversion ? conversion : Float64(conversion))
 end
 
 Material(name::Symbol; albedo = 0.0, conversion = 0.0) =
     Material(name, albedo isa AlbedoModel ? albedo : ConstantAlbedo(albedo), conversion)
+Material(name::AbstractString; kwargs...) = Material(Symbol(name); kwargs...)
 
 albedo(m::Material, t = 0.0) = albedo(m.albedo, t)
 
@@ -62,7 +63,7 @@ gold liner.
 nif_uranium(; albedo = du_wall_loss(), conversion = nif_conversion()) = Material(:DU; albedo, conversion)
 """
     ablator(; albedo = 0.3, conversion = 0.3) -> Material
-    ablator(material::Symbol; albedo = ..., conversion = 0.3) -> Material
+    ablator(material; albedo = ..., conversion = 0.3) -> Material
 
 Capsule ablator material for static solves and hohlraum baselines. The zero-argument form
 uses Young et al.'s static NIF ablator albedo `0.3` (Phys. Plasmas 27, 082702 (2020)) and
@@ -93,5 +94,6 @@ function ablator(material::Symbol; albedo = nothing, conversion = 0.3)
     end
     throw(ArgumentError("unknown ablator preset $(repr(material)); expected :HDC, :C, or :CH"))
 end
+ablator(material::AbstractString; kwargs...) = ablator(Symbol(material); kwargs...)
 "Perfect absorber that emits nothing."
 const BLACK = Material(:black; albedo = 0.0, conversion = 0.0)

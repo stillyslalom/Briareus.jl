@@ -189,7 +189,7 @@ function capsule_drive(h::NamedTuple, target; observe = :capsule, dt::Real = 0.0
                        mband::Bool = get(h, :mband_moments, nothing) !== nothing, provenance = (;))
     t = target isa RadiationModel ? target.target : target isa Keyframes ? target.reference : target
     t isa Target || throw(ArgumentError("target must be a Target, RadiationModel or Keyframes"))
-    names = observe isa Symbol ? (observe,) : Tuple(observe)
+    names = _sym(observe isa _Name ? (observe,) : Tuple(observe))
     elems = elements(t, names...)
     isempty(elems) && throw(ArgumentError("no elements in $(names)"))
     0 <= lmax <= size(h.moments, 1) - 1 ||

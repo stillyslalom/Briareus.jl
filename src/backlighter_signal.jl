@@ -12,7 +12,7 @@ const _HEALPHA_KEV = Dict(:Ti => 4.750, :V => 5.181, :Cr => 5.682, :Mn => 6.181,
     kshell_line_energy(element) -> keV
 
 Returns the photon energy of the He-α resonance line of a backlighter element given as a
-`Symbol`. The line is the He-like 1s²–1s2p ¹P₁ transition, the "w" line. The elements
+`Symbol` or a string. The line is the He-like 1s²–1s2p ¹P₁ transition, the "w" line. The elements
 are `:Ti`, `:V`, `:Cr`, `:Mn`, `:Fe`, `:Co`, `:Ni`, `:Cu`, `:Zn`, `:Ga`, `:Ge`, `:Br`,
 `:Kr`, `:Zr`, `:Nb`, `:Mo` and `:Ag`. The energies of Ti–Ge and Kr are the commonly
 quoted line energies, to ~0.01 keV. Those of Br, Zr, Nb, Mo and Ag come from a
@@ -25,7 +25,8 @@ function kshell_line_energy(el::Symbol)
     haskey(_HEALPHA_KEV, el) || throw(ArgumentError("no He-α line energy for :$el; pass the energy in keV"))
     return _HEALPHA_KEV[el]
 end
-_line_keV(line::Symbol) = kshell_line_energy(line)
+kshell_line_energy(el::AbstractString) = kshell_line_energy(Symbol(el))
+_line_keV(line::_Name) = kshell_line_energy(line)
 _line_keV(line::Real) = (line > 0 || throw(ArgumentError("the line energy must be positive")); Float64(line))
 
 """
@@ -276,7 +277,7 @@ end
 
 Returns the He-α conversion efficiency of a planar foil from the fit
 [`kshell_ce_model`](@ref). The CE is the fraction of the incident laser energy emitted
-in the line into 4π. `line` is an element `Symbol` (see [`kshell_line_energy`](@ref))
+in the line into 4π. `line` is an element name (see [`kshell_line_energy`](@ref))
 or a line energy in keV, and `irradiance` (W/cm²) is the spot-average incident value.
 
 Returns `(ce, sigma, lo, hi, optimum, peak, extrapolated)`:
@@ -356,7 +357,8 @@ Mass attenuation coefficient μ/ρ of a filter `material` at photon energy `hν`
 - `table = :auto` (default) takes NIST where it covers the material and energy and Henke
   elsewhere, so the backlighter filters keep the NIST values.
 """
-function mass_attenuation(mat::Symbol, hν::Real; table::Symbol = :auto)
+function mass_attenuation(mat::Symbol, hν::Real; table::_Name = :auto)
+    table = _sym(table)
     table in (:auto, :nist, :henke) || throw(ArgumentError("table must be :auto, :nist or :henke"))
     key = mat === :kapton ? :mylar : mat
     if table === :henke || (table === :auto && !(haskey(_MU_RHO, key) && 3 <= hν <= 40))
@@ -370,6 +372,7 @@ function mass_attenuation(mat::Symbol, hν::Real; table::Symbol = :auto)
     s = log(hν / E[i]) / log(E[i+1] / E[i])
     return exp(log(μ[i]) + s * (log(μ[i+1]) - log(μ[i])))
 end
+mass_attenuation(mat::AbstractString, hν::Real; kwargs...) = mass_attenuation(Symbol(mat), hν; kwargs...)
 
 # Returns the density of a filter material (g/cm³), or NaN if none is known.
 
@@ -391,9 +394,10 @@ with `table` passed on. The densities in g/cm³ are:
 
 Pass `material => (thickness, density)` to override a density.
 """
-function filter_transmission(filters, hν::Real; table::Symbol = :auto)
+function filter_transmission(filters, hν::Real; table::_Name = :auto)
     τ = 0.0
-    for (mat, spec) in filters
+    for (m, spec) in filters
+        mat = _sym(m)
         t, ρ = spec isa Tuple ? (Float64(spec[1]), Float64(spec[2])) :
                (Float64(spec), _density(mat))
         isnan(ρ) && throw(ArgumentError("no density for :$mat; pass $mat => (thickness, density)"))
@@ -569,7 +573,7 @@ toward the detector. The chain has six steps:
 1. **Laser energy.** The energy of each foil element is its power in `deposition` (TW)
    over a flat-top pulse of `pulse` ns. Briareus deposits all of the incident power.
 2. **Conversion.** The CE comes from [`kshell_ce`](@ref) for `line` (an element
-   `Symbol` or keV). With `irradiance = :mean`, it is evaluated at the power-weighted
+   name or keV). With `irradiance = :mean`, it is evaluated at the power-weighted
    mean irradiance of the foil. With `:element`, each element gets the CE at its
    irradiance, but σ is still that of the mean. `ce = value` overrides the model, with
    σ = 0.
@@ -604,12 +608,14 @@ He-α line is counted, without the continuum, Ly-α or a detector response. The 
 uncertainties are not included.
 """
 function backlighter_signal(t::Target, dep::Deposition, los; line, pulse::Real, distance::Real,
-                            foil::Symbol = :backlighter, prepulse::Bool = false,
+                            foil::_Name = :backlighter, prepulse::Bool = false,
                             pinhole = nothing, pinhole_distance = nothing, pixel = nothing,
                             filters = (), angular = :isotropic, ce = nothing,
-                            irradiance::Symbol = :mean, object::Union{Nothing,Symbol} = :capsule,
+                            irradiance::_Name = :mean, object::Union{Nothing,_Name} = :capsule,
                             center = (0.0, 0.0, 0.0), radius = nothing, nrings::Integer = 4,
                             model::KShellCEModel = kshell_ce_model())
+    foil, angular, irradiance = _sym(foil), _sym(angular), _sym(irradiance)
+    obj = _sym(object)   # a new name, since a generator below captures it
     pulse > 0 || throw(ArgumentError("the pulse length must be positive"))
     distance > 0 || throw(ArgumentError("the detector distance must be positive"))
     irradiance in (:mean, :element) || throw(ArgumentError("irradiance must be :mean or :element"))
@@ -617,7 +623,7 @@ function backlighter_signal(t::Target, dep::Deposition, los; line, pulse::Real, 
     c = Vec3(center...)
     src = _backlighter_source(t, dep; line, pulse, foil, prepulse, ce, irradiance, model)
     (; hν, fe, Ibar, σ, ext, EL, Ee, Ex) = src
-    fi, skip = _hardware(t, foil, object === nothing ? () : (object,))
+    fi, skip = _hardware(t, foil, obj === nothing ? () : (obj,))
     ε = _ray_eps(t)
     facing = sum((Ee[i] for (i, e) in enumerate(fe) if dot(t.elem_normal[e], d) > 0); init = 0.0) /
              max(Ex, floatmin())
@@ -642,9 +648,9 @@ function backlighter_signal(t::Target, dep::Deposition, los; line, pulse::Real, 
         Ap = π * (Float64(pinhole) / 2)^2
         Pp = c + p * d
         if radius === nothing
-            object === nothing && throw(ArgumentError("give `radius` when there is no `object`"))
+            obj === nothing && throw(ArgumentError("give `radius` when there is no `object`"))
             a = maximum(x -> norm((x - c) - dot(x - c, d) * d),
-                        (x for ci in part_pieces(t, object) for x in t.components[ci].mesh.vertices))
+                        (x for ci in part_pieces(t, obj) for x in t.components[ci].mesh.vertices))
         else
             a = Float64(radius)
         end

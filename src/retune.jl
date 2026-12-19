@@ -20,12 +20,13 @@ function cone_fraction_pulses(beams::AbstractVector{<:Beam}, times, total, fract
     length(times) == length(total) == length(fraction) ||
         throw(ArgumentError("times, total and fraction differ in length"))
     all(f -> 0 <= f <= 1, fraction) || throw(ArgumentError("the cone fraction must lie in [0, 1]"))
-    nin = count(b -> b.group in inner, beams)
+    inner_groups = _sym(inner)
+    nin = count(b -> b.group in inner_groups, beams)
     nout = length(beams) - nin
     nin > 0 && nout > 0 || throw(ArgumentError("the beams need both inner ($inner) and outer groups"))
     out = Dict{Symbol,PulseShape}()
     for g in unique(b.group for b in beams)
-        out[g] = g in inner ? PulseShape(times, total .* fraction ./ nin) :
+        out[g] = g in inner_groups ? PulseShape(times, total .* fraction ./ nin) :
                  PulseShape(times, total .* (1 .- fraction) ./ nout)
     end
     return out
@@ -100,7 +101,7 @@ struct CapsuleModes{R<:RadiationModel} <: RetuneQuantity
 end
 CapsuleModes(model::RadiationModel; observe = :capsule, modes = (1 => 1.0, 2 => 1.0, 3 => 1.0, 4 => 1.0),
              components = ()) =
-    CapsuleModes(model, observe, Pair{Int,Float64}[Int(l) => Float64(w) for (l, w) in modes],
+    CapsuleModes(model, _sym(observe), Pair{Int,Float64}[Int(l) => Float64(w) for (l, w) in modes],
                  Pair{Tuple{Int,Int},Float64}[(Int(lm[1]), Int(lm[2])) => Float64(w) for (lm, w) in components])
 
 """
@@ -121,7 +122,7 @@ struct FaceFlux{R<:RadiationModel} <: RetuneQuantity
     face::Any
     uniformity::Float64
 end
-FaceFlux(model::RadiationModel, face; uniformity::Real = 1.0) = FaceFlux(model, face, Float64(uniformity))
+FaceFlux(model::RadiationModel, face; uniformity::Real = 1.0) = FaceFlux(model, _sym(face), Float64(uniformity))
 
 """
     FoilIrradiance(foil; center = nothing, radius = Inf, side = 1, uniformity = 1.0)
@@ -149,6 +150,7 @@ end
 FoilIrradiance(foil::Symbol; center = nothing, radius::Real = Inf, side::Integer = 1, uniformity::Real = 1.0) =
     FoilIrradiance(foil, center === nothing ? nothing : Vec3(center...), Float64(radius), Int(side),
                    Float64(uniformity))
+FoilIrradiance(foil::AbstractString; kwargs...) = FoilIrradiance(Symbol(foil); kwargs...)
 
 # `y = X[es, :] ./ A` is the irradiance of a foil spot from per-element absorbed powers.
 # It is the response of `FoilIrradiance`, applied in the same way to the 3ω light and to
@@ -347,12 +349,13 @@ of the reference, and a `drive_history` of the pulses, where the albedos follow 
 drive, confirms it.
 """
 Base.@nospecializeinfer function retune_drive(@nospecialize(q::RetuneQuantity), op::DepositionOperator,
-                      beams::AbstractVector{<:Beam}, @nospecialize(ref); target::Symbol = :reference,
+                      beams::AbstractVector{<:Beam}, @nospecialize(ref); target::_Name = :reference,
                       @nospecialize(level = nothing), @nospecialize(by = :group),
                       @nospecialize(limits = nothing), smooth = 0.0,
                       @nospecialize(nominal = nothing), stay = 0.0, @nospecialize(unconverted = nothing),
                       @nospecialize(prepulse = nothing), colors = nif_unconverted(),
                       @nospecialize(unconverted_kw = (;)))
+    target = _sym(target)
     target in (:reference, :uniform) || throw(ArgumentError("target must be :reference or :uniform, not :$target"))
     stay > 0 && nominal === nothing && throw(ArgumentError("stay needs nominal powers"))
     level isa Real && !(level > 0) && throw(ArgumentError("the level must be positive"))

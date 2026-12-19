@@ -150,6 +150,7 @@ port_frame(θ, φ; roll = 0.0, origin = (0.0, 0.0, 0.0)) = euler_frame(origin, �
 port_frame(b::Beam; roll = 0.0, origin = (0.0, 0.0, 0.0)) = port_frame(port_angles(b)...; roll, origin)
 port_frame(facility::Symbol, port; roll = 0.0, origin = (0.0, 0.0, 0.0)) =
     port_frame(port_angles(facility, port)...; roll, origin)
+port_frame(facility::AbstractString, port; kwargs...) = port_frame(Symbol(facility), port; kwargs...)
 
 """
     port_angles(facility::Symbol, port) -> (theta, phi)
@@ -178,11 +179,12 @@ function port_angles(facility::Symbol, port)
     end
     throw(ArgumentError("facility must be :nif or :omega"))
 end
+port_angles(facility::AbstractString, port) = port_angles(Symbol(facility), port)
 
 """
     transform_point(from::Frame, to::Frame, c; input = :cartesian, output = :cartesian,
                     direction = false) -> NTuple{3,Float64}
-    transform_point(frames, from::Symbol, to::Symbol, c; …)
+    transform_point(frames, from, to, c; …)
 
 Returns the coordinates in frame `to` of the point with coordinates `c` in frame `from`,
 after the VisRad coordinate transform tool. `c` is given in the system `input` and the
@@ -193,8 +195,9 @@ origins. Its cylindrical or spherical coordinates are those of the vector tip fr
 origin. The second form looks the frames up by name in `frames`, a dictionary such as
 [`resolve_frames`](@ref) returns, and a missing name throws an `ArgumentError`.
 """
-function transform_point(from::Frame, to::Frame, c; input::Symbol = :cartesian,
-                         output::Symbol = :cartesian, direction::Bool = false)
+function transform_point(from::Frame, to::Frame, c; input::_Name = :cartesian,
+                         output::_Name = :cartesian, direction::Bool = false)
+    input, output = _sym(input), _sym(output)
     direction || return coords_of(point_of(c, input; frame = from), output; frame = to)
     v = to_chamber(from, point_of(c, input); direction = true)
     return coords_of(to_frame(to, v; direction = true), output)
@@ -206,6 +209,8 @@ function transform_point(frames::AbstractDict, from::Symbol, to::Symbol, c; kwar
     T === nothing && throw(ArgumentError("no frame named $to"))
     return transform_point(F, T, c; kwargs...)
 end
+transform_point(frames::AbstractDict, from::_Name, to::_Name, c; kwargs...) =
+    transform_point(frames, _sym(from), _sym(to), c; kwargs...)
 
 """
     foil_frame(los; standoff, tilt = 0.0, tilt_toward = 0.0, rotation = 0.0,
@@ -264,6 +269,7 @@ function part_centroid(t::Target, name::Symbol)
     a > 0 || throw(ArgumentError("part $name has no area"))
     return c / a
 end
+part_centroid(t::Target, name::AbstractString) = part_centroid(t, Symbol(name))
 part_centroid(t::Target) = Dict(p => part_centroid(t, p) for p in parts(t))
 
 _surface_axis(s::CylinderSurface) = s.axis
@@ -326,6 +332,7 @@ function component_frame(t::Target, name::Symbol)
     s = abs(z[3]) > 1e-12 ? z[3] : abs(z[1]) > 1e-12 ? z[1] : z[2]
     return Frame(o; z = s < 0 ? -z : z)
 end
+component_frame(t::Target, name::AbstractString) = component_frame(t, Symbol(name))
 
 """
     coords_of(p, system = :cartesian; frame = CHAMBER) -> NTuple{3,Float64}
@@ -349,6 +356,7 @@ function coords_of(p, system::Symbol = :cartesian; frame::Frame = CHAMBER)
     r = sqrt(x^2 + y^2 + z^2)
     return (r, r > 0 ? acosd(clamp(z / r, -1, 1)) : 0.0, φ)
 end
+coords_of(p, system::AbstractString; kwargs...) = coords_of(p, Symbol(system); kwargs...)
 
 """
     point_of(c, system = :cartesian; frame = CHAMBER) -> Vec3
@@ -366,6 +374,7 @@ function point_of(c, system::Symbol = :cartesian; frame::Frame = CHAMBER)
         throw(ArgumentError("system must be :cartesian, :cylindrical or :spherical"))
     return Vec3(to_chamber(frame, Vec3(a * sind(b) * cosd(d), a * sind(b) * sind(d), a * cosd(b))))
 end
+point_of(c, system::AbstractString; kwargs...) = point_of(c, Symbol(system); kwargs...)
 
 abstract type PlacementStep end
 
@@ -392,6 +401,7 @@ FrameDef(parent::Symbol = :tcc; offset = (0.0, 0.0, 0.0), rotation = (0.0, 0.0, 
          steps = PlacementStep[]) =
     FrameDef(parent, Vec3(offset...), Tuple(Float64.(rotation))::NTuple{3,Float64},
              collect(PlacementStep, steps))
+FrameDef(parent::AbstractString; kwargs...) = FrameDef(Symbol(parent); kwargs...)
 
 """
     resolve_frames(defs, base = Dict(:tcc => CHAMBER)) -> Dict{Symbol,Frame}

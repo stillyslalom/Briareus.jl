@@ -27,6 +27,7 @@ struct PerPhase{V}
 end
 
 PerPhase(ps::Pair{Symbol}...) = PerPhase(Symbol[first(p) for p in ps], [last(p) for p in ps])
+PerPhase(ps::Pair{<:_Name}...) = PerPhase(Symbol[Symbol(first(p)) for p in ps], [last(p) for p in ps])
 PerPhase(itr) = PerPhase(collect(itr)...)
 
 Base.keys(v::PerPhase) = v.names
@@ -36,12 +37,14 @@ Base.length(v::PerPhase) = length(v.values)
 Base.iterate(v::PerPhase, i...) = iterate(v.values, i...)
 Base.eltype(::Type{PerPhase{V}}) where {V} = V
 Base.haskey(v::PerPhase, k::Symbol) = k in v.names
+Base.haskey(v::PerPhase, k::AbstractString) = haskey(v, Symbol(k))
 Base.getindex(v::PerPhase, i::Integer) = v.values[i]
 function Base.getindex(v::PerPhase, k::Symbol)
     i = findfirst(==(k), v.names)
     i === nothing && throw(KeyError(k))
     return v.values[i]
 end
+Base.getindex(v::PerPhase, k::AbstractString) = v[Symbol(k)]
 Base.map(f, v::PerPhase) = PerPhase(v.names, map(f, v.values))
 Base.:(==)(a::PerPhase, b::PerPhase) = a.names == b.names && a.values == b.values
 
@@ -199,6 +202,7 @@ end
 
 function PhasedPointing(pointing, phases::AbstractVector{Symbol}, power::AbstractVector;
                         scaled = phases, by = :group)
+    scaled, by = _sym(scaled), _sym(by)
     length(power) == length(phases) || throw(DimensionMismatch("$(length(power)) powers for $(length(phases)) phases"))
     allunique(phases) || throw(ArgumentError("phase names must be unique, got $(phases)"))
     for k in scaled
@@ -236,6 +240,8 @@ function PhasedPointing(pointing, phases::AbstractVector{Symbol}, power::Abstrac
     end
     return PhasedPointing{typeof(pointing),K}(pointing, length(x0), collect(Symbol, phases), pw, sk, group, by)
 end
+PhasedPointing(pointing, phases::AbstractVector{<:AbstractString}, power::AbstractVector; kwargs...) =
+    PhasedPointing(pointing, Symbol[Symbol(ph) for ph in phases], power; kwargs...)
 
 "Number of parameters of a `PhasedPointing`: the pointing's plus one per power scale."
 nparams(p::PhasedPointing) = p.n + length(p.keys)
@@ -383,6 +389,7 @@ function phase_powers(p::PhasedPointing, phase::Symbol)
     P = p.power[k]
     return P === nothing ? nothing : copy(P)
 end
+phase_powers(p::PhasedPointing, phase::AbstractString) = phase_powers(p, Symbol(phase))
 
 """
     PowerScaleTable{K}
@@ -719,7 +726,8 @@ function _pulse_rows(p::PhasedPointing, tmpl::AbstractVector{<:Beam}, pulses, ti
     times === nothing && throw(ArgumentError("`pulses` need the phases' `times`"))
     sc = [k for k in eachindex(p.phases) if !isempty(p.group[k])]
     isempty(sc) && return _PulseRow[]
-    ts = Float64[times isa AbstractVector ? times[k] : times[p.phases[k]] for k in sc]
+    ts = Float64[times isa AbstractVector ? times[k] :
+                 times isa AbstractDict{<:AbstractString} ? times[String(p.phases[k])] : times[p.phases[k]] for k in sc]
     n = length(ts)
     issorted(ts; lt = <=) || throw(ArgumentError("the scaled phases' times must increase in their order"))
     tp = peak === nothing ? Inf : Float64(peak)
@@ -935,6 +943,7 @@ function Base.getindex(ps::PhasedScenario, k::Symbol)
     i === nothing && throw(KeyError(k))
     return ps.scenarios[i]
 end
+Base.getindex(ps::PhasedScenario, k::AbstractString) = ps[Symbol(k)]
 
 _nparams_shown(ps::PhasedScenario) = nparams(ps.param)
 
@@ -1050,7 +1059,7 @@ end
 
 phase_beams(ps::PhasedScenario, beams::AbstractVector{<:Beam}; kwargs...) = phase_beams(ps.param, beams; kwargs...)
 power_scales(ps::PhasedScenario, v) = power_scales(ps.param, v)
-phase_powers(ps::PhasedScenario, phase::Symbol) = phase_powers(ps.param, phase)
+phase_powers(ps::PhasedScenario, phase::_Name) = phase_powers(ps.param, phase)
 power_scale_table(ps::PhasedScenario, v) = power_scale_table(ps.param, v)
 pulse_ceiling(ps::PhasedScenario; kwargs...) = pulse_ceiling(ps.param; kwargs...)
 
@@ -1137,10 +1146,11 @@ function remake(ps::PhasedScenario; pointing = _UNCHANGED, by = _UNCHANGED, scal
     b = by === _UNCHANGED ? ps.param.by : by
     phases = ps.phases
     if scaled !== _UNCHANGED
-        for k in scaled
+        sc = _sym(scaled)
+        for k in sc
             k in ps.param.phases || throw(ArgumentError("no phase $(repr(k))"))
         end
-        phases = [Phase(ph.name, ph.source, ph.power, ph.pulses, ph.time, ph.pulse_by, ph.name in scaled, ph.kwargs)
+        phases = [Phase(ph.name, ph.source, ph.power, ph.pulses, ph.time, ph.pulse_by, ph.name in sc, ph.kwargs)
                   for ph in phases]
     end
     scen = deposition_kw !== _UNCHANGED ? _rebuilt_operators(ps.scenarios, p, deposition_kw) :
@@ -1238,6 +1248,7 @@ in_phase(phase::Symbol, c::Constraint) =
     Constraint(Symbol(phase, ".", c.name), _InPhase(phase, c.f), c.limit, c.scale, c.upper,
                c.labels isa Vector{String} ? c.labels : _InPhase(phase, c.labels))
 in_phase(phase::Symbol, f) = _InPhase(phase, f)
+in_phase(phase::AbstractString, f) = in_phase(Symbol(phase), f)
 
 # A function of the evaluation of one phase, applied to a `PerPhase` of evaluations.
 struct _InPhase{F} <: Function
@@ -1348,7 +1359,8 @@ function pointing_summary(ps::PhasedScenario, beams::PerPhase;
     out = map(eachindex(ps.scenarios)) do k
         ph = ps.param.phases[k]
         ref = reference isa PerPhase ? reference[ph] : reference
-        dr = drive_reference === nothing ? nothing : haskey(drive_reference, ph) ? drive_reference[ph] : nothing
+        dr = drive_reference isa AbstractDict{<:AbstractString} ? get(drive_reference, String(ph), nothing) :
+             drive_reference === nothing ? nothing : haskey(drive_reference, ph) ? drive_reference[ph] : nothing
         pointing_summary(ps.scenarios[k], beams[ph]; reference = ref, keepout, inner, drive_reference = dr, lmax,
                          gates = _phase_gate(gates, ph), floor = _phase_entry(floor, ph), moved, moved_by)
     end
@@ -1361,6 +1373,7 @@ end
 _phase_entry(::Nothing, ph) = nothing
 _phase_entry(x::Union{AbstractVector{<:Real},Constraint}, ph) = x
 _phase_entry(x, ph) = x isa NamedTuple && haskey(x, :rms_mode) ? x : haskey(x, ph) ? x[ph] : nothing
+_phase_entry(x::AbstractDict{<:AbstractString}, ph) = get(x, String(ph), nothing)
 
 # Returns the gates of a phase. From the constraints of a run, the gates are the
 # `in_phase` mode gate of the phase.

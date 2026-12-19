@@ -1,6 +1,24 @@
-# Small numerical utilities shared across the package: orthonormal bases, cubic Hermite
-# interpolation, a binary min-heap, Gauss–Legendre rules, the smooth stagnation of a
-# ballistic position and nonnegative least squares.
+# Small utilities shared across the package: name conversion, orthonormal bases, cubic
+# Hermite interpolation, a binary min-heap, Gauss–Legendre rules, the smooth stagnation of
+# a ballistic position, and nonnegative least squares.
+
+# Every argument that names something (a part, group, field, or option such as
+# `observe = :capsule`) accepts a Symbol or a string. A public function converts such an
+# argument with `_sym` where it enters, so the code behind the entry point compares
+# Symbols only. `_sym` returns a Symbol unchanged and converts the strings in a tuple or
+# vector, so a call with Symbols compiles to the same code as before.
+const _Name = Union{Symbol,AbstractString}
+_sym(s::Symbol) = s
+_sym(s::AbstractString) = Symbol(s)
+_sym(t::Tuple) = map(_sym, t)
+_sym(v::AbstractVector{<:AbstractString}) = Symbol[Symbol(s) for s in v]
+_sym(v::AbstractVector{Any}) = [_sym(x) for x in v]
+_sym(x) = x
+
+# Returns a dictionary of options, such as `curvature`, `references`, or the `columns` of
+# `read_beam_table`, with Symbol keys. The keys given may be strings.
+_symbol_keys(d::Union{AbstractDict{Symbol},NamedTuple}) = d
+_symbol_keys(d) = Dict(Symbol(k) => v for (k, v) in pairs(d))
 
 # Returns two unit vectors that complete the unit vector `n` to a right-handed
 # orthonormal basis (e1, e2, n). The first is perpendicular to `n` and to the x axis, or

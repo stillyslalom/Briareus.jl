@@ -142,7 +142,7 @@ const _PortRow = NamedTuple{(:name, :theta, :phi, :diameter, :role, :alias),
                             Tuple{String,Float64,Float64,Float64,String,String}}
 
 """
-    diagnostic_ports(facility::Symbol) -> Vector{NamedTuple}
+    diagnostic_ports(facility) -> Vector{NamedTuple}
 
 Returns the diagnostic ports of a facility as `(; name, theta, phi, diameter, role,
 alias)`, in the order of the facility table. The angles are in degrees and the diameter
@@ -158,9 +158,10 @@ function diagnostic_ports(facility::Symbol)
     return [_PortRow((r[1], r[2], r[3], r[4], get(roles, r[1], ""), get(aliases, r[1], "")))
             for r in NIF_DIAGNOSTIC_PORTS]
 end
+diagnostic_ports(facility::AbstractString) = diagnostic_ports(Symbol(facility))
 
 """
-    diagnostic_port(facility::Symbol, name) -> NamedTuple or nothing
+    diagnostic_port(facility, name) -> NamedTuple or nothing
 
 Returns the diagnostic port called `name` as a row of [`diagnostic_ports`](@ref), or
 `nothing` when the facility has no such port. The name may be written as `"P90-78"`,
@@ -174,6 +175,7 @@ function diagnostic_port(facility::Symbol, name::AbstractString)
     k = findfirst(p -> p.name == key, ports)
     return k === nothing ? nothing : ports[k]
 end
+diagnostic_port(facility::AbstractString, name::AbstractString) = diagnostic_port(Symbol(facility), name)
 
 function _nif_cone(θ)
     c = min(θ, 180 - θ)
@@ -209,6 +211,7 @@ function nif_spot(cone::Symbol; scale = 1.0)
     s = NIF_SPOTS[cone]
     return SuperGaussianSpot(scale * s.major, scale * s.minor; order = s.order, angle = π / 2)
 end
+nif_spot(cone::AbstractString; kwargs...) = nif_spot(Symbol(cone); kwargs...)
 
 # Quad names of the NIF ports, taken from the LMF chamber-geometry figures 3 (top quads)
 # and 4 (bottom quads). Both are top views with φ counterclockwise from Switchyard 1
@@ -322,7 +325,8 @@ shape ([`Beam`](@ref)), with `fnumber` as the focal length divided by the side o
 square. `aperture = :round` is the disk of the same width.
 """
 function nif_beams(; power = 2.0, fnumber = _NIF_BEAM_FNUMBER, aperture = :square, spot = nif_spot,
-                   spot_frame::Symbol = :beam)
+                   spot_frame::_Name = :beam)
+    spot_frame = _sym(spot_frame)
     spot_frame in (:beam, :quad) || throw(ArgumentError("spot_frame is :beam or :quad, got :$spot_frame"))
     rows = NamedTuple[]
     for r in _nif_beam_table()
@@ -354,7 +358,8 @@ power and the `dlambda` of each beam. [`nif_quads`](@ref)`(beams)` converts back
 quads.
 """
 function nif_beams(quads::AbstractVector{<:Beam}; fnumber = 20.7, spot = nothing,
-                   spot_frame::Symbol = :beam)
+                   spot_frame::_Name = :beam)
+    spot_frame = _sym(spot_frame)
     spot_frame in (:beam, :quad) || throw(ArgumentError("spot_frame is :beam or :quad, got :$spot_frame"))
     table = Dict(b.name => b for b in nif_beams(; fnumber))
     members = _nif_quad_members()
@@ -397,7 +402,8 @@ that spot in the quad frame and turns it back to the quad port, the inverse of
 `ArgumentError`.
 """
 function nif_quads(beams::AbstractVector{<:Beam}; fnumber = 7.9, spot = nothing,
-                   spot_frame::Symbol = :beam)
+                   spot_frame::_Name = :beam)
+    spot_frame = _sym(spot_frame)
     spot_frame in (:beam, :quad) || throw(ArgumentError("spot_frame is :beam or :quad, got :$spot_frame"))
     ports = Dict(NIF_QUAD_NAMES[p] => port_vector(θ, φ) for (p, θ, φ) in NIF_PORTS)
     order = String[]
@@ -541,6 +547,7 @@ function omega_spot(name::Symbol = :EIDI300)
     name === :SG8 && return SuperGaussianSpot(0.412; order = 4.7)
     throw(ArgumentError("unknown OMEGA spot $name"))
 end
+omega_spot(name::AbstractString) = omega_spot(Symbol(name))
 
 """
     omega_beams(; cones = (:cone1, :cone2, :cone3), power = 0.5, fnumber = 6.7,
@@ -551,7 +558,8 @@ OMEGA beams in the hohlraum (P6–P7) frame (see `omega_ports`), restricted to `
 """
 function omega_beams(; cones = (:cone1, :cone2, :cone3), power = 0.5, fnumber = 6.7,
                      spot = omega_spot(:EIDI300))
-    rows = [r for r in omega_ports() if cones === :all || r.group in cones]
+    cs = _sym(cones)   # a new name, since the comprehension captures it
+    rows = [r for r in omega_ports() if cs === :all || r.group in cs]
     return beams_from_table(rows; spot, fnumber, power)
 end
 

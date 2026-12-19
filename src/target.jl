@@ -33,8 +33,9 @@ struct Component
     two_sided::Bool
     surface::Union{Nothing,CurvedSurface}
     part::Symbol
-    function Component(name, mesh, material; kind::Symbol = :surface, two_sided::Bool = false,
+    function Component(name, mesh, material; kind::_Name = :surface, two_sided::Bool = false,
                        surface::Union{Nothing,CurvedSurface} = nothing, part = name)
+        kind = _sym(kind)
         kind in (:surface, :aperture, :obstacle) ||
             throw(ArgumentError("kind must be :surface, :aperture or :obstacle"))
         kind === :aperture && two_sided && throw(ArgumentError("apertures are one-sided"))
@@ -132,7 +133,8 @@ mutable struct Target
 end
 
 function Target(components::AbstractVector{Component}; closed::Bool = false,
-                visibility::Symbol = :centroid)
+                visibility::_Name = :centroid)
+    visibility = _sym(visibility)
     visibility in (:centroid, :sampled) ||
         throw(ArgumentError("visibility must be :centroid or :sampled, got :$visibility"))
     names = [c.name for c in components]
@@ -259,6 +261,7 @@ function component_index(t::Target, name::Symbol)
     i === nothing && throw(KeyError(name))
     return i
 end
+component_index(t::Target, name::AbstractString) = component_index(t, Symbol(name))
 
 """
     parts(target) -> Vector{Symbol}
@@ -281,6 +284,7 @@ function part_pieces(t::Target, name::Symbol)
     isempty(is) || return is
     return [component_index(t, name)]
 end
+part_pieces(t::Target, name::AbstractString) = part_pieces(t, Symbol(name))
 
 """
     elements(target, names...) -> Vector{Int}
@@ -290,6 +294,7 @@ components); the name of a part stands for all its pieces (see [`part_pieces`](@
 """
 elements(t::Target, names::Symbol...) =
     reduce(vcat, (t.comp_elems[ci] for n in names for ci in part_pieces(t, n)); init = Int[])
+elements(t::Target, names::_Name...) = elements(t, map(_sym, names)...)
 
 """
     element_material(target, e)

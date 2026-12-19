@@ -212,6 +212,7 @@ function _positioning_rms(p)
 end
 
 _group_key(b::Beam, groups::Symbol) = getfield(b, groups)
+_group_key(b::Beam, groups::AbstractString) = getfield(b, Symbol(groups))
 _group_key(b::Beam, groups) = groups(b)
 
 # Returns a unit transverse basis for the mean beam direction k of a group.

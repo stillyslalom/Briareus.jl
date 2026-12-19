@@ -14,7 +14,7 @@ const _ROCKET_N240210_NO_BLOWOFF_SOURCE =
 """
     RocketModel(; Cj = 3.657e-7, Cu = 12.25, eta = 0.0771, gamma = 5/3,
                   drive_exponent = 63/17, scale_exponent = -6/17, source = ...)
-    RocketModel(preset::Symbol; kwargs...)
+    RocketModel(preset; kwargs...)
 
 Calibrated ablation and subsonic-blowoff parameters for [`rocket_implosion`](@ref),
 following C. R. Weber et al., arXiv:2612.00400 (2026), Appendix A (Eqs. A6–A8).
@@ -95,6 +95,7 @@ function RocketModel(preset::Symbol; kwargs...)
     end
     throw(ArgumentError("unknown RocketModel preset $(repr(preset)); expected :n240210 or :n240210_no_blowoff"))
 end
+RocketModel(preset::AbstractString; kwargs...) = RocketModel(Symbol(preset); kwargs...)
 
 function Base.show(io::IO, m::RocketModel)
     @printf(io, "RocketModel(Cj = %.4g, Cu = %.4g, eta = %.4g, gamma = %.4g)",

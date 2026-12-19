@@ -22,6 +22,10 @@ to Claude Code.
   from the front, and its back absorbs laser light as a loss.
 - `Component.part` holds the name of the user's part, which a CAD fit may split into
   several pieces. Functions that take a name refer to the part, not to a piece.
+- Every argument that names something accepts a Symbol or a string, so
+  `observe = :capsule` and `observe = "capsule"` are equivalent. This covers names of
+  parts, components, groups, and fields, and option values such as `solver = :auto`.
+  Results report names as Symbols. File paths and beam and quad names are strings.
 - A [`Scenario`](@ref) stores everything precomputed for one target and one set of
   ports. It remains valid for every aim, power, and spot as long as the ports are
   unchanged, so build it once for a sweep and call [`evaluate`](@ref) many times.

@@ -22,6 +22,7 @@ missed_fraction(ev::Evaluation) = 1 - sum(ev.deposition.per_beam) / ev.depositio
 power_fraction(ev::Evaluation, names::Symbol...) =
     sum(ev.deposition.element[e] for e in elements(ev.scenario.target, names...); init = zero(ev.deposition.delivered)) /
     ev.deposition.delivered
+power_fraction(ev::Evaluation, names::_Name...) = power_fraction(ev, map(_sym, names)...)
 
 """
     flux_moments(ev; lmax = 8, axis = ẑ, center = mode_center(target, observed)) -> Vector
@@ -143,6 +144,7 @@ _direct_fraction(ev::Evaluation, ::Nothing) =
     sum(ev.deposition.element[e] for e in ev.scenario.observed; init = zero(ev.deposition.delivered)) /
     ev.deposition.delivered
 function _direct_fraction(ev::Evaluation, names)
+    names = _sym(names)
     cs = ev.scenario.target.components
     for n in names
         any(c -> c.name === n || c.part === n, cs) ||
@@ -273,6 +275,7 @@ element normal along the slab's principal normal axis, and the rim elements are 
 The front is the face whose normals point along that axis in the direction with a
 positive largest chamber component.
 """
+foil_layer(t::Target, name::AbstractString; side::Integer = 1) = foil_layer(t, Symbol(name); side)
 function foil_layer(t::Target, name::Symbol; side::Integer = 1)
     own = Set{Int}(i for (i, c) in enumerate(t.components) if c.name === name || c.part === name)
     es = elements(t, name)
@@ -340,6 +343,7 @@ nonuniformity of the absorbed laser intensity over the region, plus `spill ×` t
 fraction of delivered power landing outside it. With `intensity` (TW/mm²) given, the
 objective adds `intensity_weight × (mean/intensity - 1)²`.
 """
+irradiance_objective(name::AbstractString; kwargs...) = irradiance_objective(Symbol(name); kwargs...)
 function irradiance_objective(name::Symbol; center, radius, intensity = nothing,
                               uniformity = 1.0, spill = 1.0, intensity_weight = 1.0, side = 1)
     c0 = Vec3(center...)

@@ -166,6 +166,7 @@ function _corridor_context(beams, sight_lines; tolerance = 0.5, pivot = :tcc, po
                            contour_3w = 0.01, clearance_3w = 0.5, omega1::Bool = true, omega1_margin = 0.2,
                            omega1_edge = 4.45, omega1_size = nothing, omega1_focus = nothing,
                            lens_distance = NIF_LENS_DISTANCE, offsets = nothing, sight_clearance = 0.0)
+    omega1_margin = _sym(omega1_margin)
     omega1_margin === :diagnostic || omega1_margin isa Real ||
         throw(ArgumentError("omega1_margin must be a distance in mm or :diagnostic"))
     cx = _omega1_setup(tolerance, pivot, pointing, target_offset, hardware_tolerance, focus, omega1_edge,

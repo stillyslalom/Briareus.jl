@@ -84,8 +84,9 @@ Monte Carlo radiosity on the same facets, it reduces the balanced capsule a₂/a
 there from 0.51 to 0.31 pp at 0.5 mm, and from 0.30 to 0.14 pp at 0.25 mm.
 """
 function view_factors(t::Target; near = 3.0, mid = 12.0, level::Integer = 1, exact_far::Bool = true,
-                      visibility::Symbol = t.visibility, visibility_grid::Integer = 4,
+                      visibility::_Name = t.visibility, visibility_grid::Integer = 4,
                       storage = Float64, hmatrix...)
+    visibility, storage = _sym(visibility), _sym(storage)
     visibility in (:centroid, :sampled) ||
         throw(ArgumentError("visibility must be :centroid or :sampled, got :$visibility"))
     visibility_grid >= 1 || throw(ArgumentError("visibility_grid must be at least 1"))

@@ -185,8 +185,10 @@ end
 
 # Returns the observed elements of `observe`, a set of component or part names. `nothing`
 # gives none.
-_observed(t::Target, observe) =
-    observe === nothing ? Int[] : elements(t, (observe isa Symbol ? (observe,) : observe)...)
+function _observed(t::Target, observe)
+    o = _sym(observe)
+    return o === nothing ? Int[] : elements(t, (o isa Symbol ? (o,) : o)...)
+end
 
 # Returns the mode weights of the observed elements and, with a model, their responses.
 # One flux-response solve covers all weights.

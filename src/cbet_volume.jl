@@ -96,9 +96,9 @@ end
 
 VolumeCBET(zones::TwoZoneCBET; outside::Real = 1.5, inside::Real = 1.5, cell::Real = 0.1, dz::Real = 0.1,
            profile = nothing, throat::Real = 0.0, reference = nothing,
-           normalize::Symbol = reference === nothing ? :none : :reference, nsteps::Integer = 5,
+           normalize::_Name = reference === nothing ? :none : :reference, nsteps::Integer = 5,
            rtol::Real = 1e-4, polarization = nothing) =
-    VolumeCBET(zones, outside, inside, cell, dz, profile, throat, normalize, reference, nsteps, rtol, polarization)
+    VolumeCBET(zones, outside, inside, cell, dz, profile, throat, _sym(normalize), reference, nsteps, rtol, polarization)
 
 apply_lpi(m::VolumeCBET, beams::AbstractVector{<:Beam}, time = 0.0) = volume_cbet(m, beams, time).beams
 

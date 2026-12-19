@@ -64,8 +64,10 @@ end
 function XrayImager(theta::Real, phi::Real; pinhole::Real, distance::Real, magnification::Real,
                     width::Real, pixels::Integer = 256, center = zero(Vec3), up = Vec3(0, 0, 1),
                     filters = (), tables = (), mirror = nothing, detector = nothing,
-                    detector_pixel::Real = 0.0, energy = nothing, mode::Symbol = :integrated, times = Float64[],
-                    gate::Real = 0.0, gate_shape::Symbol = :gaussian)
+                    detector_pixel::Real = 0.0, energy = nothing, mode::_Name = :integrated, times = Float64[],
+                    gate::Real = 0.0, gate_shape::_Name = :gaussian)
+    mode, gate_shape, center = _sym(mode), _sym(gate_shape), _sym(center)
+    det = _sym(detector)   # a new name, since the `map` block captures it
     pinhole > 0 && distance > 0 && magnification > 0 && width > 0 && pixels > 0 ||
         throw(ArgumentError("pinhole, distance, magnification, width and pixels must be positive"))
     detector_pixel >= 0 || throw(ArgumentError("detector_pixel must be nonnegative"))
@@ -74,7 +76,7 @@ function XrayImager(theta::Real, phi::Real; pinhole::Real, distance::Real, magni
     mode === :gated && (isempty(times) || gate <= 0) &&
         throw(ArgumentError("a gated imager needs times and a positive gate"))
     E = _DANTE_GRID
-    f = Pair{Symbol,Union{Float64,Tuple{Float64,Float64}}}[k => _filter_spec(v) for (k, v) in filters]
+    f = Pair{Symbol,Union{Float64,Tuple{Float64,Float64}}}[Symbol(k) => _filter_spec(v) for (k, v) in filters]
     tb = collect(TabulatedCurve, tables)
     m = mirror === nothing || mirror isa Union{TabulatedCurve,GrazingMirror} ? mirror :
         (Symbol(mirror[1]), Float64(mirror[2]))
@@ -83,7 +85,7 @@ function XrayImager(theta::Real, phi::Real; pinhole::Real, distance::Real, magni
         for c in tb
             t *= c(e)
         end
-        t * _mirror_reflectivity(m, e) * _detection(detector, e)
+        t * _mirror_reflectivity(m, e) * _detection(det, e)
     end
     if energy === nothing
         P = [e^3 / expm1(e / 300) for e in E]

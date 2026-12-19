@@ -165,6 +165,7 @@ struct PowerScales{P,K} <: AbstractParameterization
 end
 
 function PowerScales(p; by = :group)
+    by = _sym(by)
     x0 = initial_parameters(p)
     beams = apply(p, x0)
     by === :quad && any(b -> isempty(b.quad), beams) &&

@@ -41,8 +41,9 @@ struct ROECriterion
     label::String
 end
 
-function ROECriterion(name, @nospecialize(f); green::Real, amber::Real, measure::Symbol = :change,
-                      case::Symbol = :default, label::AbstractString = "")
+function ROECriterion(name, @nospecialize(f); green::Real, amber::Real, measure::_Name = :change,
+                      case::_Name = :default, label::AbstractString = "")
+    measure, case = _sym(measure), _sym(case)
     measure in _ROE_MEASURES ||
         throw(ArgumentError("measure must be one of $(join(_ROE_MEASURES, ", ")), got :$measure"))
     green <= amber || throw(ArgumentError("the green threshold $green exceeds the amber threshold $amber"))
@@ -489,12 +490,14 @@ roe_scan(cases, criteria::AbstractVector{ROECriterion}; kwargs...) = _roe_scan(c
 # The scan compiles once: the criteria are untyped fields, and the role and companion
 # functions are not specialized on.
 Base.@nospecializeinfer function _roe_scan(@nospecialize(cases), criteria::AbstractVector{ROECriterion};
-                                           units::Symbol = :auto, pairs::Symbol = :auto,
-                                           pair_scope::Symbol = :all, @nospecialize(extra_pairs = ()),
+                                           units::_Name = :auto, pairs::_Name = :auto,
+                                           pair_scope::_Name = :all, @nospecialize(extra_pairs = ()),
                                            triples::Bool = false,
                                            @nospecialize(roles = :part), @nospecialize(companions = nothing),
                                            axis = (0.0, 0.0, 1.0), @nospecialize(stands_for = nothing),
-                                           method::Symbol = :auto)
+                                           method::_Name = :auto)
+    units, pairs, pair_scope, method = _sym(units), _sym(pairs), _sym(pair_scope), _sym(method)
+    roles, companions = _sym(roles), _sym(companions)
     units in (:auto, :beams, :quads) || throw(ArgumentError("units must be :auto, :beams or :quads"))
     pairs in (:auto, :quads, :beams, :both, :none) ||
         throw(ArgumentError("pairs must be :auto, :quads, :beams, :both or :none"))

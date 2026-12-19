@@ -97,7 +97,8 @@ struct RadiationModel{M<:AbstractMatrix{Float64}}
     F::M
     cache::_FactorCache
     iterative::Bool
-    function RadiationModel(t::Target, F::AbstractMatrix; solver::Symbol = :auto)
+    function RadiationModel(t::Target, F::AbstractMatrix; solver::_Name = :auto)
+        solver = _sym(solver)
         solver in (:auto, :direct, :iterative) ||
             throw(ArgumentError("solver must be :auto, :direct or :iterative, got :$solver"))
         F = F isa Union{Float32Matrix,_OperatorMatrix} ? F : convert(Matrix{Float64}, F)
@@ -118,7 +119,8 @@ the view factors and a Krylov basis.
 const LARGE_MODEL = Ref(10_000)
 
 function RadiationModel(t::Target; F = nothing, closed = nothing, min_closure::Real = 0,
-                        storage = :auto, solver::Symbol = :auto, kwargs...)
+                        storage = :auto, solver::_Name = :auto, kwargs...)
+    storage, solver = _sym(storage), _sym(solver)
     storage in (:auto, Float64, Float32, :hmatrix) ||
         throw(ArgumentError("storage must be :auto, Float64, Float32 or :hmatrix, got $storage"))
     closed = something(closed, F === nothing && t.closed)
@@ -154,7 +156,7 @@ function _cavities(t::Target, closed)
     sets = Vector{Int}[]
     for c in closed
         es = c isa AbstractVector{<:Integer} ? collect(Int, c) :
-             c isa Symbol ? elements(t, c) : elements(t, (Symbol(n) for n in c)...)
+             c isa _Name ? elements(t, c) : elements(t, (Symbol(n) for n in c)...)
         isempty(es) && throw(ArgumentError("a cavity has no elements"))
         all(e -> 1 <= e <= N, es) || throw(ArgumentError("a cavity's element lies outside 1:$N"))
         push!(sets, es)
@@ -1234,7 +1236,8 @@ integrates over a `drive_history`. `source ≈ Σabsorbed + Σescaped + Σtransm
 The dictionaries are keyed by part: the pieces of a part split for computation
 (`curved_components`) are summed into it. `by = :component` keys them by component.
 """
-function energy_balance(s::RadiationSolution; by::Symbol = :part)
+function energy_balance(s::RadiationSolution; by::_Name = :part)
+    by = _sym(by)
     by in (:part, :component) || throw(ArgumentError("by must be :part or :component"))
     m = s.model
     t = m.target
@@ -1278,7 +1281,7 @@ temperature. A part name selects every component of the part, entrance holes inc
 so the wall of a hohlraum is named piece by piece. The `cavity_Tr` of `drive_history`
 records it per step.
 """
-wall_temperature(sol::RadiationSolution, names::Symbol...) =
+wall_temperature(sol::RadiationSolution, names::_Name...) =
     _wall_temperature(sol, elements(sol.model.target, names...))
 
 function _wall_temperature(sol::RadiationSolution, es::AbstractVector{<:Integer})
@@ -1303,7 +1306,7 @@ end
 # Returns the elements of the walls `w`: a component or part name, a collection of names,
 # or a vector of element indices of `t`.
 function _wall_elements(t::Target, w)
-    w isa Symbol && return elements(t, w)
+    w isa _Name && return elements(t, w)
     if w isa AbstractVector{<:Integer}
         all(e -> 1 <= e <= nelements(t), w) || throw(ArgumentError("wall element index out of range"))
         return collect(Int, w)

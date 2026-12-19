@@ -197,8 +197,8 @@ struct RayBypass
 end
 
 RayBypass(; profile = nothing, cell::Real = 0.1, reference = nothing,
-          normalize::Symbol = reference === nothing ? :group : :reference,
-          nsteps::Integer = 5, rtol::Real = 1e-4) = RayBypass(profile, cell, normalize, nsteps, rtol, reference)
+          normalize::_Name = reference === nothing ? :group : :reference,
+          nsteps::Integer = 5, rtol::Real = 1e-4) = RayBypass(profile, cell, _sym(normalize), nsteps, rtol, reference)
 
 Base.:(==)(a::RayBypass, b::RayBypass) =
     all(getfield(a, f) == getfield(b, f) for f in fieldnames(RayBypass))
@@ -348,6 +348,12 @@ Base.@kwdef struct CBET <: LaserPlasmaModel
     nsteps::Int = 20
     bypass::Union{Nothing,RayBypass} = nothing
     overlap::Union{Nothing,GaussianOverlap} = nothing
+    # The keyword constructor calls this one, which accepts `polarization` and
+    # `saturation` as strings too.
+    CBET(leh_z, ne_nc, Te, Ti, ions, electron_order, mach, flow, length, polarization, multiplier,
+         clamp, saturation, nsteps, bypass, overlap) =
+        new(leh_z, ne_nc, Te, Ti, ions, electron_order, mach, flow, length, _sym(polarization),
+            multiplier, clamp, _sym(saturation), nsteps, bypass, overlap)
 end
 
 "Plasma parameters of `m` at time `t` as a NamedTuple (SI densities, eV, m/s flow)."
@@ -1292,7 +1298,7 @@ detuned by `dlambda` (Å, beam wavelength) and all other beams by zero.
 """
 function receiver_ratio(m::LaserPlasmaModel, beams::AbstractVector{<:Beam}, dλ; receivers,
                         time = 0.0)
-    rs = Set(Symbol[receivers...])
+    rs = Set(Symbol[_sym(receivers)...])
     bs = [remake(b; dlambda = (b.group in rs ? one(dλ) : zero(dλ)) * dλ) for b in beams]
     eff = apply_lpi(m, bs, time)
     return sum(b.power for b in eff if b.group in rs) / sum(b.power for b in bs if b.group in rs)
@@ -1341,7 +1347,7 @@ forward-mode gradients.
 """
 function calibrate_cbet(m::Union{CBET,TwoZoneCBET}, beams_at::Function, data; receivers,
                         fit = (:multiplier,), bounds = _CBET_BOUNDS, iterations = 200)
-    rs = Set(Symbol[receivers...])
+    rs = Set(Symbol[_sym(receivers)...])
     rows = [(Float64(r[1]), Float64(r[2]), length(r) > 2 ? Float64(r[3]) : 1.0) for r in data]
     beams = [beams_at(t) for (t, _, _) in rows]
     function loss(mm)
@@ -1380,7 +1386,7 @@ end
 # Loss of the joint calibration, the weighted squared fraction residuals over all shots
 # plus the penalty. Beams are built once.
 function _joint_loss(shots, receivers, penalty)
-    rs = Set(Symbol[receivers...])
+    rs = Set(Symbol[_sym(receivers)...])
     sets = map(shots) do s
         rows = [(Float64(r[1]), Float64(r[2]), length(r) > 2 ? Float64(r[3]) : 1.0) for r in s.data]
         (rows, [s.beams_at(t) for (t, _, _) in rows], Float64(get(s, :delay, 0.0)))
@@ -1402,9 +1408,9 @@ const _CBET_BOUNDS = Dict(:multiplier => (1e-3, 10.0), :mach => (0.0, 3.0),
 const _CBET_FITTABLE = (:multiplier, :mach, :flow, :clamp, :Te, :Ti, :ne_nc)
 
 # normalized (zone, field) specs of a fit
-_fit_specs(::CBET, fit) = [(:self, f isa Symbol ? f : Symbol(last(f))) for f in fit]
+_fit_specs(::CBET, fit) = [(:self, f isa _Name ? _sym(f) : Symbol(last(f))) for f in fit]
 _fit_specs(::TwoZoneCBET, fit) =
-    [f isa Symbol ? (:both, f) : (Symbol(first(f)), Symbol(last(f))) for f in fit]
+    [f isa _Name ? (:both, _sym(f)) : (Symbol(first(f)), Symbol(last(f))) for f in fit]
 _zone(m::CBET, ::Symbol) = m
 function _zone(m::TwoZoneCBET, z::Symbol)
     z === :inside && return m.inside

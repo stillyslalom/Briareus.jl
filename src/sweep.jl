@@ -122,16 +122,17 @@ quick settings, such as `clearance_kw = (; nangles = 8, nspot = 31, ...)` and a 
 function placement_sweep(design, values::AbstractVector{<:Real}; clearance_kw = nothing,
                          los = nothing, los_kw = (;), capture = nothing, capture_kw = (;),
                          optimize = nothing, callback = nothing)
-    opts = (; clearance_kw, los, los_kw, capture, capture_kw, optimize)
+    opts = (; clearance_kw, los, los_kw, capture = _sym(capture), capture_kw, optimize)
     return _sweep(design, collect(Float64, values), opts, callback)
 end
 
 function placement_sweep(t::Target, beams, partnames, values::AbstractVector{<:Real};
                          frame::Frame = CHAMBER, axis = :z, follow = false, kwargs...)
-    pnames = partnames isa Symbol ? Symbol[partnames] : collect(Symbol, partnames)
+    pnames = partnames isa _Name ? Symbol[_sym(partnames)] : Symbol[Symbol(p) for p in partnames]
     for p in pnames
         part_pieces(t, p)                 # a KeyError for an unknown part
     end
+    axis = _sym(axis)
     a = axis === :x ? Vec3(1, 0, 0) : axis === :y ? Vec3(0, 1, 0) :
         axis === :z ? Vec3(0, 0, 1) : normalize(Vec3(axis...))
     dir = Vec3(to_chamber(frame, a; direction = true))

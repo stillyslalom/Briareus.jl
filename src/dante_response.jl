@@ -69,6 +69,7 @@ function xrd_sensitivity(cathode::Symbol, E::Real)
     p = _XRD_FIT[cathode]
     return _xrd_model(cathode, E, p.K, p.γ)
 end
+xrd_sensitivity(cathode::AbstractString, E::Real) = xrd_sensitivity(Symbol(cathode), E)
 
 # ---- mirrors ------------------------------------------------------------------------------
 #
@@ -111,6 +112,7 @@ struct GrazingMirror
 end
 GrazingMirror(material::Symbol, angle::Real; roughness::Real = 0.0, density = nothing) =
     GrazingMirror(material, Float64(angle), Float64(roughness), density === nothing ? nothing : Float64(density))
+GrazingMirror(material::AbstractString, angle::Real; kwargs...) = GrazingMirror(Symbol(material), angle; kwargs...)
 
 Base.show(io::IO, m::GrazingMirror) = print(io, m.material, " ", m.angle, "°")
 
@@ -181,7 +183,8 @@ function DanteResponse(number::Integer, energy::Real; filters = (), grid::Real =
                              response, Float64(solid_angle), E, [response(e) for e in E], fov)
     end
     cathode === nothing && throw(ArgumentError("a cathode (an XRD symbol or a TabulatedCurve) is required"))
-    f = Pair{Symbol,Union{Float64,Tuple{Float64,Float64}}}[k => _filter_spec(v) for (k, v) in filters]
+    f = Pair{Symbol,Union{Float64,Tuple{Float64,Float64}}}[Symbol(k) => _filter_spec(v) for (k, v) in filters]
+    cath = _sym(cathode)   # a new name, since the `map` block captures it
     m = mirror === nothing || mirror isa Union{TabulatedCurve,GrazingMirror} ? mirror :
         (Symbol(mirror[1]), Float64(mirror[2]))
     m isa Tuple && !(m[1] in (:SiO2, :mlm)) &&
@@ -192,9 +195,9 @@ function DanteResponse(number::Integer, energy::Real; filters = (), grid::Real =
         for c in tb
             t *= c(e)
         end
-        grid * t * _mirror_reflectivity(m, e) * _sensitivity(cathode, e)
+        grid * t * _mirror_reflectivity(m, e) * _sensitivity(cath, e)
     end
-    return DanteResponse(Int(number), Float64(energy), f, tb, Float64(grid), m, cathode, nothing,
+    return DanteResponse(Int(number), Float64(energy), f, tb, Float64(grid), m, cath, nothing,
                          Float64(solid_angle), E, R, fov)
 end
 
@@ -317,9 +320,10 @@ Returns a named tuple with fields:
 - `iterations`, the number of sweeps.
 """
 function dante_unfold(ch::AbstractVector{<:DanteResponse}, V::AbstractVector{<:Real}; area::Real,
-                      cos::Real = 1.0, method::Symbol = :traditional, below::Real = 1500.0,
+                      cos::Real = 1.0, method::_Name = :traditional, below::Real = 1500.0,
                       mband = (1.0, 2500.0, 600.0), λ::Real = 1e-3, knots::Integer = 48,
                       tol::Real = 1e-4, maxiter::Integer = 50)
+    method = _sym(method)
     length(ch) == length(V) || throw(ArgumentError("one voltage per channel"))
     method in (:traditional, :smooth) || throw(ArgumentError("method must be :traditional or :smooth"))
     E = [e for e in _DANTE_GRID if e <= 20_000.0]

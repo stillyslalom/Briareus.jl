@@ -82,7 +82,7 @@ function moving_hohlraum(motion::WallMotion; radius::Real = 2.875, length::Real 
     R0 > 0 || throw(ArgumentError("capsule_shrink needs a capsule"))
     shrink = _radius_schedule(capsule_shrink)
     hc = get(kw, :capsule_h, nothing)
-    if get(kw, :capsule_mesh, :compact) === :compact
+    if _sym(get(kw, :capsule_mesh, :compact)) === :compact
         # the initial frequency n, which the size R atan(2)/(n − ½) at R gives again
         n = icosphere_frequency(R0, something(hc, π * R0 / get(kw, :capsule_ntheta, 24)))
         size_at = R -> R * atan(2.0) / (n - 0.5)

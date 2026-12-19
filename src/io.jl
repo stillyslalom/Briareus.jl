@@ -55,8 +55,10 @@ function read_beam_table(path::AbstractString; columns = Dict{Symbol,String}(),
     header, rows, lines = _read_csv(path)
     lower = lowercase.(header)
     colidx = Dict{Symbol,Int}()
+    cols, scales = _symbol_keys(columns), _symbol_keys(scale)
+    dflt = defaults isa AbstractDict ? _symbol_keys(defaults) : defaults
     for f in BEAM_COLUMNS
-        name = lowercase(get(columns, f, string(f)))
+        name = lowercase(get(cols, f, string(f)))
         i = findfirst(==(name), lower)
         i === nothing || (colidx[f] = i)
     end
@@ -69,11 +71,11 @@ function read_beam_table(path::AbstractString; columns = Dict{Symbol,String}(),
         get_num(f, fallback) = begin
             x = haskey(colidx, f) && !isempty(r[colidx[f]]) ?
                 _csv_number(r[colidx[f]], path, line, header[colidx[f]]) :
-                haskey(defaults, f) ? Float64(defaults[f]) : fallback
-            x === nothing ? nothing : x * get(scale, f, 1.0)
+                haskey(dflt, f) ? Float64(dflt[f]) : fallback
+            x === nothing ? nothing : x * get(scales, f, 1.0)
         end
         get_str(f, fallback) = haskey(colidx, f) && !isempty(r[colidx[f]]) ? r[colidx[f]] :
-                               haskey(defaults, f) ? string(defaults[f]) : fallback
+                               haskey(dflt, f) ? string(dflt[f]) : fallback
         θ0, φ0 = tb === nothing ? (nothing, nothing) : port_angles(tb)
         θ = get_num(:theta, θ0)
         φ = get_num(:phi, φ0)
@@ -542,7 +544,7 @@ function write_results(dir::AbstractString, t::Target, dep::Deposition; sol = no
         push!(files, path)
     end
     if observe !== nothing && sol !== nothing
-        obs = elements(t, (observe isa Symbol ? (observe,) : observe)...)
+        obs = elements(t, (observe isa _Name ? (observe,) : observe)...)
         H = v(sol.H)
         push!(files, write_moments(joinpath(dir, "legendre.csv"), legendre_moments(H, t, obs; lmax)))
         c = ylm_weights(t, obs; lmax) * H[obs]

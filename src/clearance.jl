@@ -217,7 +217,7 @@ struct PowerLawWing <: SpotWing
     rh::Union{Float64,Symbol}
     rmax::Float64
 end
-PowerLawWing(fraction; rh = :r95, rmax = 1.5) = PowerLawWing(fraction, rh isa Symbol ? rh : Float64(rh), rmax)
+PowerLawWing(fraction; rh = :r95, rmax = 1.5) = PowerLawWing(fraction, rh isa _Name ? _sym(rh) : Float64(rh), rmax)
 
 """
     UniformScatter(fraction; radius = 23.0)
@@ -547,13 +547,13 @@ function clearance(t::Target, beams::AbstractVector{<:Beam}; targets,
     end
     passes(n) = Symbol(n) in clear
     R = pointing + target_offset + hardware_tolerance
-    tgt = Symbol[n for n in targets if !passes(n)]
+    tgt = Symbol[Symbol(n) for n in targets if !passes(n)]
     tgt_idx = Set(ci for n in tgt for ci in part_pieces(t, n))
-    edges = unique!(Symbol[n for n in leh if !passes(n)])
+    edges = unique!(Symbol[Symbol(n) for n in leh if !passes(n)])
     # List the hardware as parts, with all their pieces, or components, one row each.
     hw = hardware === nothing ?
          unique!([c.part for (ci, c) in enumerate(t.components) if c.kind === :surface && !(ci in tgt_idx)]) :
-         unique!(Symbol[[n for n in hardware if !passes(n)]; edges])
+         unique!(Symbol[[Symbol(n) for n in hardware if !passes(n)]; edges])
     hw_idx = [hardware === nothing ? setdiff(part_pieces(t, n), tgt_idx) : part_pieces(t, n)
               for n in hw]
     isleh = [n in edges for n in hw]
@@ -1101,7 +1101,8 @@ Returns the rows whose status is in `status`, or whose worst-case clearance is b
 `clearance` mm, with failures first and then sorted by clearance.
 """
 function violations(r::ClearanceReport; status = (:fail, :review), clearance = -Inf)
-    rows = filter(x -> x.status in status || x.clearance < clearance, r.rows)
+    st = _sym(status)   # a new name, since the filter closure captures it
+    rows = filter(x -> x.status in st || x.clearance < clearance, r.rows)
     rank(x) = x.status === :fail ? 0 : x.status === :review ? 1 : 2
     return sort(rows; by = x -> (rank(x), x.clearance))
 end

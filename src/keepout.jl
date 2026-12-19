@@ -139,7 +139,7 @@ function ApertureKeepOut(t::Target; apertures = nothing, peak_fraction = nothing
     # an aperture with a `GapClosure`, widens the hole whose plane and center it shares.
     lip(c) = c.kind === :aperture && _transmits(c.material.albedo)
     names, holes = apertures === nothing ? _default_apertures(t, lip) :
-                   (ns = Symbol[apertures...]; (ns, [Set(part_pieces(t, n)) for n in ns]))
+                   (ns = Symbol[Symbol(n) for n in apertures]; (ns, [Set(part_pieces(t, n)) for n in ns]))
     lips = [ci for (ci, c) in enumerate(t.components) if lip(c)]
     isempty(names) && throw(ArgumentError("target has no apertures"))
     centroid(ks) = sum(t.tri_area[k] * (t.tri_v0[k] + (t.tri_e1[k] + t.tri_e2[k]) / 3) for k in ks) /

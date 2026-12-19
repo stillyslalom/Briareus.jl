@@ -69,7 +69,7 @@ _diagnostic_kind(kind::Symbol) = lock(() -> get(_DIAGNOSTIC_KINDS, kind, nothing
 _diagnostic_kind_names() = lock(() -> sort!(string.(keys(_DIAGNOSTIC_KINDS))), _DIAGNOSTIC_KINDS_LOCK)
 
 """
-    register_diagnostic_kind(kind::Symbol, schema::Dict{String,DiagnosticField}, build)
+    register_diagnostic_kind(kind, schema::Dict{String,DiagnosticField}, build)
 
 Make `kind` a diagnostic kind. Definition files with `kind = "<kind>"` are checked
 against `schema` and built by `build(def::DiagnosticDefinition; kwargs...)`. The schema
@@ -82,6 +82,8 @@ function register_diagnostic_kind(kind::Symbol, schema::Dict{String,DiagnosticFi
     lock(() -> (_DIAGNOSTIC_KINDS[kind] = _Kind(schema, build)), _DIAGNOSTIC_KINDS_LOCK)
     return kind
 end
+register_diagnostic_kind(kind::AbstractString, schema::Dict{String,DiagnosticField}, build) =
+    register_diagnostic_kind(Symbol(kind), schema, build)
 
 """
     DiagnosticIssue

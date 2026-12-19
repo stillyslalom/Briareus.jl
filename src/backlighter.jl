@@ -35,7 +35,7 @@ comes from [`kshell_ce`](@ref), fitted to separate data.
 """
 function backlighter_foil(los; standoff::Real, width::Real = 2.0, height::Real = width,
                           tilt::Real = 0.0, tilt_toward::Real = 0.0, rotation::Real = 0.0,
-                          center = (0.0, 0.0, 0.0), n::Integer = 8, name::Symbol = :backlighter,
+                          center = (0.0, 0.0, 0.0), n::Integer = 8, name::_Name = :backlighter,
                           material::Material = foil_material(), two_sided::Bool = true)
     standoff > 0 || throw(ArgumentError("the backlighter standoff must be positive"))
     width > 0 && height > 0 || throw(ArgumentError("the foil width and height must be positive"))
@@ -155,11 +155,12 @@ extremes, such as straight edges parallel to a foil edge and rims crossing the Î
 extreme of the bundle. Elsewhere it is a sampled answer, and raising `level` and
 `nrings` resolves a near-grazing obstruction.
 """
-function line_of_sight(t::Target, los; foil::Symbol = :backlighter,
-                       object::Union{Nothing,Symbol} = :capsule, center = (0.0, 0.0, 0.0),
+function line_of_sight(t::Target, los; foil::_Name = :backlighter,
+                       object::Union{Nothing,_Name} = :capsule, center = (0.0, 0.0, 0.0),
                        radius::Union{Nothing,Real} = nothing, hardware = nothing,
                        level::Integer = 0, nrings::Integer = 4,
                        detector::Union{Nothing,Real} = nothing)
+    foil, object, hardware = _sym(foil), _sym(object), _sym(hardware)
     d = los isa Tuple{Real,Real} ? port_vector(los...) : normalize(Vec3(los...))
     c = Vec3(center...)
     nrings >= 1 || throw(ArgumentError("need nrings â‰¥ 1"))
