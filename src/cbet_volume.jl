@@ -191,7 +191,7 @@ function _volume_target(m::VolumeCBET, bl, gr, t)
         _cbet_couplings!(K, D, _cbet_state(z, t), z.length, x, [collect(1:n)], [geo],
                          [(1, p, q) for p in 1:n for q in p+1:n], false)
         cl = z.clamp === nothing ? nothing : (Float64(_tvalue(z.clamp, t)), z.saturation === :min)
-        Ez = _reduced_exchange([b.power for b in x], K[1], D[1], [g[2] for g in geo], cl, z.nsteps, gi, ng)
+        Ez = _reduced_exchange([b.power for b in x], K[1], D[1], [g[2] for g in geo], cl, z.nsteps, gi, _quad_ids(x), ng)
         o = (r - 1) * ng
         E[o+1:o+ng, o+1:o+ng] .= Ez
         x = apply_lpi(z, x, t)
@@ -275,7 +275,7 @@ function _volume_setup(m::VolumeCBET, bl, gr, σ, zL, depth, dz, t)
         KD = [d > 0 ? ko : ki for d in depth]
     end
     sat(z) = z.clamp === nothing ? nothing : (Float64(_tvalue(z.clamp, t)), z.saturation === :min)
-    return (; n, ng, gi, kz, step, xs, ys, nx, ny, h, layers, KD, sat = (sat(zo), sat(zi)),
+    return (; n, ng, gi, qid = _quad_ids(bl), kz, step, xs, ys, nx, ny, h, layers, KD, sat = (sat(zo), sat(zi)),
             nsteps = m.nsteps, P = [b.power for b in bl], aim = [b.aim for b in bl])
 end
 
@@ -331,7 +331,7 @@ function _volume_run(S, λ)
                 if length(act) >= 2
                     xc = copy(x0)
                     _bypass_cell!(xc, view(Kλ, act, act), view(D, act, act), S.kz[act] .* S.h^2, S.sat[r],
-                                  S.nsteps, gir[act], Ech[k])
+                                  S.nsteps, gir[act], S.qid[act], Ech[k])
                     for (i, p) in enumerate(act)
                         B[p][ix, iy] = x0[i] > 0 ? a[i] * xc[i] / x0[i] : a[i]
                         Pch[k][S.gi[p]] += xc[i] - x0[i]

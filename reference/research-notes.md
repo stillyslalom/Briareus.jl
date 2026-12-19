@@ -34,6 +34,7 @@ Laser-plasma interaction and CBET.
 - [Joint multi-shot CBET calibration: the null (2026-10-25) *derived*](notes/lpi_cbet.md#joint-multi-shot-cbet-calibration-the-null-2026-10-25-derived)
 - [Inner-cone SBS time histories and the late-time refraction (2026-10-25) *derived*](notes/lpi_cbet.md#inner-cone-sbs-time-histories-and-the-late-time-refraction-2026-10-25-derived)
 - [CBET without new data: the Δλ slope and the Te history (2026-11-18) *derived*](notes/lpi_cbet.md#cbet-without-new-data-the-δλ-slope-and-the-te-history-2026-11-18-derived)
+- [CBET validation, the quad-level clamp, and the Langdon effect (2026-12-18) *derived*](notes/lpi_cbet.md#cbet-validation-the-quad-level-clamp-and-the-langdon-effect-2026-12-18-derived)
 - [Callahan P2 metric and LASNEX Hohlraum Template common model (2026-12-05) *published*](notes/lpi_cbet.md#callahan-p2-metric-and-lasnex-hohlraum-template-common-model-2026-12-05-published)
 
 ### [notes/facility_visrad.md](notes/facility_visrad.md)
@@ -267,7 +268,9 @@ callout in the section states which).
 - Two-zone CBET calibrated to PRE 109 Fig. 9 (2026-10-23) (`n221204_cbet`); Joint
   multi-shot CBET calibration (2026-10-24) (`hybride_cbet`); Joint multi-shot CBET
   calibration: the null (2026-10-25) (`hybride_cbet_iraum`); Inner-cone SBS time
-  histories and the late-time refraction (2026-10-25).
+  histories and the late-time refraction (2026-10-25); CBET validation, the quad-level
+  clamp, and the Langdon effect (2026-12-18) (clamp values of the two joint fits
+  multiplied by 4; `electron_order`).
 
 **Energetics and the N221204 benchmark** (in order; read the last for the current state)
 - N221204 time-dependent benchmark (2026-10-23) (numbers of their day); PRE 109 Fig. 10

@@ -175,7 +175,7 @@ one fitted electron-temperature history Te(t) (2.8 keV at 1 ns, 3.7 at 4, 5.5 at
 7.4 at 8 ns; constant outside). The outside zone has a fitted outflow Mach number of 1.23
 and a fitted multiplier of 0.30; the inside zone is at Mach 0 with a fitted multiplier of
 1.23. Over 0.8–8.4 ns the cone-fraction rms of the fit is 0.016 and its worst residual is
-0.041 (8.4 ns); the outer-cone post/input ratios (not fitted) match Fig. 9a to 0.03.
+0.040 (8.4 ns); the outer-cone post/input ratios (not fitted) match Fig. 9a to 0.03.
 `leh_z` (mm) sets the LEH planes (`TwoZoneCBET`). Its default is half the 11.24 mm length
 of the HYBRID-E hohlraum fitted, and a caller with a target passes its half-length, as
 `examples/n221204.jl` does with `geometry.length / 2`.
@@ -192,7 +192,7 @@ n221204_cbet(; leh_z = _HYBRIDE_LEH_Z, offset::Real = 0.5) =
 # N221204's timing) and HYDRA's hard-minimum saturation.
 const _HYBRIDE_FIT = (Te = ([1.0, 3.0, 4.0, 4.75, 5.5, 6.5, 8.0],
                             [2054.0, 2502.0, 2799.0, 3949.0, 3357.0, 3622.0, 5500.0]),
-                      clamp = ([3.88, 4.08], [0.00143, 0.000476]),
+                      clamp = ([3.88, 4.08], [0.00572, 0.001904]),
                       mach = 1.54, outside = 0.142, inside = 0.729, saturation = :min)
 
 """
@@ -207,15 +207,15 @@ history for all, under two published constraints: Te ≤ 5.5 keV (the LEH values
 the Δλ of round hot spots in the 2020–21 shots and lies above the transfer null; in
 [`hybride_cbet_iraum`](@ref) the null is held at I-Raum's ≤ 0.5 Å instead. The model has
 HYDRA's hard-minimum saturation (`saturation = :min`), with the clamp schedule switched at
-the rise ([`cbet_clamp_schedule`](@ref)) and both clamp values fitted: 1.4×10⁻³ in the
-foot (not binding, unconstrained) and 4.8×10⁻⁴ at peak (binding; ±27%). The outside zone
+the rise ([`cbet_clamp_schedule`](@ref)) and both clamp values fitted: 5.7×10⁻³ in the
+foot (not binding, unconstrained) and 1.9×10⁻³ at peak (binding; ±27%). The outside zone
 has Mach 1.54 and multiplier 0.14 (×/÷ 2), and the inside zone Mach 0 and multiplier 0.73
 (±18%). The fitted Te(t) is 2.1 keV at 1 ns, 2.8 at 4, 3.4–3.9 in the peak and 5.5 (the
 bound) at 8 ns (±6–14%).
 
-The fit (107 rows, 0.8–8.4 ns) has a cone-fraction rms of 0.027 (N221204), 0.016 (N220919)
-and 0.047 (N210808), against 0.016 / 0.030 / 0.068 for [`n221204_cbet`](@ref); the null is
-0.97 ± 0.10 Å at 5.6 ns. The model does not reproduce HYDRA's flat cross-shot response.
+The fit (107 rows, 0.8–8.4 ns) has a cone-fraction rms of 0.028 (N221204), 0.016 (N220919)
+and 0.047 (N210808), against 0.016 / 0.030 / 0.067 for [`n221204_cbet`](@ref); the null is
+0.98 ± 0.10 Å at 5.6 ns. The model does not reproduce HYDRA's flat cross-shot response.
 Its dCF/dΔλ at peak is 0.17–0.20 per Å, whereas HYDRA's N220919 and N221204 differ by
 0.03–0.06 per Å, so N210808's peak is 0.07–0.10 low and N221204's 0.03 high. `delay` (ns)
 shifts the time tables for a pulse whose rise comes `delay` later than N221204's (a
@@ -230,7 +230,7 @@ hybride_cbet(; leh_z = _HYBRIDE_LEH_Z, offset::Real = 0.5, delay::Real = 0.0) =
 # The joint fit with the null at I-Raum's ≤ 0.5 Å
 const _HYBRIDE_IRAUM_FIT = (Te = ([1.0, 3.0, 4.0, 4.75, 5.5, 6.5, 8.0],
                                   [3223.0, 3899.0, 4522.0, 3806.0, 2544.0, 3031.0, 5500.0]),
-                            clamp = ([3.88, 4.08], [0.000912, 0.0001416]),
+                            clamp = ([3.88, 4.08], [0.003648, 0.0005664]),
                             mach = 1.489, outside = 0.0723, inside = 1.601, saturation = :min)
 
 """
@@ -246,14 +246,14 @@ held in 0.25–0.5 Å. The lower edge was chosen in Briareus so that a flow-driv
 remains at Δλ = 0.
 
 The outside zone has Mach 1.49 (± 0.8) and multiplier 0.072 (×/÷ 5), and the inside zone
-Mach 0 and multiplier 1.60 (± 31%). The fitted clamps are 9.1×10⁻⁴ (foot, not binding,
-unconstrained) and 1.4×10⁻⁴ (peak, binding, ± 29%). The peak clamp lies below the
-5×10⁻⁴–7.5×10⁻³ of HYDRA decks and is correlated with the inside multiplier and Te
-(correlations −0.92 to −0.97). The fitted Te(t) is 3.2 keV at 1 ns, 4.5 at 4, 2.5–3.8 in
+Mach 0 and multiplier 1.60 (± 31%). The fitted clamps are 3.6×10⁻³ (foot, not binding,
+unconstrained) and 5.7×10⁻⁴ (peak, binding, ± 29%). The peak clamp lies at the lower end
+of the 5×10⁻⁴–7.5×10⁻³ range of HYDRA decks and is correlated with the inside multiplier
+and Te (correlations −0.92 to −0.97). The fitted Te(t) is 3.2 keV at 1 ns, 4.5 at 4, 2.5–3.8 in
 the peak and 5.5 (the bound) at 8 ns (± 7–15%).
 
 The fit (107 rows, 0.8–8.4 ns) has a cone-fraction rms of 0.024 (N221204), 0.016 (N220919)
-and 0.028 (N210808), and 0.024 over all shots, against 0.027 / 0.016 / 0.047 and 0.033
+and 0.028 (N210808), and 0.024 over all shots, against 0.028 / 0.016 / 0.047 and 0.033
 over all shots for `hybride_cbet`. Its loss is 0.059, against 0.120 with the null in
 1–1.55 Å. The null is 0.24 ± 0.20 Å at 5.6 ns (0.29 at 7 ns), and dCF/dΔλ is 0.137 ± 0.011
 per Å at peak (2.5–2.75 Å), linear from 1 Å. HYDRA's cross-shot response stays 2–3×

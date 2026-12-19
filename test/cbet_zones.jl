@@ -1,5 +1,184 @@
 using Briareus, ForwardDiff, Test
 
+@testset "CBET against closed forms" begin
+    qe, me, mp, ε0, c0 = 1.602176634e-19, 9.1093837015e-31, 1.67262192369e-27, 8.8541878128e-12, 2.99792458e8
+    # Cold protons and static electrons give χi = −ω_pi²/ω² and χe = 1/(kλ_De)², so the
+    # ion-acoustic resonance lies at ω² = k²c_s² (1/(1 + k²λ_De²) + 3Ti/Te).
+    nc = ε0 * me * (2π * c0 / 0.351e-6)^2 / qe^2
+    ne, Te, Ti = 0.06nc, 3000.0, 1.0
+    k = 2 * (2π / 0.351e-6) * sqrt(1 - 0.06) * sind(10)
+    kλ2 = k^2 * ε0 * Te / (ne * qe)
+    ωres = k * sqrt(Te * qe / (1.008mp)) * sqrt(1 / (1 + kλ2) + 3Ti / Te)
+    ωs = range(0.98ωres, 1.02ωres; length = 4001)
+    imΓ = [abs(imag(cbet_coupling(ω, k, 0.0; ne, Te, Ti, ions = [(1.0, 1.0, 1.008)]))) for ω in ωs]
+    @test ωs[argmax(imΓ)] ≈ ωres rtol = 1e-3
+    # The gain constant follows from SI units. A pump of intensity I and linear polarization
+    # has |a|² = 2e²I/(ε₀ mₑ² c³ ω²), and the gain rate per unit pump intensity is
+    # k₀ sin²(θ/2) |Im Γ| |a|²/I, with the vacuum wavenumber k₀.
+    mk(name, θ, φ, dλ, P; a = 0.5, order = 4.0, fnumber = 8.0) =
+        Beam(name; theta = float(θ), phi = float(φ), power = float(P), dlambda = float(dλ), fnumber,
+             spot = SuperGaussianSpot(a; order), aim = (0.0, 0.0, 5.0))
+    b, c = mk("b", 23.5, 0, 1.0, 2.0), mk("c", 50.0, 180, 0.0, 5.0)
+    par = CBET(leh_z = 5.0, mach = 0.0, clamp = nothing, polarization = :parallel)
+    pl = cbet_plasma(par, 0.351, 0.0)
+    ωb, ωc = 2π * c0 / (wavelength(b) * 1e-6), 2π * c0 / (wavelength(c) * 1e-6)
+    kb, kc = ωb / c0 * sqrt(1 - pl.ne / (ε0 * me * ωb^2 / qe^2)), ωc / c0 * sqrt(1 - pl.ne / (ε0 * me * ωc^2 / qe^2))
+    Γ = cbet_coupling(ωb - ωc, norm(kb * direction(b) - kc * direction(c)), 0.0; pl.ne, pl.Te, pl.Ti, pl.ions)
+    sin2h = (1 - dot(direction(b), direction(c))) / 2
+    gSI = 2π / 0.351e-6 * sin2h * (-imag(Γ)) * 2qe^2 / (ε0 * me^2 * c0^3 * (2π * c0 / 0.351e-6)^2)   # 1/m per W/m²
+    @test cbet_gain(par, b, c) ≈ gSI * 1e-3 * 1e18 rtol = 2e-3
+    @test cbet_gain(par, b, c) > 0                           # the redder beam gains
+    # The reduced exchange of two beams, dP_b/dτ = K P_b P_c at constant P_b + P_c, is a
+    # logistic curve. K is the gain times the interaction length over the mean area.
+    function pairK(m)
+        g, D = Briareus._cbet_pair(m, b, c, 0.0)
+        (wb, Ab), (wc, Ac) = Briareus._beam_at_plane(b, 5.0), Briareus._beam_at_plane(c, 5.0)
+        ℓ = min(m.length, (wb + wc) / 2 / sqrt(1 - dot(direction(b), direction(c))^2))
+        return g * ℓ / sqrt(Ab * Ac), D, sqrt(Ab * Ac)
+    end
+    Pt = b.power + c.power
+    logistic(m) = (K = pairK(m)[1]; b.power * Pt * exp(K * Pt) / (c.power + b.power * exp(K * Pt)))
+    lin(mult) = CBET(leh_z = 5.0, mach = 0.0, clamp = nothing, multiplier = mult)
+    @test all(isapprox(apply_lpi(lin(s), [b, c])[1].power, logistic(lin(s)); rtol = 1e-10) for s in (1.0, 5.0))
+    @test apply_lpi(lin(20.0), [b, c])[1].power ≈ logistic(lin(20.0)) rtol = 1e-8        # beam b reaches 3.05 TW
+    @test logistic(lin(20.0)) > 1.5 * b.power
+    # Where a hard clamp binds along the whole exchange, dP_b/dτ = κ √(P_b P_c) with
+    # κ = K clamp Ā / D, and P_b = (P_b + P_c) sin²(φ₀ + κ/2).
+    hard = CBET(leh_z = 5.0, mach = 0.0, clamp = 1e-4, saturation = :min)
+    K, D, Ā = pairK(hard)
+    @test ion_wave_amplitude(hard, b, c) > 5 * 1e-4
+    @test apply_lpi(hard, [b, c])[1].power ≈ Pt * sin(asin(sqrt(b.power / Pt)) + K * 1e-4 * Ā / 2D)^2 rtol = 1e-12
+    # Two flat round beams crossing in a uniform plasma, without a clamp (the problem of
+    # McKinstrie et al., Phys. Plasmas 3, 2686 (1996)). In a plane that contains both
+    # beam directions, with ξ and η the path lengths of the two beams inside the
+    # overlap, ∂I₁/∂ξ = g I₁ I₂ and ∂I₂/∂η = −g I₁ I₂ have the solution
+    # I₁ = I₁₀ e^{aξ}/D and I₂ = I₂₀ e^{−bη}/D, where D = e^{aξ} + e^{−bη} − e^{aξ−bη},
+    # a = g I₂₀, and b = g I₁₀. Beam 1 then leaves a slice of chord lengths L₁ and L₂ with
+    # the power sin θ (I₁₀/b) ln(1 + e^{aL₁}(e^{bL₂} − 1)) per unit height, which is
+    # integrated here over the chords of the two round beams.
+    f1 = mk("in", 23.5, 0, 1.0, 2.0; order = 4000.0, fnumber = 1e4)
+    f2 = mk("out", 50.0, 180, 0.0, 5.0; a = 0.4, order = 4000.0, fnumber = 1e4)
+    function crossed(z)
+        g = cbet_gain(z, f1, f2)
+        sinθ = sqrt(1 - dot(direction(f1), direction(f2))^2)
+        a1, a2 = f1.spot.a, f2.spot.a
+        I1, I2 = f1.power / (π * a1^2), f2.power / (π * a2^2)
+        ym = min(a1, a2)
+        function gained(t)                                   # per unit t, with y = ym sin t
+            y = ym * sin(t)
+            L1, L2 = 2sqrt(max(a2^2 - y^2, 0.0)) / sinθ, 2sqrt(max(a1^2 - y^2, 0.0)) / sinθ
+            out = sinθ / g * log1p(exp(g * I2 * L1) * expm1(g * I1 * L2))
+            return (out - sinθ * I1 * L2) * ym * cos(t)
+        end
+        n = 2001
+        ts = range(-π / 2, π / 2; length = n)
+        return step(ts) / 3 * (gained(ts[1]) + gained(ts[end]) + 4sum(gained(ts[i]) for i in 2:2:n-1) +
+                               2sum(gained(ts[i]) for i in 3:2:n-2))
+    end
+    function marched(z)
+        r = volume_cbet(VolumeCBET(TwoZoneCBET(z, z); outside = 1.5, inside = 1.5, cell = 0.05, dz = 0.05), [f1, f2], 0.0)
+        return r.beams[1].power - f1.power
+    end
+    weak, strong = lin(1.0), lin(30.0)                       # beam 1 gains 0.04 and 1.3 of its 2 TW
+    @test crossed(weak) ≈ 0.0381 rtol = 0.01
+    @test crossed(strong) ≈ 1.32 rtol = 0.01
+    @test marched(weak) ≈ crossed(weak) rtol = 0.01          # 0.5% at this cell, first order in it
+    @test marched(strong) ≈ crossed(strong) rtol = 0.02      # 1.0%
+end
+
+@testset "CBET against published cases" begin
+    # Michel et al., Phys. Plasmas 20, 056308 (2013): the 24 quads of one LEH in uniform
+    # helium at ne/nc 0.03, Te 2.8 keV, and Ti 0.8 keV without flow, with 5×10¹⁴ W/cm² on
+    # the inner quads, 10¹⁵ W/cm² on the outer quads, and Δλ = 6 Å at 1ω. The paper's
+    # summed linear gain rates are about +10 /mm on the inner quads, and its Fig. 3d
+    # shows −6.0 /mm on four outer quads and −1.3 /mm on the other twelve (read to ±0.3).
+    inner = (:inner23, :inner30)
+    zone = CBET(leh_z = 5.0, ne_nc = 0.03, Te = 2800.0, Ti = 800.0, ions = [(1.0, 2.0, 4.0026)], mach = 0.0,
+                clamp = nothing)
+    qs = [remake(b; dlambda = b.group in inner ? 2.0 : 0.0) for b in nif_quads() if b.port[3] > 0]
+    I(b) = b.group in inner ? 5.0 : 10.0
+    rate = [sum(cbet_gain(zone, b, c) * I(c) for c in qs if c !== b) for b in qs]
+    rin = [rate[i] for i in eachindex(qs) if qs[i].group in inner]
+    rout = sort([rate[i] for i in eachindex(qs) if !(qs[i].group in inner)])
+    @test length(rin) == 8 && all(9.2 .< rin .< 10.3)
+    @test all(isapprox.(rout[1:4], -6.0; atol = 0.3)) && all(isapprox.(rout[5:end], -1.3; atol = 0.35))
+end
+
+@testset "CBET with a super-Gaussian electron distribution" begin
+    # The factors on the electron susceptibility follow from two moments of
+    # f ∝ exp(−vᵐ): the line integral ∫f du through the origin and f(0), each relative to
+    # the Maxwellian of the same density and mean energy. Quadrature gives both.
+    trap(f, hi; n = 40001) = (xs = range(0.0, hi; length = n); step(xs) * (sum(f, xs) - (f(xs[1]) + f(xs[end])) / 2))
+    function factors(m)
+        N = trap(v -> 4π * v^2 * exp(-v^m), 8.0)
+        vt2 = trap(v -> 4π * v^4 * exp(-v^m), 8.0) / 3N
+        return 4π * vt2 * trap(v -> exp(-v^m), 8.0) / N, (2π * vt2)^1.5 / N
+    end
+    @test all(isapprox(collect(Briareus._super_gaussian_factors(m)), collect(factors(m)); rtol = 1e-7)
+              for m in (2.0, 2.4, 2.8, 5.0))
+    @test Briareus._super_gaussian_factors(2.0) === (1.0, 1.0)
+    @test_throws ArgumentError Briareus._super_gaussian_factors(1.5)
+    # At order 5 the damping factor is the inverse-bremsstrahlung reduction of Langdon,
+    # Phys. Rev. Lett. 44, 575 (1980), 1 − 0.553. At order 2.75 the ion-acoustic frequency
+    # is 9% higher (Turnbull et al., Nat. Phys. 16, 181 (2020)).
+    @test Briareus._super_gaussian_factors(5.0)[2] ≈ 1 - 0.553 atol = 2e-3
+    @test 1 / sqrt(Briareus._super_gaussian_factors(2.75)[1]) ≈ 1.09 atol = 0.005
+    # The cold-proton resonance moves to ω² = k²c_s² (1/(A + k²λ_De²) + 3Ti/Te).
+    qe, me, mp, ε0, c0 = 1.602176634e-19, 9.1093837015e-31, 1.67262192369e-27, 8.8541878128e-12, 2.99792458e8
+    ω0 = 2π * c0 / 0.351e-6
+    nc = ε0 * me * ω0^2 / qe^2
+    ne, Te, Ti = 0.06nc, 3000.0, 1.0
+    k = 2 * (ω0 / c0) * sqrt(1 - 0.06) * sind(10)
+    kλ2 = k^2 * ε0 * Te / (ne * qe)
+    ωres = k * sqrt(Te * qe / (1.008mp)) * sqrt(1 / (factors(2.8)[1] + kλ2) + 3Ti / Te)
+    ωs = range(0.98ωres, 1.02ωres; length = 4001)
+    imΓ = [abs(imag(cbet_coupling(ω, k, 0.0; ne, Te, Ti, ions = [(1.0, 1.0, 1.008)], order = 2.8))) for ω in ωs]
+    @test ωs[argmax(imΓ)] ≈ ωres rtol = 1e-3
+    # The electron susceptibility against the principal-value integral over the
+    # distribution, at a phase velocity of 0.05 thermal velocities. With χe well below 1
+    # and no ions, Γ ≈ χe.
+    function chi_e(v, m; n = 200001, umax = 10.0)
+        N = trap(x -> 4π * x^2 * exp(-x^m), 8.0)
+        vt = sqrt(trap(x -> 4π * x^4 * exp(-x^m), 8.0) / 3N)
+        f(u) = exp(-abs(u)^m) / N
+        us = range(-umax, umax; length = n)
+        w = v * vt
+        pv = sum((f(u) - f(w)) / (u - w) for u in us if abs(u - w) > 1e-9) * step(us) + f(w) * log((umax - w) / (umax + w))
+        return complex(2π * vt^2 * (sum(f, us) * step(us) + w * pv), 2π^2 * vt^2 * w * f(w))
+    end
+    kbig = 1e3 * k                                           # kλ_De ≈ 300
+    ω = 0.05 * kbig * sqrt(Te * qe / me)
+    Γ = cbet_coupling(ω, kbig, 0.0; ne, Te, Ti, ions = [(1.0, 1.0, 1e12)], order = 2.8)
+    @test Γ * kbig^2 * ε0 * Te / (ne * qe) ≈ chi_e(0.05, 2.8) rtol = 2e-3
+    # Matte's fit on the heater scan of Turnbull et al. 2020 (Extended Data Fig. 1): four
+    # intensities and measured temperatures in a nitrogen–hydrogen plasma of Zeff 6.11.
+    orders = langdon_order.([5.1, 10.2, 15.3, 20.4], [840.0, 980.0, 1070.0, 1100.0]; Zeff = 6.11)
+    @test all(abs.(orders .- [2.43, 2.60, 2.72, 2.83]) .< 0.015)      # the table's inputs are rounded
+    @test langdon_order(0.0, 1000.0; Zeff = 5.3) == 2
+    # Hansen et al., Plasma Phys. Control. Fusion 64, 034003 (2022), Table 1: the gain of
+    # the low-damping configuration (ne/nc 0.010, Te 800 eV, Ti 150 eV, 45% N and 55% H,
+    # 21° crossing) peaks at Δλ = 1.1 Å with a measured electron order near 2.8. A
+    # Maxwellian places the resonance 15% lower.
+    kp = 2 * (ω0 / c0) * sqrt(1 - 0.010) * sind(10.5)
+    dλ = 0.6:0.002:1.6
+    peak(order) = dλ[argmax([abs(imag(cbet_coupling(ω0 * d * 1e-4 / 0.351, kp, 0.0; ne = 0.010nc, Te = 800.0, Ti = 150.0,
+                                                    ions = [(0.45, 7.0, 14.007), (0.55, 1.0, 1.008)], order))) for d in dλ])]
+    @test peak(2.8) ≈ 1.1 rtol = 0.05
+    @test peak(2.0) < 0.95
+    # In a model the order is a plasma parameter. Order 2 leaves the result unchanged, a
+    # higher order raises the resonance and lowers the transfer below it, and the
+    # derivative with respect to the order agrees with a finite difference.
+    q = [remake(b; aim = (0.0, 0.0, sign(b.port[3]) * 4.0), dlambda = b.group in (:inner23, :inner30) ? 0.5 : 0.0)
+         for b in nif_quads()]
+    P(o) = sum(b.power for b in apply_lpi(CBET(leh_z = 5.05, mach = 0.0, clamp = nothing, electron_order = o), q, 0.0)
+               if b.group in (:inner23, :inner30))
+    P0 = sum(b.power for b in q if b.group in (:inner23, :inner30))
+    @test P(2.0) == sum(b.power for b in apply_lpi(CBET(leh_z = 5.05, mach = 0.0, clamp = nothing), q, 0.0)
+                        if b.group in (:inner23, :inner30))
+    @test P0 < P(2.8) < P(2.0)
+    @test ForwardDiff.derivative(P, 2.5) ≈ (P(2.5 + 1e-6) - P(2.5 - 1e-6)) / 2e-6 rtol = 1e-6
+end
+
 @testset "two-zone CBET" begin
     q = [remake(b; aim = (0.0, 0.0, sign(b.port[3]) * (b.group in (:inner23, :inner30) ? 3.3 : 5.0)))
          for b in nif_quads()]
@@ -102,6 +281,21 @@ end
     fd = (P(CBET(leh_z = 5.05, clamp = 3e-4 + h, saturation = :min)) -
           P(CBET(leh_z = 5.05, clamp = 3e-4 - h, saturation = :min))) / 2h
     @test g ≈ fd rtol = 1e-4
+    # The clamp limits the ion wave of a pair of quads. A quad entered as four coincident
+    # beams, each with a quarter of its power, therefore has the exchange of the unsplit
+    # quad in the reduced, ray-bypass, and volumetric models.
+    groups = (:inner23, :inner30, :outer44, :outer50)
+    split4 = reduce(vcat, [[remake(b; name = "$(b.name)-$i", power = b.power / 4) for i in 1:4] for b in q])
+    cones(bs) = [sum(b.power for b in bs if b.group === g) for g in groups]
+    sats = [CBET(leh_z = 5.05, clamp = 3e-4, saturation = s) for s in (:min, :smooth)]
+    @test all(cones(apply_lpi(m, split4, 0.0)) ≈ cones(apply_lpi(m, q, 0.0)) for m in sats)
+    @test all(cones(apply_lpi(ray_bypass(m), split4, 0.0)) ≈ cones(apply_lpi(ray_bypass(m), q, 0.0)) for m in sats)
+    vol = VolumeCBET(TwoZoneCBET(sats[1], sats[1]); cell = 0.2, dz = 0.2)
+    @test cones(volume_cbet(vol, split4, 0.0).beams) ≈ cones(volume_cbet(vol, q, 0.0).beams)
+    @test abs(cones(apply_lpi(sats[1], q, 0.0))[1] / cones(q)[1] - 1) > 0.1      # the clamp binds
+    @test ion_wave_amplitude(sats[1], split4[1], split4[end]; beams = split4) ≈
+          ion_wave_amplitude(sats[1], q[1], q[end]) rtol = 1e-12
+    @test ion_wave_amplitude(sats[1], split4[1], split4[end]) ≈ ion_wave_amplitude(sats[1], q[1], q[end]) / 4
     # For the pulse-driven clamp schedule, the knee of the rise is at 4.1 ns on the
     # delivered pulse of N221204 and at 4.0 ns on the degraded inputs of PRE 109 Fig. 9. The
     # HYDRA deck switches from 0.002 to 0.0075 at 3.9–4.1 ns.
@@ -374,7 +568,7 @@ end
     isin(b) = b.group in (:inner23, :inner30)
     cfr(x) = sum(b.power for b in x if isin(b)) / sum(b.power for b in x)
     # the calibrated model reproduces Fig. 9b over 0.8–8.4 ns within the fit's stated
-    # error (rms 0.016, worst 0.041 at 8.4 ns; digitization ±0.01)
+    # error (rms 0.016, worst 0.040 at 8.4 ns; digitization ±0.01)
     ts = 0.8:0.2:8.4
     res = map(ts) do t
         bs = n221204_fig9_beams(base, fig9, t)
@@ -470,15 +664,19 @@ end
         end
         return sqrt(sum(abs2, r) / length(r))
     end
-    # the joint fit's stated cone-fraction rms per shot (0.027 / 0.016 / 0.047)
+    # the joint fit's stated cone-fraction rms per shot (0.028 / 0.016 / 0.047)
     @test rmsres(ref, 2.75) < 0.03
     @test rmsres(n220919_fig9(), 2.5) < 0.02
     @test rmsres(t808, 1.8) < 0.05
     # the Δλ null at peak inside (or at the edge of) NC24's 1–1.55 Å
     bs = [remake(b; dlambda = 0.0) for b in n221204_fig9_beams(base, ref, 5.6)]
     @test 0.85 < 3cbet_null(m, bs, 5.6; receivers = (:inner23, :inner30)) < 1.1
-    # hard clamp, binding at peak; delay shifts the time tables
-    @test m.inside.saturation === :min && m.inside.clamp[2][2] < 1e-3
+    # The hard clamp binds at peak, at a value inside the 5×10⁻⁴–7.5×10⁻³ range of HYDRA
+    # decks. `delay` shifts the time tables.
+    peak = [remake(b; dlambda = isin(b) ? 2.75 / 3 : 0.0) for b in n221204_fig9_beams(base, ref, 5.6)]
+    i23, o44 = findfirst(b -> b.group === :inner23, peak), findfirst(b -> b.group === :outer44, peak)
+    @test m.inside.saturation === :min && 5e-4 < m.inside.clamp[2][2] < 7.5e-3
+    @test ion_wave_amplitude(m.inside, peak[i23], peak[o44], 5.6; beams = peak) > m.inside.clamp[2][2]
     d = hybride_cbet(delay = -0.2)
     @test d.inside.Te[1] ≈ m.inside.Te[1] .- 0.2 && d.outside.clamp[1] ≈ m.outside.clamp[1] .- 0.2
     # the same fit with the null at I-Raum's ≤ 0.5 Å (0.024 / 0.016 / 0.028): better on
@@ -489,4 +687,12 @@ end
     @test rmsres(t808, 1.8) < 0.03
     @test 0.15 < 3cbet_null(m, bs, 5.6; receivers = (:inner23, :inner30)) < 0.5
     @test maximum(m.inside.Te[2]) <= 5500 && m.outside.Te === m.inside.Te
+    @test 5e-4 < m.inside.clamp[2][2] < 7.5e-3
+    # The model was fitted on 192 beams. On the 48 quads with the same pointing and power
+    # it gives the same cone powers to the difference between the quad and beam spots.
+    quads = [remake(b; dlambda = isin(b) ? 2.75 / 3 : 0.0)
+             for b in n221204_fig9_beams(hybride_mock_pointing(nif_quads()), ref, 5.6)]
+    cones(x) = [sum(b.power for b in x if b.group === g) for g in (:inner23, :inner30, :outer44, :outer50)]
+    @test cones(apply_lpi(m, quads, 5.6)) ≈ cones(apply_lpi(m, peak, 5.6)) rtol = 0.05
+    @test cones(apply_lpi(m, peak, 5.6))[1] > 1.8 * cones(peak)[1]
 end

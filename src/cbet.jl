@@ -25,21 +25,38 @@ where D is Dawson's integral. The function is differentiable.
 plasma_dispersion(ξ::Real) = complex(-2 * dawson(ξ), sqrt(π) * exp(-ξ^2))
 
 """
-    cbet_coupling(Ω, k, kdotu; ne, Te, Ti, ions) -> Γ
+    cbet_coupling(Ω, k, kdotu; ne, Te, Ti, ions, order = 2) -> Γ
 
 Ion-acoustic response `Γ = χe(1+χi)/(1+χe+χi)` for beat frequency `Ω` (rad/s), beat
 wavenumber `k` (1/m), Doppler shift `k·u` (rad/s), electron density `ne` (m⁻³),
 temperatures `Te`, `Ti` (eV), and ion species `ions` — `(fraction, Z, A)` tuples with
 number fractions summing to one. `χi` sums over species, each with its Landau damping;
 the damping matters for CH, where the protons dominate.
+
+`order` is the super-Gaussian order ``m`` of the electron velocity distribution,
+``f ∝ \\exp[-(v/v_m)^m]`` at fixed mean energy, which inverse-bremsstrahlung heating
+raises above the Maxwellian value of 2 (the Langdon effect; [`langdon_order`](@ref)). For
+``m ≠ 2`` the real part of the Maxwellian `χe` is multiplied by
+``A_m = Γ(1/m)Γ(5/m)/(3Γ(3/m)^2)`` and its imaginary part by
+``B_m = f_m(0)/f_2(0)``. The factor ``A_m^{-1/2}`` is the ion-acoustic frequency factor of
+Turnbull et al., Nat. Phys. 16, 181 (2020), Eq. 4, and ``B_m`` scales the electron Landau
+damping. The ions remain Maxwellian.
+
+*Derived*: the two factors are the leading order in the ratio of the phase velocity to
+the electron thermal velocity. They agree with the principal-value integral over the
+super-Gaussian distribution to 0.3% at a ratio of 0.08, and ion-acoustic waves have
+ratios of 0.02–0.05.
 """
-function cbet_coupling(Ω, k, kdotu; ne, Te, Ti, ions)
+function cbet_coupling(Ω, k, kdotu; ne, Te, Ti, ions, order = 2)
     Zbar = sum(f * Z for (f, Z, _) in ions)
     ni = ne / Zbar
     ω = Ω - kdotu
     λDe2 = _EPS0 * Te * _QE / (ne * _QE^2)
     ξe = ω / (sqrt(2) * k * sqrt(Te * _QE / _ME))
-    χe = (1 + ξe * plasma_dispersion(ξe)) / (k^2 * λDe2)
+    w = 1 + ξe * plasma_dispersion(ξe)
+    # The factors are exactly 1 for a Maxwellian, which leaves χe unchanged.
+    a, b = _super_gaussian_factors(order)
+    χe = complex(a * real(w), b * imag(w)) / (k^2 * λDe2)
     χi = zero(χe)
     for (f, Z, A) in ions
         λD2 = _EPS0 * Ti * _QE / (f * ni * Z^2 * _QE^2)
@@ -47,6 +64,35 @@ function cbet_coupling(Ω, k, kdotu; ne, Te, Ti, ions)
         χi += (1 + ξ * plasma_dispersion(ξ)) / (k^2 * λD2)
     end
     return χe * (1 + χi) / (1 + χe + χi)
+end
+
+# Factors on the real and imaginary parts of the Maxwellian electron susceptibility for a
+# super-Gaussian distribution of order m at the same mean energy, at low phase velocity:
+# the ratio of ∫f dv along a line through the origin, and the ratio of f(0).
+function _super_gaussian_factors(m)
+    # A dual number at 2 goes through the gamma functions, which carry its derivative.
+    m isa Union{AbstractFloat,Integer} && m == 2 && return (one(float(m)), one(float(m)))
+    2 <= m <= 5 || throw(ArgumentError("the electron distribution order must be in 2–5 (got $m)"))
+    g1, g3, g5 = gamma(1 / m), gamma(3 / m), gamma(5 / m)
+    return g1 * g5 / (3 * g3^2), (m / 2) * (sqrt(π) / (2 * g3)) * (2 * g5 / (3 * g3))^1.5
+end
+
+"""
+    langdon_order(intensity, Te; Zeff, wavelength = 0.351) -> m
+
+Super-Gaussian order ``m`` of the electron velocity distribution in a laser-heated
+plasma, for the `electron_order` of [`CBET`](@ref). The fit of Matte et al., Plasma Phys.
+Control. Fusion 30, 1665 (1988), gives ``m = 2 + 3/(1 + 1.66/α^{0.724})`` with
+``α = Z_{eff} v_{osc}^2/v_{te}^2``, as in Turnbull et al., Nat. Phys. 16, 181 (2020),
+Eqs. 1 and 3. `intensity` (TW/mm²) is the total intensity of all beams that overlap in
+the plasma, `Te` (eV) is the electron temperature, `Zeff` is ``⟨Z^2⟩/⟨Z⟩``, and
+`wavelength` is in µm. The order is 2 without laser light and approaches 5 at high
+intensity.
+"""
+function langdon_order(intensity, Te; Zeff, wavelength = 0.351)
+    α = Zeff * 7.31e-19 * 1e14 * intensity * wavelength^2 / (Te * _QE / (_ME * _C_LIGHT^2))
+    α > 0 || return 2 + zero(α)
+    return 2 + 3 / (1 + 1.66 / α^0.724)
 end
 
 "Fully ionized CH (1:1): `[(0.5, 6, 12.011), (0.5, 1, 1.008)]`."
@@ -221,9 +267,9 @@ Base.:(==)(a::GaussianOverlap, b::GaussianOverlap) =
     a.reference == b.reference && a.planes == b.planes && a.depth == b.depth
 
 """
-    CBET(; leh_z, ne_nc = 0.06, Te = 5000, Ti = 1500, ions = CH_IONS, mach = 1.0,
-         flow = nothing, length = 1.5, polarization = :smoothed, multiplier = 1.0,
-         nsteps = 20)
+    CBET(; leh_z, ne_nc = 0.06, Te = 5000, Ti = 1500, ions = CH_IONS, electron_order = 2,
+         mach = 1.0, flow = nothing, length = 1.5, polarization = :smoothed,
+         multiplier = 1.0, nsteps = 20)
 
 Reduced steady-state CBET among the beams that share each laser entrance hole, applied
 as a laser–plasma model (`apply_lpi`, `Scenario(...; lpi)`).
@@ -234,6 +280,11 @@ as a laser–plasma model (`apply_lpi`, `Scenario(...; lpi)`).
   the nominal wavelength), `Te`, `Ti` (eV), and ion species `ions` (`(fraction, Z, A)`
   number fractions; default fully ionized CH). Defaults are the NIF LEH conditions of
   Michel et al. 2009; `Ti` is not given in that paper and is an assumption.
+- `electron_order` — super-Gaussian order of the electron velocity distribution
+  ([`cbet_coupling`](@ref)). The default of 2 is a Maxwellian, as in HYDRA's inline model.
+  [`langdon_order`](@ref) computes the order of a laser-heated plasma, which raises the
+  ion-acoustic frequency by up to 10% at LEH intensities and moves the resonance in Δλ
+  and in Mach number by the same factor.
 - `flow` — outflow speed along the hohlraum axis (km/s, away from the hohlraum), or `mach`
   times the ion sound speed `√((Z̄ Te + 3 Ti)/(Ā m_p))` when `flow` is nothing. The value
   is signed: a negative `mach` or `flow` points into the hohlraum. With outflow the inner
@@ -250,6 +301,11 @@ as a laser–plasma model (`apply_lpi`, `Scenario(...; lpi)`).
 - `clamp` — ion-wave saturation level δn/n (`nothing` = linear theory, which grossly
   overpredicts transfer at NIF intensities). The coupling of each pair is multiplied by
   `1/√(1 + (δn/clamp)²)`, a smooth version of capping the linear δn/n at `clamp`.
+  The linear δn/n of a pair is computed from the quad intensities: each beam's intensity
+  is summed with the intensities of the beams at the same LEH that share its `Beam.quad`
+  name. A quad and the same quad split into four beams therefore reach the clamp at the
+  same power, as in HYDRA's inline model, where each quad is one laser. A beam without a
+  quad name is a separate quad.
   Published NIF calibrations range from 3×10⁻⁴ (2011) to 0.002 (foot) / 0.0075 (peak)
   for N221204 (Kritcher et al., PRE 109, 025204, 2024); the default is 0.002.
   [`cbet_clamp_schedule`](@ref) builds the foot/peak schedule from a `PulseShape`.
@@ -281,6 +337,7 @@ Base.@kwdef struct CBET <: LaserPlasmaModel
     Te::Any = 5000.0
     Ti::Any = 1500.0
     ions::Vector{NTuple{3,Float64}} = CH_IONS
+    electron_order::Any = 2.0
     mach::Any = 1.0
     flow::Any = nothing
     length::Float64 = 1.5
@@ -308,14 +365,14 @@ function _cbet_state(m::CBET, t)
     A = sum(f * A for (f, _, A) in m.ions)
     cs = sqrt((Z * Te + 3Ti) * _QE / (A * _MP))
     u = m.flow === nothing ? _tvalue(m.mach, t) * cs : 1e3 * _tvalue(m.flow, t)
-    return (; ne_nc, Te, Ti, ions = m.ions, u, cs, multiplier = _tvalue(m.multiplier, t),
-            polarization = m.polarization)
+    return (; ne_nc, Te, Ti, ions = m.ions, order = _tvalue(m.electron_order, t), u, cs,
+            multiplier = _tvalue(m.multiplier, t), polarization = m.polarization)
 end
 
 function _cbet_plasma(st::NamedTuple, λ0_µm)
     ω0 = 2π * _C_LIGHT / (λ0_µm * 1e-6)
     nc = _EPS0 * _ME * ω0^2 / _QE^2
-    return (; ne = st.ne_nc * nc, nc, st.Te, st.Ti, st.ions, st.u, st.cs)
+    return (; ne = st.ne_nc * nc, nc, st.Te, st.Ti, st.ions, st.order, st.u, st.cs)
 end
 
 """
@@ -348,7 +405,7 @@ function _cbet_pair(st::NamedTuple, b::Beam, c::Beam)
     kmag = norm(kvec)
     # The outflow is along the hohlraum axis, away from the hohlraum at this LEH.
     uvec = Vec3(0, 0, b.port[3] > 0 ? 1.0 : -1.0) * pl.u
-    Γ = cbet_coupling(ωb - ωc, kmag, dot(kvec, uvec); pl.ne, pl.Te, pl.Ti, pl.ions)
+    Γ = cbet_coupling(ωb - ωc, kmag, dot(kvec, uvec); pl.ne, pl.Te, pl.Ti, pl.ions, pl.order)
     pol = st.polarization === :smoothed ? (1 + cosθ^2) / 4 :
           st.polarization === :parallel ? 1.0 :
           throw(ArgumentError("polarization must be :smoothed or :parallel"))
@@ -478,7 +535,7 @@ function _apply_cbet(m::CBET, beams::AbstractVector{<:Beam}, time, threaded::Boo
                      mapreduce(b -> typeof(b.dlambda), promote_type, beams),
                      mapreduce(b -> eltype(b.aim), promote_type, beams))
     # Model parameters may be dual numbers in a calibration.
-    for f in (:ne_nc, :Te, :Ti, :mach, :flow, :multiplier, :clamp)
+    for f in (:ne_nc, :Te, :Ti, :electron_order, :mach, :flow, :multiplier, :clamp)
         v = getfield(m, f)
         v === nothing || (T = promote_type(T, typeof(_tvalue(v, time))))
     end
@@ -516,7 +573,8 @@ function _apply_cbet(m::CBET, beams::AbstractVector{<:Beam}, time, threaded::Boo
     Pls = [P[idx] for idx in idxs]
     Aeffs = [[g[2] for g in geo] for geo in geos]
     if m.bypass === nothing
-        _cbet_exchanges!(Pls, Ks, Ds, Aeffs, sat, m.nsteps, threaded)
+        qis = [_quad_ids(beams[idx]) for idx in idxs]
+        _cbet_exchanges!(Pls, Ks, Ds, Aeffs, qis, sat, m.nsteps, threaded)
     else
         refs = m.bypass.normalize === :reference ?
                _bypass_references(Ks, m, beams, idxs, tasks, zL, time, threaded) : nothing
@@ -583,50 +641,78 @@ function _cbet_couplings!(Ks::Vector{Matrix{Tk}}, Ds::Vector{Matrix{Tk}}, st::Na
     return nothing
 end
 
-function _cbet_exchanges!(Pls, Ks, Ds, Aeffs, clampv, nsteps, threaded::Bool)
+function _cbet_exchanges!(Pls, Ks, Ds, Aeffs, qis, clampv, nsteps, threaded::Bool)
     if threaded && length(Pls) > 1
         Threads.@threads for l in eachindex(Pls)
-            _cbet_exchange!(Pls[l], Ks[l], Ds[l], Aeffs[l], clampv, nsteps)
+            _cbet_exchange!(Pls[l], Ks[l], Ds[l], Aeffs[l], qis[l], clampv, nsteps)
         end
     else
         for l in eachindex(Pls)
-            _cbet_exchange!(Pls[l], Ks[l], Ds[l], Aeffs[l], clampv, nsteps)
+            _cbet_exchange!(Pls[l], Ks[l], Ds[l], Aeffs[l], qis[l], clampv, nsteps)
         end
     end
     return nothing
 end
 
+# Returns the index of the first beam of `bs` with the same `Beam.quad` name, for each
+# beam. A beam without a quad name is a separate quad. The clamp limits the ion-wave
+# amplitude of a pair of quads, so the beams of one quad add their intensities
+# (`_quad_intensity!`).
+function _quad_ids(bs)
+    qi = collect(1:length(bs))
+    first = Dict{String,Int}()
+    for (p, b) in enumerate(bs)
+        isempty(b.quad) || (qi[p] = get!(first, b.quad, p))
+    end
+    return qi
+end
+
+# Writes the quad intensity of each beam into I, the sum of x/Aeff over the beams of its
+# quad. `qi` is the result of `_quad_ids`, in which the first beam of each quad has the
+# lowest index.
+function _quad_intensity!(I, x, Aeff, qi)
+    fill!(I, zero(eltype(I)))
+    for p in eachindex(x)
+        I[qi[p]] += x[p] / Aeff[p]
+    end
+    for p in eachindex(x)
+        qi[p] == p || (I[p] = I[qi[p]])
+    end
+    return I
+end
+
 # RK4 integration of dP_p/dτ = P_p Σ_q K_pq S_pq P_q over τ ∈ [0, 1] in place. The
 # saturation factor is S_pq = 1/√(1 + (δn_pq/clamp)²) when smooth and min(1, clamp/δn_pq)
-# when hard. It is symmetric in p and q, so power is conserved. `clampv` is `nothing` or
-# (clamp, hard). Work buffers are allocated once per call.
-function _cbet_exchange!(x::AbstractVector, K, D, Aeff, clampv, nsteps)
+# when hard, with δn_pq = D_pq √(I_p I_q) on the quad intensities. It is symmetric in p
+# and q, so power is conserved. `clampv` is `nothing` or (clamp, hard). Work buffers are
+# allocated once per call.
+function _cbet_exchange!(x::AbstractVector, K, D, Aeff, qi, clampv, nsteps)
     k1, k2, k3, k4, y = similar(x), similar(x), similar(x), similar(x), similar(x)
     I = similar(x, promote_type(eltype(x), eltype(Aeff)))
     h = 1 / nsteps
     for _ in 1:nsteps
-        _cbet_rate!(k1, x, K, D, Aeff, clampv, I)
+        _cbet_rate!(k1, x, K, D, Aeff, qi, clampv, I)
         y .= x .+ (h / 2) .* k1
-        _cbet_rate!(k2, y, K, D, Aeff, clampv, I)
+        _cbet_rate!(k2, y, K, D, Aeff, qi, clampv, I)
         y .= x .+ (h / 2) .* k2
-        _cbet_rate!(k3, y, K, D, Aeff, clampv, I)
+        _cbet_rate!(k3, y, K, D, Aeff, qi, clampv, I)
         y .= x .+ h .* k3
-        _cbet_rate!(k4, y, K, D, Aeff, clampv, I)
+        _cbet_rate!(k4, y, K, D, Aeff, qi, clampv, I)
         x .= x .+ (h / 6) .* (k1 .+ 2 .* k2 .+ 2 .* k3 .+ k4)
     end
     return x
 end
 
-function _cbet_rate!(out, x, K, D, Aeff, ::Nothing, I)
+function _cbet_rate!(out, x, K, D, Aeff, qi, ::Nothing, I)
     mul!(out, K, x)
     out .= x .* out
     return out
 end
 
-function _cbet_rate!(out, x, K, D, Aeff, sat::Tuple, I)
+function _cbet_rate!(out, x, K, D, Aeff, qi, sat::Tuple, I)
     clampv, hard = sat
     n = length(x)
-    I .= x ./ Aeff
+    _quad_intensity!(I, x, Aeff, qi)
     for p in 1:n
         acc = zero(eltype(x))
         for q in 1:n
@@ -641,17 +727,26 @@ function _cbet_rate!(out, x, K, D, Aeff, sat::Tuple, I)
 end
 
 """
-    ion_wave_amplitude(m::CBET, b, c, t = 0.0) -> δn/n
+    ion_wave_amplitude(m::CBET, b, c, t = 0.0; beams = (b, c)) -> δn/n
 
-Linear ion-acoustic density perturbation driven by beams `b` and `c` at their LEH
-plane intensities, for comparison with `m.clamp`.
+Linear ion-acoustic density perturbation driven by the quads of beams `b` and `c` at their
+LEH plane intensities, for comparison with `m.clamp`. A quad's intensity is the sum over
+the entries of `beams` that share the beam's `quad` name and entrance hole. Pass the full
+beam list for a quad split into beams. A beam without a quad name is a separate quad.
 """
-function ion_wave_amplitude(m::CBET, b::Beam, c::Beam, t = 0.0)
+function ion_wave_amplitude(m::CBET, b::Beam, c::Beam, t = 0.0; beams = (b, c))
     zL = _tvalue(m.leh_z, t) * (b.port[3] > 0 ? 1 : -1)
     _, d = _cbet_pair(m, b, c, t)
-    Ib = b.power / _beam_at_plane(b, zL)[2]
-    Ic = c.power / _beam_at_plane(c, zL)[2]
-    return d * sqrt(Ib * Ic)
+    function quad_intensity(a)
+        I = a.power / _beam_at_plane(a, zL)[2]
+        isempty(a.quad) && return I
+        for o in beams
+            (o === a || o.quad != a.quad || (o.port[3] > 0) != (a.port[3] > 0)) && continue
+            I += o.power / _beam_at_plane(o, zL)[2]
+        end
+        return I
+    end
+    return d * sqrt(quad_intensity(b) * quad_intensity(c))
 end
 
 """
@@ -789,7 +884,7 @@ function _bypass_exchange!(x::AbstractVector, K::AbstractMatrix{Tk}, D, Aeff, bs
     K0, Dn = cellK(S, K, Ab), ρD .* D
     λ, Pc = rb.normalize === :none ? (ones(Tk, ng, ng), nothing) :
         _bypass_factors(Sr, xT, Sr === S ? K0 : cellK(Sr, Kr, Abr), ρD .* Dr,
-                        _reduced_exchange(xT, Kr, Dr, Aeffr, sat, nsteps, gi, ng), gi, ng, sat, rb, threaded)
+                        _reduced_exchange(xT, Kr, Dr, Aeffr, sat, nsteps, gi, Sr.qid, ng), gi, ng, sat, rb, threaded)
     # the last run of the solve, in values on these cells, is the exchange itself
     (Sr === S && Pc !== nothing) || (Pc = _bypass_run(S, xT, K0, Dn, λ, gi, ng, sat, rb.nsteps, threaded)[2])
     for p in 1:n
@@ -808,15 +903,15 @@ function _bypass_setup(::Type{Tk}, bs, zL, rb::RayBypass, threaded::Bool) where 
     n = length(bs)
     thr = [1e-6 * maximum(ForwardDiff.value, view(W, :, p)) for p in 1:n]
     acts = [[p for p in 1:n if ForwardDiff.value(W[c, p]) > thr[p]] for c in axes(W, 1)]
-    return (; a, kz, W, acts)
+    return (; a, kz, W, acts, qid = _quad_ids(bs))
 end
 
 # The reduced model's exchange between the groups (E[i, j]: power gained by group i from
 # group j), the target of the bypass factors.
-function _reduced_exchange(x, K, D, Aeff, sat, nsteps, gi, ng)
+function _reduced_exchange(x, K, D, Aeff, sat, nsteps, gi, qid, ng)
     E1 = zeros(eltype(x), ng, ng)
     on = findall(v -> ForwardDiff.value(v) > 0, x)
-    length(on) > 1 && _bypass_cell!(x[on], K[on, on], D[on, on], Aeff[on], sat, nsteps, gi[on], E1)
+    length(on) > 1 && _bypass_cell!(x[on], K[on, on], D[on, on], Aeff[on], sat, nsteps, gi[on], qid[on], E1)
     return E1
 end
 
@@ -843,7 +938,7 @@ function _bypass_cells!(Pc::Matrix{T}, Ecs, S, x, Kn, Dn, gi, sat, nsteps, threa
         end
         length(act) < 2 && return nothing
         xc = T[Pc[c, p] for p in act]
-        _bypass_cell!(xc, Kn[act, act], Dn[act, act], kz[act] .* a, sat, nsteps, gi[act], Ecs[c])
+        _bypass_cell!(xc, Kn[act, act], Dn[act, act], kz[act] .* a, sat, nsteps, gi[act], S.qid[act], Ecs[c])
         for (i, p) in enumerate(act)
             Pc[c, p] = xc[i]
         end
@@ -869,7 +964,7 @@ end
 function _bypass_factors(S, x::AbstractVector{Tk}, K0, Dn, E1, gi, ng, sat, rb::RayBypass,
                          threaded::Bool) where {Tk}
     val = ForwardDiff.value
-    Sv = (; S.a, S.kz, W = val.(S.W), S.acts)
+    Sv = (; S.a, S.kz, W = val.(S.W), S.acts, S.qid)
     xv, K0v, Dnv, E1v = val.(x), val.(K0), val.(Dn), val.(E1)
     satv = sat === nothing ? nothing : (val(sat[1]), sat[2])
     last = Ref{Any}(nothing)                 # the factors and cells of the last value run
@@ -956,28 +1051,28 @@ end
 # therefore at most 1/nsteps and at most 0.5 over the largest rate |d ln P/dτ| at its
 # start. The step count is not bounded. The power change of each beam is the RK4
 # combination of its pair exchanges, so the total of the cell is conserved and the power
-# change of every group equals the exchange accumulated into E, both to rounding. The
-# clamp takes √I of each beam once per stage.
+# change of every group equals the exchange accumulated into E, both to rounding. Each
+# stage computes √I of each beam's quad once for the clamp.
 const _BYPASS_HR = 0.5
 
-function _bypass_cell!(x::AbstractVector{T}, K, D, Aeff, sat, nsteps, gi, E) where {T}
+function _bypass_cell!(x::AbstractVector{T}, K, D, Aeff, sat, nsteps, gi, qi, E) where {T}
     r1, r2, r3, r4, k1, k2, k3, k4, y, s = (similar(x) for _ in 1:10)
     F = [zeros(T, size(E)) for _ in 1:4]
     val = ForwardDiff.value
     τ = 0.0
     while τ < 1 - 1e-12
-        _bypass_rate!(r1, x, K, D, Aeff, sat, s, gi, F[1])
+        _bypass_rate!(r1, x, K, D, Aeff, sat, s, gi, qi, F[1])
         rmax = maximum(v -> abs(val(v)), r1)
         h = min(1 / nsteps, 1 - τ, rmax > 0 ? _BYPASS_HR / rmax : Inf)
         k1 .= x .* r1
         y .= x .+ (h / 2) .* k1
-        _bypass_rate!(r2, y, K, D, Aeff, sat, s, gi, F[2])
+        _bypass_rate!(r2, y, K, D, Aeff, sat, s, gi, qi, F[2])
         k2 .= y .* r2
         y .= x .+ (h / 2) .* k2
-        _bypass_rate!(r3, y, K, D, Aeff, sat, s, gi, F[3])
+        _bypass_rate!(r3, y, K, D, Aeff, sat, s, gi, qi, F[3])
         k3 .= y .* r3
         y .= x .+ h .* k3
-        _bypass_rate!(r4, y, K, D, Aeff, sat, s, gi, F[4])
+        _bypass_rate!(r4, y, K, D, Aeff, sat, s, gi, qi, F[4])
         k4 .= y .* r4
         x .+= (h / 6) .* (k1 .+ 2 .* k2 .+ 2 .* k3 .+ k4)
         E .+= (h / 6) .* (F[1] .+ 2 .* F[2] .+ 2 .* F[3] .+ F[4])
@@ -987,12 +1082,19 @@ function _bypass_cell!(x::AbstractVector{T}, K, D, Aeff, sat, nsteps, gi, E) whe
 end
 
 # Returns d(ln P_p)/dτ = Σ_q K_pq S_pq P_q in `out`, and the exchange rates between groups in F.
-function _bypass_rate!(out, x, K, D, Aeff, sat, s, gi, F)
+# `qi` labels each beam's quad, and the clamp acts on the quad intensities in the cell.
+function _bypass_rate!(out, x, K, D, Aeff, sat, s, gi, qi, F)
     n = length(x)
     fill!(F, zero(eltype(F)))
     if sat !== nothing
         for p in 1:n
-            I = x[p] / Aeff[p]
+            out[p] = x[p] / Aeff[p]
+        end
+        for p in 1:n
+            I = zero(eltype(out))
+            for q in 1:n
+                qi[q] == qi[p] && (I += out[q])
+            end
             s[p] = I > 0 ? sqrt(I) : zero(I)
         end
     end

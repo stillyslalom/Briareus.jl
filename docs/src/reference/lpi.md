@@ -11,8 +11,10 @@ in order. The package provides the following models:
   such as a cone.
 - [`CalibratedTransfer`](@ref), an empirical cross-beam transfer as a function of Δλ.
 - [`CBET`](@ref), a reduced kinetic cross-beam energy transfer model at the LEHs, with a
-  multi-species Maxwellian ion-acoustic response, a flow Doppler shift, polarization
-  smoothing, and a smooth δn/n saturation clamp.
+  multi-species ion-acoustic response, a flow Doppler shift, polarization smoothing, and
+  a δn/n saturation clamp on the ion wave of each pair of quads. The electrons are
+  Maxwellian by default, and [`langdon_order`](@ref) computes the super-Gaussian order of
+  a laser-heated plasma for the model's `electron_order`.
 - [`TwoZoneCBET`](@ref), a CBET model that separates the flowing plasma outside the LEH
   from the stagnant plasma inside it, with calibrations to published HYDRA transfer for
   HYBRID-E shots.

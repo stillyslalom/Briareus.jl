@@ -1203,6 +1203,263 @@ mesh.
 - N230729 transfer curves and per-shot plasma states (unchanged); Ruof's asymmetric
   rise-CF response lies outside the reduced CBET.
 
+## CBET validation, the quad-level clamp, and the Langdon effect (2026-12-18) *derived*
+
+This section records independent checks of every CBET model, one defect that the checks
+found, and two alternate physics terms that were sized. All runs on NIF beams use
+`hybride_cbet_iraum()` on `hybride_mock_pointing(nif_beams())` with the input powers of
+PRE 109 Fig. 9 at 5.6 ns and Δλ 2.75 Å unless stated. The mock pointing is a stand-in, so
+the pointing responses below are properties of the models and not predictions for a shot.
+
+### Closed forms (`test/cbet_zones.jl`, "CBET against closed forms")
+
+| Check | Reference | Result |
+|:--|:--|:--|
+| Ion-acoustic resonance, cold protons | ω² = k²c_s²(1/(1 + k²λ_De²) + 3Ti/Te) | peak of Im Γ at 1.00025 ω_res |
+| Gain constant | k₀ sin²(θ/2) Im Γ a²/I with a² = 2e²I/(ε₀m²c³ω²) | agrees to 2×10⁻³ (the constant has three digits) |
+| Two-beam exchange | logistic curve | 4×10⁻¹⁶ to 4×10⁻⁷ relative for K·P from 0.03 to 3.3 at 20 RK4 steps |
+| Two-beam exchange, hard clamp binding | P_b = P_t sin²(φ₀ + κ/2), κ = K·clamp·Ā/D | 7×10⁻¹⁶ relative |
+| `VolumeCBET`, two crossed flat beams with pump depletion | McKinstrie et al., Phys. Plasmas 3, 2686 (1996), integrated over the chords | −0.46%, −0.20%, and −0.07% at cells of 0.05, 0.025, and 0.0125 mm (gain 0.04 of 2 TW) |
+
+The volumetric march is first order in the cell. At a gain of 1.3 of 2 TW its error is
+−0.97%, −0.51%, and −0.31% on the same cells, and at strong depletion (multiplier 100)
+it is +2.2% to +1.6%. A layer spacing below the cell makes the result worse (4.95% at a
+cell of 0.0125 mm and `dz` of 0.003 mm), because every layer interpolates the
+amplification fields bilinearly and the interpolation diffuses them. Keep `dz` equal to
+`cell`. Flat beams need a super-Gaussian order of 4000: order 100 leaves a 0.7% offset
+from the top-hat area.
+
+### Published cases
+
+**Michel et al., Phys. Plasmas 20, 056308 (2013)** specifies a uniform plasma for the 24
+quads of one LEH: helium at ne/nc 0.03, Te 2.8 keV, and Ti 0.8 keV without flow,
+5×10¹⁴ W/cm² on the inner quads, 10¹⁵ W/cm² on the outer quads, and Δλ = 6 Å at 1ω. The
+summed linear rate Σ g I of each quad from `cbet_gain` on `nif_quads()` is 9.77 /mm on
+the 23.5° quads and 9.44 or 9.96 /mm on the 30° quads, against about +10 /mm in the text
+and 10.0 and 9.6 in Fig. 3d. Four 44.5° quads have −6.0 to −6.1 /mm and the other twelve
+outer quads −1.0 to −1.35 /mm, against −6.0 and −1.3. The mean inner rate over the Δλ
+scan of the paper's Fig. 6 follows (figure readings to ±0.3 /mm from the OSTI
+manuscript, not re-digitized here).
+
+| Δλ (Å, 1ω) | 3 | 4 | 6 | 6.5 | 7 | 7.8 | 8.7 | 10 | 12.2 | 14.3 | 16.5 | 19.5 |
+|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Briareus (/mm) | 1.94 | 3.09 | 9.73 | 7.54 | 9.09 | 6.00 | 8.70 | 13.14 | 6.71 | 12.12 | 10.40 | 2.19 |
+| Paper (/mm) | 2.3 | 3.7 | 10.2 | 7.4 | 9.0 | 5.9 | 8.7 | >13 | 6.7 | 11.9 | 10.2 | ~1 |
+
+The scan agrees within 2% from 6.5 to 16.5 Å, including each resonance of the pair
+angles, and is 16% low at 3–4 Å. The case checks the gain constant, the kinetic response,
+the factor (1 + cos²θ)/4, and the NIF port geometry in one number. The comparison uses
+the intensity rate, k²/(16k) Im Γ a² (1 + cos²θ), which is the form of Michel et al.,
+Phys. Rev. Lett. 109, 195004 (2012), Eq. 3. Test: "CBET against published cases".
+
+**Turnbull et al., Phys. Rev. Lett. 118, 015001 (2017) and Plasma Phys. Control. Fusion
+60, 054017 (2018)** measured the gain of a 1053 nm probe crossing a pump at 27° in a
+methane gas jet. The theory inputs of the second paper's Table 1 are ne/nc 0.0104, Te
+220 eV, Ti/Te 0.115, a carbon fraction of 0.3, I₀ 3.2×10¹³ W/cm², and a length of
+1.2 mm. With these inputs and the factor cos²27° for two p-polarized waves, `cbet_coupling`
+gives a resonance at 2.21 Å and a gain integral ∫G dΔλ of 2.45 Å over the positive lobe.
+The 27 mJ data set (13 points, read to ±0.05 from the manuscript figure) peaks at
+2.13 Å, and its trapezoid integral from 0.83 to 2.72 Å is 2.26 Å. The integral agrees to
+8%, inside the ±20% error bars of the data. The peak height does not: without flow the
+model peak is 3.9 with a width of 0.42 Å, against a measured 2.13 and about 0.85 Å. A
+uniform spread of the flow over ±2×10⁴ m/s (HYDRA's radial expansion in the papers is
+1.4×10⁴ m/s) gives a peak of 2.5 at 2.12 Å and a width of 0.80 Å. The broadening is an
+input from HYDRA, so the peak height is not an independent check.
+
+**Hansen et al., Phys. Rev. Lett. 126, 075002 (2021) and Plasma Phys. Control. Fusion
+64, 034003 (2022)** measured the gain of the OMEGA TOP9 probe in a nitrogen–hydrogen
+gas jet with Thomson-scattering plasma conditions and a measured super-Gaussian electron
+order near 2.8. In the low-damping configuration (ne/nc 0.010, Te 800 eV, Ti 150 eV,
+21°) the measured gain peaks at 1.1 Å. A Maxwellian places the resonance at 0.94 Å and
+order 2.8 places it at 1.06 Å. In the high-damping configuration (ne/nc 0.007, Te
+600 eV, 99°) the peak is at 2.9 Å, against 2.56 Å (Maxwellian) and 2.74 Å (order 2.8).
+The absolute gain is not closed: with every pump at the table's crossing angle and
+intensity the model gives peaks of 8.1 and 2.3 against 3.7 and 1.2, and gain integrals
+1.4 times the published curves in both configurations. The pump angles and the area
+average of the intensities are not specified to that level, and the plasma conditions
+change by 10–20% during the interaction.
+
+### Quad-level clamp (defect, fixed)
+
+The clamp limited the ion wave of each pair of beams, δn = D√(I_p I_q). A quad entered as
+four beams has a quarter of the intensity in each, so every beam pair sat four times
+further from the clamp, and a clamped exchange was four times larger. The same model
+gave a cone fraction of 0.418 on the 48 quads of `nif_quads()` (post/input ratios 1.23,
+1.26, 0.86, and 0.89) and 0.674 on the same quads split into 192 beams (1.92, 2.09,
+0.44, and 0.54). Without the clamp the two inputs agreed (cone fraction near 1.0 for
+both), and with the clamp multiplied by 4 on the quads they agreed as well (0.668).
+
+HYDRA and LASNEX treat each quad as a single laser (Strozzi et al., Phys. Plasmas 31,
+092703 (2024), App. A), so a deck clamp limits the wave of a pair of quads, and the rms sum of
+the 16 beam-pair gratings of two quads equals the quad-pair amplitude. The reduced
+exchange, the ray-bypass cells, and the volumetric cells now use the quad intensity of
+each beam: the sum over the beams at the same LEH that share its `Beam.quad` name
+(`_quad_ids`, `_quad_intensity!`). A beam without a quad name is a separate quad, so
+quad inputs and OMEGA beams are unchanged. A quad split into four coincident beams
+reproduces the unsplit quad to round-off in all three models, and
+`hybride_cbet_iraum()` on 48 quads and on 192 beams now gives 1.924, 2.050, 0.455, and
+0.547 against 1.923, 2.089, 0.441, and 0.542. The remaining difference is the quad's
+aperture spread (below).
+
+The calibrated models were fitted on 192 beams, so their fitted hard clamps are
+multiplied by 4. The values were not refitted. The rescaled models reproduce the
+earlier cone fractions on all 107 HYDRA rows to 2×10⁻⁴ (`hybride_cbet_iraum`) and
+1.6×10⁻³ (`hybride_cbet`), because the beams of a quad differ slightly in area and
+exchange.
+
+| Model | Clamp, foot and peak | Rms on N221204, N220919, and N210808 | Null at 5.6 ns (Å) |
+|:--|:--|:--|:--|
+| `hybride_cbet` | 5.7×10⁻³ and 1.9×10⁻³ (were 1.43×10⁻³ and 4.76×10⁻⁴) | 0.0278, 0.0165, and 0.0467 (were 0.0273, 0.0164, and 0.0467) | 0.98 (was 0.97) |
+| `hybride_cbet_iraum` | 3.6×10⁻³ and 5.7×10⁻⁴ (were 9.12×10⁻⁴ and 1.416×10⁻⁴) | 0.0239, 0.0159, and 0.0281 (were 0.0240, 0.0159, and 0.0280) | 0.24 (unchanged) |
+| `n221204_cbet` | deck values 0.002 and 0.0075, smooth (unchanged) | 0.0160, 0.0305, and 0.0667 (were 0.0163, 0.0299, and 0.0675) | 1.15 |
+
+`n221204_cbet` keeps the deck values, which now have the deck's meaning. Its smooth
+clamp barely binds at either definition, and its residuals on Fig. 9b are 0.016 rms and
+0.040 at worst. The earlier notes record that the fitted peak clamp of
+`hybride_cbet_iraum` lay below the 5×10⁻⁴–7.5×10⁻³ of HYDRA decks. At the quad level
+it is 5.7×10⁻⁴, at the lower end of that range, and `hybride_cbet`'s 1.9×10⁻³ lies
+inside it. The linear quad-pair δn/n at peak is 4–8×10⁻³ in the inside zone and
+3–5×10⁻³ in the outside zone, close to the deck's peak value of 7.5×10⁻³. Any earlier
+result that ran a clamped `CBET` on split beams (the `transfer=reduced` variant of
+`examples/n221204.jl`) had four times the intended clamp.
+
+### Reduced model against the resolved models
+
+At the pointing that normalizes them, the ray-bypass and volumetric models return the
+reduced cone powers by construction. `GaussianOverlap(reference)` returns 2.3% less
+transfer. Without normalization the resolved models transfer less (cone fraction 0.525
+for the Gaussian overlap and 0.531 for the volumetric model against 0.674), because the
+reduced model lets every pair overlap fully.
+
+The response to re-pointing is absent from the reduced model and agrees between the
+three resolved models. The table lists the change in cone power (TW) for the 23.5°,
+30°, 44.5°, and 50° cones.
+
+| Move | Gaussian overlap | Ray bypass | Volumetric |
+|:--|:--|:--|:--|
+| One 23.5° quad, +1.0 mm in x | −2.38, +0.21, +1.23, +0.94 | −2.23, +0.53, +1.10, +0.60 | −2.12, +0.64, +0.97, +0.52 |
+| The same quad's gain | 1.878 → 1.561 | 1.922 → 1.618 | 1.923 → 1.627 |
+| 30° cone, 0.5 mm toward the center | +1.1, −11.0, +4.8, +5.1 | +1.6, −14.1, +5.9, +6.6 | +1.8, −17.4, +8.4, +7.2 |
+| Outer cones, 0.3 mm outward | −15.8, −23.2, +16.8, +22.1 | −19.1, −30.4, +21.1, +28.5 | −20.3, −29.8, +22.1, +28.1 |
+
+The ray bypass is within 2–20% of the volumetric model on every move, and the
+closed-form Gaussian overlap is 20–37% low on the cone moves. A 0.3 mm outward move of
+the outer cones lowers the post-transfer cone fraction from 0.674 to 0.54 in the resolved
+models. The unnormalized models show the same sensitivity, so it is geometric. One
+44.5° quad moved 0.5 mm changes its gain by −0.03 in the volumetric model and by less
+than 0.01 in the other two. The volumetric per-beam gains on the 192 beams converge to
+0.13% at a cell of 0.1 mm against 0.05 mm (measured with the beam-pair clamp). This
+comparison addresses the roadmap's check of the ray bypass against a 3D calculation with
+a model of the same plasma, not with a ray trace through a simulated plasma.
+
+The per-cone split is a check against PRE 109 Fig. 9a, which is not fitted. With the
+inside multiplier rescaled so that each model has HYDRA's cone fraction, the post/input
+ratios of the four cones are as follows.
+
+| Time | HYDRA | Reduced | Gaussian overlap | Ray bypass | Volumetric |
+|:--|:--|:--|:--|:--|:--|
+| 5.6 ns | 1.919, 1.884, 0.426, 0.644 | 1.851, 2.006, 0.481, 0.580 | 1.859, 1.998, 0.445, 0.617 | 1.883, 1.974, 0.430, 0.632 | 1.851, 2.007, 0.418, 0.645 |
+| 7.0 ns | 1.737, 1.646, 0.535, 0.796 | 1.631, 1.718, 0.613, 0.689 | 1.635, 1.714, 0.585, 0.718 | 1.652, 1.697, 0.573, 0.730 | 1.634, 1.715, 0.564, 0.739 |
+| 8.0 ns | 1.532, 1.458, 0.635, 0.845 | 1.479, 1.530, 0.703, 0.761 | 1.479, 1.529, 0.680, 0.784 | 1.495, 1.514, 0.671, 0.793 | 1.484, 1.525, 0.665, 0.799 |
+
+The resolved geometry removes most of the error in the 44.5° and 50° split (rms over the
+four ratios 0.05–0.08 against 0.07–0.09 for the reduced model). No model reproduces the
+split of the inner cones: HYDRA gives the 23.5° cone 2–6% more than the 30° cone, and
+every model here gives the 30° cone 1–8% more. The rescale factors on the inside
+multiplier are 0.92–1.11 (reduced), 1.63–1.98 (Gaussian overlap), 1.70–2.09 (ray
+bypass), and 1.67–2.04 (volumetric).
+
+### Langdon effect (`electron_order`, `langdon_order`)
+
+Inverse-bremsstrahlung heating drives the electron distribution toward a super-Gaussian
+f ∝ exp[−(v/v_m)^m] with m = 2 + 3/(1 + 1.66/α^0.724) and α = Z_eff v_osc²/v_te² (Matte et
+al., Plasma Phys. Control. Fusion 30, 1665 (1988); Turnbull et al., Nat. Phys. 16, 181
+(2020), Eqs. 1–4). At the low phase velocity of an ion-acoustic wave the electron
+susceptibility is the Maxwellian one with its real part multiplied by
+A_m = Γ(1/m)Γ(5/m)/(3Γ(3/m)²) and its imaginary part by B_m = f_m(0)/f_2(0). The two
+factors are derived here and agree with a principal-value integral over the distribution
+to 0.05% at v_φ/v_te = 0.03 and 0.3% at 0.08. A_m^(−1/2) is Turnbull's frequency factor
+(1.093 at m = 2.75, against "about 9%"), and B_5 = 0.446 is Langdon's 1 − 0.553.
+`langdon_order` reproduces the Matte orders of Turnbull's heater scan to 0.01. The ions
+remain Maxwellian. The TOP9 resonance positions above are the validation against
+measurement.
+
+HYDRA and LASNEX apply the Langdon effect to absorption and not to CBET (Strozzi et al.,
+LLNL-CONF-865336 (2024): "in progress" for HYDRA), so the calibrated models, which are
+fitted to HYDRA, keep the default order of 2. At a fixed plasma state the effect at
+peak power is as follows, for two bounds on the overlapped intensity at one LEH: the
+power through the 3.64 mm hole (18 TW/mm²) and the sum of the peak intensities of all 96
+beams (200 TW/mm², the assumption behind Turnbull's NIF estimate of m = 2.96).
+
+| Model | Te (keV) | m | Frequency factor | Cone fraction | Null (Å) |
+|:--|:--|:--|:--|:--|:--|
+| `n221204_cbet` | 5.6 | 2.26 to 3.06 | 1.039 to 1.118 | 0.638 → 0.599 to 0.535 | 1.15 → 1.12 to 1.06 |
+| `hybride_cbet` | 3.4 | 2.36 to 3.32 | 1.051 to 1.136 | 0.667 → 0.636 to 0.590 | 0.98 → 0.95 to 0.91 |
+| `hybride_cbet_iraum` | 2.6 | 2.43 to 3.46 | 1.059 to 1.144 | 0.674 → 0.638 to 0.594 | 0.24 → 0.24 to 0.23 |
+
+At m = 2.43 the linear inside-zone gains fall to 0.68–0.73 of their Maxwellian values
+and the outside-zone gains to 0.67–0.79, which matches the roughly 30% that Turnbull
+2020 reports for NIF conditions. The clamp absorbs part of the change, so the cone
+fraction falls by 0.03–0.04 at the lower bound and by 0.08–0.10 at the upper, or 11–24%
+of the transfer. At the models' dCF/dΔλ of 0.14 per Å the lower bound is equivalent to
+0.26 Å of detuning. The effect has the sign of the clamp that HYDRA needs. The local
+intensity that sets α lies between the two bounds, and the volumetric model has it per
+cell, which is the next step if the order is to be computed and not prescribed.
+
+### Finite-aperture spread of the beat wave vector
+
+Oudin et al., Phys. Plasmas 32, 042706 (2025), find that the aperture of a beam sets the
+width of a detuning-driven resonance, 1/(2 tan θ f#) in units of the sound speed, and
+that plane-wave gains overestimate a resonant transfer by 60–75% at a 24° crossing. The
+size at NIF conditions follows from averaging each pair gain over the two apertures
+(`cone_directions`). For 48 quads (f/8) at peak, the average raises the inside-zone gain
+by 1–3% for the 23.5° pairs, 11% for the 30°–50° pairs, and 23% for the 30°–44.5°
+pairs, and lowers the outside-zone gain by 0.4–10%. The closest 30°–44.5° quad pairs
+cross at 17.6°, and Δλ 2.75 Å is resonant at a crossing angle of 11.9° in the inside
+zone (half maximum from 10.5° to 13.0°), so these pairs are the most sensitive. The
+closest 23.5° pairs cross at 22.7°.
+
+The split into 192 beams already contains this effect: the summed beam-pair gains exceed
+the quad-pair gains by 2.8%, 1.2%, 22.7%, and 7.4% for the four pair classes, against
+3.4%, 1.4%, 23.3%, and 10.6% from the aperture average of the quads. The spread that
+remains inside one f/20 beam changes the gains by 0.2–3%. No model term is added. Run
+CBET on `nif_beams()` where the split between the inner cones matters, which the
+quad-level clamp now permits without a change in the clamped transfer.
+
+### Literature notes for the alternates not built
+
+- **Polarization.** With beams polarized one by one (two along θ̂ and two along φ̂ in each
+  NIF quad), the cone-to-cone transfer of N210808 is unchanged and the multipliers of the
+  eight sub-cones spread by a factor of about 3 inside the inner cone (Michel et al.,
+  Phys. Plasmas (2026), doi:10.1063/5.0335309; Colaitis et al., Plasma Phys. Control.
+  Fusion 65, 014005 (2023)). The average of |e_i·e_j|² over the 16 beam pairs of two
+  fully overlapped quads equals (1 + cos²θ)/4, so the default factor is exact for
+  cone-to-cone transfer at low gain. `VolumeCBET(...; polarization)` accepts linear
+  polarizations per beam.
+- **Ion heating.** Michel et al., Phys. Rev. Lett. 109, 195004 (2012), give rate
+  equations for the ion temperature and drift that lower the gain 4–5× in under 1 ns in
+  a closed volume. They need a residence time of the plasma in the LEH, which a
+  prescribed-state model does not have, and HYDRA's deposition of the ion-wave energy did
+  not change CBET significantly on a high-fill shot (Strozzi 2015 slides). Not built.
+- **LEH hardware.** Higginson et al., Phys. Plasmas 29, 072714 (2022), obtain a
+  P2/P0 that saturates near 25% without the aluminum washer in the mesh and near 60%
+  with it, so the flow state at the LEH is a larger lever than any kinetic correction
+  here. In Briareus it is an input (the zone Mach numbers).
+- **Measured LEH plasma states.** No complete measured set of ne, Te, Ti, and flow at a
+  NIF or OMEGA LEH was found. The first NIF hohlraum Thomson data (Swadling et al., APS
+  DPP 2026 slides) report Te 1.2 keV and Ti 0.52 keV at 3 ns, 1.2 mm from the LEH of a
+  0.3 mg/cm³ halfraum, without ne or flow.
+
+### Open
+
+- The absolute TOP9 gains (a factor of 1.4 in the gain integral) need the pump geometry
+  and the paper's Eq. 2.
+- A cell-resolved Langdon order in `VolumeCBET` from the local overlapped intensity.
+- The split between the 23.5° and 30° cones against HYDRA.
+- The volumetric transport of the amplification fields is diffusive on sharp beams (its
+  `transport` diagnostic is 3–6% on flat beams and 8–12% on NIF beams, while the powers
+  converge). Fields carried along each beam would remove it.
+
 ## Callahan P2 metric and LASNEX Hohlraum Template common model (2026-12-05) *published*
 
 - **Callahan semi-analytic P2 metric (`callahan_p2_metric` in `src/picket_fluence.jl`; D. A. Callahan et al., Phys. Plasmas 25, 056305 (2018), Eq. 4; C. R. Weber et al., arXiv:2612.00400 (2026), Sec. V) — H.**

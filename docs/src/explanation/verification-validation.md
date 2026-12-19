@@ -39,6 +39,14 @@ each tutorial names the kinds of check that the tutorial performs.
 | Gradients against finite differences | code verification | "hohlraum + gradients", "CBET" |
 | Optimizer against the closed-form least-squares solution | code verification | [Designing a hohlraum pointing](@ref) |
 | CBET coupling against an independent Im Γ computation | code verification | "CBET" |
+| CBET ion-acoustic resonance against the cold-ion dispersion relation | code verification | `test/cbet_zones.jl`, "CBET against closed forms" |
+| CBET gain constant against the SI expression | code verification | `test/cbet_zones.jl`, "CBET against closed forms" |
+| Two-beam CBET exchange against the logistic and hard-clamp closed forms | code verification | `test/cbet_zones.jl`, "CBET against closed forms" |
+| Volumetric CBET against the closed-form exchange of two crossed flat beams with pump depletion | solution verification | `test/cbet_zones.jl`, "CBET against closed forms" |
+| CBET gain rates against the 24-quad uniform-plasma case of Michel et al., Phys. Plasmas 20, 056308 (2013) | validation | `test/cbet_zones.jl`, "CBET against published cases" |
+| CBET clamp on a quad against the same quad split into coincident beams | code verification | `test/cbet_zones.jl`, "CBET saturation, clamp schedule and Δλ null" |
+| Super-Gaussian electron susceptibility against quadrature over the distribution | code verification | `test/cbet_zones.jl`, "CBET with a super-Gaussian electron distribution" |
+| Ion-acoustic resonance with a super-Gaussian electron distribution against the measured gain peak of Hansen et al., Plasma Phys. Control. Fusion 64, 034003 (2022) | validation | `test/cbet_zones.jl`, "CBET with a super-Gaussian electron distribution" |
 | CBET transfer against published points | calibration | `calibrate_cbet` |
 | Two-zone CBET against the N221204 HYDRA transfer (PRE 109 Fig. 9, digitized): cone fraction over the pulse, per-cone outer ratios not fitted | calibration | `test/cbet_zones.jl`; `examples/n221204_cbet_calibration.jl` |
 | Hard-sphere direct-drive illumination against Skupsky–Lee separability, Temporal et al. 2014 (one ring; LMJ), Murakami and Nishi 2017 | validation, solution verification | `test/direct_drive.jl` |

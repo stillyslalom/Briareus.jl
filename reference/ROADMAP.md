@@ -204,9 +204,15 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     N221204) the models give a hot-spot P2 step of +10.7 to +13.6 µm, the measurement
     +11.1 µm and HYDRA's runs +3.8 µm, and no model term (the clamp, a local depletion,
     the plasma state, the outside zone) reaches HYDRA's slope. A Te(t) that follows the
-    Dante drive removes the fitted Te's dip at 5.5 ns and lifts the peak clamp into
-    HYDRA's range, but it doubles the loss and worsens the blind Fig. 10 check on three
-    shots, so it is not adopted. *Remains:*
+    Dante drive removes the fitted Te's dip at 5.5 ns, but it doubles the loss and
+    worsens the blind Fig. 10 check on three shots, so it is not adopted. The clamp
+    limits the ion wave of a pair of quads since 2026-12-18 ("CBET validation, the
+    quad-level clamp, and the Langdon effect"): a quad and its four beams give the same
+    clamped transfer, and the fitted peak clamps (5.7×10⁻⁴ and 1.9×10⁻³) lie inside the
+    range of HYDRA decks. The pair gains reproduce the 24-quad rates of Michel 2013 within
+    2% over most of its Δλ scan. `CBET(...; electron_order)` with `langdon_order` adds
+    the Langdon effect, which lowers the peak cone fraction by 0.03–0.10 at a fixed
+    plasma state and is off by default because HYDRA's CBET is Maxwellian. *Remains:*
     - Fit effective parameters (cone multipliers, CBET multiplier and clamp, bubble
       transparency, wall speed, albedo) to measured in-flight and hot-spot P2/P4 and
       keyhole symmetry, with uncertainty, through a flux-P2 to hot-spot-P2 transfer.
@@ -225,10 +231,16 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       cone. A 23.5° quad aimed 1 mm to the side keeps 24% more power than its cone in the
       tests. Where the reduced exchange moves most of a cone's power, the overlaps cannot
       carry it and the cones exchange less (13% less on the tests' uncalibrated smooth
-      clamp). *Remains:* the plasma of each cell (one state per zone, as in the reduced
-      model), and a check against 3D ray-traced CBET.
+      clamp). Against `VolumeCBET` on the same plasma its response to five re-pointing
+      moves agrees within 2–20%, and `GaussianOverlap` is 20–37% low on the cone moves
+      (2026-12-18). *Remains:* the plasma of each cell (one state per zone, as in the
+      reduced model), and a check against CBET ray-traced through a simulated plasma.
+    - A Langdon order per cell in `VolumeCBET` from the local overlapped intensity, and
+      amplification fields carried along each beam (the bilinear transport diffuses
+      sharp beams).
     - Plasma-state tables as inputs, an inner-quad SBS proxy and the 23.5°/30° split
-      remain. *Data:* N230729
+      remain. No resolved model moves the inner split toward HYDRA's (2026-12-18).
+      *Data:* N230729
     transfer curves; per-shot plasma states. Haines et al., Phys. Plasmas 33, 112712
     (2026), Fig. 9, is such a curve for the neutron image against a flux P2 fixed in
     time. It is flat for applied P2/P0 of −0.03 to +0.035 on the ignition cliff, so a

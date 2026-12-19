@@ -103,10 +103,11 @@ deck_clamp = ([3.9, 4.1], [0.002, 0.0075])
 function start(variant)
     Te = variant == "free" ? Te0 : (Te0[1], min.(Te0[2], 0.95temax))
     if variant in ("clamp", "clampfree", "iraum")
-        # start where the hard clamp binds at peak (δn/n of the strongest pairs ~1e-3): a
-        # clamp above every pair's δn has zero gradient and the fit leaves it there
+        # The start is where the hard clamp binds at peak. The strongest quad pairs have a
+        # δn/n near 4e-3, and a clamp above every pair's δn has a zero gradient, so the fit
+        # would not move it.
         clamp = cbet_clamp_schedule((ref.tab.t, (ref.tab.p44_in .+ ref.tab.p50_in) ./ (1 .- ref.tab.cf_in));
-                                    foot = 1e-3, peak = 3e-4)
+                                    foot = 4e-3, peak = 1.2e-3)
         Tc = ([1.0, 3.0, 4.0, 4.75, 5.5, 6.5, 8.0], min.([1975.0, 2370.0, 2739.0, 3946.0, 4158.0, 4215.0, 5500.0], 0.95temax))
         return TwoZoneCBET(leh_z = Briareus.Benchmarks._HYBRIDE_LEH_Z, outside = (mach = 1.5, multiplier = 0.1, Te = Tc, clamp, saturation = :min),
                            inside = (multiplier = 1.5, Te = Tc, clamp, saturation = :min))
