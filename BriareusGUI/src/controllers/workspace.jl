@@ -112,6 +112,8 @@ function session_state(sess::DesignSession)
                                                         "prepulse" => collect(sess.time.prepulse[]),
                                                         "threshold" => sess.time.threshold[]))
     pulses = _pulse_state(sess.time.pulses[])
+    models = sess.time.models[]
+    models == _MODEL_DEFAULTS || (state["time"]["models"] = Dict(String(k) => v for (k, v) in pairs(models)))
     pulses === nothing || (state["time"]["pulses"] = pulses)
     # the parts the diagnostics' views name in this session (after renames), when any
     vp = sess.time.view_parts[]
@@ -246,6 +248,7 @@ function _restore!(sess::DesignSession, state::AbstractDict, keep_target::Bool)
     _assign!(tl.incidence_area, Float64(get(c, "incidence_area", 0.0)))
     _restore_sweep!(sess.sweep, state["sweep"])
     tms = state["time"]
+    _set_time_models!(sess.time, get(tms, "models", Dict()), _MODEL_DEFAULTS)
     ids = String[String(x) for x in tms["diagnostics"]]
     ids == sess.time.diagnostics[] || (sess.time.diagnostics[] = ids)
     # (the parts the diagnostics' views name are saved when there are any)
@@ -783,6 +786,9 @@ const _STEP_VIEW = (("cutaway", "cut_azimuth", "cut_width", "cut_components", "c
 function _step_text(a, b)
     differs(x, y, k) = !isequal(get(x, k, nothing), get(y, k, nothing))
     words = [w for (k, w) in _STEP_SECTIONS if differs(a, b, k)]
+    if "pulses" in words && differs(a["time"], b["time"], "models")
+        replace!(words, "pulses" => "history settings")
+    end
     "parts" in words && filter!(w -> !(w in ("clearance check", "TaLIS checks")), words)
     # A target change of the element sizes only is a change to the mesh.
     ta, tb = get(a, "target", Dict{String,Any}()), get(b, "target", Dict{String,Any}())

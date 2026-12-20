@@ -44,6 +44,7 @@ export function Viewport() {
   const [readout, setReadout] = useState<TriadReadout | null>(null);
   const [entry, setEntry] = useState<TriadEntry | null>(null);
   const ortho = useProperty("ortho") ?? false;
+  const readouts = useProperty("timeReadouts") ?? [];
   const turntable = useProperty("turntable") ?? true;
   const [frameStats] = useFlag(FRAME_STATS, false);
   // Frame statistics are reported only when a frame is drawn, so draw one when they are turned on.
@@ -110,6 +111,7 @@ export function Viewport() {
         onTurntable={(on) => void call("br_turntable", on)}
       />
       {scale !== null && <Colorbar scale={scale} />}
+      {readouts.length > 0 && <div className="model-readouts">{readouts.map((text) => <div key={text}>{text}</div>)}</div>}
       {hover !== "" && <div className="hover-readout">{hover}</div>}
       <TriadOverlay
         readout={readout}

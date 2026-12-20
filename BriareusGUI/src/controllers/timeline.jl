@@ -171,7 +171,7 @@ struct _HistoryCanceled <: Exception end
 # power), enabled flags, pulses, walls, and unconverted light (fractions and prepulse).
 _history_key(sess::DesignSession) = (sess.drive.scenario[], sess.beams.beams[], sess.beams.enabled[],
                                      sess.time.pulses[], wall_names(sess.target), _history_unconverted(sess),
-                                     _history_prepulse(sess))
+                                     _history_prepulse(sess), sess.time.models[])
 
 # Return the unconverted light for a drive history of the table's beams `idx`, in the form
 # of the `unconverted` keyword of `drive_history` and `retune_drive`. The result is
@@ -307,7 +307,7 @@ end
     history_stale(sess::DesignSession) -> Bool
 
 Whether the drive history was computed for another scenario, other beams or on/off
-states, other pulses, other walls ([`wall_names`](@ref)) or other unconverted light
+states, pulses, reduced-order model settings, walls ([`wall_names`](@ref)), or unconverted light
 (the drive's ratios, [`set_unconverted_ratio!`](@ref), the prepulse,
 [`set_prepulse!`](@ref), and the beams' 1ω and 2ω participation) (`false` without a
 history).
@@ -334,6 +334,9 @@ the time cursor, each ticked diagnostic
 ([`set_unconverted_ratio!`](@ref), `drive_history`'s `unconverted`), with the prepulse
 ([`set_prepulse!`](@ref), `drive_history`'s `prepulse`), on the beams whose 1ω or 2ω
 light takes part ([`participates`](@ref)).
+The optional models in `sess.time.models[]` apply CBET and then wall bubble absorption
+before deposition. The rocket model integrates the resulting capsule temperature
+history after the solve, with no change to the drive geometry.
 It runs on a worker when `spawn[]` is set, with progress per step and
 [`cancel_history!`](@ref). A drive that is missing or stale is computed first, as a
 coloring by a drive field computes it.
@@ -358,6 +361,13 @@ function start_history!(sess::DesignSession)
     times = _history_times(src, pp, beams, enabled)
     isempty(times) && (tm.status[] = "The pulses fire no enabled beam"; return sess)
     light = _light_kw(_history_unconverted(sess), pp, beams)
+    models = try
+        _history_models(sess, beams, enabled, times, src)
+    catch err
+        err isa ArgumentError || rethrow()
+        tm.status[] = _errmsg(err)
+        return sess
+    end
     key = _history_key(sess)
     g = (tm.generation[] += 1)
     tm.cancel[] = false
@@ -377,7 +387,7 @@ function start_history!(sess::DesignSession)
     cavities = cavity_walls(sess.target)
     cad = _cad_walls(sess.target)
     runner(() -> _history_job(s, beams, enabled, src, times; diags, progress, cancel, key, wall, light,
-                              cavities, cad),
+                              cavities, cad, models),
            function (out)
         g == tm.generation[] || return
         tm.running[] = false
@@ -388,8 +398,12 @@ function start_history!(sess::DesignSession)
         else
             h = out.value
             tm.history[] = h
-            _assign!(tm.chart, :drive)
+            active = findfirst(!isnothing, values(h.models))
+            _assign!(tm.chart, active === nothing ? :drive : keys(h.models)[active])
             k = argmax(h.Tr)
+            if active !== nothing && !history_stale(sess) && isnan(tm.cursor[])
+                set_time_step!(sess, k)
+            end
             tm.status[] = @sprintf("%s in %s, peak %s %.1f eV at %.2f ns", counted(length(h.time), "step"),
                                    _seconds(h.seconds), _tr_label(h), h.Tr[k], h.time[k])
         end
@@ -419,7 +433,7 @@ _tr_label(h::DriveHistory) = h.label in ("Capsule Tr", "Face Tr") ? "Tr" : lower
 # outer faces of the CAD solids.
 function _history_job(s::Scenario, beams, enabled, src, times; diags = NamedTuple[],
                         progress = k -> nothing, cancel = Threads.Atomic{Bool}(false), key = nothing,
-                        wall = (), light = (;), cavities = (), cad = ())
+                        wall = (), light = (;), cavities = (), cad = (), models = nothing)
     t0 = time()
     t = s.target
     names = component_names(t)
@@ -456,8 +470,11 @@ function _history_job(s::Scenario, beams, enabled, src, times; diags = NamedTupl
     # an observed piece of a part (a hohlraum's cap): the energy budget keeps it apart from
     # the part's other pieces (`per_component`); a whole part keeps the budget by part
     per_component = any(o -> !any(c -> c.part === o, t.components), observe)
+    lpi = models === nothing ? nothing : models.lpi
     h = drive_history(s.model, s.deposition, τ -> _pulse_beams(src, beams, enabled, τ), times;
-                      observe, wall, lmax = 4, record, cavities = cavs, per_component, light...)
+                      observe, wall, lmax = 4, record, cavities = cavs, per_component, lpi, light...)
+    samples = models === nothing ? (; cbet = nothing, bubble = nothing, rocket = nothing) :
+              _model_samples(models, h, beams)
     fields = Dict{Symbol,Matrix{Float32}}(f => reduce(hcat, [r[f] for r in h.record]) for f in DRIVE_FIELDS)
     ranges = Dict{Symbol,Tuple{Float64,Float64}}()
     for (f, M) in fields
@@ -499,7 +516,7 @@ function _history_job(s::Scenario, beams, enabled, src, times; diags = NamedTupl
     end
     cavity_rows = NamedTuple[(; name = first(c), Tr = h.cavity_Tr[first(c)]) for c in cavs]
     return DriveHistory(h.time, Tr, legendre, face, recorded, _energy_series(h, t, observe),
-                        fields, ranges, h, key, time() - t0, cavity_rows, label)
+                        fields, ranges, h, key, time() - t0, cavity_rows, label, samples)
 end
 
 # Return the laser energy distribution (kJ) at each history time, from `energy_budget` up
@@ -887,6 +904,8 @@ chart whose left axis is logarithmic also has `scale = :log`.
   relative to its mean (%, dashed), as in [`DriveHistory`](@ref)'s `face`. Without an
   observed surface, it shows the wall Tr (or the mean Tr of every surface) and no right
   axis.
+- `:cbet`, `:bubble`, and `:rocket` show the power change per cone, bubble depth and
+  transmission, and capsule radius and inward speed, respectively.
 - `:diagnostics`: each recorded diagnostic's Tr (eV) and the intensity toward that
   diagnostic (TW/sr, dashed).
 - `:energy`: the laser energy delivered by each time and its distribution (kJ), and the
@@ -921,6 +940,8 @@ function time_chart(sess::DesignSession, chart::Symbol = sess.time.chart[])
         return (; chart, title = "Laser pulses: " * src.label, xlabel = "t (ns)",
                 left = (; label = "Laser power (TW)", series), right = nothing,
                 legend = [_key(s) for s in series], cursor, empty = "")
+    elseif chart in (:cbet, :bubble, :rocket)
+        return _model_chart(chart, h, stale, cursor, none)
     elseif chart === :drive
         h === nothing && return none("Drive history", tm.pulses[] === nothing ?
                                                       "No drive history yet. Load pulses from Pulses ▾, then click Run history." :

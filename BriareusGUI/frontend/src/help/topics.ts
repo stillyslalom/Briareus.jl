@@ -591,6 +591,18 @@ export const pages: HelpPage[] = [
             A cone column or quad column specifies power **per quad**, shared across the quad's beams, so pulses deliver the same power whether quads are split or merged. Switch the selector beside Pulses ▾ to **TW per beam** if the table specifies per-beam power.
 
             The chart shows the power of each group and the total. **Run history** then computes the drive at each time.`) },
+        { key: "time.models", title: "Reduced-order models",
+          tip: "CBET, wall bubble absorption, and capsule implosion",
+          text: md(`
+            Select models before **Run history**. Drag the time slider or press Play to view the results at each step. **Time charts** plots each model separately. **Static** hides the overlays.
+
+            Open **r–z view** for a section through the chamber axis at y = 0 and x ≥ 0. The axes show axial position z and radius r in millimeters at equal scales. Beam axes and CBET segments project from all azimuths, so different beams can overlap. Click a legend entry to hide or restore a curve.
+
+            **CBET** exchanges beam power at each entrance hole before deposition. Green segments show gains and red segments show losses. Length scales with power change across the history. The readout sums the gains. Use a single hohlraum centered at TCC along the chamber z axis.
+
+            **Wall bubble** applies after CBET. Blue annuli show the absorbing region under the outer beams. Use a cylindrical hohlraum with a centered observed capsule and NIF inner and outer cones. The model uses equal picket weights for firing outer beams and a unit picket fluence ratio.
+
+            **Capsule rocket** uses the observed sphere's radiation temperature. Cyan circles trace the ablation front until integration ends. Total shell mass includes fuel. The masses are illustrative. The drive calculation uses the original capsule geometry.`) },
         { key: "time.drive", title: "Drive history",
           tip: "Tr and symmetry through the pulse",
           text: md(`

@@ -8,13 +8,16 @@ import { useSession } from "../session/session";
  * Escape restores the value. The presenter rejects an edit by showing the value again,
  * which resets the text here.
  */
-export function EditBox({ value, onCommit, className, disabled, placeholder, list }: { value: string; onCommit: (text: string) => void; className?: string; disabled?: boolean; placeholder?: string; list?: string }) {
+export function EditBox({ value, onCommit, className, disabled, placeholder, list, resetOnCommit }: { value: string; onCommit: (text: string) => void; className?: string; disabled?: boolean; placeholder?: string; list?: string; resetOnCommit?: boolean }) {
   const session = useSession();
   const reshow = useStore(session.store, (s) => s.reshow);
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value, reshow]);
   const commit = () => {
-    if (draft !== value) onCommit(draft);
+    if (draft === value) return;
+    // A rejected property edit can leave the server value unchanged, without a row refresh.
+    if (resetOnCommit) setDraft(value);
+    onCommit(draft);
   };
   return (
     <input

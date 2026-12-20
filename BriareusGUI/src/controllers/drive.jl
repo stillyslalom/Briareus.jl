@@ -1917,16 +1917,24 @@ The time-panel charts.
 
 - `:pulses`: laser power per beam group.
 - `:drive`: capsule Tᵣ, recorded diagnostic Tᵣ, and a_l/a_0.
+- `:cbet`: beam power change per cone before bubble absorption.
+- `:bubble`: wall bubble depth and transmission.
+- `:rocket`: capsule ablation-front radius and inward shell speed.
 - `:diagnostics`: Tᵣ and intensity for each recorded diagnostic.
 - `:energy`: the laser energy distribution at each time.
 - `:irradiance`: the peak unconverted irradiance on each part against the plasma
   threshold (see [`start_irradiance!`](@ref)).
 - `:retune`: the reference and retuned powers from the latest retune, with its mode 1.
 """
-const TIME_CHARTS = (:pulses, :drive, :diagnostics, :energy, :irradiance, :retune)
+const TIME_CHARTS = (:pulses, :drive, :cbet, :bubble, :rocket, :diagnostics, :energy, :irradiance, :retune)
 
 const TIME_CHART_LABELS = Dict(:pulses => "Pulses", :drive => "Drive history", :diagnostics => "Diagnostics",
+                               :cbet => "CBET", :bubble => "Wall bubble", :rocket => "Capsule rocket",
                                :energy => "Energy", :irradiance => "Irradiance", :retune => "Retune")
+
+# The illustrative shell and fuel masses (mg) match the unit scale in examples/hydro_scaling.jl.
+const _MODEL_DEFAULTS = (; cbet = false, bubble = false, rocket = false, multiplier = 1.0,
+                           fill = 0.3, mass = 4.55, fuel_mass = 0.22)
 
 # Sources for the prepulse window and the threshold: research notes, "Unconverted light
 # over time".
@@ -1967,7 +1975,8 @@ matrix in W/cm², on the drive's elements), `range` (each field's finite extreme
 the history), `history` (the core `drive_history`), `key` (what it was computed for),
 `seconds` and `cavities` (per cavity of the design, as in [`DriveResult`](@ref), `(; name,
 Tr)`: the radiation temperature of its walls per step in eV, the core history's
-`cavity_Tr`).
+`cavity_Tr`). The `models` field contains the optional CBET power changes, wall bubble
+dimensions and transmission, and capsule rocket trajectory sampled at the history times.
 """
 struct DriveHistory
     time::Vector{Float64}
@@ -1983,6 +1992,7 @@ struct DriveHistory
     seconds::Float64
     cavities::Vector{NamedTuple}
     label::String
+    models::NamedTuple
 end
 
 """
@@ -1994,7 +2004,9 @@ const DEFAULT_DIAGNOSTICS = ["nif_dante1"]
 """
     TimeState()
 
-State of the time panel: `pulses` (the pulses the beams fire, see
+The time panel stores its reduced-order model switches, CBET gain multiplier, gas
+fill (mg/cm³), and total shell and fuel masses (mg) in `models`. All models start
+disabled. The other fields are `pulses` (the pulses the beams fire, see
 [`load_pulses!`](@ref) and [`use_pulse_shape!`](@ref); `nothing` before one), `history`
 (the latest [`DriveHistory`](@ref)), `retune` (the latest retune's histories, see
 [`retune_to_reference!`](@ref)), `chart` (one of [`TIME_CHARTS`](@ref)), `cursor` (the
@@ -2017,6 +2029,7 @@ definition lacks), the history job's `running`,
 `checking`.
 """
 struct TimeState
+    models::Observable{typeof(_MODEL_DEFAULTS)}
     pulses::Observable{Any}
     history::Observable{Any}
     retune::Observable{Any}
@@ -2042,7 +2055,7 @@ struct TimeState
     check_queued::Base.RefValue{Bool}         # run the checks once the drive is computed
 end
 
-TimeState() = TimeState(Observable{Any}(nothing), Observable{Any}(nothing), Observable{Any}(nothing),
+TimeState() = TimeState(Observable(_MODEL_DEFAULTS), Observable{Any}(nothing), Observable{Any}(nothing), Observable{Any}(nothing),
                         Observable(:pulses), Observable(NaN), Observable(copy(DEFAULT_DIAGNOSTICS)),
                         Observable(NamedTuple[]), Observable(Dict{String,Any}()),
                         Observable(Dict{String,Dict{String,String}}()),

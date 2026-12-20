@@ -1045,8 +1045,10 @@ following:
 - *Foil Map*: the absorbed laser irradiance on the active foil, seen along the foil's
   mean normal. A design with an observed capsule and a foil has both maps.
 - *X-Ray Image*: the radiance of the surfaces along the direction of the 3D view.
-- *Time Charts*: the pulses, drive history, energy, irradiance, and retune charts of the
+- *Time Charts*: the pulses, drive history, reduced-order models, energy, irradiance, and retune charts of the
   Time tab.
+- *r–z View* shows the target section, projected beam axes, and active models at the
+  selected time.
 - *Diagnostics*: the recorded x-ray power waveforms and the images of the recorded
   imagers.
 - *Placement Sweep*: the minimum clearance and the blocked line-of-sight fraction
@@ -1161,11 +1163,49 @@ following charts, drawn in the colors of the tree:
   in eV, with a₂/a₀ and a₄/a₀ in % on the right axis. For a flat observed face, it plots
   the face Tᵣ from the area-mean flux, with the RMS nonuniformity and the peak and lowest
   flux relative to the mean on the right axis.
+- *CBET* plots the power change in each cone before bubble absorption, in TW.
+- *Bubble* plots the depth of the wall bubble in mm and its transmission in percent.
+- *Rocket* plots the ablation-front radius in mm and inward shell speed in km/s.
 - *Energy* plots the laser energy delivered by each time and where it went, in kJ
   ([`energy_budget`](@ref)).
 - *Irradiance* plots the unconverted-light checks described below.
 - *Retune* plots the latest retune before and after (see Retuning to a reference drive
   below).
+
+To view the reduced-order models, start with *Hohlraum with capsule*, choose a pulse
+shape, and select one or more models under *Reduced-order models*. Click *Run history*.
+With no time selected, the 3D view opens at peak radiation temperature. Drag the time
+slider or press Play to follow the overlays and numerical readouts. *Static* hides the overlays. The session
+saves the model settings, and a change to them requires another history run.
+
+- *CBET* applies [`CBET`](@ref) at the two entrance planes of a single hohlraum centered
+  at TCC along the chamber z axis. Green segments mark gains and red segments mark
+  losses. Their lengths scale with the absolute power change on each beam, normalized
+  to the largest change over the history. The readout sums the gains. Adjust the gain
+  multiplier for the shot under study.
+- *Wall bubble* applies [`BubbleAbsorption`](@ref) after CBET and before deposition.
+  Blue annuli show the absorbing regions at the outer beam footprints. The model
+  requires a cylindrical hohlraum, a centered observed capsule, and NIF inner and
+  outer cones. It uses the specified gas fill, equal picket weights for active outer
+  beams, and a unit picket fluence ratio. The first positive outer-cone sample sets
+  the turn-on time. Transmission refers to light crossing the bubble, which can
+  intercept only part of a spot.
+- *Capsule rocket* integrates [`rocket_implosion`](@ref) from the observed sphere's
+  radiation temperature. Cyan circles trace the ablation front until the integration
+  ends. The model uses the N240210 HDC fit. The initial masses are illustrative.
+  Set the total shell mass, including fuel, and the fuel mass for the capsule.
+  The drive and synthetic diagnostics use the fixed target mesh.
+
+Click *r–z view* in the Time tab to inspect a section through the chamber axis at
+y = 0 and x ≥ 0. Axial position z runs horizontally and radius r runs vertically,
+both in millimeters at the same scale. The section shows the fixed mesh even before a
+history run. Beam axes and CBET segments project from all azimuths, so multiple beams
+can coincide. Click a legend entry to hide or restore a curve.
+
+Drag the time slider to compare the cyan ablation front with the original observed
+surface. Blue lines extend inward from the wall by the bubble depth at each outer
+beam footprint. The pane uses the same step as the 3D view. *File* ▸ *Export data*
+writes the plotted coordinates at that step to CSV.
 
 *Run irradiance checks* computes the irradiance histories of the unconverted 1ω and 2ω
 light on the drive target ([`unconverted_history`](@ref)). The histories use the ratios
@@ -1616,7 +1656,9 @@ retune_to_reference!(sess, "reference.csv", "retuned.csv")  # disabled beams are
 load_pulses!(sess, "reference.csv")              # or use_pulse_shape!(sess): N221204's shape
 start_history!(sess)                             # drive_history on the drive's view factors
 set_diagnostic!(sess, "nif_dante1_2012")          # also record Dante 1 as fielded in 2012–14
-time_chart(sess, :drive)                         # what the Time Charts tab plots (also :pulses, :diagnostics, :energy, :irradiance, :retune)
+time_chart(sess, :drive)                         # The other choices include :pulses, :diagnostics, :energy, :irradiance,
+                                                # :retune, :cbet, :bubble, and :rocket
+plot_data(sess, :rz)                             # r–z section at the selected step
 set_time_cursor!(sess, 6.0)                      # the 3D view at the history step nearest 6 ns
 set_prepulse!(sess.time, 2e-3, 0.0; start = -4.0, stop = 0.0)  # 1ω prepulse, TW per beam
 start_irradiance!(sess)                          # unconverted irradiance histories and checks

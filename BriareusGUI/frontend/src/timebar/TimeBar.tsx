@@ -117,7 +117,14 @@ export function TimeBar() {
   return (
     <div className="time-bar">
       <div className="segmented" role="group" aria-label="Drive in the 3D view">
-        <button className={mode === "beams" ? "pressed" : undefined} title="Show static drive at current beam powers" onClick={() => void call("br_time_mode", "beams")}>
+        <button
+          className={mode === "beams" ? "pressed" : undefined}
+          title="Show static drive at current beam powers"
+          onClick={() => {
+            setPlaying(false);
+            void call("br_time_mode", "beams");
+          }}
+        >
           Static
         </button>
         <button className={mode === "history" ? "pressed" : undefined} disabled={!usable} title="Show the drive history at the slider time" onClick={() => void call("br_time_mode", "history")}>

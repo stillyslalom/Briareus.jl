@@ -73,12 +73,14 @@ include("controllers/session_drive.jl")       # the scenario, cavities, VisRad w
 include("controllers/session_retune.jl")      # pulses retuned to a reference drive
 include("controllers/session_tasks.jl")       # optimization, checks, new targets
 include("controllers/timeline.jl")            # pulses, drive histories, the time cursor
+include("controllers/time_models.jl")
 include("controllers/timeline_diagnostics.jl") # recorded diagnostics, the history export
 include("controllers/workspace.jl")           # session files, undo and redo
 include("controllers/script_export.jl")       # the session as a Julia script
 include("controllers/placement_triad.jl")     # the 3D view's placement triad
 include("controllers/scene_layers.jl")        # the 3D scene as data, and picking in it
 include("controllers/measure.jl")             # the measure tool and the distance between parts
+include("controllers/rz.jl")                  # meridional section and projected beams
 include("controllers/plots.jl")               # the plots as data, and their exports
 
 export display_number

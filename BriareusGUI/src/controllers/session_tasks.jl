@@ -457,12 +457,13 @@ are listed below.
   - Keep-out map, which is also hidden.
   - Rules-of-engagement scan and outage.
 
-Settings that name parts of the previous design are reset to their defaults. They are
+Settings specific to the previous design are reset to their defaults. They are
 listed below.
 
   - Sweep subject, frame, line-of-sight object, and placement step.
   - Drive cavity, films, parts excluded from the drive, and wall cavity.
   - Parts named in the diagnostics' views.
+  - Reduced-order model switches and parameters.
 
 Other analysis settings and the pulses are unchanged. The 3D view's display modes are
 reset with [`reset_view!`](@ref). The counter `sess.designs` is incremented, and the
@@ -565,6 +566,7 @@ function _clear_time!(tm::TimeState)
     tm.irradiance[] === nothing || (tm.irradiance[] = nothing)
     _assign!(tm.cursor, NaN)
     _assign!(tm.chart, :pulses)
+    _assign!(tm.models, _MODEL_DEFAULTS)
     _assign!(tm.progress, (0, 0))
     _assign!(tm.status, "")
     _assign!(tm.view_parts, Dict{String,Dict{String,String}}())

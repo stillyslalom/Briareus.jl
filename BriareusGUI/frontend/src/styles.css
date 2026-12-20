@@ -1484,6 +1484,32 @@ button.info:hover {
   align-items: flex-start;
 }
 
+.history-models {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  width: min(374px, 100%);
+  align-items: center;
+  gap: 3px 12px;
+}
+
+.history-models h3,
+.history-models p {
+  grid-column: 1 / -1;
+}
+
+.history-models .check-row {
+  grid-column: 1;
+}
+
+.history-models .row {
+  grid-column: 2;
+}
+
+.history-models .row-value > input {
+  flex-basis: 58px;
+  min-width: 58px;
+}
+
 .results-block p,
 .results-side p {
   margin: 0 0 4px;
@@ -2054,6 +2080,19 @@ button.info:hover {
   align-self: flex-end;
 }
 
+.model-readouts {
+  position: absolute;
+  bottom: 54px;
+  left: 8px;
+  max-width: 54%;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
 .hover-readout {
   position: absolute;
   left: 8px;
@@ -2239,6 +2278,16 @@ button.info:hover {
   flex-wrap: wrap;
   gap: 2px;
   padding: 4px 6px 0;
+}
+
+.rz-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  padding: 6px 10px;
+  background: var(--selected);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
 }
 
 .plot-choices button {

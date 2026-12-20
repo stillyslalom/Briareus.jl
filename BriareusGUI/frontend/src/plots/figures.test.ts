@@ -12,6 +12,16 @@ const chart: ChartPayload = {
 };
 
 describe("chartFigure", () => {
+  it("preserves distances in the r–z view and identifies each overlay across steps", () => {
+    const front = { label: "Ablation front", x: [0, 1], y: [1, 0], width: 3, color: "#009EAC", style: "solid" as const };
+    const rz = { ...chart, chart: "rz", xlabel: "z (mm)", left: { label: "r (mm)", series: [front] }, right: null, cursor: null };
+    const { data, layout } = chartFigure(rz, { log: true, hidden: [front.label] });
+    expect(layout.yaxis).toMatchObject({ scaleanchor: "x", scaleratio: 1, rangemode: "tozero" });
+    expect(layout.yaxis).not.toHaveProperty("type", "log");
+    expect(layout.hovermode).toBe("closest");
+    expect(data[0]).toMatchObject({ uid: front.label, visible: "legendonly", line: { width: 3 } });
+  });
+
   it("draws one line per series, with the right axis and the cursor", () => {
     const { data, layout } = chartFigure(chart);
     expect(data.map((trace) => [trace.name, trace.yaxis])).toEqual([

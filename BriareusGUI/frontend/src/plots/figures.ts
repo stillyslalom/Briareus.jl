@@ -10,6 +10,7 @@ export interface ChartSeries {
   y: (number | null)[];
   color: string;
   style: "solid" | "dash" | "dot";
+  width?: number;
 }
 
 export interface ChartAxis {
@@ -92,7 +93,7 @@ export function chartFigure(chart: ChartPayload, options: ChartOptions = {}): Fi
     x: series.x,
     y: series.y,
     yaxis: side,
-    line: { color: series.color, dash: series.style, width: 1.6 },
+    line: { color: series.color, dash: series.style, width: series.width ?? 1.6 },
     visible: hidden.includes(series.label) ? "legendonly" : true,
   });
   const data = [...chart.left.series.map((s) => trace(s, "y")), ...(chart.right?.series ?? []).map((s) => trace(s, "y2"))];
@@ -112,6 +113,15 @@ export function chartFigure(chart: ChartPayload, options: ChartOptions = {}): Fi
         : [{ type: "line", xref: "x", yref: "paper", x0: chart.cursor, x1: chart.cursor, y0: 0, y1: 1, line: { color: CURSOR, width: 1, dash: "dot" } }],
   };
   if (chart.right !== null) layout.yaxis2 = axis(chart.right.label, { overlaying: "y", side: "right", showgrid: false, ...(log ? { type: "log" } : {}) });
+  if (chart.chart === "rz") {
+    layout.hovermode = "closest";
+    layout.xaxis = axis(chart.xlabel, { constrain: "domain" });
+    layout.yaxis = axis(chart.left.label, { scaleanchor: "x", scaleratio: 1, constrain: "domain", rangemode: "tozero" });
+    for (const line of data) {
+      line.uid = line.name;
+      line.hovertemplate = "z = %{x:.3f} mm<br>r = %{y:.3f} mm<extra>%{fullData.name}</extra>";
+    }
+  }
   return { data, layout };
 }
 

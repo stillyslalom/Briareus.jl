@@ -1496,6 +1496,7 @@ function br_time_mode(mode)
     end
 end
 br_time_run() = _with_shell(sh -> start_history!(sh.sess))
+br_time_model(key, value) = _with_shell(sh -> Controllers._set_time_models!(sh.sess.time, Dict(String(key) => value)))
 br_time_checks() = _with_shell(sh -> start_irradiance!(sh.sess))
 br_time_cancel() = _with_shell(sh -> cancel_history!(sh.sess))
 br_time_step(k) = _with_shell(sh -> set_time_step!(sh.sess, round(Int, k)), _DIRTY_OBSERVED)
@@ -2100,7 +2101,7 @@ begin
     @commands br_export_summary br_run_task br_build br_xray_image br_set_spot_radius br_unconverted_ratio br_beam_model br_export_results
     @commands br_import_visrad_workspace br_export_visrad_workspace br_retune
     @commands br_time_pulses br_time_shape br_time_run br_time_cancel br_time_step br_time_mode
-    @commands br_time_unit
+    @commands br_time_unit br_time_model
     @commands br_time_checks br_prepulse br_irr_threshold
     @commands br_time_at br_time_diagnostic br_diag_use_path br_diag_reload br_diag_add_folder
     @commands br_diag_remove_folder br_diag_record br_diag_config br_diag_category

@@ -17,6 +17,9 @@ import { usePlot, type PlotOptions } from "./usePlot";
 export const TIME_CHART_CHOICES = [
   ["pulses", "Pulses"],
   ["drive", "Drive"],
+  ["cbet", "CBET"],
+  ["bubble", "Bubble"],
+  ["rocket", "Rocket"],
   ["energy", "Energy"],
   ["irradiance", "Irradiance"],
   ["retune", "Retune"],
@@ -63,7 +66,7 @@ function ChartBody({ id, name, options, click, header, viewItems, view, setView,
       png: hasFigure ? () => handle.current?.png() ?? Promise.resolve(null) : undefined,
       resetZoom: hasFigure ? () => handle.current?.resetZoom() : undefined,
       exported: () => (hasFigure ? { name, key: options.chart } : null),
-      viewItems: () => [
+      viewItems: () => id === "rz" ? [] : [
         // A chart with `scale: "log"` is always logarithmic, so the item is checked and disabled.
         { text: "Logarithmic axis", checked: view.log === true || data?.scale === "log", enabled: data?.scale !== "log", run: () => setView({ ...view, log: !view.log }) },
         ...(viewItems ?? []),
@@ -147,6 +150,17 @@ export function DiagnosticsPlot(props: PlotBodyProps) {
   const waveforms = useMemo(() => ({ chart: "diagnostics" }), []);
   if (image !== null) return <ImageBody {...props} id="diagnostics" name="diagnostic_image" options={image} header={header} />;
   return <ChartBody {...props} id="diagnostics" name="time_chart" options={waveforms} click={click} header={header} />;
+}
+
+export function RZPlot(props: PlotBodyProps) {
+  const options = useMemo(() => ({}), []);
+  const readouts = useProperty("timeReadouts") ?? [];
+  const header = readouts.length > 0 && (
+    <div className="rz-readouts">
+      {readouts.map((text) => <span key={text}>{text}</span>)}
+    </div>
+  );
+  return <ChartBody {...props} id="rz" name="rz" options={options} header={header} />;
 }
 
 export function SweepPlot(props: PlotBodyProps) {

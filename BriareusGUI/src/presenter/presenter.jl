@@ -180,7 +180,7 @@ function _dirty_sources(sess::DesignSession)
               v.display, v.selection, v.hidden_beams, v.shown_1w, v.shown_2w, bt.unconverted,
               v.triads, tm.pulses, tm.history, tm.retune, tm.diagnostics,
               tm.catalog, tm.issues, tm.running,
-              tm.status, tm.prepulse, tm.threshold, tm.irradiance, tm.checking]
+              tm.status, tm.prepulse, tm.threshold, tm.irradiance, tm.checking, tm.models]
     # the viewer's options, which the View menu and the cut settings show
     view = Any[v.beams, v.beam_color, v.show_off, v.omega1_contour, v.cut_components, v.beam_length, v.cutaway,
                v.cut_kind, v.cut_axis, v.cut_range, v.cut_point, v.cut_normal, v.cut_shift,
@@ -1220,6 +1220,15 @@ function _refresh_time!(sh::Presenter)
     _set!(sh, "timeValue", step === nothing ? "" : @sprintf("%.2f", h.time[step]))
     # The 3D view shows the drive at the beam powers or a step of the history.
     _set!(sh, "timeMode", time_label(sess) == "" ? "beams" : "history")
+    m = tm.models[]
+    _set!(sh, "timeCBET", m.cbet)
+    _set!(sh, "timeBubble", m.bubble)
+    _set!(sh, "timeRocket", m.rocket)
+    _set!(sh, "timeGain", _num(m.multiplier))
+    _set!(sh, "timeFill", _num(m.fill))
+    _set!(sh, "timeMass", _num(m.mass))
+    _set!(sh, "timeFuel", _num(m.fuel_mass))
+    _set!(sh, "timeReadouts", step === nothing || history_stale(sess) ? String[] : _model_readouts(h.models, step))
     step === nothing || (sh.shown["_lastStep"] = step)
     src = tm.pulses[]
     _set!(sh, "pulsesLabel", src === nothing ? "" : src.label)
@@ -1251,6 +1260,18 @@ function _refresh_time!(sh::Presenter)
         _set!(sh, "diagIssues", count(i -> i.level !== :warning, tm.issues[]))
     end
     return
+end
+
+function _model_readouts(models, k)
+    (; cbet, bubble, rocket) = models
+    rows = String[]
+    cbet === nothing || push!(rows, @sprintf("CBET  %.3g TW transferred (green gain, red loss)", cbet.gained[k]))
+    bubble === nothing || push!(rows, @sprintf("Bubble depth  %.3f mm, transmission  %.1f%%",
+                                              bubble.depth[k], 100 * bubble.transmission[k]))
+    rocket === nothing || push!(rows, isfinite(rocket.radius[k]) ?
+        @sprintf("Capsule radius  %.3f mm, inward speed  %.1f km/s", rocket.radius[k], rocket.velocity[k]) :
+        @sprintf("Rocket integration ended at %.3f ns", rocket.stop))
+    return rows
 end
 
 function _refresh_optimize!(sh::Presenter)

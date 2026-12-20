@@ -1,9 +1,10 @@
 // The client against a running session server. `npm run test:server` starts
 // `briareus serve` (see `scripts/serve.mjs`) and drives it over the WebSocket and HTTP.
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startServer } from "../scripts/serve.mjs";
 import type { ViewMessage } from "../src/protocol";
+import type { ChartPayload } from "../src/plots/figures";
 import { SessionClient } from "../src/session/client";
 import { decodeLayer, fetchLayer, field, value } from "../src/session/layers";
 import { applyChanges, applyState, initialState, type SessionState } from "../src/session/store";
@@ -13,6 +14,8 @@ let server: Awaited<ReturnType<typeof startServer>>;
 let client: SessionClient;
 let state: SessionState = initialState;
 const views: ViewMessage[] = [];
+let onDisconnect: () => void;
+const disconnected = new Promise<void>((resolve) => { onDisconnect = resolve; });
 
 beforeAll(async () => {
   server = await startServer();
@@ -22,14 +25,21 @@ beforeAll(async () => {
       state: (message) => (state = applyState(state, message)),
       changes: (message) => (state = applyChanges(state, message)),
       view: (message) => views.push(message),
+      closed: () => onDisconnect(),
     },
   );
   await client.ready;
 }, 600_000);
 
 afterAll(async () => {
-  await client?.shutdown().catch(() => undefined);
-  server?.stop();
+  try {
+    if (client) {
+      client.close();
+      await disconnected;
+    }
+  } finally {
+    server?.stop();
+  }
 });
 
 describe("a session server", () => {
@@ -162,4 +172,35 @@ describe("a session server", () => {
     await expect(client.call("br_no_such_command")).rejects.toThrow();
     expect((await client.bounds()).target).not.toBeNull();
   });
+
+  it("synchronizes model overlays and charts with the history slider", async () => {
+    await client.call("br_set_resolution", "coarse");
+    await client.call("br_time_shape", "n221204");
+    for (const key of ["cbet", "bubble", "rocket"]) await client.call("br_time_model", key, true);
+    await client.call("br_time_run");
+    await vi.waitFor(() => expect(state.properties.timeHasHistory, state.properties.timeStatus).toBe(true), { timeout: 240_000, interval: 100 });
+    expect(state.properties.timeReadouts).toHaveLength(3);
+    const peak = await fetchLayer(client.layerUrl("models"));
+    expect(field(peak, "cbet", "segments")!.positions.length).toBeGreaterThan(0);
+    expect(field(peak, "bubble", "triangles")!.positions.length).toBeGreaterThan(0);
+    const radius = field(peak, "rocket", "segments")!.positions[0];
+    const section = async () => (await client.plot("rz") as ChartPayload).left.series;
+    const atPeak = await section();
+    expect(atPeak.map((s) => s.label)).toEqual(expect.arrayContaining(["CBET gain", "CBET loss", "Wall bubble"]));
+    expect(Math.max(...atPeak.find((s) => s.label === "Ablation front")!.y.map(Number))).toBeCloseTo(radius, 6);
+    await client.call("br_time_step", 1);
+    const first = await fetchLayer(client.layerUrl("models"));
+    expect(first.revision).toBeGreaterThan(peak.revision);
+    expect(field(first, "rocket", "segments")!.positions[0]).toBeGreaterThan(radius);
+    const atStart = await section();
+    expect(atStart.some((s) => s.label === "Wall bubble")).toBe(false);
+    expect(Math.max(...atStart.find((s) => s.label === "Ablation front")!.y.map(Number))).toBeGreaterThan(radius);
+    for (const chart of ["cbet", "bubble", "rocket"]) {
+      expect(await client.plot("time_chart", { chart })).toMatchObject({ chart, cursor: state.properties.timeTimes![0], empty: "" });
+    }
+    await client.call("br_time_mode", "beams");
+    expect(state.properties.timeReadouts).toEqual([]);
+    expect((await section()).some((s) => s.label === "Ablation front")).toBe(false);
+    expect(field(await fetchLayer(client.layerUrl("models")), "rocket", "segments")!.positions).toHaveLength(0);
+  }, 300_000);
 });

@@ -7,7 +7,8 @@
 import type { DockviewApi } from "dockview-react";
 import type { MouseEvent } from "react";
 import { openHelp } from "../help/help";
-import { Button, Info, Note, useCall } from "../inspector/controls";
+import { Button, CheckRow, Info, Note, Row, useCall } from "../inspector/controls";
+import { EditBox } from "../panels/EditBox";
 import { imageKey } from "../plots/imageKeys";
 import type { DiagRow } from "../protocol";
 import { useProperty, useRows } from "../session/session";
@@ -22,6 +23,36 @@ function useMenuAt(): (event: MouseEvent<HTMLElement>, items: readonly MenuItem[
     const box = event.currentTarget.getBoundingClientRect();
     overlays.openMenu(box.left, box.bottom + 2, items);
   };
+}
+
+function HistoryModels({ disabled }: { disabled: boolean }) {
+  const call = useCall();
+  const cbet = useProperty("timeCBET") ?? false;
+  const bubble = useProperty("timeBubble") ?? false;
+  const rocket = useProperty("timeRocket") ?? false;
+  const gain = useProperty("timeGain") ?? "";
+  const fill = useProperty("timeFill") ?? "";
+  const mass = useProperty("timeMass") ?? "";
+  const fuel = useProperty("timeFuel") ?? "";
+  const set = (key: string, value: boolean | string) => call("br_time_model", key, value);
+  const input = (key: string, value: string) => <EditBox value={value} disabled={disabled} resetOnCommit onCommit={(x) => set(key, x)} />;
+  return (
+    <section className="results-block history-models">
+      <h3>Reduced-order models <Info topic="time.models" /></h3>
+      <CheckRow label="CBET" checked={cbet} disabled={disabled} tip="Exchange power between beams at each laser entrance hole" onToggle={(on) => set("cbet", on)} />
+      {cbet && <Row label="Gain multiplier">{input("multiplier", gain)}</Row>}
+      <CheckRow label="Wall bubble" checked={bubble} disabled={disabled} tip="Transfer absorbed inner-cone power to the outer beam footprints" onToggle={(on) => set("bubble", on)} />
+      {bubble && <Row label="Gas fill" unit="mg/cm³">{input("fill", fill)}</Row>}
+      <CheckRow label="Capsule rocket" checked={rocket} disabled={disabled} tip="Integrate the ablation front from capsule Tr on the fixed drive mesh" onToggle={(on) => set("rocket", on)} />
+      {rocket && (
+        <>
+          <Row label="Total shell" unit="mg" tip="Initial ablator and fuel mass combined">{input("mass", mass)}</Row>
+          <Row label="Fuel" unit="mg">{input("fuel_mass", fuel)}</Row>
+          <p className="muted">Default masses are illustrative.</p>
+        </>
+      )}
+    </section>
+  );
 }
 
 /** The Time pane, with the pulses, drive-history run, and irradiance checks. */
@@ -77,7 +108,8 @@ export function TimeResults({ dock }: { dock: DockviewApi }) {
           onClick={() => call("br_time_checks")}
         />
         <span className="results-bar-fill" />
-        <Button text="Time charts" tip="Open the pulse, drive, energy, irradiance, and retune charts as a plot tab" onClick={() => openPlot(dock, "time_chart")} />
+        <Button text="r–z view" tip="Show the target section, projected beams, and models at the selected time" onClick={() => openPlot(dock, "rz")} />
+        <Button text="Time charts" tip="Open the pulse, drive, model, energy, irradiance, and retune charts" onClick={() => openPlot(dock, "time_chart")} />
       </div>
       {running && (
         <div className="results-progress">
@@ -94,6 +126,7 @@ export function TimeResults({ dock }: { dock: DockviewApi }) {
           <p>{pulses === "" ? "No pulses loaded" : pulses}</p>
           {status !== "" && <p className="muted results-text">{status}</p>}
         </section>
+        <HistoryModels disabled={running || building} />
         <section className="results-block">
           <h3>
             Irradiance checks

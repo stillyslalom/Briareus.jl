@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState, type ComponentType } from "react";
 import { plotSpec, type PlotId, type PlotView } from "./catalog";
 import { CorridorPlot, PortMapPlot, SlicePlot, type PlotBodyProps } from "./DrawingPlots";
-import { DiagnosticsPlot, FluxMapPlot, FoilMapPlot, SweepPlot, TimeChartPlot, XrayImagePlot } from "./FigurePlots";
+import { DiagnosticsPlot, FluxMapPlot, FoilMapPlot, RZPlot, SweepPlot, TimeChartPlot, XrayImagePlot } from "./FigurePlots";
 import { PlotChrome, type PlotActions, type PlotStatus } from "./PlotChrome";
 
 const BODIES: Partial<Record<PlotId, ComponentType<PlotBodyProps>>> = {
@@ -11,6 +11,7 @@ const BODIES: Partial<Record<PlotId, ComponentType<PlotBodyProps>>> = {
   foil_map: FoilMapPlot,
   xray_image: XrayImagePlot,
   time_chart: TimeChartPlot,
+  rz: RZPlot,
   diagnostics: DiagnosticsPlot,
   sweep_chart: SweepPlot,
   slice: SlicePlot,

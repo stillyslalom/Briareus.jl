@@ -7,10 +7,10 @@ export const LAYER_MAGIC = "BRL1";
 export const DIRTY_DOMAINS = ["tree", "selection", "beams", "drive", "time", "optimize", "review", "talis", "sweep", "view"] as const;
 export type Domain = (typeof DIRTY_DOMAINS)[number] | "shell";
 
-export const SCENE_LAYERS = ["frames", "ghost", "body", "cut", "coloring", "beams", "unconverted", "selected_beams", "windows", "openings", "highlight", "sweep", "focus", "corridor", "comparison", "sight", "measure"] as const;
+export const SCENE_LAYERS = ["frames", "ghost", "body", "cut", "coloring", "beams", "unconverted", "selected_beams", "windows", "openings", "highlight", "sweep", "focus", "corridor", "comparison", "sight", "measure", "models"] as const;
 export type SceneLayerName = (typeof SCENE_LAYERS)[number];
 
-export const PLOT_FORMATS = { flux_map: "csv", foil_map: "csv", xray_image: "csv", time_chart: "csv", sweep_chart: "csv", diagnostic_image: "csv", slice: "svg", corridor: "svg", roe_ports: "svg" } as const;
+export const PLOT_FORMATS = { flux_map: "csv", foil_map: "csv", xray_image: "csv", time_chart: "csv", sweep_chart: "csv", diagnostic_image: "csv", slice: "svg", corridor: "svg", roe_ports: "svg", rz: "csv" } as const;
 export type PlotName = keyof typeof PLOT_FORMATS;
 
 export const SERVER_METHODS = ["plot", "pick", "measure", "camera", "bounds", "shutdown"] as const;
@@ -590,14 +590,22 @@ export interface Properties {
   tfOut: string[];
   tfOutput: number;
   tfTo: number;
+  timeBubble: boolean;
+  timeCBET: boolean;
   timeChart: string;
   timeChecking: boolean;
+  timeFill: string;
   timeFraction: number;
+  timeFuel: string;
+  timeGain: string;
   timeHasHistory: boolean;
   timeHasPulses: boolean;
+  timeMass: string;
   timeMode: string;
   timePower: number[];
   timeProgress: string;
+  timeReadouts: string[];
+  timeRocket: boolean;
   timeRunning: boolean;
   timeStale: boolean;
   timeStatus: string;
@@ -776,6 +784,7 @@ export interface Commands {
   br_time_step: [k: CommandArg];
   br_time_mode: [mode: CommandArg];
   br_time_unit: [unit: CommandArg];
+  br_time_model: [key: CommandArg, value: CommandArg];
   br_time_checks: [];
   br_prepulse: [h: CommandArg, text: CommandArg];
   br_irr_threshold: [text: CommandArg];

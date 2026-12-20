@@ -500,7 +500,9 @@ Write the latest drive history to the folder `dir` as CSV files and return their
   its RMS nonuniformity), each cavity's wall temperature (`<cavity>_wall_Tr_eV`), each
   energy series (`energy_<name>_kJ`, cumulative) and each recorded diagnostic's
   brightness temperature and intensity toward it (`<id>_Tr_eV`, `<id>_TW_per_sr`; an
-  imager's detected intensity);
+  imager's detected intensity). With reduced-order models enabled, the file also
+  includes CBET power changes per cone, bubble depth and transmission, or capsule
+  radius and inward speed. Rocket samples after integration ends are `NaN`.
 - `history_laser_Wcm2.csv`, `history_radiosity_Wcm2.csv`, `history_incident_Wcm2.csv`:
   per element of the drive's target (`element`, `component`) one column per step
   (`t_<time>ns`), the fields the time cursor shows;
@@ -516,6 +518,14 @@ function export_history(sess::DesignSession, dir::AbstractString)
     mkpath(dir)
     files = String[]
     cols = Pair{String,Vector{Float64}}["time_ns" => h.time, "Tr_eV" => h.Tr]
+    (; cbet, bubble, rocket) = h.models
+    if cbet !== nothing
+        for (g, y) in cbet.changes
+            push!(cols, _csv_field("cbet_$(g)_delta_TW") => y)
+        end
+    end
+    bubble === nothing || append!(cols, ["bubble_depth_mm" => bubble.depth, "bubble_transmission" => bubble.transmission])
+    rocket === nothing || append!(cols, ["rocket_radius_mm" => rocket.radius, "rocket_speed_km_s" => rocket.velocity])
     for l in axes(h.legendre, 1)
         push!(cols, "a$(l)_over_a0" => h.legendre[l, :])
     end

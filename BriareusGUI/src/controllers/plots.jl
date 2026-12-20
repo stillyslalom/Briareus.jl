@@ -8,12 +8,12 @@ The plots that [`plot_data`](@ref), [`plot_payload`](@ref), and [`export_plot`](
 accept, each with the file format that `export_plot` writes.
 """
 const PLOT_FORMATS = (; flux_map = "csv", foil_map = "csv", xray_image = "csv", time_chart = "csv", sweep_chart = "csv",
-                      diagnostic_image = "csv", slice = "svg", corridor = "svg", roe_ports = "svg")
+                      diagnostic_image = "csv", slice = "svg", corridor = "svg", roe_ports = "svg", rz = "csv")
 
 const _PLOT_LABELS = (; flux_map = "the flux map", foil_map = "the foil map", xray_image = "the x-ray image",
                       time_chart = "the time chart",
                       sweep_chart = "the sweep chart", diagnostic_image = "the diagnostic image", slice = "the 1ω slice",
-                      corridor = "the keep-out map", roe_ports = "the port map")
+                      corridor = "the keep-out map", roe_ports = "the port map", rz = "the r–z view")
 
 _check_plot(name::Symbol) = haskey(PLOT_FORMATS, name) ? name :
     throw(ArgumentError("no plot $name; the plots are $(join(keys(PLOT_FORMATS), ", "))"))
@@ -29,13 +29,14 @@ Return what plot `name` of the session shows, or `nothing` when the plot has no 
 | `:foil_map` | [`foil_map`](@ref) of the latest drive evaluation |
 | `:xray_image` | The image of the image view: the x-ray image along a view ([`xray_image!`](@ref)), or the diagnostic image shown there ([`show_diagnostic_image!`](@ref)) |
 | `:time_chart` | [`time_chart`](@ref) for `chart`, one of `TIME_CHARTS` |
+| `:rz` | The chamber section at y = 0 and x ≥ 0, projected beams, and active models at the cursor time |
 | `:sweep_chart` | [`sweep_chart`](@ref) |
 | `:diagnostic_image` | [`diagnostic_image`](@ref) of the recorded imager `id`, for `frame` |
 | `:slice` | [`slice_drawing`](@ref) of the TaLIS row under inspection |
 | `:corridor` | [`corridor_drawing`](@ref) of the keep-out map |
 | `:roe_ports` | [`roe_port_drawing`](@ref) of the latest outage scan |
 
-The two charts always return a chart. A chart without series has a message in `empty`.
+The charts always return a chart. A chart without series has a message in `empty`.
 """
 function plot_data(sess::DesignSession, name::Symbol; chart::Symbol = sess.time.chart[], id::AbstractString = "",
                    frame::Integer = 0)
@@ -44,6 +45,7 @@ function plot_data(sess::DesignSession, name::Symbol; chart::Symbol = sess.time.
     name === :foil_map && return foil_map(sess.drive)
     name === :xray_image && return sess.drive.image[]
     name === :time_chart && return time_chart(sess, chart)
+    name === :rz && return _rz_chart(sess)
     name === :sweep_chart && return sweep_chart(sess)
     name === :diagnostic_image && return diagnostic_image(sess, id, frame)
     if name === :slice
@@ -168,7 +170,7 @@ and report the file on the status line. The keyword arguments are those of
 | Plot | File |
 |---|---|
 | `:flux_map`, `:foil_map`, `:xray_image`, `:diagnostic_image` | [`write_image_csv`](@ref) |
-| `:time_chart`, `:sweep_chart` | [`write_chart_csv`](@ref) |
+| `:time_chart`, `:sweep_chart`, `:rz` | [`write_chart_csv`](@ref) |
 | `:slice` | [`write_slice_svg`](@ref) |
 | `:corridor` | `Briareus.write_corridor_map_svg`, with the tight threshold of the TaLIS settings |
 | `:roe_ports` | `Briareus.write_port_map_svg`, with the units colored by tier |
@@ -189,7 +191,7 @@ function export_plot(sess::DesignSession, name::Symbol, path::AbstractString; kw
         r = sess.roe.report[]
         r === nothing && none("run the outage scan first")
         write_port_map_svg(path, r, sess.roe.inputs[][2])
-    elseif name in (:time_chart, :sweep_chart)
+    elseif name in (:time_chart, :sweep_chart, :rz)
         write_chart_csv(path, plot_data(sess, name; kwargs...))
     else
         image = plot_data(sess, name; kwargs...)

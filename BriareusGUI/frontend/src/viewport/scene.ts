@@ -64,6 +64,7 @@ const LAYER_ORDER: Record<SceneLayerName, number> = {
   cut: 15,
   coloring: 16,
   measure: 17,
+  models: 18,
 };
 const LINE_ORDER = 100;
 // The positions of one pixel of a diagnostic image, which is drawn as two triangles.
@@ -403,13 +404,13 @@ export class SceneView {
       const rays = group.getObjectByName("rays");
       if (rays !== undefined) rays.visible = value<string>(layer, "style") === "rays";
     }
-    if (layer.name === "measure") {
+    if (layer.name === "measure" || layer.name === "models") {
       for (const object of group.children) {
         const material = (object as THREE.Mesh).material as THREE.Material;
         material.depthTest = false;
         material.depthWrite = false;
         material.transparent = true;
-        object.renderOrder = OVERLAY_ORDER;
+        object.renderOrder = layer.name === "models" ? OVERLAY_ORDER - 3 : OVERLAY_ORDER;
       }
     }
   }

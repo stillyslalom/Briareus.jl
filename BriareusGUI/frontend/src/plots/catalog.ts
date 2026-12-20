@@ -25,6 +25,7 @@ export const PLOTS = [
   { id: "foil_map", title: "Foil Map", kind: "image", domains: ["drive", "time", "beams", "tree"], empty: "No foil map yet. Assign the Backlighter foil role to a part, then compute the drive." },
   { id: "xray_image", title: "X-Ray Image", kind: "image", domains: ["drive", "time", "view"], empty: "No x-ray image yet. Choose View ▸ Render from current view in this pane (or Compute ▸ X-ray image from current view)." },
   { id: "time_chart", title: "Time Charts", kind: "chart", domains: ["time", "drive", "beams", "optimize", "tree"], empty: "" },
+  { id: "rz", title: "r–z View", kind: "chart", domains: ["time", "drive", "beams", "tree"], empty: "" },
   { id: "diagnostics", title: "Diagnostics", kind: "chart", domains: ["time", "drive"], empty: "" },
   { id: "sweep_chart", title: "Placement Sweep", kind: "chart", domains: ["sweep"], empty: "" },
   { id: "slice", title: "1ω Slice", kind: "drawing", domains: ["talis"], empty: "No slice yet. Click a 1ω row in the TaLIS report first." },

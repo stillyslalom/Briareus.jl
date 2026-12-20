@@ -127,7 +127,7 @@ const PICK_PIXELS = 7.0
 Names of the scene layers, in the order [`scene_layers`](@ref) first builds them.
 """
 const SCENE_LAYERS = (:frames, :ghost, :body, :cut, :coloring, :beams, :unconverted, :selected_beams, :windows,
-                      :openings, :highlight, :sweep, :focus, :corridor, :comparison, :sight, :measure)
+                      :openings, :highlight, :sweep, :focus, :corridor, :comparison, :sight, :measure, :models)
 
 mutable struct SceneLayer
     revision::Int
@@ -237,6 +237,7 @@ are [`SceneTriangles`](@ref), [`SceneSegments`](@ref), [`ScenePoints`](@ref), or
 | `:comparison` | `triangles` (the differing parts of a reference design), `arrows` (the shifts of its beam aims) |
 | `:beams` | `style`, `paths`, `colors` (one per beam), `rays`, `aims`, `hits`, `volumes` |
 | `:unconverted` | `lines`, `volumes` (the 1ω and 2ω light) |
+| `:models` | `cbet` (power changes along beam axes), `bubble` (annuli), and `rocket` (ablation front) at the time cursor |
 | `:selected_beams` | `rays` |
 | `:windows` | `outlines` (the diagnostic windows of the hohlraum parts) |
 | `:openings` | `triangles` and `outlines` (the apertures that the drive fitted to its cavity's openings, [`fitted_openings`](@ref)) |
@@ -307,8 +308,21 @@ function scene_layers(sess::DesignSession)
     on(_ -> _rebuild!(s, :body, :cut, :coloring, :highlight), v.display)
     onany((_...) -> _rebuild!(s, :cut), cuts...)
     onany((_...) -> _rebuild!(s, :coloring, sight()...), dr.result, v.color)
-    onany((_...) -> _rebuild!(s, :coloring), dr.field, sess.time.cursor, sess.time.history, v.color_limits,
-          v.color_log)
+    onany((_...) -> _rebuild!(s, :coloring), dr.field, v.color_limits, v.color_log)
+    tm, bt, ts = sess.time, sess.beams, sess.target
+    function playback()
+        h = tm.history[]
+        visible = any(!isempty, values(scene_layer(s, :models)))
+        active = h !== nothing && any(!isnothing, h.models) && !isnan(tm.cursor[])
+        visible || active ? _rebuild!(s, :coloring, :models) : _rebuild!(s, :coloring)
+    end
+    onany((_...) -> playback(), tm.cursor, tm.history)
+    # Clear the overlays and restore static coloring when an edit invalidates playback.
+    onany(tm.models, tm.pulses, tm.prepulse, bt.beams, bt.enabled, bt.unconverted, dr.scenario,
+          dr.unconverted_ratio, dr.cavity, dr.cavity_point, dr.films, dr.omitted, dr.beam_model,
+          dr.profile, ts.target, ts.building, ts.parts) do _...
+        time_step(tm) === nothing || playback()
+    end
     onany((_...) -> _rebuild!(s, :beams, :unconverted, :selected_beams), sess.target.target, sess.beams.beams,
           sess.beams.enabled, sess.beams.cluster, v.beams, v.beam_color, v.beam_length, sess.roe.report,
           sess.review.report, tl.report, v.hidden_beams, v.show_off, v.shown_1w, v.shown_2w, v.omega1_contour)
@@ -386,7 +400,48 @@ function _build_layer(s::SceneLayers, name::Symbol)
     name === :corridor && return _corridor_layer(sess)
     name === :sight && return _sight_layer(s)
     name === :measure && return _measure_layer(s)
+    name === :models && return _models_layer(sess)
     throw(ArgumentError("no scene layer $name; the layers are $(join(SCENE_LAYERS, ", "))"))
+end
+
+# These overlays describe the history on the fixed design. They do not change the
+# target mesh, ray intersections, or picking.
+function _models_layer(sess)
+    k = time_step(sess.time)
+    (k === nothing || history_stale(sess)) &&
+        return (; cbet = SceneSegments(), bubble = SceneTriangles(), rocket = SceneSegments())
+    (; cbet, bubble, rocket) = sess.time.history[].models
+    rays, colors = ScenePoint[], SceneColor[]
+    _cbet_segments(sess.beams.beams[], cbet, k) do a, b, change
+        color = scene_color(change > 0 ? "#00CD87" : "#FF4270")
+        push!(rays, _point(a), _point(b))
+        push!(colors, color, color)
+    end
+    annuli, front = ScenePoint[], ScenePoint[]
+    if bubble !== nothing && bubble.depth[k] > 0
+        R = bubble.radius
+        r = R - bubble.depth[k]
+        point(a, radius, z) = _point((radius * cosd(a), radius * sind(a), z))
+        for z in bubble.z
+            z === nothing && continue
+            for a in 0:5:355
+                p, q = point(a, r, z), point(a + 5, R, z)
+                push!(annuli, p, point(a, R, z), q, p, q, point(a + 5, r, z))
+            end
+        end
+    end
+    if rocket !== nothing && isfinite(rocket.radius[k])
+        r = rocket.radius[k]
+        for (u, v) in ((1, 2), (2, 3), (3, 1))
+            circle(a) = _point(rocket.center + r * (cosd(a) * CHAMBER.R[:, u] + sind(a) * CHAMBER.R[:, v]))
+            for a in 0:5:355
+                push!(front, circle(a), circle(a + 5))
+            end
+        end
+    end
+    return (; cbet = SceneSegments(rays, colors),
+            bubble = SceneTriangles(annuli, [scene_color("#00B4FF", 0.42)]),
+            rocket = SceneSegments(front, [scene_color("#00FFEF")]))
 end
 
 """

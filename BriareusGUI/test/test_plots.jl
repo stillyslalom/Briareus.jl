@@ -16,10 +16,15 @@
     text = J.json(p)
     @test !occursin("NaN", text) && J.parse(text)["values"][2][2] === nothing
 
-    # a session without results: the charts have a message, and the other plots have no content
+    # The r–z section is available before any analysis runs.
     sess = DesignSession(resolution = :coarse)
     @test keys(PLOT_FORMATS) == (:flux_map, :foil_map, :xray_image, :time_chart, :sweep_chart, :diagnostic_image, :slice,
-                                 :corridor, :roe_ports)
+                                 :corridor, :roe_ports, :rz)
+    rz = plot_payload(sess, :rz)
+    @test rz["xlabel"] == "z (mm)" && rz["left"]["label"] == "r (mm)" && rz["cursor"] === nothing
+    @test [s["label"] for s in rz["left"]["series"]] == ["Beam axes", "Target", "Observed surface"]
+    @test all(s -> all(r -> r === nothing || r >= 0, s["y"]), rz["left"]["series"])
+    @test !occursin("NaN", J.json(rz))
     tc = plot_payload(sess, :time_chart; chart = :pulses)
     @test tc["chart"] == "pulses" && tc["cursor"] === nothing && tc["right"] === nothing && !isempty(tc["empty"]) &&
           isempty(tc["left"]["series"])
@@ -27,7 +32,7 @@
     @test all(n -> plot_payload(sess, n) === nothing, (:flux_map, :foil_map, :xray_image, :diagnostic_image, :slice, :corridor, :roe_ports))
     @test_throws ArgumentError plot_payload(sess, :nowhere)
     @test_throws ArgumentError plot_payload(sess, :time_chart; chart = :nowhere)
-    # nothing to export: each plot reports what to do first, and no file is written
+    # Each empty plot reports the missing input before writing a file.
     path = joinpath(mktempdir(), "plot.out")
     msg(n) = try
         export_plot(sess, n, path)
@@ -35,9 +40,27 @@
     catch err
         err isa ArgumentError ? err.msg : rethrow()
     end
-    @test all(n -> startswith(msg(n), "no ") && occursin("export", msg(n)), keys(PLOT_FORMATS)) && !isfile(path)
+    @test all(n -> startswith(msg(n), "no ") && occursin("export", msg(n)), setdiff(keys(PLOT_FORMATS), (:rz,))) && !isfile(path)
     @test occursin("compute the drive first", msg(:flux_map)) && occursin("show the map first", msg(:corridor))
     @test_throws ArgumentError export_plot(sess, :nowhere, path)
+end
+
+@testset "Meridional sections and beam projection" begin
+    # A ray through the axis has a minimum between its endpoints.
+    line = Controllers._rz_line()
+    Controllers._rz_project!(line, Controllers.Vec3(0, -1, -2), Controllers.Vec3(0, 1, 2), 1e-5)
+    @test line.z == [-2, 0, 2] && line.r == [1, 0, 1]
+
+    # Clip a mesh edge at x = 0 without reflecting its negative half.
+    edge = Controllers._rz_line()
+    Controllers._rz_edge!(edge, Controllers.Vec3(1, 0, 3), Controllers.Vec3(-1, 0, 1), 1e-9)
+    @test edge.z == [2, 3] && edge.r == [0, 1]
+
+    # The displaced front eventually contracts past the section plane.
+    rocket = (; center = (0.0, 0.6, 2.0), radius = [1.0, 0.5])
+    arc = Controllers._rz_front(rocket, 1)
+    @test maximum(arc.r) ≈ 0.8 && first(arc.z) ≈ 1.2 && last(arc.z) ≈ 2.8
+    @test isempty(Controllers._rz_front(rocket, 2).r)
 end
 
 @testset "plots: the CSV writers (no window)" begin

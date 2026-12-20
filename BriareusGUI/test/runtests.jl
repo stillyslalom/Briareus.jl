@@ -45,6 +45,7 @@ closed_design(ts) = (cs = Controllers._closed_cavities(ts); !isempty(cs) && all(
     include("test_regressions.jl")      # the survey's fixes: Run, renames, undo, the default cut, flat faces (no GL)
     include("test_triad.jl")            # the edits of the placement triad (no GL)
     include("test_time.jl")             # pulses, drive histories, the time cursor (no GL)
+    include("test_time_models.jl")
     include("test_time_unconverted.jl") # drive histories and retunes with 1ω, 2ω light (no GL)
     include("test_diagnostics.jl")      # diagnostic definitions, their list, folders and sessions (no GL)
     include("test_units.jl")            # quads as units, facilities, instruments, pulse shapes, the history export (no GL)
