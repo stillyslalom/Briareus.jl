@@ -226,8 +226,10 @@ function _bubble_profile_radius(p::HohlraumProfile, z)
     return p.r[end] + zero(z)
 end
 
-_local_radius(m::BubbleAbsorption, z) =
-    m.profile === nothing ? m.radius : _bubble_profile_radius(m.profile, z)
+function _local_radius(m::BubbleAbsorption, z)
+    p = m.profile          # a local variable lets the branch narrow the `Union` field
+    return p === nothing ? m.radius : _bubble_profile_radius(p, z)
+end
 
 # Parses per-cone picket fluence ratios aligned with `fp`, or returns `nothing`.
 _parse_cone_ratios(::Nothing, fp::Vector{Symbol}) = nothing
@@ -845,10 +847,18 @@ function _active_cones(m::BubbleAbsorption, beams::AbstractVector{Beam{Sb}}, h, 
     share_vecs = Vector{Float64}[]
     groups_iter = m.per_cone ? m.footprint : Symbol[:_combined]
     for c in groups_iter
-        gs = c === :_combined ? m.footprint : (c,)
-        rec = [j for (j, b) in enumerate(beams) if b.group in gs && _hemisphere(b) == h]
+        # Julia 1.10 inferred filtered comprehensions here as `Vector`, so explicit loops
+        # build `rec` and `ws`.
+        gs = c === :_combined ? m.footprint : Symbol[c]
+        rec = Int[]
+        for (j, b) in enumerate(beams)
+            (b.group in gs && _hemisphere(b) == h) && push!(rec, j)
+        end
         isempty(rec) && continue
-        ws = [_picket_weight(m.picket, beams[j]) for j in rec]
+        ws = Vector{Float64}(undef, length(rec))
+        for (i, j) in enumerate(rec)
+            ws[i] = _picket_weight(m.picket, beams[j])
+        end
         wsum = sum(ws)
         wsum > 0 || continue
         zc = _footprint_z(m, beams, h, t, gs)
@@ -1091,7 +1101,8 @@ function _dome_fractions(m::BubbleAbsorption, beams::AbstractVector{Beam{Sb}}, t
     ne_fac = Tf(m.ne_tip * sqrt(fill_q))
     do_refract = ForwardDiff.value(m.ne_tip) > 0
     do_shift = m.spot_shift > 0
-    dr_w = m.wall === nothing ? 0.0 : wall_displacement(m.wall, t)
+    wall = m.wall
+    dr_w = wall === nothing ? 0.0 : wall_displacement(wall, t)
     R_wh = max(m.radius - dr_w, 0.5)
     for h in (1, -1)
         ac = _active_cones(m, beams, h, t, Tf)
@@ -1514,8 +1525,10 @@ function _apply_dome_bubble(m::BubbleAbsorption, beams::AbstractVector{Beam{S}},
     dm = _dome_fractions(m, beams, time, Tf)
     P = P0 .* (1 .- dm.absorbed) .+ transpose(dm.M) * P0
     m.spot_shift > 0 || return [remake(b; power = P[i]) for (i, b) in enumerate(beams)]
-    return [remake(b; power = P[i],
-                   aim = SVector{3,Tf}(b.aim[1], b.aim[2], b.aim[3] + dm.dz_aim[i]))
+    # Julia 1.10 infers a closure over `Tf` as `DataType`, so `SVector` promotes the
+    # shifted aim to `Tf` instead.
+    dz = dm.dz_aim
+    return [remake(b; power = P[i], aim = SVector(b.aim[1], b.aim[2], b.aim[3] + dz[i]))
             for (i, b) in enumerate(beams)]
 end
 
