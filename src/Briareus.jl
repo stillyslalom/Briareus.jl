@@ -61,7 +61,7 @@ export enclosed_radius, envelope_radius, focal_profile, enclosed_fraction, with_
        beam_component_power, violations, min_clearance, write_clearance_csv,
        SpotWing, PowerLawWing, UniformScatter, nif_wings, DEFAULT_CLEARANCE_THRESHOLDS
 export LaserPlasmaModel, apply_lpi, Backscatter, CalibratedTransfer, linear_transfer,
-       tabulated_transfer, lpi_summary, BubbleAbsorption, bubble_speed, bubble_depth,
+       tabulated_transfer, lpi_summary, BubbleAbsorption, plume_bubble, bubble_speed, bubble_depth,
        bubble_transmission, bubble_fractions, iris_fraction, ridge_fraction, lpi_deposit
 export PicketFluence, picket_fluence, picket_ratio, callahan_p2_metric
 export picket_irradiance, picket_ceiling, PicketLinkedBubble, linked_bubble, bubble_prediction

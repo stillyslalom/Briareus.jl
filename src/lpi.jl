@@ -10,7 +10,8 @@
     LaserPlasmaModel
 
 Supertype of laser–plasma corrections. Implement `apply_lpi(model, beams, time)`
-returning beams with modified powers (same order, ports and pointing).
+returning beams with modified powers (same order and ports, with aims unchanged unless the
+model refracts or shadows beam spots).
 """
 abstract type LaserPlasmaModel end
 

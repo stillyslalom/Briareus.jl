@@ -159,42 +159,59 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     collision time (none found published); a thermal-band LEH radius or the warm lip's
     opacity; the rise (0.072 above Fig. 10 at 4.5 ns and 0.054 below at 5.0 ns, since the
     model falls into the minimum later and more steeply) and the foot at 3–4 ns (0.016–0.054
-    above); a per-cone bubble, which clips each inner beam at the plane of each outer cone
-    and weights each bubble by the picket fluence of its cone, in place of one plane at the
-    mean height (it needs a recheck against the absorbed fractions of Izumi 2021). The
-    benchmark keeps its hand-set picket ratio, and re-pointing studies use the
-    link relative to their reference (user, 2026-11-18). The link (46d88e6, §5 of the same
-    section) is opt-in: `picket_fluence`, `picket_ratio` and `remake(bubble; picket_ratio)`
-    take the bubble speed from the energy-weighted picket fluence of the outer cones on the
+    above). `BubbleAbsorption(; per_cone = true, cone_ratios, profile)` and `plume_bubble`
+    (2026-12-19, "Gold bubble validation, shaped walls, and alternate models") implement the
+    per-cone multi-plane bubble (also populated automatically by `PicketLinkedBubble`),
+    shaped axisymmetric walls (`HohlraumProfile` for frustraums and Robey 2018 recessed-pocket
+    I-Raums), and a 3D parabolic-dome chord-integrated model calibrated to Izumi 2021
+    Fig. 10a (`opacity = 0.219` mm⁻¹ at `dome_width = 0.9` mm, HYDRA rms 0.012 vs. 0.018
+    single-plane). On N221204, per-cone planes and the unrefracted 3D parabolic dome shift
+    the upward zero crossing by −0.01 to +0.04 ns and 8 ns P2/P0 by +0.002 to +0.007.
+    Enabling differential iris spot-and-ridge shadowing and first-principles Kruer dome
+    refraction (`plume_bubble(; ne_tip = 0.036)`, corresponding to gold at `T_e ≈ 3` keV
+    and `Z ≈ 50` at `opacity = 0.219` mm⁻¹ without fitting to N221204) moves the blind
+    N221204 upward zero crossing from 6.18 to 6.61 ns on the uniform cut (6.67 ns in
+    Fig. 10, `rms` 0.047 to 0.039; 6.56 ns and `rms` 0.038 on Kemp `history`; minimum
+    −0.171 and crossing 6.49 ns on `measured`, with 8 ns Dante 1 at 291.8 / 315.2 eV),
+    while lowering 6 ns capsule M-band P2/P0 from +0.149 to +0.113. The
+    benchmark retains the hand-set picket ratio and unrefracted default, and re-pointing studies use the
+    link relative to the reference design (user, 2026-11-18). The link (46d88e6, §5 of the same
+    section) is opt-in: `picket_fluence`, `picket_ratio`, and `remake(bubble; picket_ratio)`
+    compute the bubble speed from the energy-weighted picket fluence of the outer cones on the
     wall. On N221204 a ±0.5 mm re-pointing of the outer cones along z changes that fluence
     by ≤ 1% and the crossing through the bubble by ≤ 0.013 ns; unsplit outer quads raise it
-    19% (−0.19 ns). The benchmark's pointing gives a ratio of 1.147 against the calibration
-    platform (1.1 when set by hand), on a proxy pointing and a picket energy read by eye;
-    ratios between pointings converge to < 1%. A published bubble speed at fixed picket
-    energy and a different spot overlap would test it. `bubble_prediction` (74e7ae3)
-    reproduces that table; the picket's peak does not bound its mean. With the outer cones
-    moved +0.5 mm in z, the peak changes by ×1.000 and the mean by ×1.010. Validation
-    remains against Young's dynamic albedo (which needs N170827's delivered per-beam
-    powers), Ralph 2018's 18.5% cone fraction (which needs the high-foot pointing and wall
-    radius), the N210808 proxy and Callahan 2018's 39-shot curve (`callahan_p2_metric` now
-    implements Callahan's Eq. 4 FoM for relative design ranking). *Data:* bubble-tip or
+    19% (−0.19 ns). The benchmark pointing gives a ratio of 1.147 against the calibration
+    platform (1.1 when set by hand), on a proxy pointing and a digitized picket energy;
+    ratios between pointings converge to < 1%. On the Izumi 2021 basecamp geometry with
+    `z_b = 3.00` mm, splitting outer quads and cones lowers `picket_fluence.mean` by 27%
+    (matching N180117), and the `1.5×` picket, `0.15` mg/cm³ fill, and `0.73×` split-picket
+    trends predict −24.1, +11.7, and +18.2 µm (measured −21 to −24, +10 to +15, and +10 to
+    +16 µm). `bubble_prediction` (74e7ae3)
+    reproduces the re-pointing table; peak picket fluence does not bound the mean. With the outer cones
+    moved +0.5 mm in z, the peak changes by ×1.000 and the mean by ×1.010. Ralph 2018's
+    18.5% high-foot cone-fraction anchor is bracketed at 19.0%–19.1% on the 6.72 × 11.3 mm
+    hohlraum at measured peak wall radius with z-scaled aims (17.7% at Young's 85% static
+    radii). Validation
+    remains against Young's dynamic albedo (requiring N170827's delivered per-beam
+    powers), the N210808 proxy, and Callahan 2018's 39-shot curve (`callahan_p2_metric`
+    implements Callahan's Eq. 4 figure of merit for relative design ranking). *Data:* bubble-tip or
     inner-spot histories (thin-wall or G-LEH), a HYBRID-E LEH-radius history, the 2DConA
     in-flight shell P2, the HYDRA multipliers behind Fig. 10, N221204's shell thickness at
-    5–7 ns and per-cone backscatter history; a tip position during the trough.
+    5–7 ns and per-cone backscatter history, and a tip position during the trough.
 
-    Azimuthal localization (2026-12-07). `BubbleAbsorption(; azimuthal_width)` (also
-    through `remake`) gives each footprint beam a Gaussian kernel in azimuth. The depth then
-    follows the local picket (E e(φ), from the picket power of each footprint beam, or 1
-    for each beam present; so a gap of missing outer quads grows a shallower bubble). Each
-    inner spot point is clipped and absorbed at the azimuth where it crosses, the absorbed
-    power goes to the outer beams nearby, and the ridge band is localized about the
-    crossing. The first version (3576ad0d) took the depth from the powers at the call;
-    after a ray-bypass CBET those carry its peak exchange between quads, and the depth
-    followed it. It adds no fitted parameter and is meant as a bracket (15° and
-    45°), since no 3D bubble data constrain the width. On the symmetric NIF pointing with
-    both outer cones in the footprint, 15° moves the mean absorbed fraction by < 10⁻³; a
+    Azimuthal localization (2026-12-07; constrained 2026-12-19). `BubbleAbsorption(; azimuthal_width)` (also
+    through `remake`) assigns each active footprint beam a Gaussian kernel in azimuth. The depth
+    tracks the local picket (`E e(φ)`, weighted by each footprint beam's picket power, or 1
+    for each beam present when `picket = nothing`, so a gap of missing outer quads grows a shallower bubble). Each
+    inner spot point is clipped and absorbed at the crossing azimuth, absorbed
+    power transfers to nearby active outer beams, and the ridge band is localized around the
+    crossing. Under the 4-fold 50° picket phasing of Izumi et al., Phys. Plasmas 30, 032706
+    (2023), four of eight upper 50° quads hit within 5.6° of the 23.5° crossings, and
+    `azimuthal_width = 15°` reproduces the measured +300 / −500 µm spikes and troughs (+283 /
+    −510 µm at 5.5 ns), whereas 45° damps the modulation below 10 µm. On the symmetric NIF pointing with
+    both outer cones in the footprint, 15° shifts the mean absorbed fraction by < 10⁻³; a
     missing 44.5° quad lowers the absorption of the inner quad facing it from 0.81 to 0.67
-    at 6 ns (0.75 at 45°). The default stays axisymmetric. *Data:* 3D bubble or inner-spot
+    at 6 ns (0.75 at 45°). The default remains axisymmetric. *Data:* 3D bubble or inner-spot
     images with missing or repointed outer quads.
 11. **Shot-data calibration (CBET and effective parameters).** *State:* `n221204_cbet()`,
     `hybride_cbet()` and `hybride_cbet_iraum()` share one builder since d72ed90 ("Joint

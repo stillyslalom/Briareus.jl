@@ -457,6 +457,19 @@ end
         @test sp.history.fixed_p2 === nothing && sp.history.through_bubble === nothing
         @test bubble_prediction(linked, design, quads; history = synth,
                                 reference_history = synth(quads, bubble)).history.shift == sp.history.shift
+
+        # With `per_cone = true`, `PicketLinkedBubble` also populates per-cone `cone_ratios`
+        # from each cone's energy-weighted mean picket fluence, with exact gradients.
+        bpc = BubbleAbsorption(radius = 2.875, turn_on = 0.3, picket_ratio = 1.1, per_cone = true)
+        lpc = PicketLinkedBubble(bpc, t, quads; kw...)
+        ld_pc = linked_bubble(lpc, design)
+        f44 = picket_fluence(s.deposition, design, pulses, w; groups = (:outer44,)).mean
+        f50 = picket_fluence(s.deposition, design, pulses, w; groups = (:outer50,)).mean
+        fbar_c = (f44 + f50) / 2
+        @test ld_pc.cone_ratios ≈ [f44 / fbar_c, f50 / fbar_c] rtol = 1e-12
+        fpc_grad(τ) = sum(evaluate(remake(s; lpi = lpc, time = 5.5), x0 .+ τ .* d).deposition.element .*
+                          (1:nelements(t)) ./ nelements(t))
+        @test ForwardDiff.derivative(fpc_grad, 0.0) ≈ (fpc_grad(1e-6) - fpc_grad(-1e-6)) / 2e-6 rtol = 1e-5
     end
 end
 

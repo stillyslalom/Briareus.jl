@@ -98,6 +98,7 @@ Hohlraum geometry in time: wall motion, bubbles, LEH closure and windows.
 - [A diffusion transmission for burned-through windows (2026-11-18) *derived*](notes/hohlraum_dynamics.md#a-diffusion-transmission-for-burned-through-windows-2026-11-18-derived)
 - [Intact windows follow the wall's history (2026-11-19) *derived*](notes/hohlraum_dynamics.md#intact-windows-follow-the-walls-history-2026-11-19-derived)
 - [Both outer cones as the bubble footprint (2026-12-18) *derived*](notes/hohlraum_dynamics.md#both-outer-cones-as-the-bubble-footprint-2026-12-18-derived)
+- [Gold bubble validation, shaped walls, and alternate models (2026-12-19) *derived*](notes/hohlraum_dynamics.md#gold-bubble-validation-shaped-walls-and-alternate-models-2026-12-19-derived)
 
 ### [notes/energetics_n221204.md](notes/energetics_n221204.md)
 
@@ -317,6 +318,7 @@ callout in the section states which).
 | `CapsuleAlbedo` | α_c 0.2, `outside_absorptance` 0 | Wall material, conversion and capsule energetics §3 (0.2); Capsule absorption, conversion and the ablating-wall release (`outside`) |
 | `WallMotion` | 0.185 mm/ns from 0.8 ns, stopping 0.45 mm in | Hohlraum dynamics calibrated to published data |
 | `BubbleAbsorption` | speed 0.36 mm/ns, delay 0.25 ns, q 1.8, opacity 0.111 | Hohlraum dynamics calibrated to published data |
+| `plume_bubble` | opacity 0.219 mm⁻¹, `dome_width` 0.9 mm, 24 slices, `per_cone` on | Gold bubble validation, shaped walls, and alternate models |
 | `LipClosure` | 0.022 mm/ns at 100 eV, depth 0.24 mm, hold 0.4 ns | Computed LEH closure |
 | `VisRadProfile` | growth 0.67, measured plates | VisRad deposition parity: hohlraum runs (2026-10-21) |
 | `hohlraum()` capsule mesh, `Target` visibility | `:compact`; `:centroid` (`:sampled` for CAD targets) | Default capsule mesh and visibility |

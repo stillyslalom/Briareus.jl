@@ -114,6 +114,7 @@ function picket_fluence(op::DepositionOperator, beams::AbstractVector{<:Beam}, p
 end
 
 _symbols(s::Symbol) = (s,)
+_symbols(s::AbstractString) = (Symbol(s),)
 _symbols(s::Tuple{Vararg{Symbol}}) = s
 _symbols(s) = Tuple(Symbol.(collect(s)))
 
@@ -212,7 +213,7 @@ function _picket_power(pulses, window, by, power, own::Bool)
         window === nothing && throw(ArgumentError("`pulses` need a picket `window = (t0, t1)` (ns)"))
         t0, t1 = window
         t0 < t1 || throw(ArgumentError("the picket window must run forward, got $window"))
-        return _WindowPower(pulses, by, Float64(t0), Float64(t1))
+        return _WindowPower(pulses, _sym(by), Float64(t0), Float64(t1))
     end
     window === nothing || throw(ArgumentError("a picket `window` needs `pulses`"))
     power === nothing || return power
@@ -347,15 +348,16 @@ elements with their distance to the nearest inner centerline.
 """
 function picket_irradiance(ev::Evaluation, names::Symbol...; pulses = nothing, window = nothing,
                            by = :group, power = nothing, groups = (:outer44, :outer50), lpi::Bool = false,
-                           measure::Symbol = :peak, area::Real = 53.0, corridor::Real = 1.3, edge::Real = 0.3,
+                           measure::_Name = :peak, area::Real = 53.0, corridor::Real = 1.3, edge::Real = 0.3,
                            inner = (:inner23, :inner30))
     t = ev.scenario.target
     es = _named_elements(t, names)
-    mo = _picket_measure_options(measure, area, corridor, edge, inner)
+    mo = _picket_measure_options(_sym(measure), area, corridor, edge, inner)
     _check_lpi(lpi, pulses, power)
     P = _picket_map(ev, _picket_power(pulses, window, by, power, true), _symbols(groups), lpi)
     return _picket_measure(P, t, es, mo, ev.beams)
 end
+picket_irradiance(ev::Evaluation, names::_Name...; kwargs...) = picket_irradiance(ev, map(_sym, names)...; kwargs...)
 
 # Returns the element powers (TW) of the setup beams of the evaluation, or with `lpi` of
 # its effective beams, at their picket powers. At their present powers, the deposition of
@@ -480,6 +482,7 @@ function picket_hot_elements(ev::Evaluation, names::Symbol...; n::Integer = 8, p
         (element = es[i], irradiance = I[i], z = c[3], phi = mod(atand(c[2], c[1]), 360.0), distance = d)
     end
 end
+picket_hot_elements(ev::Evaluation, names::_Name...; kwargs...) = picket_hot_elements(ev, map(_sym, names)...; kwargs...)
 
 """
     picket_ceiling(reference, names...; pulses = nothing, window = nothing, by = :group,
@@ -556,14 +559,15 @@ predicts the bubble of a design from the ratio of the means to the 0.2 power
 """
 function picket_ceiling(reference::Evaluation, names::Symbol...; pulses = nothing, window = nothing,
                         by = :group, power = nothing, groups = (:outer44, :outer50), lpi::Bool = false,
-                        measure::Symbol = :peak, area::Real = 53.0, corridor::Real = 1.3, edge::Real = 0.3,
+                        measure::_Name = :peak, area::Real = 53.0, corridor::Real = 1.3, edge::Real = 0.3,
                         inner = (:inner23, :inner30), limit::Union{Nothing,Real} = nothing, p::Real = 64,
                         scale::Union{Nothing,Real} = nothing, exact::Bool = true,
                         reference_names = names)
+    measure = _sym(measure)
     mo = _picket_measure_options(measure, area, corridor, edge, inner)
     _check_lpi(lpi, pulses, power)
     t = reference.scenario.target
-    rn = Tuple(Symbol.(collect(reference_names)))
+    rn = Tuple(Symbol.(collect(_symbols(reference_names))))
     same = rn == names
     isempty(names) && throw(ArgumentError("name the parts (e.g. :wall)"))
     res = _named_elements(t, rn)
@@ -581,6 +585,7 @@ function picket_ceiling(reference::Evaluation, names::Symbol...; pulses = nothin
                          lpi ? _ReferenceModel(reference.scenario) : nothing)
     return _ceiling_constraint(Symbol(:picket_, measure), value, limit, ref, scale, "picket irradiance")
 end
+picket_ceiling(reference::Evaluation, names::_Name...; kwargs...) = picket_ceiling(reference, map(_sym, names)...; kwargs...)
 
 # The value of the picket ceiling. For `:peak` it is the p-norm of the picket irradiance
 # on the peak scale of the reference; otherwise it is the measure itself. With `exact`,
@@ -664,7 +669,9 @@ the E of the `reference` pointing, set by hand or from [`picket_ratio`](@ref) ag
 the calibration platform. At the reference the model is therefore identical to
 `bubble`. A re-pointed design is given the bubble that its picket grows, inside
 `evaluate(scenario, beams)`, the constraints and objectives built on it
-([`mode_gate`](@ref)) and [`drive_history`](@ref)`(...; lpi)`. The model composes as
+([`mode_gate`](@ref)) and [`drive_history`](@ref)`(...; lpi)`. When `bubble.per_cone` is `true`, each
+footprint cone's relative picket ratio in `cone_ratios` is also computed from that cone's
+energy-weighted mean picket fluence on `target`. The model composes as
 `bubble` does, for example `lpi = (cbet, linked)`.
 
 The picket map is computed on `target`. It is the hohlraum on a mesh fine enough for the map
@@ -755,17 +762,61 @@ end
 _linked_fluence(op, rb, index, power, gs, es, beams::AbstractVector{<:Beam}) =
     _linked_fluence(op, rb, index, power, gs, es, _common_type(beams))
 
+# Computes per-cone picket fluence ratios aligned with `m.bubble.footprint`, normalized so
+# the active cones have unit mean. Inactive cones default to 1.
+function _linked_cone_ratios(m::PicketLinkedBubble, beams::AbstractVector{Beam{T}}, e0::S) where {T<:Real,S<:Real}
+    R = promote_type(T, S)
+    rb, index, power, gs, es, op = m.beams, m.index, m.power, m.groups, m.elements, m.operator
+    picket = Vector{Beam{T}}(undef, length(rb))
+    found = falses(length(rb))
+    for b in beams
+        b.group in gs || continue
+        i = get(index, b.name, 0)
+        i == 0 && throw(ArgumentError("beam $(b.name) is not among the linked bubble's reference beams"))
+        picket[i] = remake(b; power = oftype(b.power, power(b)))
+        found[i] = true
+    end
+    for i in eachindex(rb)
+        found[i] || (picket[i] = remake(rb[i]; power = zero(T)))
+    end
+    fp = m.bubble.footprint
+    means = zeros(R, length(fp))
+    active = falses(length(fp))
+    for (k, c) in enumerate(fp)
+        c in gs || continue
+        sub = Beam{T}[b.group === c ? b : remake(b; power = zero(T)) for b in picket]
+        P = deposit(op, sub).element
+        s1, s2 = zero(R), zero(R)
+        for e in es
+            s1 += P[e]
+            s2 += P[e] * (P[e] / op.target.elem_area[e])
+        end
+        if ForwardDiff.value(s1) > 0
+            means[k] = s2 / s1
+            active[k] = true
+        end
+    end
+    na = count(active)
+    na == 0 && return ones(R, length(fp))
+    fbar = sum(means[k] for k in eachindex(fp) if active[k]) / na
+    return R[active[k] ? means[k] / fbar : one(R) for k in eachindex(fp)]
+end
+_linked_cone_ratios(m::PicketLinkedBubble, beams::AbstractVector{<:Beam}, e0) =
+    _linked_cone_ratios(m, _common_type(beams), e0)
+
 """
     linked_bubble(m::PicketLinkedBubble, beams) -> BubbleAbsorption
 
-The bubble of a [`PicketLinkedBubble`](@ref) for `beams`, which is `remake(m.bubble;
-picket_ratio = E)` with E from the picket fluence of the beams relative to that of the
-reference. At the reference it is `m.bubble` itself. The result is in the number type of
-the beams.
+Returns the resolved [`BubbleAbsorption`](@ref) of `m` for `beams`, calling `remake` with
+`picket_ratio = E` from the picket fluence of `beams` relative to `m.reference` (and with
+per-cone `cone_ratios` when `m.bubble.per_cone` is `true`). At `m.reference` with
+`per_cone = false`, the result equals `m.bubble`. Preserves the number type of `beams`.
 """
-linked_bubble(m::PicketLinkedBubble, beams::AbstractVector{<:Beam}) =
-    remake(m.bubble; picket_ratio = picket_ratio(_linked_fluence(m, beams), m.reference;
-                                                 at = m.bubble.picket_ratio))
+function linked_bubble(m::PicketLinkedBubble, beams::AbstractVector{<:Beam})
+    E = picket_ratio(_linked_fluence(m, beams), m.reference; at = m.bubble.picket_ratio)
+    m.bubble.per_cone || return remake(m.bubble; picket_ratio = E)
+    return remake(m.bubble; picket_ratio = E, cone_ratios = _linked_cone_ratios(m, beams, E))
+end
 
 apply_lpi(m::PicketLinkedBubble, beams::AbstractVector{<:Beam}, time = 0.0) =
     apply_lpi(linked_bubble(m, beams), beams, time)
@@ -841,7 +892,10 @@ Base.@nospecializeinfer function bubble_prediction(m::PicketLinkedBubble, design
     fd, fr = _linked_fluence(m, design), _linked_fluence(m, reference)
     at = m.bubble.picket_ratio
     Ed, Er = picket_ratio(fd, m.reference; at), picket_ratio(fr, m.reference; at)
-    bd, br = remake(m.bubble; picket_ratio = Ed), remake(m.bubble; picket_ratio = Er)
+    bd = m.bubble.per_cone ? remake(m.bubble; picket_ratio = Ed, cone_ratios = _linked_cone_ratios(m, design, Ed)) :
+         remake(m.bubble; picket_ratio = Ed)
+    br = m.bubble.per_cone ? remake(m.bubble; picket_ratio = Er, cone_ratios = _linked_cone_ratios(m, reference, Er)) :
+         remake(m.bubble; picket_ratio = Er)
     h = history === nothing ? nothing :
         _swing_history(history, design, reference, bd, br, reference_history, fixed, swing)
     return (; peak_ratio = fd.peak / fr.peak, fluence_ratio = fd.mean / fr.mean, picket_ratio = Ed,

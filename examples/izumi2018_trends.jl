@@ -33,7 +33,8 @@ s = (run(; finner = 1.05, cache) - base) / (100 * (cfp - cf0))     # % flux P2 p
 k = 2.7 / s                                                      # hot-spot µm per % flux P2
 @printf("base peak flux P2/P0 %.2f%%; CF %.3f; d(P2%%)/d(CF %%) = %.3f; transfer 2.7 µm/%%CF -> %.2f µm per %% flux P2\n", base, cf0, s, k)
 for (name, kw, meas) in (("1.5x picket", (; energy = 1.5), "-21 to -24"), ("1.18x capsule", (; rcap = 1.064), "-21 to -24"),
-                         ("1.18x capsule, no bubble change", (; rcap = 1.064, bubble = :novf), ""), ("0.15 mg/cc fill", (; fill = 0.15), "+10 to +15"))
+                         ("1.18x capsule, no bubble change", (; rcap = 1.064, bubble = :novf), ""), ("0.15 mg/cc fill", (; fill = 0.15), "+10 to +15"),
+                         ("0.73x picket (N180117 split)", (; energy = 0.73), "+10 to +16"))
     if get(kw, :bubble, true) === :novf
         d = run(; rcap = 1.064, bubble = false, cache) - run(; bubble = false, cache)
         @printf("%-32s flux P2 %+6.2f pp (view factors only) -> %+6.1f µm\n", name, d, k * d)

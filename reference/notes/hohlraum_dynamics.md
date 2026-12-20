@@ -1997,3 +1997,220 @@ the standard mesh (0.28 / 0.16) was made.
 **Open.** A per-cone bubble would clip each inner beam at the plane of each outer cone
 and weight each bubble by the picket fluence of its cone. It needs a recheck against the
 absorbed fractions of Izumi 2021 (ROADMAP item 10).
+
+## Gold bubble validation, shaped walls, and alternate models (2026-12-19) *derived*
+
+ROADMAP item 10. This section records closed-form verification of `BubbleAbsorption`,
+three edge-case defect fixes, validation against five published NIF bubble datasets, and a
+blind comparison of alternate spatial, radiative, and dynamic bubble models on N221204.
+
+### Defects fixed and code verification
+
+1. **Zero-picket receiver leak and plane bias.** With `picket = Dict(..., gap => 0.0)` and
+   `gap.power == 0.0`, `apply_lpi` previously transferred 2.346 TW at `σ_φ = 15°` and
+   3.268 TW in the axisymmetric path onto the inactive `gap` beam, and `_footprint_z`
+   included `gap` in the unweighted mean height. Weighting `_footprint_z`, axisymmetric
+   shares, and azimuthal receiver kernels by `_picket_weight` makes a zero-picket entry
+   match omitting `gap` from `beams` to round-off while preserving `picket = nothing`
+   results identically.
+2. **Zero-picket hemisphere fallback.** When every footprint beam in a hemisphere had
+   `picket == 0.0` (`Fm = 0`), the fallback `1.0^0.2` grew a 2.070 mm phantom bubble at
+   6 ns. Zero hemisphere picket weight now produces zero depth, zero absorption, and
+   `footprint_z = nothing`.
+3. **Dual-number `NaN` gradient at a ridge-cylinder miss.** When an inner beam's
+   tangential aim offset reached or exceeded `0.73 * R` (2.099 mm at `R = 2.875` mm),
+   `_axis_wall_point` evaluated `sqrt(max(disc, zero(ak)))` at a zero-valued
+   `ForwardDiff.Dual`, returning `NaN` partials. Branching on `ForwardDiff.value(disc) > 0`
+   yields smooth closest-approach derivatives matching central finite differences.
+4. **Closed-form `iris_fraction` and quadrature convergence.** Against radial Simpson
+   quadrature and the exact off-axis Marcum `Q_1` Bessel-`I_0` integral, `iris_fraction`
+   converges from max error 0.0317 (default `12 × 24`, `edge = 0.05` mm) to `8.1e-4`
+   (`200 × 64`, `edge = 0.002` mm) on an on-axis super-Gaussian (`n = 4.5`), from 0.0271
+   to `3.1e-4` on a core-plus-halo spot (`halo = 0.15`, `scale = 2.0`), and from 0.0100 to
+   `5.1e-4` on a shifted Gaussian (`a = 0.45`, `r_0 = 0.7` mm). On 192 NIF beams
+   (`hybride_mock_pointing`), default `12 × 24 × 13` sampling agrees with `48 × 96 × 16`
+   within `7.1e-4` over 4.5–7.5 ns (`edge = 0.05` vs. `0.005` mm within `4.2e-3`).
+5. **Split-quad consistency.** Comparing 48 `nif_quads()` against 192 unsplit `nif_beams()`
+   on HYBRID-E geometry at 6 ns gives `footprint_z` 2.7793 vs. 2.7735 mm (`-0.0058` mm),
+   cone-averaged `inner23` / `inner30` absorption `0.5195 / 0.5605` vs. `0.5196 / 0.5616`
+   (axisymmetric) and `0.5230 / 0.5561` vs. `0.5230 / 0.5573` (`σ_φ = 15°`), and azimuthal
+   depth differences below `0.00078` mm. `mode_sensitivity` at `σ_φ = 15°` matches central
+   differences to `1.06e-8`.
+
+### Validation against published NIF datasets
+
+- **Izumi et al., Phys. Plasmas 28, 022706 (2021), Figs. 8a and 8b.** Across the 28
+  measured tip positions in Fig. 8a (`izumi2021_bubble()`), the mean residual is `+0.0012`
+  mm and the rms residual is `0.0381` mm. Against the 20 2D HYDRA points digitized from
+  Fig. 8b, the empirical trajectory sits `+0.0451` mm ahead (`0.0603` mm rms).
+- **Izumi et al., Rev. Sci. Instrum. 89, 10K111 (2018), SymCap trends and N180117 split
+  quads.** `examples/izumi2018_trends.jl` uses `10.1` mm length, `1.55` mm LEH radius, and
+  `nif_cones` outer aims (`5.01 / 5.20` mm), placing `z_b = 2.49` mm (`0.700` inner
+  absorption at 6 ns vs. `0.550` in HYDRA) and giving `-28.1`, `-11.8`, `+26.9`, and
+  `+22.3` µm for `1.5×` picket, `1.18×` capsule, `0.15` mg/cm³ fill, and `0.73×` split
+  picket (`N180117`). On the Izumi 2021 basecamp geometry (`10.13` mm length, `1.685` mm
+  LEH radius) with outer aims (`5.55 / 5.68` mm) placing `z_b = 3.00` mm (`0.550` inner
+  absorption at 6 ns, `dP_2/dCF = -0.423`, `-6.38` µm per % flux `P_2`), the predicted
+  shifts move into agreement with three of the four measured perturbations:
+
+  | Perturbation | `izumi2018_trends.jl` (`z_b = 2.49` mm) | Basecamp `z_b = 3.00` mm | Izumi 2018 / 2021 measured (µm) |
+  |---|---|---|---|
+  | `1.5×` outer picket energy | `+2.94` pp, `-28.1` µm | `+3.77` pp, `-24.1` µm | `-21` to `-24` |
+  | `0.15` mg/cm³ gas fill | `-2.81` pp, `+26.9` µm | `-1.84` pp, `+11.7` µm | `+10` to `+15` |
+  | `0.73×` picket (`N180117` split quads) | `-2.34` pp, `+22.3` µm | `-2.86` pp, `+18.2` µm | `+10` to `+16` |
+  | `1.18×` capsule radius | `+1.24` pp, `-11.8` µm | `+1.48` pp, `-9.4` µm | `-21` to `-24` |
+
+  This resolves the `1.8×` fill-sensitivity overestimate noted in "Both outer cones as the
+  bubble footprint": placing the plane at `2.49` mm instead of `3.00` mm over-clipped the
+  inner cones at 6 ns. Splitting NIF outer quads tangentially (`s = +0.50` to `+0.60` mm)
+  and cones axially (`±0.15` to `±0.20` mm) lowers `picket_fluence.mean` to `0.780–0.794`
+  of unsplit quads (`0.73` relative to coincident cones), matching N180117's `-27%` drop.
+  The remaining `1.18×` capsule deficit reflects dynamic ablator expansion and inner-beam
+  refraction near the larger shell, which static-radius radiosity omits.
+- **Izumi et al., Phys. Plasmas 30, 032706 (2023), 4-fold azimuthal beam phasing.** On the
+  `R = 2.875` mm basecamp wall, four of eight upper `50°` quads strike at `φ = [84.4°,
+  174.4°, 264.4°, 354.4°]`, each `5.6°` from the four `23.5°` crossing azimuths (`[78.8°,
+  168.8°, 258.8°, 348.8°]`), matching Sec. III C of Izumi 2023. Under 4-fold `50°` picket
+  phasing (with `44.5°` foot weight `0.25`) at `5.5` ns (`x_ref = 1.80` mm), `σ_φ = 15°`
+  produces `+283` µm spikes and `-510` µm troughs (`793` µm peak-to-valley; `+333 / -799`
+  µm for a `50°`-only picket), matching Fig. 9b (`+300 / -500` µm, `800` µm
+  peak-to-valley). Increasing `σ_φ` to `30°` or `45°` damps the modulation to `147` µm or
+  `9` µm peak-to-valley, constraining `azimuthal_width ≈ 15°`.
+- **Ralph et al., Phys. Plasmas 25, 082701 (2018), 18.5% high-foot cone fraction.** On the
+  `6.72 × 11.3` mm CH high-foot hohlraum (`3.90` mm LEH, `1.12` mm capsule, `0.96` mg/cm³
+  fill) at peak power with measured wall motion (`R_eff = 3.357 - 0.60 = 2.757` mm) and
+  `z`-scaled pointing (`11.3 / 10.1`), zero capsule-flux `P_2` occurs at `CF = 19.0%–19.1%`
+  (`17.7%` at Young's 85% static radii), bracketing Ralph's `18.5%` anchor (`12.6%` with
+  unscaled `9.4` mm aims).
+- **Robey et al., Phys. Plasmas 25, 012711 (2018), recessed-pocket I-Raum.** Passing a
+  `HohlraumProfile` that recesses `1.1 ≤ |z| ≤ 3.9` mm by `+0.26` mm (`R_p = 3.135` mm vs.
+  `R_w = 2.875` mm) delays 20% / 35% / 50% inner-beam absorption by `+0.38 / +0.40 / +0.42`
+  ns at fixed LEH aims (where intersecting the deeper pocket shifts `|z_b|` `-0.24` mm
+  toward the waist) and `+0.87` ns at fixed pocket height, matching Robey's `0.7–1.0` ns
+  pocket delay.
+
+### 3D parabolic dome (`plume_bubble`), per-cone planes, and N221204 comparison
+
+- **3D parabolic dome (`plume_bubble`).** Replacing the thin plane and empirical
+  `(x_bub / x_ref)^p` chord factor with a compact parabolic dome `x(z, t) = x_0(t) max(0,
+  1 - ((z - z_c) / L_z)^2)` around each outer cone integrates inverse-bremsstrahlung
+  attenuation `κ (fill / 0.3)^q (R(z) / (R(z) - x(z, t)))^2` along 3D ray chords across
+  `dome_slices` axial slices. For a vertical ray at radius `r_0 < R`, the exact optical
+  depth is
+  `τ(r_0) = κ (fill / 0.3)^q (L_z R^2 / (R - x_0)) [u_0 / r_0 + arctan(u_0 sqrt(x_0 / (R - x_0))) / sqrt(x_0 (R - x_0))]`
+  with `u_0 = sqrt(1 - (R - r_0) / x_0)`. Midpoint slice integration converges to `< 4e-4`
+  at 1200 slices (`8.4e-6` on exact limits at 100 slices). At `dome_width = 0.90` mm (24
+  slices) and `footprint_z = 3.0` mm, fitting Izumi 2021 Fig. 10a gives `_PLUME_OPACITY =
+  0.219` mm⁻¹ (`0.039 / 0.216 / 0.369 / 0.556` at `4 / 5 / 5.5 / 6` ns; HYDRA 4-point rms
+  `0.0122` vs. `0.018` single-plane; Eq. 6 32-point rms `0.0200` vs. `0.026`). A 3D
+  Gaussian plume (`±3σ_z`) overpredicts 4 ns absorption (`0.084` vs. `0.020` HYDRA) because
+  Gaussian tails extend to the waist where inner beams reach the wall; compact parabolic
+  support eliminates that artifact.
+- **Per-cone multi-plane clipping (`per_cone = true`, `cone_ratios`).** Each active outer
+  cone forms an attenuation plane at its wall crossing height with optical-depth share
+  `w_c` equal to its hemisphere picket share (`T_c = T_b(x_c)^{w_c}`), so coincident cones
+  with equal fluence recover the single-plane model while separate `44.5°` and `50°` planes
+  reproduce Izumi 2021 Fig. 10a without refitting `τ_b`. `PicketLinkedBubble` populates
+  `cone_ratios` automatically from per-cone `picket_fluence` maps when `per_cone = true`.
+- **Blind comparison on N221204** (coarse `0.8 / 0.4` mesh, gray radiosity `mband =
+  nothing`, measured backscatter / uniform 48 kJ cut):
+
+  | Model | min P2/P0 at 5.25 ns (meas / unif) | upward zero (meas / unif, ns) | 8 ns P2/P0 | Fig. 10 rms (unif) | Dante 1 at 8 ns (init / open, eV) | Cap / LEH (% coupled) |
+  |---|---|---|---|---|---|---|
+  | 0. Single-plane baseline | `-0.155 / -0.168` | `6.13 / 6.18` | `+0.080` | `0.047` | `292.6 / 316.1` | `13.9 / 24.2` |
+  | 1a. Per-cone equal `E` | `-0.152 / -0.165` | `6.11 / 6.17` | `+0.087` | `0.048` | `290.6 / 313.9` | `13.8 / 24.2` |
+  | 1b. Per-cone fluence `E_c` (`1.066 / 0.934`) | `-0.153 / -0.166` | `6.12 / 6.17` | `+0.087` | `0.048` | `290.6 / 313.9` | `13.8 / 24.2` |
+  | 2. 3D parabolic dome (`plume_bubble`) | `-0.157 / -0.170` | `6.16 / 6.22` | `+0.082` | `0.044` | `291.9 / 315.3` | `13.9 / 24.2` |
+  | 3a. Crossing-band emission at `z_b` | `-0.155 / -0.168` | `6.13 / 6.19` | `+0.080` | `0.047` | `293.2 / 316.7` | `13.9 / 24.2` |
+  | 3b. Bubble corona store (`50%` non-radiating) | `-0.176 / -0.190` | `6.21 / 6.29` | `+0.079` | `0.043` | `272.6 / 294.5` | `14.5 / 23.4` |
+  | 4. Azimuthal `σ_φ = 15°` | `-0.156 / -0.168` | `6.13 / 6.18` | `+0.080` | `0.047` | `292.4 / 315.8` | `13.9 / 24.2` |
+  | 5. Instantaneous `P_out(t)^0.2` ODE | `-0.200 / -0.214` | `6.26 / 6.39` | `+0.080` | `0.043` | `292.6 / 316.1` | `14.0 / 24.1` |
+  | **PRE 109 Fig. 10 / measured / HYDRA** | **`-0.170` (5.60 ns)** | **`6.67`** | **`+0.095`** | — | **`310.1`** | **`16.2 / 25.2`** |
+
+- **Dynamic trajectory and 1D wall findings.** An instantaneous `P_out(t)^0.2` velocity ODE
+  accelerates at peak power, degrading Izumi 2021 Fig. 8a rms from `0.0381` to `0.0738` mm
+  and deepening N221204's swing minimum to `-0.200 / -0.214`; it is not adopted. A
+  trough-gated ODE `dx/dt = v_b min(1, (P_out / P_thresh)^0.5)` with `P_thresh = P_peak /
+  15` (Izumi 2023's `15×` ballistic threshold) preserves Izumi 2021 Fig. 8a (`0.0381` mm
+  rms), reproduces Izumi 2023's 4-shock 1 TW trough stall (`0.38` to `0.63` mm over 2–5 ns)
+  and 6 ns relaunch (`1.11 / 1.65` mm at `6.5 / 8` ns), and equals the ballistic trajectory
+  (`1.963` mm at 6 ns) on N221204 because N221204's `24.5` TW outer trough exceeds
+  `295.2 / 15 = 19.7` TW. Driving `_Wall1D` (`AblatingWall`, `0.3` mg/cm³ He) with `4×`
+  outer-spot corona flux and `f = 0.03` tamps the Au/He contact to `1.12–1.17` mm at 6 ns
+  (`6×` gas compression), because a 1D planar column (`V/A = 1.40` mm) lacks 2D lateral
+  helium flow away from the localized bubble dome. Re-emitting absorbed inner power on a
+  wall band at `z_b` agrees with outer-footprint beam transfer within `0.001` in `P_2/P_0`
+  and `0.6` eV in Dante 1, whereas retaining 50% in a non-radiating bubble corona drops
+  peak Dante 1 by `20` eV (`272.6` vs. `310.1` eV measured), confirming Ralph 2018's
+  conduction-to-wall conversion model.
+
+### Inner-beam iris shadowing, 3D eikonal dome refraction, and the Kemp 2026 on-axis spike
+
+- **Eikonal formulation and closed-form turning-point verification.** In an unmagnetized
+  plasma with refractive index `μ²(x) = 1 - ñ(x)` (`ñ = n_e / n_c`), parameterizing ray
+  length by `ds = μ du` (`p = μ k̂`) yields the exact Hamiltonian system
+  `dx/du = p`, `dp/du = -(1/2) ∇ñ(x)`, and `dτ/du = (ν_ei / c) ñ(x)` without turning-point
+  singularities. On a planar linear ramp `ñ(x) = x / L` (`α_0 = 23.5°`, `L = 1.8` mm, 400
+  Velocity-Verlet steps), the integrator matches the exact turning depth `x_max = L sin² α_0`
+  to `1.5e-3` mm, exit height `z_exit = -2 L sin(2α_0)` to `6.9e-3` mm, optical momentum
+  conservation `|p|² = 1` to `4.0e-5`, and analytic optical depth
+  `τ = (32 / 15) κ_c L sin⁵ α_0` (`ForwardDiff` `dτ/dα_0` within `1.3%`).
+- **First-principles Kruer dome density scale (`ne_tip = 0.036`).** At `λ = 0.351` µm
+  (`n_c = 9.05e21` cm⁻³), Kruer's inverse-bremsstrahlung coefficient for gold (`Z ≈ 50`,
+  `ln Λ ≈ 6.5`, `T_e ≈ 3.0` keV) is `ν_ei(n_c) / c ≈ 173.8` mm⁻¹. Equating `(ν_ei(n_c) / c)
+  (n_e0 / n_c)²` to the Izumi 2021 Fig. 10a calibrated dome opacity `_PLUME_OPACITY =
+  0.219` mm⁻¹ gives `n_e0 / n_c = 0.0355 ≈ 0.036` at `0.3` mg/cm³ before cylindrical
+  convergence `R(z) / (R(z) - x(z, t))` (consistent with pressure balance across a Mach
+  `2.6` shocked Au/He contact). At `5.5` ns on the Izumi 2021 basecamp geometry, the radial
+  density gradient `∂n_e / ∂r > 0` inside the gold dome refracts surviving `23.5°` and `30°`
+  rays radially inward (away from the dense wall) by `Δθ = -2.03°` and `-1.99°` for a flat
+  shelf (`β = 0`, shifting surviving wall hits by `-0.50` and `-0.30` mm and ridge crossings
+  by `-0.27` and `-0.17` mm) and by `-2.63°` and `-2.47°` with a linear interior ramp
+  (`β = 1.5`). Excessive deflection (`Δθ ≈ -8°`, `n_e0 / n_c ≈ 0.12`) overshoots the waist
+  and drives the opposite polar ring (`|z| > 3` mm), reversing the `P_2` shift.
+- **Kemp 2026 late-time on-axis compressed-He spike.** Adding the on-axis Gaussian spike of
+  Kemp et al., Phys. Plasmas 33, 082705 (2026), Fig. 6a (`z = ±4.5` mm, `r_1/e = 0.65` mm,
+  `n_e / n_c = 0.15` rising around `6.75` ns, where `∂n_e / ∂r < 0`) refracts `30°` and
+  `23.5°` rays radially outward into the gold bubble dome, halving `30°` transmission past
+  the bubble (`0.102 → 0.068` at `6.75` ns and `0.054 → 0.034` at `7.0` ns; `0.212 → 0.104`
+  at `2×` gradient, matching Kemp's `2×` simulation factor). Because the refracted inner
+  power is absorbed and converted in the gold bubble rather than deleted from the cavity,
+  8 ns Dante 1 changes by `< 0.2` eV (eliminating the `11–18` eV artificial drop when
+  `lpi_cbet.md` booked refraction as lost energy), while `7.0` ns `P_2 / P_0` rises by
+  `+0.016`.
+- **Decomposing geometric iris shadowing vs. dome refraction on N221204.** Tracing rays
+  onto the N221204 moving-wall `Target` BVH separates two effects that beam-averaged
+  attenuation omitted:
+  1. *Differential iris spot-and-ridge shadowing (`ne_tip = 0`, `spot_shift = 1.8` mm)*:
+     the bubble blocks the outer-radius (poleward) portion of each defocused inner quad
+     while transmitting the axis-side rays, which strike the wall and the `0.73 R` ridge
+     closer to the waist. Shadowing the wall spot alone (`ridge` held on the beam axis)
+     deepens the `5.25` ns minimum (`-0.168 → -0.195`) without moving the `6.21` ns zero
+     crossing (because `g_ridge = 0.90` by `6.21` ns); shadowing both the wall spot and the
+     ridge crossing shifts the uniform-cut upward zero crossing from `6.21` to `6.45` ns
+     (`Fig. 10` rms `0.044 → 0.040`).
+  2. *Eikonal dome refraction (`ne_tip = 0.036`)*: inward radial bending across the dome
+     shifts the uniform-cut zero crossing further from `6.45` to `6.56–6.62` ns (`6.67` ns
+     in PRE 109 Fig. 10). Shifting effective inner-beam aims axially in `apply_lpi` across
+     the 24 dome slices (`plume_bubble(; ne_tip = 0.036)`) reproduces the full 3D BVH ray
+     trace zero crossing to `0.00–0.01` ns while preserving `DepositionOperator` speed,
+     `ForwardDiff` dual gradients (`1.1e-6` relative agreement with finite differences), and
+     zero JET runtime dispatch.
+
+- **Full two-group `MBandSplit` N221204 comparison** (coarse `0.8 / 0.4` mesh, `opacity`
+  calibrated only to Izumi 2021 Fig. 10a):
+
+  | Model | `measured`: min, zero (ns), 8 ns | `history` (Kemp): min, zero (ns), rms10 | `uniform`: min, zero (ns), rms10 | Dante 1 at 8 ns (init / open, eV) | M-band P2/P0 at 6 ns |
+  |---|---|---|---|---|---|
+  | Default `BubbleAbsorption` | `-0.155`, `6.13`, `+0.080` | `-0.127`, `6.13`, `0.050` | `-0.168`, `6.18`, `0.047` | `292.6 / 316.1` | `+0.149` |
+  | `plume_bubble(spot_shift = 1.8)` (`ne_tip = 0`) | `-0.165`, `6.30`, `+0.079` | `-0.138`, `6.33`, `0.041` | `-0.178`, `6.45`, `0.040` | `291.8 / 315.2` | `+0.119` |
+  | `plume_bubble(ne_tip = 0.036)` (flat shelf) | `-0.171`, `6.49`, `+0.078` | `-0.145`, `6.56`, `0.038` | `-0.184`, `6.61`, `0.039` | `291.8 / 315.2` | `+0.113` |
+  | `plume_bubble(ne_tip = 0.036)` + interior ramp | `-0.174`, `6.50`, `+0.080` | `-0.149`, `6.57`, `0.037` | `-0.187`, `6.62`, `0.038` | `291.7 / 315.1` | `+0.116` |
+  | **PRE 109 Fig. 10 / measured / Dewald 2020** | — | — | **`-0.170` (5.60), `6.67`, `+0.095`** | **`310.1`** | **`+0.150`** |
+
+  On the Izumi 2021 basecamp SymCap geometry (`z_b = 3.00` mm, `6.0` ns), `plume_bubble(;
+  ne_tip = 0.036)` predicts `+10.5` µm for `0.15` mg/cm³ fill (measured `+10` to `+15` µm)
+  and `+11.0` µm for `0.73×` split picket (measured `+10` to `+16` µm). Because shifting
+  surviving inner spots toward the waist also moves their `0.042` wall M-band share equatorward
+  (`+0.149 → +0.113` at 6 ns, pending direct M-band emission from the hot underdense outer
+  bubble), `ne_tip = 0.0` and `spot_shift = 0.0` remain opt-in.

@@ -18,7 +18,9 @@ in order. The package provides the following models:
 - [`TwoZoneCBET`](@ref), a CBET model that separates the flowing plasma outside the LEH
   from the stagnant plasma inside it, with calibrations to published HYDRA transfer for
   HYBRID-E shots.
-- [`BubbleAbsorption`](@ref), inner-beam absorption in the gold bubble.
+- [`BubbleAbsorption`](@ref), inner-beam absorption in the gold wall bubble on cylindrical
+  or profiled walls, with thin-plane, per-cone, azimuthal, and 3D parabolic-dome
+  ([`plume_bubble`](@ref)) modes.
 
 The CBET model assumes a uniform LEH plasma, and by default full pairwise beam overlap,
 so that re-pointing at fixed powers barely changes the transfer.
@@ -37,12 +39,16 @@ reference transfer points before relying on quantitative transfer magnitudes.
 [`calibrate_cbet`](@ref) fits the multiplier, flow, and clamp of the CBET model to such
 transfer data.
 
-The bubble absorption depends on a picket fluence ratio. [`picket_ratio`](@ref) computes
-that ratio from the outer picket fluence that a pointing deposits on the wall
-([`picket_fluence`](@ref)). [`PicketLinkedBubble`](@ref) recomputes the ratio from the
-beams in every evaluation, so the bubble tracks a re-pointed design.
-[`bubble_prediction`](@ref) reports the effect of a re-pointing on the picket, the
-bubble, and the P2 swing.
+[`BubbleAbsorption`](@ref) clips inner beams on cylindrical walls or shaped axisymmetric
+walls ([`HohlraumProfile`](@ref)), using one shared footprint plane, separate per-cone
+planes (`per_cone = true`), or a 3D parabolic dome integrated along ray chords
+([`plume_bubble`](@ref), with optional eikonal dome refraction `ne_tip` and surviving-spot
+aim shift `spot_shift`). The tip speed scales with a dimensionless outer picket fluence
+ratio, which [`picket_ratio`](@ref) computes from the wall fluence map of
+[`picket_fluence`](@ref). [`PicketLinkedBubble`](@ref) recomputes that ratio (and
+per-cone fluence ratios when `per_cone = true`) on every evaluation so the bubble tracks
+a re-pointed design. [`bubble_prediction`](@ref) summarizes how re-pointing shifts the
+picket fluence, bubble trajectory, and capsule ``P_2`` swing.
 
 [`picket_irradiance`](@ref) computes the outer-cone irradiance in a phase, and
 [`picket_ceiling`](@ref) bounds it in a constrained optimization. The irradiance summary

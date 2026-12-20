@@ -49,6 +49,10 @@ each tutorial names the kinds of check that the tutorial performs.
 | Ion-acoustic resonance with a super-Gaussian electron distribution against the measured gain peak of Hansen et al., Plasma Phys. Control. Fusion 64, 034003 (2022) | validation | `test/cbet_zones.jl`, "CBET with a super-Gaussian electron distribution" |
 | CBET transfer against published points | calibration | `calibrate_cbet` |
 | Two-zone CBET against the N221204 HYDRA transfer (PRE 109 Fig. 9, digitized): cone fraction over the pulse, per-cone outer ratios not fitted | calibration | `test/cbet_zones.jl`; `examples/n221204_cbet_calibration.jl` |
+| Gold-bubble `iris_fraction` clipping against closed-form super-Gaussian, core-halo, and off-axis Marcum ``Q_1`` integrals | code verification | `test/bubble.jl` |
+| 3D parabolic-dome `plume_bubble` transmission against the analytic ray-chord optical-depth integral | code verification | `test/bubble.jl` |
+| Gold-bubble tip trajectory and inner-beam absorption against Izumi et al., Phys. Plasmas 28, 022706 (2021), Figs. 8a and 10a | calibration | `test/bubble.jl` |
+| Azimuthal gold-bubble spike-and-trough modulation and 50°–23.5° quad alignment against 4-fold beam phasing of Izumi et al., Phys. Plasmas 30, 032706 (2023) | validation | `test/bubble.jl` |
 | Hard-sphere direct-drive illumination against Skupsky–Lee separability, Temporal et al. 2014 (one ring; LMJ), Murakami and Nishi 2017 | validation, solution verification | `test/direct_drive.jl` |
 | NIF polar-direct-drive pointing (the Optimized Config of Barlow et al. 2024) against an independent plane-wave quadrature; σ₁ compared with the published σ₁, not fitted | solution verification, approximate validation | [Polar direct drive: a published NIF pointing](@ref) |
 | Clearance envelopes, wings, worst-case formulas | code verification | "clearance" |
