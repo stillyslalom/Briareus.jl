@@ -18,7 +18,7 @@ TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
 ZipArchives = "49080126-0e18-4c2a-b176-c102e4b3760c"
 
 [compat]
-Briareus = "0.7.0"
+Briareus = "0.7.0, 0.6"
 HTTP = "1"
 JSON = "1"
 LinearAlgebra = "1"
