@@ -230,14 +230,19 @@
     # outer cones.
     fp = (:outer44, :outer50)
     ma = m
-    mwide = BubbleAbsorption(radius = 2.875, azimuthal_width = 1e4)
-    m15 = BubbleAbsorption(radius = 2.875, azimuthal_width = 15.0)
-    m45 = BubbleAbsorption(radius = 2.875, azimuthal_width = 45.0)
-    @test_throws ArgumentError BubbleAbsorption(radius = 2.875, azimuthal_width = 0.0)
+    mwide = BubbleAbsorption(radius = 2.875, azimuthal_width = 1e4, reference = quads)
+    m15 = BubbleAbsorption(radius = 2.875, azimuthal_width = 15.0, reference = quads)
+    m45 = BubbleAbsorption(radius = 2.875, azimuthal_width = 45.0, reference = quads)
+    @test_throws ArgumentError BubbleAbsorption(radius = 2.875, azimuthal_width = 0.0, reference = quads)
+    @test_throws ArgumentError BubbleAbsorption(radius = 2.875, azimuthal_width = 15.0)
+    @test_throws ArgumentError remake(ma; azimuthal_width = 15.0)
+    @test_throws ArgumentError BubbleAbsorption(radius = 2.875, reference_picket = Dict("Q31T" => 1.0))
+    @test_throws ArgumentError BubbleAbsorption(radius = 2.875, reference = filter(x -> x.group === :inner23, quads))
     @test remake(m15; speed = 0.3).azimuthal_width == 15.0
+    @test remake(m15; speed = 0.3).reference === m15.reference
     @test occursin("σ_φ = 15°", sprint(show, m15))
     pa(mm, bs, τ) = [x.power for x in apply_lpi(mm, bs, τ)]
-    @test pa(remake(ma; azimuthal_width = 15), quads, 6.0) == pa(m15, quads, 6.0)
+    @test pa(remake(ma; azimuthal_width = 15, reference = quads), quads, 6.0) == pa(m15, quads, 6.0)
     @test_throws ArgumentError remake(ma; azimuthal_width = -1)
     @test pa(mwide, quads, 6.0) ≈ pa(ma, quads, 6.0) rtol = 1e-3
     @test bubble_fractions(mwide, quads, 6.0).absorbed ≈ bubble_fractions(ma, quads, 6.0).absorbed rtol = 1e-6
@@ -273,6 +278,41 @@
     a15, a45, aa = av(m15), av(m45), av(ma)
     k = argmin(a15 .- aa)
     @test a15[k] < a45[k] < aa[k] - 0.02
+
+    # The local fluence is relative to the reference. A lone beam has the depth of its
+    # wrapped Gaussian over the kernel mean of the reference beams of its hemisphere, and a
+    # missing beam does not change the bubble on the far side.
+    away(φ0) = [n for n in 0:359 if abs(rem(n - φ0, 360, RoundNearest)) > 120]
+    nref = count(x -> x.group in fp && x.port[3] > 0, quads)
+    lone = bubble_fractions(m15, [gap], 4.0).azimuthal[1]
+    gauss(φ) = sum(exp(-((φ - φg + 360n) / 15)^2 / 2) for n in -2:2) / (nref * 15 * sqrt(2π) / 360)
+    @test maximum(abs, lone .- [bubble_speed(m15) * gauss(n)^0.2 * (4.0 - m15.launch) for n in 0:359]) < 1e-6
+    full = bubble_fractions(m15, quads, 6.0).azimuthal[1]
+    @test dv[away(φg) .+ 1] ≈ full[away(φg) .+ 1] rtol = 1e-12
+    # Half of the outer quads leave the depth at the center of the remaining half.
+    side(x, φ0) = (p = Briareus._axis_wall_point(x, 2.875); abs(rem(atand(p[2], p[1]) - φ0, 360, RoundNearest)))
+    halfq = [x for x in quads if !(x.group in fp) || side(x, φg) < 90]
+    dh = bubble_fractions(m15, halfq, 4.0).azimuthal[1]
+    df = bubble_fractions(m15, quads, 4.0).azimuthal[1]
+    kg = mod(round(Int, φg), 360) + 1
+    @test dh[kg] ≈ df[kg] rtol = 1e-3
+    @test dh[mod(kg + 179, 360) + 1] < 0.25 * df[mod(kg + 179, 360) + 1]
+
+    # An outer quad moved along the axis moves only the bubble near it. The crossing of a
+    # ray lies on the ray and on the local height of the bubble.
+    axial = [x.name == gap.name ? remake(x; aim = x.aim .- (0, 0, 1.0)) : x for x in quads]
+    plane(bs) = (rec = [i for (i, x) in enumerate(bs) if x.group in fp && x.port[3] > 0];
+                 Briareus._azimuthal_bubble(m15, bs, rec, 6.0, Briareus._footprint_z(m15, bs, 1, 6.0), fp, 1))
+    pz0, pz1 = plane(quads), plane(axial)
+    @test pz1.z[away(φg) .+ 1] ≈ pz0.z[away(φg) .+ 1] rtol = 1e-12
+    @test pz1.z[kg] < pz0.z[kg] - 0.3
+    bi = quads[ri[1]]
+    qx, qy, i0, i1, α = Briareus._plane_crossing(bi.aim, direction(bi), 2.4, pz1)
+    zc = bi.aim[3] + (qx - bi.aim[1]) / direction(bi)[1] * direction(bi)[3]
+    @test zc ≈ (1 - α) * pz1.z[i0] + α * pz1.z[i1] atol = 1e-3
+    kup = quads[ri[1]].port[3] > 0 ? ri[1] : findfirst(x -> x.group in (:inner23, :inner30) && x.port[3] > 0, quads)
+    axf(dz) = apply_lpi(m15, [x.name == gap.name ? remake(x; aim = x.aim .+ (0, 0, dz)) : x for x in quads], 5.0)[kup].power
+    @test ForwardDiff.derivative(axf, -0.3) ≈ (axf(-0.3 + 1e-5) - axf(-0.3 - 1e-5)) / 2e-5 rtol = 1e-4
     # The depth follows the picket, not the powers of the call (a CBET before the bubble
     # moves power between the quads of a cone at the peak): one footprint beam at twice the
     # power leaves it, and a zero picket power makes the gap of a missing beam in depth,
@@ -280,7 +320,10 @@
     hot = [x.name == up44[2].name ? remake(x; power = 2x.power) : x for x in quads]
     @test bubble_fractions(m15, hot, 6.0).azimuthal == bubble_fractions(m15, quads, 6.0).azimuthal
     pk = Dict(x.name => (x.name == gap.name ? 0.0 : 1.0) for x in quads if x.group in fp)
-    mp = remake(m15; picket = pk)
+    pk1 = Dict(x.name => 1.0 for x in quads if x.group in fp)
+    @test_throws ArgumentError remake(m15; picket = pk)
+    @test_throws ArgumentError remake(m15; picket = pk, reference_picket = Dict("Q31T" => 1.0))
+    mp = remake(m15; picket = pk, reference_picket = pk1)
     @test bubble_fractions(mp, quads, 6.0).azimuthal[1] ≈ dv rtol = 1e-12
     @test remake(mp; speed = 0.3).picket === mp.picket
     igap = findfirst(x -> x.name == gap.name, quads)
@@ -295,12 +338,13 @@
     @test [eff_pka[i].power for i in eachindex(quads) if i != igap] ≈ [x.power for x in eff_qva] rtol = 1e-12
     # Zero picket across an entire hemisphere launches no bubble in that hemisphere.
     pk_lower = Dict(x.name => (x.port[3] > 0 ? 0.0 : 1.0) for x in quads if x.group in fp)
-    fl0 = bubble_fractions(remake(m15; picket = pk_lower), quads, 6.0)
+    fl0 = bubble_fractions(remake(m15; picket = pk_lower, reference_picket = pk1), quads, 6.0)
     @test fl0.footprint_z[1] === nothing && all(iszero, fl0.absorbed[[i for (i, x) in enumerate(quads) if x.port[3] > 0]])
-    flz0 = bubble_fractions(BubbleAbsorption(radius = 2.875, footprint_z = 3.0, azimuthal_width = 15.0, picket = pk_lower), quads, 6.0)
+    flz0 = bubble_fractions(BubbleAbsorption(radius = 2.875, footprint_z = 3.0, azimuthal_width = 15.0, picket = pk_lower,
+                                             reference = quads, reference_picket = pk1), quads, 6.0)
     @test flz0.footprint_z[1] === nothing && all(iszero, flz0.absorbed[[i for (i, x) in enumerate(quads) if x.port[3] > 0]])
-    @test_throws ArgumentError bubble_fractions(remake(m15; picket = Dict("Q00T" => 1.0)), quads, 6.0)
-    @test_throws ArgumentError remake(m15; picket = Dict(gap.name => -1.0))
+    @test_throws ArgumentError bubble_fractions(remake(mp; picket = Dict("Q00T" => 1.0)), quads, 6.0)
+    @test_throws ArgumentError remake(mp; picket = Dict(gap.name => -1.0))
 
     # The ridge band follows the azimuth of the crossing, and gradients remain finite and
     # match central differences even when an inner beam aims outside the ridge cylinder.
@@ -449,8 +493,14 @@ end
     epc = apply_lpi(mpc, qbc, 5.5)
     @test sum(b.power for b in epc if b.port[3] > 0) ≈ sum(b.power for b in qbc if b.port[3] > 0) rtol = 1e-13
     # Azimuthal localization composes with `per_cone = true`.
-    mpc15 = remake(mpc; azimuthal_width = 15.0)
+    mpc15 = remake(mpc; azimuthal_width = 15.0, reference = qbc)
     epc15 = apply_lpi(mpc15, qbc, 5.5)
+    # Without one outer cone, the plane of the other cone is unchanged.
+    no44 = [b for b in qbc if b.group !== :outer44]
+    acf, ac5 = Briareus._active_cones(mpc15, qbc, 1, 5.5, Float64), Briareus._active_cones(mpc15, no44, 1, 5.5, Float64)
+    k50 = findfirst(==(:outer50), acf.cones)
+    @test ac5.cones == [:outer50] && ac5.weights[1] == acf.weights[k50]
+    @test ac5.zs[1] ≈ acf.zs[k50] rtol = 1e-14
     @test sum(b.power for b in epc15 if b.port[3] > 0) ≈ sum(b.power for b in qbc if b.port[3] > 0) rtol = 1e-13
     pc_grad_fn(r50) = sum(b.power for b in apply_lpi(remake(mpc; cone_ratios = [2.0 - r50, r50]), qbc, 5.5)
                           if b.group === :outer50)
@@ -538,8 +588,10 @@ end
         pk_iz23[b.name] = b.group === :outer50 ? (dmin < 10.0 ? 2.0 : 0.0) : 0.25
     end
     xref_iz = bubble_depth(BubbleAbsorption(radius = 2.875, turn_on = 0.25), 5.5)
-    d15_iz = bubble_fractions(BubbleAbsorption(radius = 2.875, turn_on = 0.25, azimuthal_width = 15.0, picket = pk_iz23), qbc, 5.5).azimuthal[1]
-    d45_iz = bubble_fractions(BubbleAbsorption(radius = 2.875, turn_on = 0.25, azimuthal_width = 45.0, picket = pk_iz23), qbc, 5.5).azimuthal[1]
+    iz(σ) = BubbleAbsorption(radius = 2.875, turn_on = 0.25, azimuthal_width = σ, picket = pk_iz23,
+                             reference = qbc, reference_picket = pk_iz23)
+    d15_iz = bubble_fractions(iz(15.0), qbc, 5.5).azimuthal[1]
+    d45_iz = bubble_fractions(iz(45.0), qbc, 5.5).azimuthal[1]
     @test 0.24 < maximum(d15_iz) - xref_iz < 0.34
     @test -0.58 < minimum(d15_iz) - xref_iz < -0.44
     @test maximum(d45_iz) - minimum(d45_iz) < 0.015

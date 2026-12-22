@@ -27,6 +27,55 @@ const _PLUME_SPOT_SHIFT = 1.8   # mm, smooth tanh cap on inner aim shift (within
 # ablator–wall collision 5.5 ns after the outer turn-on (inner spots separate at 5.8 ns).
 const _BASECAMP = (radius = 2.875, capsule = 0.908, collision = 5.5)
 
+# The footprint beams of the pointing whose picket fluence ratio is `picket_ratio`, which
+# normalize the local picket of the azimuthal bubble. `weight` is the picket power of each
+# beam, or 1 without `reference_picket` (`picketed = false`).
+struct _FootprintReference
+    name::Vector{String}
+    group::Vector{Symbol}
+    hemisphere::Vector{Int}
+    weight::Vector{Float64}
+    picketed::Bool
+end
+
+function _FootprintReference(beams, footprint::Vector{Symbol}, picket)
+    fp = [b for b in beams if b.group in footprint]
+    isempty(fp) && throw(ArgumentError("reference has no beams in the footprint $(Tuple(footprint))"))
+    return _FootprintReference(String[b.name for b in fp], Symbol[b.group for b in fp],
+                               Int[_hemisphere(b) for b in fp],
+                               Float64[_picket_weight(picket, b) for b in fp], picket !== nothing)
+end
+
+# Returns the reference `r` with the picket powers `picket` by beam name.
+function _FootprintReference(r::_FootprintReference, picket)
+    w = map(r.name) do n
+        picket === nothing && return 1.0
+        haskey(picket, n) || throw(ArgumentError("missing picket power for the footprint beam $n"))
+        return picket[n]
+    end
+    return _FootprintReference(r.name, r.group, r.hemisphere, Vector{Float64}(w), picket !== nothing)
+end
+
+# Sum of the reference picket weights of the cones `groups` in hemisphere `h`.
+function _reference_sum(r::_FootprintReference, groups, h)
+    s = 0.0
+    for i in eachindex(r.weight)
+        (r.group[i] in groups && r.hemisphere[i] == h) && (s += r.weight[i])
+    end
+    return s
+end
+
+# Checks that an azimuthal bubble has a reference whose weights are in the units of `picket`.
+function _check_reference(ref, width, picket)
+    isfinite(width) || return
+    ref === nothing &&
+        throw(ArgumentError("a finite azimuthal_width requires reference, the beams of the pointing " *
+                            "at which picket_ratio applies"))
+    ref.picketed == (picket !== nothing) ||
+        throw(ArgumentError("picket and reference_picket must be passed together"))
+    return
+end
+
 """
     BubbleAbsorption(; radius = nothing, profile = nothing, turn_on = 0.0, fill = 0.3,
                      picket_ratio = 1.0, kwargs...)
@@ -101,18 +150,29 @@ axisymmetric. With a finite `azimuthal_width` ``σ_φ`` (degrees), each active f
 beam carries a Gaussian azimuthal kernel of rms ``σ_φ`` centered at its wall hit azimuth:
 
 - Local picket fluence is ``E e(φ)``, where ``e(φ)`` is the picket-weighted kernel sum
-  divided by its azimuthal mean, giving ballistic displacement ``v_b e(φ)^{0.2}
-  \\max(0, t - t_L)`` before stagnation.
-- Each inner spot ray is clipped and attenuated at the azimuth where it crosses the plane.
+  divided by the azimuthal mean of the same sum over the `reference` beams. The ballistic
+  displacement is ``v_b e(φ)^{0.2} \\max(0, t - t_L)`` before stagnation. A missing beam
+  therefore leaves a shallower bubble at its azimuth and does not change the bubble far
+  from it.
+- The bubble lies at the local height ``z(φ)``, the kernel-weighted mean of the wall
+  crossing heights of the nearby footprint beams, so a beam re-pointed along the axis moves
+  only the bubble near it. A fixed `footprint_z` replaces ``z(φ)``.
+- Each inner spot ray is clipped and attenuated where it crosses the surface ``z(φ)``.
 - Power absorbed at azimuth `φ` transfers to active footprint beams in proportion to their
   picket-weighted kernels at `φ`.
 - The ridge deposition band is localized in `φ` with rms ``σ_φ`` around the beam crossing
   azimuth at `ridge * R`.
 
+A finite `azimuthal_width` requires `reference`, the beams of the pointing whose picket
+fluence ratio is `picket_ratio`. Pass the full design here before dropping beams from it.
+Only the names, cones, and hemispheres of the reference beams are used. With
+`per_cone = true`, the reference also sets the optical-depth share of each cone.
+
 Footprint picket weights come from `picket` (a dictionary mapping beam name to picket
 power in TW, where 0 marks an inactive or missing beam) or equal 1 for every footprint
-beam present when `picket = nothing`. Under 4-fold 50° picket phasing on NIF,
-``σ_φ = 15°`` reproduces the ``+300`` and ``-500\\,\\mu\\mathrm{m}`` spike-and-trough
+beam present when `picket = nothing`. With `picket`, also pass `reference_picket`, the
+picket powers of the reference beams in the same units. Under 4-fold 50° picket phasing on
+NIF, ``σ_φ = 15°`` reproduces the ``+300`` and ``-500\\,\\mu\\mathrm{m}`` spike-and-trough
 modulation measured by Izumi et al. (2023).
 
 The bubble edge is smoothed over `edge` (mm, logistic step), keeping clipping smooth in
@@ -140,7 +200,8 @@ The model composes with CBET as `lpi = (cbet, bubble)`.
   pairs, or vector of per-cone picket ratios aligned with `footprint`), `dome_width`
   (`0.0` mm), `dome_slices` (`24`), `ne_tip` (`0.0`, tip ``n_{e0}/n_c`` for dome
   refraction), `spot_shift` (`0.0` mm when `ne_tip == 0`, or `1.8` mm when `ne_tip > 0`),
-  `azimuthal_width` (`Inf` degrees), and `picket` (`nothing`).
+  `azimuthal_width` (`Inf` degrees), `picket` (`nothing`), `reference` (`nothing`, beams,
+  required by a finite `azimuthal_width`), and `reference_picket` (`nothing`).
 - Numerics: `edge` (`0.05` mm), `nr` (`12`), `nangle` (`24`), and `ncone` (`13`).
 
 Calibrated and engineering defaults:
@@ -197,6 +258,7 @@ struct BubbleAbsorption{S<:Real} <: LaserPlasmaModel
     dome_slices::Int
     ne_tip::S
     spot_shift::Float64
+    reference::Union{Nothing,_FootprintReference}
 end
 
 # Returns the ablator–wall collision time (Izumi 2018), 5.5 ns after the outer turn-on for
@@ -290,7 +352,8 @@ function BubbleAbsorption(; radius::Union{Nothing,Real} = nothing,
                           ncone::Integer = 13, azimuthal_width::Real = Inf, picket = nothing,
                           per_cone::Bool = false, cone_ratios = nothing,
                           dome_width::Real = 0.0, dome_slices::Integer = 24,
-                          ne_tip::Real = 0.0, spot_shift::Union{Nothing,Real} = nothing)
+                          ne_tip::Real = 0.0, spot_shift::Union{Nothing,Real} = nothing,
+                          reference = nothing, reference_picket = nothing)
     if radius === nothing
         profile === nothing && throw(ArgumentError("radius or profile must be provided"))
         R0 = Float64(_bubble_profile_radius(profile, 0.0))
@@ -322,6 +385,11 @@ function BubbleAbsorption(; radius::Union{Nothing,Real} = nothing,
         throw(ArgumentError("ne_tip > 0 and spot_shift > 0 require dome_width > 0"))
     fp = collect(Symbol, _symbols(footprint))
     cr = _parse_cone_ratios(cone_ratios, fp)
+    pk = _picket_dict(picket)
+    reference === nothing && reference_picket !== nothing &&
+        throw(ArgumentError("reference_picket requires reference"))
+    ref = reference === nothing ? nothing : _FootprintReference(reference, fp, _picket_dict(reference_picket))
+    _check_reference(ref, azimuthal_width, pk)
     s, τ, xs, tc, E, ne0, cr_vec = _promote_bubble_params(speed, opacity, stag, coll, picket_ratio, ne_tip, cr)
     return BubbleAbsorption(R0, profile, Float64(turn_on), Float64(turn_on + delay), s, τ,
                             Float64(fill), E, Float64(density_exponent), Float64(depth_exponent),
@@ -330,8 +398,8 @@ function BubbleAbsorption(; radius::Union{Nothing,Real} = nothing,
                             fp, collect(Symbol, _symbols(ridge_components)), wall,
                             footprint_z === nothing ? nothing : Float64(abs(footprint_z)),
                             Float64(edge), Int(nr), Int(nangle), Int(ncone), Float64(azimuthal_width),
-                            _picket_dict(picket), per_cone, cr_vec, Float64(dome_width), Int(dome_slices),
-                            ne0, sh)
+                            pk, per_cone, cr_vec, Float64(dome_width), Int(dome_slices),
+                            ne0, sh, ref)
 end
 
 """
@@ -390,7 +458,7 @@ _keep_bubble(val, _) = val
            per_cone = m.per_cone, cone_ratios = m.cone_ratios,
            dome_width = m.dome_width, dome_slices = m.dome_slices,
            ne_tip = m.ne_tip, spot_shift = m.spot_shift,
-           profile = m.profile)
+           profile = m.profile, reference, reference_picket)
 
 Returns a modified copy of `m` with updated calibration parameters, picket fluence ratio
 `picket_ratio`, azimuthal localization, per-cone settings, dome and refraction parameters,
@@ -398,7 +466,9 @@ or wall `profile`. Updating `picket_ratio` rescales `collision` by default via
 `turn_on + (m.collision - turn_on) * (E / m.picket_ratio)^-0.16`, preserving the stored
 value when `E` is unchanged and keeping `Inf` unchanged; passing an explicit `collision`
 sets it directly. Calibration arguments, `picket_ratio`, `ne_tip`, and `cone_ratios` accept
-ForwardDiff dual numbers.
+ForwardDiff dual numbers. The reference footprint of `m` is preserved unless `reference` or
+`reference_picket` is passed, and `reference_picket` applies to the stored reference beams
+when `reference` is omitted.
 """
 function remake(m::BubbleAbsorption; speed = _KeepBubble(), opacity = _KeepBubble(),
                 stagnation = _KeepBubble(), picket_ratio = _KeepBubble(),
@@ -406,7 +476,8 @@ function remake(m::BubbleAbsorption; speed = _KeepBubble(), opacity = _KeepBubbl
                 picket = _KeepBubble(), per_cone = _KeepBubble(),
                 cone_ratios = _KeepBubble(), dome_width = _KeepBubble(),
                 dome_slices = _KeepBubble(), ne_tip = _KeepBubble(),
-                spot_shift = _KeepBubble(), profile = _KeepBubble())
+                spot_shift = _KeepBubble(), profile = _KeepBubble(),
+                reference = _KeepBubble(), reference_picket = _KeepBubble())
     s_in = _keep_bubble(speed, m.speed)
     τ_in = _keep_bubble(opacity, m.opacity)
     xs_in = _keep_bubble(stagnation, m.stagnation)
@@ -433,13 +504,28 @@ function remake(m::BubbleAbsorption; speed = _KeepBubble(), opacity = _KeepBubbl
         throw(ArgumentError("ne_tip > 0 and spot_shift > 0 require dome_width > 0"))
     cr = cone_ratios isa _KeepBubble ? m.cone_ratios : _parse_cone_ratios(cone_ratios, m.footprint)
     pk = picket isa _KeepBubble ? m.picket : _picket_dict(picket)
+    ref = _remake_reference(m, reference, reference_picket)
+    _check_reference(ref, aw, pk)
     s, τ, xs, tc, E, ne0, cr_vec = _promote_bubble_params(s_in, τ_in, xs_in, tc_in, E_in, ne_in, cr)
     return BubbleAbsorption(m.radius, prof, m.turn_on, m.launch, s, τ, m.fill, E,
                             m.density_exponent, m.depth_exponent, m.x_ref, xs,
                             m.stagnation_width, tc, m.ridge, m.ridge_width, m.ridge_rise,
                             m.inner, m.footprint, m.ridge_components, m.wall, m.footprint_z,
                             m.edge, m.nr, m.nangle, m.ncone, aw,
-                            pk, pc, cr_vec, dw, ds, ne0, sh)
+                            pk, pc, cr_vec, dw, ds, ne0, sh, ref)
+end
+
+# Returns the reference footprint of a remade bubble.
+function _remake_reference(m::BubbleAbsorption, reference, reference_picket)
+    old = m.reference
+    if reference isa _KeepBubble
+        reference_picket isa _KeepBubble && return old
+        old === nothing && throw(ArgumentError("reference_picket requires reference"))
+        return _FootprintReference(old, _picket_dict(reference_picket))
+    end
+    pk = reference_picket isa _KeepBubble ? nothing : _picket_dict(reference_picket)
+    reference === nothing && pk !== nothing && throw(ArgumentError("reference_picket requires reference"))
+    return reference === nothing ? nothing : _FootprintReference(reference, m.footprint, pk)
 end
 
 # Returns the collision time at picket ratio E, scaled from the stored time
@@ -669,31 +755,42 @@ function _cone_ratio(m::BubbleAbsorption{S}, c::Symbol) where {S}
     return idx === nothing ? one(S) : cr[idx]
 end
 
+# The azimuthal bubble of one footprint plane on `_AZIMUTH_BINS` bins: tip depth, tip
+# radius, absorbed fraction, transfer shares (bin × receiver), and signed height `z`. `flat`
+# marks a height that is the same in every bin.
 struct _AzimuthalPlane{T,Tw}
     depth::Vector{T}
     rho::Vector{T}
     absorb::Vector{T}
     W::Matrix{Tw}
+    z::Vector{T}
+    flat::Bool
 end
 
-# Returns the azimuthal bubble on `_AZIMUTH_BINS` bins for receiver indices `rec` at local
-# initial wall radius `R_loc`, cone fluence factor `cone_e`, and chord exponent `chord_w`.
+# Returns the azimuthal bubble for receiver indices `rec` of the cones `groups` in
+# hemisphere `h`, with mean height `z0`, cone fluence factor `cone_e`, and chord exponent
+# `chord_w`. The kernel sum is normalized by its azimuthal mean over the reference
+# footprint, so beams that are missing from `beams` do not change the bubble far from them.
 # Receiver transfer shares `W` weight each Gaussian kernel by its picket weight when
 # `m.picket` is set, so zero-picket beams receive zero transferred power and active beams
-# share continuously. When all picket weights in `rec` are zero (`Fm == 0`), depth,
-# absorption, and transfer are zero.
+# share continuously. The local height is the mean of the receiver heights under the same
+# shares. When all picket weights in `rec` are zero (`Fm == 0`), depth, absorption, and
+# transfer are zero.
 function _azimuthal_bubble(m::BubbleAbsorption, beams::AbstractVector{Beam{Sb}}, rec::Vector{Int},
-                           t, R_loc = m.radius, cone_e = one(m.picket_ratio),
+                           t, z0, groups, h, cone_e = one(m.picket_ratio),
                            chord_w::Float64 = 1.0) where {Sb<:Real}
     σ = deg2rad(m.azimuthal_width)
     n = _AZIMUTH_BINS
     nr = length(rec)
     φr = Vector{Sb}(undef, nr)
+    zr = Vector{Sb}(undef, nr)
     w = Vector{Float64}(undef, nr)
+    flat = m.footprint_z !== nothing
     for j in 1:nr
         b = beams[rec[j]]
         p = _initial_wall_point(m, b)
         φr[j] = atan(p[2], p[1])
+        zr[j] = flat ? zero(Sb) : _footprint_wall_point(m, b, t)[3]
         w[j] = _picket_weight(m.picket, b)
     end
     K = Matrix{Sb}(undef, n, nr)
@@ -708,25 +805,18 @@ function _azimuthal_bubble(m::BubbleAbsorption, beams::AbstractVector{Beam{Sb}},
             F[k] += kv * wj
         end
     end
-    Fm = sum(F) / n
-    Te = promote_type(Sb, typeof(m.picket_ratio), typeof(R_loc), typeof(cone_e))
+    # The azimuthal mean over the reference, whose beams have the kernel mean of those here.
+    ref = m.reference::_FootprintReference
+    wsum = sum(w)
+    Fm = wsum > 0 ? (sum(F) / n) * (_reference_sum(ref, groups, h) / wsum) : zero(Sb)
+    Te = promote_type(Sb, typeof(m.picket_ratio), typeof(z0), typeof(_local_radius(m, z0)), typeof(cone_e))
     if ForwardDiff.value(Fm) <= 0
         z = zeros(Te, n)
-        return _AzimuthalPlane{Te,Sb}(z, fill(Te(R_loc), n), copy(z), zeros(Sb, n, nr))
-    end
-    v = bubble_speed(m) * max(zero(t), t - m.launch)
-    x = Vector{Te}(undef, n)
-    rho = Vector{Te}(undef, n)
-    absorb = Vector{Te}(undef, n)
-    for k in 1:n
-        ratio = cone_e * (F[k] / Fm)
-        fac = ForwardDiff.value(ratio) > 0 ? ratio^0.2 : zero(ratio)
-        xk = Te(_stagnate_at(m, v * fac, R_loc))
-        x[k] = xk
-        rho[k] = Te(R_loc - xk)
-        absorb[k] = Te(1 - _transmission_at(m, xk, R_loc)^chord_w)
+        return _AzimuthalPlane{Te,Sb}(z, fill(Te(_local_radius(m, z0)), n), copy(z), zeros(Sb, n, nr),
+                                      fill(Te(z0), n), true)
     end
     W = Matrix{Sb}(undef, n, nr)
+    zφ = fill(Te(z0), n)
     has_pk = m.picket !== nothing
     for k in 1:n
         srow = zero(Sb)
@@ -735,12 +825,60 @@ function _azimuthal_bubble(m::BubbleAbsorption, beams::AbstractVector{Beam{Sb}},
             W[k, j] = vkw
             srow += vkw
         end
+        if ForwardDiff.value(srow) <= 0      # every kernel underflows in a wide gap
+            W[k, :] .= zero(Sb)
+            continue
+        end
         invs = inv(srow)
+        zk = zero(Sb)
         for j in 1:nr
             W[k, j] *= invs
+            zk += W[k, j] * zr[j]
         end
+        flat || (zφ[k] = Te(zk))
     end
-    return _AzimuthalPlane{Te,Sb}(x, rho, absorb, W)
+    v = bubble_speed(m) * max(zero(t), t - m.launch)
+    x = Vector{Te}(undef, n)
+    rho = Vector{Te}(undef, n)
+    absorb = Vector{Te}(undef, n)
+    for k in 1:n
+        R_loc = _local_radius(m, zφ[k])
+        ratio = cone_e * (F[k] / Fm)
+        fac = ForwardDiff.value(ratio) > 0 ? ratio^0.2 : zero(ratio)
+        xk = Te(_stagnate_at(m, v * fac, R_loc))
+        x[k] = xk
+        rho[k] = Te(R_loc - xk)
+        absorb[k] = Te(1 - _transmission_at(m, xk, R_loc)^chord_w)
+    end
+    return _AzimuthalPlane{Te,Sb}(x, rho, absorb, W, zφ, flat)
+end
+
+# Returns the lower and upper bins of the azimuth of (qx, qy) and the weight of the upper.
+function _azimuth_bin(qx, qy, n)
+    u = atan(qy, qx) * (n / 2π)          # linear in the bins, periodic
+    _fvalue(u) < 0 && (u += n)
+    i = floor(Int, _fvalue(u))
+    return mod(i, n) + 1, mod(i + 1, n) + 1, u - i
+end
+
+const _PLANE_PASSES = 8
+
+# Returns the point (x, y) at which the ray from `p` along `d` crosses the plane `az`, and
+# its bins as in `_azimuth_bin`. The height of the plane varies with azimuth, so the
+# crossing starts at the mean height `z0` and is iterated `_PLANE_PASSES` times. On a NIF
+# pointing with one outer quad moved by 1 mm along the axis, the last step is 0.3 µm.
+function _plane_crossing(p, d, z0, az::_AzimuthalPlane)
+    n = length(az.z)
+    s = (z0 - p[3]) / d[3]
+    qx, qy = p[1] + s * d[1], p[2] + s * d[2]
+    i0, i1, α = _azimuth_bin(qx, qy, n)
+    az.flat && return qx, qy, i0, i1, α
+    for _ in 1:_PLANE_PASSES
+        s = ((1 - α) * az.z[i0] + α * az.z[i1] - p[3]) / d[3]
+        qx, qy = p[1] + s * d[1], p[2] + s * d[2]
+        i0, i1, α = _azimuth_bin(qx, qy, n)
+    end
+    return qx, qy, i0, i1, α
 end
 
 # Returns the clipped fraction of beam `b` in the plane `z` of the azimuthal bubble `az`,
@@ -764,18 +902,11 @@ function _iris_azimuthal!(A, b::Beam, z, az, m::BubbleAbsorption)
 end
 
 function _iris_azimuthal_component!(A, foci, e1, e2, ds, wd, a, b, radii, cs, sn, z, az, edge, scale)
-    n = length(az.rho)
     f = zero(eltype(A))
     w = scale / (length(radii) * length(cs))
     for (d, wj, focus) in zip(ds, wd, foci), r in radii, j in eachindex(cs)
         p = focus + (a * r * cs[j]) * e1 + (b * r * sn[j]) * e2
-        s = (z - p[3]) / d[3]
-        qx, qy = p[1] + s * d[1], p[2] + s * d[2]
-        u = atan(qy, qx) * (n / 2π)          # linear in the bins, periodic
-        _fvalue(u) < 0 && (u += n)
-        i = floor(Int, _fvalue(u))
-        α = u - i
-        i0, i1 = mod(i, n) + 1, mod(i + 1, n) + 1
+        qx, qy, i0, i1, α = _plane_crossing(p, d, z, az)
         c = wj * w * _logistic((sqrt(qx^2 + qy^2) - ((1 - α) * az.rho[i0] + α * az.rho[i1])) / edge)
         ab = c * ((1 - α) * az.absorb[i0] + α * az.absorb[i1])
         f += c
@@ -795,8 +926,7 @@ function _azimuthal_fractions(m::BubbleAbsorption, beams::AbstractVector{<:Beam}
         z = _footprint_z(m, beams, h, t)
         rec = [j for (j, b) in enumerate(beams) if b.group in m.footprint && _hemisphere(b) == h]
         (z === nothing || isempty(rec) || _hemisphere_picket_sum(m, beams, h) <= 0) && continue
-        R_loc = _local_radius(m, z)
-        az = _azimuthal_bubble(m, beams, rec, t, R_loc)
+        az = _azimuthal_bubble(m, beams, rec, t, z, m.footprint, h)
         depth[hi] = Vector{Tf}(az.depth)
         for (i, b) in enumerate(beams)
             b.group in m.inner && _hemisphere(b) == h || continue
@@ -876,8 +1006,16 @@ function _active_cones(m::BubbleAbsorption, beams::AbstractVector{Beam{Sb}}, h, 
         cones, recs, zs = cones[ord], recs[ord], zs[ord]
         picket_sums, ratios, share_vecs = picket_sums[ord], ratios[ord], share_vecs[ord]
     end
-    tot_w = sum(picket_sums; init = 0.0)
-    weights = tot_w > 0 ? [w / tot_w for w in picket_sums] : Float64[]
+    # The optical-depth shares of the azimuthal planes are those of the reference, since the
+    # local fluence already contains the gap of a missing beam.
+    if m.per_cone && isfinite(m.azimuthal_width)
+        ref = m.reference::_FootprintReference
+        tot_ref = _reference_sum(ref, m.footprint, h)
+        weights = Float64[tot_ref > 0 ? _reference_sum(ref, (c,), h) / tot_ref : 0.0 for c in cones]
+    else
+        tot_w = sum(picket_sums; init = 0.0)
+        weights = tot_w > 0 ? [w / tot_w for w in picket_sums] : Float64[]
+    end
     return (; cones, recs, zs, weights, ratios, share_vecs)
 end
 
@@ -899,7 +1037,7 @@ function _per_cone_fractions(m::BubbleAbsorption, beams::AbstractVector{Beam{Sb}
             d_mean = zeros(Tf, _AZIMUTH_BINS)
             Ak = Vector{Vector{Tf}}(undef, nc)
             for k in 1:nc
-                azk = _azimuthal_bubble(m, beams, ac.recs[k], t, Tf(_local_radius(m, ac.zs[k])),
+                azk = _azimuthal_bubble(m, beams, ac.recs[k], t, ac.zs[k], (ac.cones[k],), h,
                                         ac.ratios[k], ac.weights[k])
                 azs[k] = azk
                 d_mean .+= ac.weights[k] .* azk.depth
@@ -1005,7 +1143,6 @@ end
 function _per_cone_component_azimuthal!(Ak::Vector{Vector{Tf}}, foci, e1, e2, ds, wd, a, b,
                                         radii, cs, sn, zs, azs, edge, scale) where {Tf}
     nc = length(zs)
-    n = _AZIMUTH_BINS
     f = zero(Tf)
     w = scale / (length(radii) * length(cs))
     for (d, wj, focus) in zip(ds, wd, foci), r in radii, j in eachindex(cs)
@@ -1015,13 +1152,7 @@ function _per_cone_component_azimuthal!(Ak::Vector{Vector{Tf}}, foci, e1, e2, ds
         unclipped = one(Tf)
         for k in 1:nc
             az = azs[k]
-            s = (zs[k] - p[3]) / d[3]
-            qx, qy = p[1] + s * d[1], p[2] + s * d[2]
-            u = atan(qy, qx) * (n / 2π)
-            _fvalue(u) < 0 && (u += n)
-            idx = floor(Int, _fvalue(u))
-            α = u - idx
-            i0, i1 = mod(idx, n) + 1, mod(idx + 1, n) + 1
+            qx, qy, i0, i1, α = _plane_crossing(p, d, zs[k], az)
             ρ_loc = (1 - α) * az.rho[i0] + α * az.rho[i1]
             ab_loc = (1 - α) * az.absorb[i0] + α * az.absorb[i1]
             ck = _logistic((sqrt(qx^2 + qy^2) - ρ_loc) / edge)

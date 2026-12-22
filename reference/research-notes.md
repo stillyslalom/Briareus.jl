@@ -99,6 +99,7 @@ Hohlraum geometry in time: wall motion, bubbles, LEH closure and windows.
 - [Intact windows follow the wall's history (2026-11-19) *derived*](notes/hohlraum_dynamics.md#intact-windows-follow-the-walls-history-2026-11-19-derived)
 - [Both outer cones as the bubble footprint (2026-12-18) *derived*](notes/hohlraum_dynamics.md#both-outer-cones-as-the-bubble-footprint-2026-12-18-derived)
 - [Gold bubble validation, shaped walls, and alternate models (2026-12-19) *derived*](notes/hohlraum_dynamics.md#gold-bubble-validation-shaped-walls-and-alternate-models-2026-12-19-derived)
+- [The local gold bubble with missing or moved quads (2026-12-22) *derived*](notes/hohlraum_dynamics.md#the-local-gold-bubble-with-missing-or-moved-quads-2026-12-22-derived)
 
 ### [notes/energetics_n221204.md](notes/energetics_n221204.md)
 

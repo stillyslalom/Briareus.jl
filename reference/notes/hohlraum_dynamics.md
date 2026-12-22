@@ -2214,3 +2214,51 @@ blind comparison of alternate spatial, radiative, and dynamic bubble models on N
   surviving inner spots toward the waist also moves their `0.042` wall M-band share equatorward
   (`+0.149 → +0.113` at 6 ns, pending direct M-band emission from the hot underdense outer
   bubble), `ne_tip = 0.0` and `spot_shift = 0.0` remain opt-in.
+
+## The local gold bubble with missing or moved quads (2026-12-22) *derived*
+
+The azimuthal bubble (`azimuthal_width`) had two errors that vanish at a symmetric pointing
+and matter when quads are dropped or re-pointed individually. Both are corrected in
+`bubble.jl`, and the axisymmetric default is unchanged.
+
+1. **Normalization.** The local fluence was divided by its mean over the beams present.
+   Removing quads therefore sped up the bubbles of the remaining quads, although their
+   picket was unchanged, by `2^0.2` (15%) with half of the quads missing. The mean is now
+   taken over `reference`, the pointing at which `picket_ratio` applies. `reference` is
+   required, because the beams of a call do not show which beams are missing.
+2. **Height.** All footprint beams of a hemisphere (or cone) shared one mean height, so a
+   quad moved along the axis by 0.5 mm moved the entire plane by 1/16 of that distance. The
+   height is now local, with the same kernel as the power transfer.
+
+**Checks.** A lone beam matches its wrapped Gaussian over the reference kernel mean to
+7e-8 mm. A missing quad changes the depth more than 120° away by 1e-15 relative. The
+crossing iteration ends with a step of 2e-5 µm at the nominal pointing and 0.3 µm with one
+50° quad moved by 1 mm. These checks verify the implementation of the model. No published
+measurement tests the bubble with missing or re-pointed quads.
+
+**Effect.** The table shows capsule-flux modes `l = 1, 2, 3, 4` (rms amplitude, % of the
+mean) as the change from the nominal pointing at `σ_φ = 15°`. The hohlraum is similar to
+N221204, with the mock HYBRID-E pointing, `n221204_cbet`, a fixed wall albedo of 0.85, and
+no re-pointing. The last column is the amplitude of the difference between the two models.
+
+| Case | Time (ns) | Before | After | After − before |
+|---|---|---|---|---|
+| Bundle 31 missing | 5.5 | 3.40, 2.99, 1.93, 0.62 | 3.54, 2.93, 1.96, 0.61 | 0.27, 0.34, 0.10, 0.03 |
+| Bundle 31 missing | 6.5 | 1.09, 1.53, 1.26, 0.32 | 1.19, 1.54, 1.29, 0.30 | 0.15, 0.43, 0.24, 0.04 |
+| Bundle 11 missing | 5.5 | 0.01, 0.23, 0.66, 0.07 | 0.39, 0.76, 0.47, 0.04 | 0.38, 0.66, 0.23, 0.05 |
+| Bundle 11 missing | 6.5 | 0.75, 0.42, 0.84, 0.10 | 0.44, 1.07, 0.73, 0.11 | 0.31, 0.84, 0.11, 0.03 |
+| Four upper 50° quads missing | 5.5 | 3.85, 1.19, 1.09, 0.21 | 4.79, 1.90, 0.67, 0.13 | 1.20, 1.28, 0.44, 0.11 |
+| Four upper 50° quads missing | 6.5 | 5.86, 0.63, 1.35, 0.45 | 5.93, 2.24, 1.26, 0.36 | 0.66, 1.66, 0.89, 0.14 |
+| Q31T moved 0.5 mm to the waist | 6.5 | 0.29, 0.31, 0.21, 0.07 | 0.20, 0.25, 0.22, 0.08 | 0.11, 0.08, 0.06, 0.02 |
+
+The nominal shape changes by at most 0.06% (mode 2), since the 44.5° and 50° quads now have
+separate heights at their azimuths. With `per_cone = true` the nominal change is below
+0.005%. On the basecamp pointing at 6 ns, a missing 44.5° quad lowers the absorption of the
+inner quad facing it from 0.81 to 0.62 at 15° and to 0.72 at 45° (0.67 and 0.75 before).
+
+**Open limits** (confidence low). The kernel weight of a beam is its picket power, so a
+changed spot size, defocus, or overlap on the wall enters only through `picket_ratio`,
+which is one energy-weighted mean over the footprint. The `e^0.2` speed law is fitted at
+0.73–1.5 of the basecamp fluence, and it is extrapolated to zero in the gap of a missing
+quad. X-ray ablation of the unlit wall, which would set a minimum depth there, is not
+modeled. The dome model (`plume_bubble`) remains axisymmetric.

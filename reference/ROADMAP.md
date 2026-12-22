@@ -209,10 +209,14 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     (2023), four of eight upper 50° quads hit within 5.6° of the 23.5° crossings, and
     `azimuthal_width = 15°` reproduces the measured +300 / −500 µm spikes and troughs (+283 /
     −510 µm at 5.5 ns), whereas 45° damps the modulation below 10 µm. On the symmetric NIF pointing with
-    both outer cones in the footprint, 15° shifts the mean absorbed fraction by < 10⁻³; a
-    missing 44.5° quad lowers the absorption of the inner quad facing it from 0.81 to 0.67
-    at 6 ns (0.75 at 45°). The default remains axisymmetric. *Data:* 3D bubble or inner-spot
-    images with missing or repointed outer quads.
+    both outer cones in the footprint, 15° shifts the mean absorbed fraction by < 10⁻³.
+    Since 2026-12-22 the local fluence is relative to a required `reference` pointing, and
+    the bubble height is local in azimuth ("The local gold bubble with missing or moved
+    quads"). A missing 44.5° quad lowers the absorption of the inner quad facing it from
+    0.81 to 0.62 at 6 ns (0.72 at 45°). The default remains axisymmetric. *Open:* a local
+    fluence from the wall deposition map in place of the picket power per beam, a minimum
+    depth from x-ray ablation in a gap, and an azimuthal dome model. *Data:* 3D bubble or
+    inner-spot images with missing or repointed outer quads.
 11. **Shot-data calibration (CBET and effective parameters).** *State:* `n221204_cbet()`,
     `hybride_cbet()` and `hybride_cbet_iraum()` share one builder since d72ed90 ("Joint
     multi-shot CBET calibration"; "CBET without new data: the Δλ slope and the Te
