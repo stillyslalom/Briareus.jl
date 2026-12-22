@@ -335,7 +335,8 @@ targets.
 
 > **Superseded in part (2026-12-13).** No default selects Float32 storage any longer, and
 > the storage no longer sets the solver ("Storage and solver as separate choices
-> (2026-12-13)"). `Float32Matrix` remains as `storage = Float32`.
+> (2026-12-13)"). `Float32Matrix` and `storage = Float32` were removed on 2026-12-22
+> ("Model survey and removals (2026-12-22)").
 
 ROADMAP "Scale". The goal is to make 1e4–5e4-element radiation models (the fine hohlraum
 preset, remeshed CAD) practical on a laptop (Ryzen 9 4900HS, 4 threads of 8 used, 16 GB,

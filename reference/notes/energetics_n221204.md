@@ -133,6 +133,11 @@ a scanned or garbled PDF; **M** secondary; **L** inference.
   non-gold foils (pass `transmission`). **L**
 
 ### Temperature-dependent transmission (`RosselandTransmission`, 2026-10-17)
+
+> **Superseded (2026-12-22).** `RosselandTransmission` was removed, and the default of
+> `BurnthroughAlbedo` is `DiffusionTransmission` instead of the constant fraction ("Model
+> survey and removals (2026-12-22)"). The scaling of τ with T below remains in use.
+
 - τ(T) = τ_ref (T/325 eV)^−1.5: the exponent of Hammer & Rosen's gold Rosseland
   opacity fit, 1/K = g T^1.5 ρ^−0.2 with g = 1/7200 g/cm² (T in heV; eq. 31, fitted
   over 1–2 heV), and Lester's τ ∼ 5 at 2.5 µm as the reference point at 325 eV, the

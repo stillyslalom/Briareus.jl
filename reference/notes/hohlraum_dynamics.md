@@ -2363,3 +2363,40 @@ Y₂₁ was estimated at Δa₂ ≤ 3.3 µm with no re-pointing (Izumi et al., P
 032706 (2023), **H**). The report LA-UR-12-22271 (OSTI 1044097, **H**) restores symmetry
 and yield within a few percent by re-pointing the seven remaining quads of a cone. That
 calculation is for polar direct drive, so it does not test a hohlraum model.
+
+## Model survey and removals (2026-12-22) *derived*
+
+The user asked for a survey of the public models and for the removal of every model that
+another model beats in accuracy at no greater cost. The approved removals are listed here
+with the measurement behind each. The sections that introduced the removed models remain
+as records.
+
+| Removed | Replacement | Measurement |
+|---|---|---|
+| `RayBypass` modes `:group` and `:none` | `reference = beams` (required) | Response of moved outer cones against `VolumeCBET`: `:group` misses it by 28–32% rms, the reference mode by 1–3% |
+| `BubbleAbsorption` `per_cone`, `cone_ratios` | one plane, or the dome | rms against Izumi 2021 Fig. 10a: 0.048 for planes per cone, 0.047 for one plane at half the cost |
+| `RosselandTransmission` | `DiffusionTransmission` | 1-D foil energy over 4–9 ns divided by the law's energy, 1.5–3 µm: 0.82–0.90 against 1.06–1.11 |
+| Constant gray default of `BurnthroughAlbedo` | `DiffusionTransmission` as default | The same ratio is 0.72–0.78 for the constant |
+| `hybride_cbet` | `hybride_cbet_iraum` | Cone-fraction rms over three shots: 0.033 against 0.024 |
+| `Float32Matrix`, `storage = Float32` | `HMatrix` (default) | The hierarchical matrix is about twice as fast in a third of the memory, with capsule moments within about 1e-8 |
+| `DanteChannel`, `dante1_channels` | `dante1_responses` | A Gaussian channel has no absorption edges, mirror cutoffs, or high-energy tails |
+
+The ratios of the foil laws are from `examples/tamped_foil.jl energy` at the unscaled
+drive. The ranges over both drive scales are in "A diffusion transmission for burned-through
+windows".
+
+**Result changes.** With the new foil default, the window tutorial (one 2 mm window, no
+gap) loses 21, 14, and 9 kJ for 1.7, 2.5, and 3.6 µm of gold, against 30, 20, and 12 kJ
+with the constant fraction. Its flux-weighted P2 change is 0.61, 0.40, and 0.24%, against
+0.85, 0.56, and 0.34%. A dome bubble with a fixed `footprint_z` that was built with
+`per_cone = false` changes when quads are missing, by up to 0.14 TW of about 8 TW at
+5.5 ns. `examples/n221204.jl` for the Zylstra pair now uses `hybride_cbet_iraum`. The
+reference-mode ray bypass and the remaining bubbles were compared with the versions before
+the removals and are identical to the last bit.
+
+**Two errors found on the way.** `VolumeCBET` put one layer across the LEH plane when the
+layer count was odd. With one quad moved by 1 mm, two beams missing, and dz = 0.2 mm, the
+largest power error against dz = 0.05 mm falls from 0.31% to 0.019% with a whole number of
+layers on each side. The ray-bypass integrator dropped the derivative of its step length,
+which depends on the rate. Forward-mode derivatives of a clamped exchange were off by up
+to 1.6e-5 relative, and they now agree with central differences to 1e-10 on one cell.
