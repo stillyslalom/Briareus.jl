@@ -829,7 +829,7 @@ _temperature_dependent(::WallLossAlbedo) = true
 _temperature_dependent(::TemperatureAlbedo) = true
 _temperature_dependent(m::CapsuleAlbedo) = _temperature_dependent(m.albedo)
 _temperature_dependent(m::BurnthroughAlbedo) =
-    _temperature_dependent(m.before) || m.transmission isa Union{RosselandTransmission,DiffusionTransmission} ||
+    _temperature_dependent(m.before) || m.transmission isa DiffusionTransmission ||
     (m.after !== nothing && _temperature_dependent(m.after))
 _temperature_dependent(m::GapClosure) = _temperature_dependent(m.after)
 _temperature_dependent(m::LipClosure) = _temperature_dependent(m.after)

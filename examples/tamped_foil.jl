@@ -44,11 +44,13 @@
 #   each fitted on this drive;
 # - the transmission onset (1%) of the 1-D gold;
 # - the emergence with the arrival of `HeatFront` and the transition and transmission of
-#   `BurnthroughAlbedo` (`RosselandTransmission`) driving the backing;
+#   `BurnthroughAlbedo` (`DiffusionTransmission`) driving the backing;
 # - the 1-D emergence.
 # `energy` compares the energy that the epoxy-backed 1-D gold transmits over 4–9 ns on the
-# same drive with the three transmission laws of `BurnthroughAlbedo`, and prints the
-# transmitted fractions of the 2.5 µm foil against time.
+# same drive with three transmission laws, and prints the transmitted fractions of the
+# 2.5 µm foil against time. The laws are the constant gray fraction of Lester et al., the
+# same fraction with the optical depth at the drive temperature, and the diffusion law that
+# `BurnthroughAlbedo` uses by default.
 
 using Briareus, Printf, LinearAlgebra
 using Briareus.Benchmarks
@@ -219,28 +221,29 @@ if mode == "nova"
 elseif mode == "energy"
     scale = parse(Float64, get(ARGS, 2, "1.0"))
     td, Td = public_drive(scale)
-    laws = ("default" => (;), "Rosseland" => (; transmission = RosselandTransmission()),
-            "diffusion" => (; transmission = DiffusionTransmission()))
+    laws = ("constant gray" => (τ, T) -> eddington_transmission(τ),
+            "gray at T" => (τ, T) -> eddington_transmission(τ * (T / 325)^-1.5),
+            "diffusion" => (τ, T) -> diffusion_transmission(τ * (T / 325)^-1.5))
     println("drive ×$scale: energy transmitted over 4–9 ns, the 1-D foil over each law")
     println("| Au (µm) | front (ns) | 1-D 1% (ns) | ", join(first.(laws), " | "), " |")
     for x in (1.5, 2.0, 2.5, 3.0)
         r = foil_run(t -> interp(td, Td, t) / 100, 9.0; mass = 19.3e-4x, backing = 1.185 * 35e-4)
         Tr = [interp(td, Td, τ) for τ in r.t]
-        ms = [BurnthroughAlbedo(; thickness = x, law...) for (_, law) in laws]
-        tb = burnthrough_time(ms[1], r.t, Tr)
-        function transmitted(m, k)
+        m = BurnthroughAlbedo(thickness = x)
+        tb = burnthrough_time(m, r.t, Tr)
+        function transmitted(law, k)
             u = clamp((r.t[k] - tb) / m.width, 0, 1)
-            return u^2 * (3 - 2u) * foil_transmission(m, Tr[k])
+            return u^2 * (3 - 2u) * law(optical_depth(m), Tr[k])
         end
         ks = findall(τ -> 4 <= τ <= 9, r.t)
         E(f) = sum(f(k) * Tr[k]^4 for k in ks)
         E1 = E(k -> r.tr[k])
         @printf("| %.1f | %.2f | %.2f | %s |\n", x, tb, crossing(r.t, r.tr, 0.01),
-                join((@sprintf("%.3f", E1 / E(k -> transmitted(m, k))) for m in ms), " | "))
+                join((@sprintf("%.3f", E1 / E(k -> transmitted(law, k))) for (_, law) in laws), " | "))
         x == 2.5 || continue
         for τ in (5.0, 5.4, 6.0, 7.0, 8.0, 8.5)
             k = argmin(abs.(r.t .- τ))
-            @printf("  %.1f ns: 1-D %.3f, laws %s\n", τ, r.tr[k], join((@sprintf("%.3f", transmitted(m, k)) for m in ms), " / "))
+            @printf("  %.1f ns: 1-D %.3f, laws %s\n", τ, r.tr[k], join((@sprintf("%.3f", transmitted(law, k)) for (_, law) in laws), " / "))
         end
     end
 else
@@ -261,7 +264,7 @@ else
             scale, join((@sprintf("%.0f", interp(td, Td, x)) for x in (2.5, 4.5, 5.5, 6.5, 7.5, 8.5)), ", "), kc, off)
     println("| Au (µm) | backing | HeatFront | ×coefficient | +offset | 1-D onset | front + backing | 1-D emergence (A ×1.3–×0.7) |")
     for x in (1.5, 2.0, 2.5, 3.0)
-        m = BurnthroughAlbedo(thickness = x, transmission = RosselandTransmission())
+        m = BurnthroughAlbedo(thickness = x)
         tb = burnthrough_time(m, t, T)
         tk = burnthrough_time(BurnthroughAlbedo(thickness = x, front = HeatFront(coefficient = kc * hf.coefficient)), t, T)
         # the flux through the gold as `BurnthroughAlbedo` has it: s f(T) σT⁴ after the front

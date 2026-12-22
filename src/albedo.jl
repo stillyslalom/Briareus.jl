@@ -302,8 +302,9 @@ in the Eddington approximation with a Marshak boundary condition,
 
 eq. 2 of R. S. Lester et al., Phys. Rev. E 114, L023201 (2026), doi:10.1103/k8dz-pjdx.
 It is a diffusion result for optically thick foils: it exceeds 1 below `τ = 2/3`,
-where it is capped at 1. `BurnthroughAlbedo` takes its default transmission from it
-(see `optical_depth`). Generic in the number type.
+where it is capped at 1. The opacity is constant through the foil. For gold, whose opacity
+increases toward the colder rear, use [`diffusion_transmission`](@ref), which reduces to
+this expression for a constant opacity. Generic in the number type.
 """
 function eddington_transmission(τ)
     τ >= 0 || throw(DomainError(τ, "the optical depth must not be negative"))
@@ -311,75 +312,55 @@ function eddington_transmission(τ)
     return min(one(T), T)
 end
 
-# The default foil optical depth is scaled from τ ∼ 5 for a gold foil 2.5 µm thick
+# The foil optical depth is scaled from τ ∼ 5 for a gold foil 2.5 µm thick
 # (Lester et al. 2026, after eq. 1), which is 19.3 g/cm³ × 2.5 µm of gold.
 const _FOIL_REFERENCE_DEPTH = 5.0
 const _FOIL_REFERENCE_AREAL_MASS = 19.3 * 2.5e-4      # g/cm²
 
 _foil_optical_depth(areal_mass) = _FOIL_REFERENCE_DEPTH * areal_mass / _FOIL_REFERENCE_AREAL_MASS
 
-"""
-    RosselandTransmission(; reference_temperature = 325.0, exponent = 1.5)
-
-Post-burnthrough transmission of a gold foil that follows the radiation temperature
-`T` (eV) of the flux on it, for `BurnthroughAlbedo(; transmission =
-RosselandTransmission())`. The optical depth of the foil scales with the Rosseland
-opacity of gold,
-
-    τ(T) = τ_ref (T / reference_temperature)^(-exponent),
-
-and the transmission is `eddington_transmission(τ(T))`, where `τ_ref` is the `optical_depth`
-of the foil (5 at 2.5 µm). The exponent is that of Hammer & Rosen's power-law fit to the
-Rosseland opacity of gold, `1/K = g T^1.5 ρ^-0.2` (Phys. Plasmas 10, 1829 (2003), eq. 31,
-fitted over 100–200 eV), so the mean free path grows as `T^1.5`. The reference
-temperature is the middle of the 300–350 eV at which Lester et al. (Phys. Rev. E 114,
-L023201 (2026)) evaluate `τ ∼ 5`: at the reference the transmission equals the constant
-default. Hammer & Rosen's fit also reproduces that point: with the as-built areal mass
-of 2.5 µm of gold at Lester's expanded density of 1 g/cm³ it gives `τ = 5.9` at 325 eV
-(*derived*, extrapolating the fit). The density is held at that expansion; since
-`K ∝ ρ^0.2`, solid gold would double `τ`. Where no flux is known (`T = nothing`) the
-reference temperature is used.
-"""
-Base.@kwdef struct RosselandTransmission
-    reference_temperature::Float64 = 325.0
-    exponent::Float64 = 1.5
-end
-
 # Return the transmitted fraction of a burned-through foil of optical depth τ_ref at
 # temperature T.
 _transmission(x::Real, τref, Tr) = x
-function _transmission(m::RosselandTransmission, τref, Tr)
-    Te = (Tr === nothing || Tr <= 0) ? m.reference_temperature : Tr
-    return eddington_transmission(τref * (Te / m.reference_temperature)^(-m.exponent))
-end
 
 """
     DiffusionTransmission(; reference_temperature = 325.0, exponent = 1.5)
 
 Post-burnthrough transmission of a gold foil whose Rosseland opacity follows its
-temperature through its thickness, for `BurnthroughAlbedo(; transmission =
-DiffusionTransmission())` (opt-in; the default is the constant gray estimate). The
-optical depth at the temperature `T` (eV) of the flux on the foil is that of
-[`RosselandTransmission`](@ref), `τ = τ_ref (T / reference_temperature)^(-exponent)`;
-the transmitted fraction `t` is the steady planar diffusion flux through a foil whose
-opacity varies as `T^(-α)` (`α = exponent`) across it, its front at `T` and its rear
-radiating into vacuum (`T_rear⁴ = t T⁴/2`, the boundaries of Lester et al.'s eq. 2):
+temperature through its thickness, the default `transmission` of
+[`BurnthroughAlbedo`](@ref). The optical depth at the temperature `T` (eV) of the flux on
+the foil scales with the Rosseland opacity of gold,
+
+    τ(T) = τ_ref (T / reference_temperature)^(-exponent),
+
+where `τ_ref` is the `optical_depth` of the foil (5 at 2.5 µm). The transmitted fraction
+`t` is the steady planar diffusion flux through a foil whose opacity varies as `T^(-α)`
+(`α = exponent`) across it. The front of the foil is at `T`, and its rear radiates into
+vacuum (`T_rear⁴ = t T⁴/2`, the boundaries of Lester et al.'s eq. 2):
 
     (3τ/4) t = (4/(4 + α)) [1 - (t/2)^((4 + α)/4)].
 
-At `α = 0` this is [`eddington_transmission`](@ref) exactly; for `τ ≫ 1` it tends to
-`4/(4 + α)` of it, 8/11 for Hammer & Rosen's `α = 1.5` (Phys. Plasmas 10, 1829 (2003),
-eq. 31): the rear of the foil, colder than its front, is more opaque. It is *derived*,
-with no parameter fitted to a measurement, and capped at 1 like the gray estimate.
+At `α = 0` this is [`eddington_transmission`](@ref) exactly. For `τ ≫ 1` it tends to
+`4/(4 + α)` of that value, or 8/11 for `α = 1.5`, because the rear of the foil is colder
+and more opaque than its front. The law is *derived*, with no parameter fitted to a
+measurement, and capped at 1.
 
-The arrival of the front and the `width` of the transition are unchanged by this choice.
+The exponent is that of Hammer & Rosen's power-law fit to the Rosseland opacity of gold,
+`1/K = g T^1.5 ρ^-0.2` (Phys. Plasmas 10, 1829 (2003), eq. 31, fitted over 100–200 eV).
+The reference temperature is the middle of the 300–350 eV at which Lester et al. (Phys.
+Rev. E 114, L023201 (2026)) evaluate `τ ∼ 5`. Hammer & Rosen's fit gives `τ = 5.9` at
+325 eV for the as-built areal mass of 2.5 µm of gold at Lester's expanded density of
+1 g/cm³ (*derived*, extrapolating the fit). The density is held at that expansion, and
+since `K ∝ ρ^0.2`, solid gold would double `τ`. The reference temperature is used where no
+flux is known (`T = nothing`).
+
 `examples/tamped_foil.jl` models 1-D gold foils with Hammer & Rosen's power laws,
-flux-limited diffusion and hydrodynamics. On a public ignition-scale drive, N221204's Dante
-temperature at ×1 and ×0.95, those foils transmit 1.04–1.11 times the energy of this model
-over 4–9 ns for 1.5–3 µm of gold. They transmit 0.66–0.78 of the energy that the constant
-default gives and 0.81–0.90 of the energy that `RosselandTransmission` gives. The 1-D
-foils start transmitting later than all three laws and transmit more than this model
-later in the peak. Generic in the number type.
+flux-limited diffusion, and hydrodynamics. On a public ignition-scale drive, N221204's
+Dante temperature at ×1 and ×0.95, those foils transmit 1.04–1.11 times the energy of this
+law over 4–9 ns for 1.5–3 µm of gold. They transmit 0.66–0.78 of the energy of the constant
+fraction `eddington_transmission(τ_ref)`, and 0.81–0.90 of the energy of
+`eddington_transmission(τ(T))`. The 1-D foils start transmitting later than this law and
+transmit more later in the peak. Generic in the number type.
 """
 Base.@kwdef struct DiffusionTransmission
     reference_temperature::Float64 = 325.0
@@ -419,7 +400,7 @@ end
 
 """
     BurnthroughAlbedo(; thickness, density = 19.3, before = WallLossAlbedo(),
-                      transmission = eddington_transmission(τ), after = nothing,
+                      transmission = DiffusionTransmission(), after = nothing,
                       width = 0.4, burnthrough = nothing, front = HeatFront(),
                       conversion_leak = false, laser_front = 0.0)
 
@@ -429,10 +410,10 @@ mass `ρ × thickness`, and then transmits part of the flux that reaches it. The
 is `thickness` µm of a material of `density` g/cm³, gold by default.
 
 Once burned through, a fraction `f = transmission` of the incident flux passes through
-the foil and leaves the hohlraum (a number, `RosselandTransmission()` for a fraction
-that follows the radiation temperature, or `DiffusionTransmission()` for one that also
-follows the temperature profile of the foil). The rest meets the foil as before and is
-re-emitted with the albedo of `before`. Across the transition
+the foil and leaves the hohlraum. The rest meets the foil as before and is re-emitted with
+the albedo of `before`. `transmission` is a number or a [`DiffusionTransmission`](@ref),
+whose fraction tracks the radiation temperature on the foil and the temperature profile
+through it. Across the transition
 
     α(t) = α_before (1 - s f),    transmitted fraction s f,
 
@@ -442,25 +423,24 @@ burnthrough time, so the burned-through albedo is `(1 - f) α_before`. Of the fl
 (`energy_balance`, `drive_history`). `before` is an albedo model or a number, by
 default the Marshak loss of the wall (`WallLossAlbedo`).
 
-The default `f` is the gray-foil estimate of R. S. Lester et al., Phys. Rev. E 114,
-L023201 (2026), doi:10.1103/k8dz-pjdx: `f = 4/(3τ + 2)` (their eq. 2,
-`eddington_transmission`). The optical depth is their eq. 1, `τ = L/λ_Au(T_h)` at a
-fixed Rosseland mean free path ``λ_{Au}``, scaled linearly in areal mass (`optical_depth`)
-from their point `τ ∼ 5` at `L = 2.5 µm`:
+The optical depth of the foil is scaled linearly in areal mass (`optical_depth`) from the
+estimate of R. S. Lester et al., Phys. Rev. E 114, L023201 (2026),
+doi:10.1103/k8dz-pjdx, `τ ∼ 5` for 2.5 µm of gold at a hohlraum radiation temperature of
+300–350 eV (after their eq. 1):
 
-    τ = 5 × ρ thickness / (19.3 g/cm³ × 2.5 µm),
+    τ = 5 × ρ thickness / (19.3 g/cm³ × 2.5 µm).
 
-so `f ≈ 0.33`, `0.235` and `0.17` for 1.7, 2.5 and 3.6 µm of gold. Limitations:
-- ``λ_{Au}`` is held at their evaluation, for a hohlraum radiation temperature `T_h` of
-  typically 300–350 eV and an assumed gold density of about 1 g/cm³ (the expanded
-  foil), so `f` is constant once burned through.
-  With `transmission = RosselandTransmission()`, ``λ_{Au}`` follows the temperature of
-  the flux on the foil instead; its density dependence is not modeled.
-- Pairing that density with the 2.5 µm as-built thickness is theirs. Taken literally, eq. 1
-  at 1 g/cm³ describes a layer of 0.25 mg/cm², against 4.8 mg/cm² in the foil. The scaling
-  with thickness (areal mass) is derived in Briareus from eq. 1.
-- The estimate is gray, planar and quasi-static, and for gold: pass `transmission`
-  for another material. Below `τ = 2/3` (0.33 µm of gold) it is capped at 1.
+The default `f` is then 0.24, 0.17, and 0.12 at 300 eV for 1.7, 2.5, and 3.6 µm of gold.
+The constant gray fraction of their eq. 2, `transmission =
+eddington_transmission(optical_depth(foil))`, is 0.33, 0.235, and 0.17. The estimate has
+the following limitations:
+
+- Lester et al. pair an expanded gold density of about 1 g/cm³ with the 2.5 µm as-built
+  thickness. Taken literally, their eq. 1 at 1 g/cm³ describes a layer of 0.25 mg/cm²,
+  against 4.8 mg/cm² in the foil. The scaling with areal mass is derived in Briareus.
+- The density dependence of the opacity is not modeled.
+- The estimate is gray, planar, quasi-static, and for gold. Pass `transmission` for another
+  material.
 
 `transmission = 1` makes a burned-through foil an open hole whose whole incident flux
 is transmitted.
@@ -472,8 +452,7 @@ the burned-through albedo directly instead,
 
 and counts as transmitted only the loss beyond that of the intact foil,
 `(α_before - α) H A`; the `(1 - α_before) H A` of the intact foil stays absorbed.
-`after = 0` is the open-hole bound on the loss with this split (the default before
-`transmission` existed).
+`after = 0` is the open-hole bound on the loss with this split.
 
 The burnthrough time `t_b` is, in order:
 - the per-element time passed to `solve`/`albedos` (`burnthrough = ...`), which
@@ -498,20 +477,20 @@ gold foils on a 260 eV hohlraum wall (Nova; Lindl et al., Phys. Plasmas 11, 339
 0.19 ns on average, which sets the default `width` (half transmission at
 `t_b + width/2`; see the diagnostic-windows tutorial).
 
-**Caution on an ignition-scale drive.** The onset, the `width` and the constant gray `f`
-come from bare Nova foils and the Letter's estimate. `examples/tamped_foil.jl` models a
-1-D gold foil with Hammer & Rosen's power laws, flux-limited diffusion and hydrodynamics.
-On an ignition-scale drive (N221204's Dante temperature) that foil starts transmitting
-0.2–0.35 ns after the arrival of the front, and its transmission rises slowly. Over
-4–9 ns it transmits 0.66–0.78 of the energy that this default gives (1.5–3 µm). On Nova's
-drive the modeled onset (1% transmission) comes 0.07–0.17 ns after the arrival, and the
-measured half signal comes 0.09–0.23 ns after it. The one ignition-scale measurement is
-the window flux that Lester et al. extracted from Dante, whose solid-angle calibration is
-pending. It corresponds to about 0.18 of the flux on a 2.5 µm window near 8.5 ns, against
-0.21 for the 1-D foil and 0.235 for this default. A study should bracket the transmission
-and start time of a window accordingly: `transmission = DiffusionTransmission()` (lower,
-temperature-following) against the default, and the arrival of the front against a start
-up to 0.35 ns later.
+**Caution on an ignition-scale drive.** The onset and the `width` come from bare Nova
+foils. `examples/tamped_foil.jl` models a 1-D gold foil with Hammer & Rosen's power laws,
+flux-limited diffusion, and hydrodynamics. On an ignition-scale drive (N221204's Dante
+temperature) that foil starts transmitting 0.2–0.35 ns after the arrival of the front, and
+its transmission rises slowly. Over 4–9 ns it transmits 1.04–1.11 times the energy that
+this default gives (1.5–3 µm). On Nova's drive the modeled onset (1% transmission) comes
+0.07–0.17 ns after the arrival, and the measured half signal comes 0.09–0.23 ns after it.
+
+The one ignition-scale measurement is the window flux that Lester et al. extracted from
+Dante, whose solid-angle calibration is pending. It corresponds to about 0.18 of the flux
+on a 2.5 µm window near 8.5 ns, against 0.21 for the 1-D foil and 0.175 for this default. A
+study should bracket the transmission and start time of a window accordingly: the default
+against the constant gray fraction (an upper estimate), and the arrival of the front
+against a start up to 0.35 ns later.
 
 **Laser light on the foil.** Gold converts laser light in a thin layer that emits half of
 its x-rays outward and half into the target, which re-emits the inward half with its
@@ -545,7 +524,7 @@ struct BurnthroughAlbedo <: AlbedoModel
     density::Float64
     before::AlbedoModel
     after::Union{Nothing,AlbedoModel}       # an explicit burned-through albedo, or
-    transmission::Union{Nothing,Float64,RosselandTransmission,DiffusionTransmission}  # the transmitted fraction (exactly one is set)
+    transmission::Union{Nothing,Float64,DiffusionTransmission}  # the transmitted fraction (exactly one is set)
     width::Float64
     burnthrough::Union{Nothing,Float64}
     front::HeatFront
@@ -561,9 +540,8 @@ struct BurnthroughAlbedo <: AlbedoModel
             throw(ArgumentError("conversion_leak needs the transmission form, not `after`"))
         0 <= laser_front <= 1 || throw(ArgumentError("laser_front must lie in [0, 1]"))
         if after === nothing
-            transmission === nothing &&
-                (transmission = eddington_transmission(_foil_optical_depth(density * thickness * 1e-4)))
-            transmission isa Union{RosselandTransmission,DiffusionTransmission} || 0 <= transmission <= 1 ||
+            transmission === nothing && (transmission = DiffusionTransmission())
+            transmission isa DiffusionTransmission || 0 <= transmission <= 1 ||
                 throw(ArgumentError("transmission must lie in [0, 1]"))
         end
         new(thickness, density, _albedo_model(before),
@@ -589,8 +567,8 @@ areal_mass(m::BurnthroughAlbedo) = m.density * m.thickness * 1e-4
 
 Gray optical depth of a burned-through gold foil, scaled linearly in areal mass from
 `τ ∼ 5` at 2.5 µm (Lester et al., Phys. Rev. E 114, L023201 (2026), eq. 1 at a fixed
-Rosseland mean free path): `5 × areal_mass(model) / (19.3 g/cm³ × 2.5 µm)`. The
-default `transmission` is `eddington_transmission(optical_depth(model))`. An explicit
+Rosseland mean free path): `5 × areal_mass(model) / (19.3 g/cm³ × 2.5 µm)`. A
+[`DiffusionTransmission`](@ref) scales it with the temperature on the foil. An explicit
 `transmission` or `after` does not change this estimate.
 """
 optical_depth(m::BurnthroughAlbedo) = _foil_optical_depth(areal_mass(m))
@@ -599,10 +577,9 @@ optical_depth(m::BurnthroughAlbedo) = _foil_optical_depth(areal_mass(m))
     foil_transmission(model::BurnthroughAlbedo, T = nothing)
 
 Fraction of the incident flux that a burned-through foil transmits when the flux on it has
-radiation temperature `T` (eV): the `transmission` of the model, evaluated at `T` for a
-`RosselandTransmission` or `DiffusionTransmission` (at its reference temperature when
-`T` is `nothing`). `NaN`
-for a model with an explicit `after`.
+radiation temperature `T` (eV). It is the `transmission` of the model, evaluated at `T` for
+a [`DiffusionTransmission`](@ref) (at its reference temperature when `T` is `nothing`). The
+result is `NaN` for a model with an explicit `after`.
 """
 foil_transmission(m::BurnthroughAlbedo, T = nothing) =
     m.after === nothing ? _transmission(m.transmission, optical_depth(m), T) : NaN

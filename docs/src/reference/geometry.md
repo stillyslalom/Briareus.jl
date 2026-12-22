@@ -16,11 +16,10 @@ flat steps.
 gaps, into a hohlraum wall at exact areas, and the mesh conforms to the window edges.
 Closed windows re-emit with the window material, and open windows are apertures. A
 thin-foil window burns through when the Marshak heat front reaches its back
-([`BurnthroughAlbedo`](@ref)). It then transmits the gray Eddington fraction
-``4/(3\tau + 2)`` of the incident flux (Lester et al., Phys. Rev. E 114, L023201
-(2026)). The optical depth can track the radiation temperature
-([`RosselandTransmission`](@ref)), or the model can also track the temperature profile
-in the foil ([`DiffusionTransmission`](@ref)). Gaps can close during the pulse
+([`BurnthroughAlbedo`](@ref)). It then transmits the steady diffusion flux through a foil
+whose opacity tracks its temperature ([`DiffusionTransmission`](@ref)), with an optical
+depth scaled from Lester et al., Phys. Rev. E 114, L023201 (2026). Gaps can close during
+the pulse
 ([`GapClosure`](@ref)), and [`Sombrero`](@ref) adds LEH shields.
 
 [`cad_target`](@ref) turns CAD parts, for example the solids of a multi-solid STL file,

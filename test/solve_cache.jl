@@ -187,10 +187,8 @@ end
 
     # Transmitting albedos iterate the same albedo/transmission split on either path. The
     # cases are closing LEH lips (GapClosure) and a burned-through window whose transmission
-    # follows its temperature (RosselandTransmission).
-    win = Material(:Au; conversion = 0.8,
-                   albedo = BurnthroughAlbedo(; thickness = 2.5, burnthrough = 1.0,
-                                              transmission = RosselandTransmission()))
+    # follows its temperature (the default DiffusionTransmission).
+    win = Material(:Au; conversion = 0.8, albedo = BurnthroughAlbedo(; thickness = 2.5, burnthrough = 1.0))
     tt = hohlraum(nz = 12, nphi = 16, capsule_ntheta = 8, capsule_nphi = 12,
                   wall = Material(:Au; albedo = WallLossAlbedo(), conversion = 0.8),
                   leh_closure = GapClosure(closure = 1.5, width = 0.5),

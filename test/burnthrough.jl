@@ -43,16 +43,11 @@ end
     @test eddington_transmission(0.0) == eddington_transmission(0.5) == 1    # capped below τ = 2/3
     @test_throws DomainError eddington_transmission(-1.0)
     @test ForwardDiff.derivative(eddington_transmission, 5.0) ≈ -12 / 17^2 rtol = 1e-14
-    # the default: τ linear in areal mass from τ = 5 at 2.5 µm of solid gold
+    # The optical depth is linear in areal mass from τ = 5 at 2.5 µm of solid gold, and the
+    # default transmission is the diffusion law.
     bt = BurnthroughAlbedo(thickness = 2.5)
-    @test optical_depth(bt) == 5 && bt.transmission == 4 / 17 && bt.after === nothing
-    for x in (0.8, 1.7, 3.6)
-        m = BurnthroughAlbedo(thickness = x)
-        @test optical_depth(m) ≈ 5x / 2.5 rtol = 1e-14
-        @test m.transmission ≈ 4 / (3 * 5x / 2.5 + 2) rtol = 1e-14
-    end
-    @test BurnthroughAlbedo(thickness = 1.7).transmission ≈ 0.328 atol = 1e-3
-    @test BurnthroughAlbedo(thickness = 3.6).transmission ≈ 0.169 atol = 1e-3
+    @test optical_depth(bt) == 5 && bt.transmission == DiffusionTransmission() && bt.after === nothing
+    @test all(optical_depth(BurnthroughAlbedo(thickness = x)) ≈ 5x / 2.5 for x in (0.8, 1.7, 3.6))
     @test optical_depth(BurnthroughAlbedo(thickness = 5.0, density = 9.65)) ≈ 5   # same areal mass
     # an explicit transmission, or an explicit `after` instead
     @test BurnthroughAlbedo(thickness = 2.5, transmission = 0.4).transmission == 0.4
@@ -88,8 +83,8 @@ end
     # the two, and along it the transmitted fraction is s T.
     w = WallLossAlbedo()
     αw = albedo(w, 3.0, 250.0)
-    T = bt.transmission                                             # 2 µm: τ = 4, T = 2/7
-    @test T ≈ 2 / 7 rtol = 1e-15
+    T = foil_transmission(bt, 250.0)
+    @test T == diffusion_transmission(4 * (250 / 325)^-1.5)         # 2 µm: τ = 4 at 325 eV
     @test albedo(bt, 3.0, 250.0) == αw                              # intact without a time
     @test albedo(bt, 3.0, 250.0; burnthrough = 3.0) == αw
     @test albedo(bt, 3.0, 250.0; burnthrough = 2.5) == (1 - T) * αw
@@ -100,8 +95,7 @@ end
     @test parts(bt, 2.5) == ((1 - T) * αw, αw, T)
     @test all(parts(bt, 2.8) .≈ (αw * (1 - T / 2), αw, T / 2))
     # an explicit `after`: the albedo steps to it, and the loss beyond the intact foil's
-    # counts as transmitted. `after = 0` is the open hole, the default before
-    # `transmission` (these are the old default's checks).
+    # counts as transmitted. `after = 0` is the open hole.
     bo = BurnthroughAlbedo(thickness = 2.0, after = 0.0)
     @test albedo(bo, 3.0, 250.0; burnthrough = 2.5) == 0.0
     @test albedo(bo, 3.0, 250.0; burnthrough = 2.8) ≈ αw / 2
@@ -110,14 +104,19 @@ end
     be = BurnthroughAlbedo(thickness = 2.0, burnthrough = 1.0, after = 0.2, width = 0.0)
     @test albedo(be, 0.99, 250.0) == albedo(w, 0.99, 250.0) && albedo(be, 1.0, 250.0) ≈ 0.2
     @test albedo(be, 0.5, 250.0; burnthrough = 0.4) ≈ 0.2          # per-element time wins
-    bc = BurnthroughAlbedo(thickness = 1.0, before = 0.8, burnthrough = 2.0)   # τ = 2, T = 1/2
+    bc = BurnthroughAlbedo(thickness = 1.0, before = 0.8, burnthrough = 2.0, transmission = 0.5)
     @test bc.before isa ConstantAlbedo && albedo(bc, 1.0) == 0.8 && albedo(bc, 3.0) == 0.4
     @test albedo(BurnthroughAlbedo(thickness = 1.0, before = 0.8, burnthrough = 2.0, after = 0), 3.0) == 0.0
 
     # --- in a hohlraum: solve, the factor cache, and the energy balance
     kw = (; nz = 12, nphi = 16, capsule_ntheta = 8, capsule_nphi = 12)
     wall = Material(:Au; albedo = WallLossAlbedo(), conversion = 0.8)
-    foil(; kwargs...) = Material(:Au; albedo = BurnthroughAlbedo(; thickness = 2.0, kwargs...), conversion = 0.8)
+    # The balances are checked with a constant transmission. The testset "diffusion foil
+    # transmission" checks the default.
+    T = 2 / 7
+    foil(; transmission = T, kwargs...) =
+        Material(:Au; albedo = BurnthroughAlbedo(; thickness = 2.0, transmission, kwargs...), conversion = 0.8)
+    open_foil(; kwargs...) = foil(; transmission = nothing, after = 0, kwargs...)
     windowed(material) = hohlraum(; kw..., wall, windows = [WallWindow(; phi = 0, diameter = 2.0, material)])
     t = windowed(foil(burnthrough = 1.0))
     m = RadiationModel(t; closed = true)
@@ -125,7 +124,6 @@ end
     laser = zeros(nelements(t))
     laser[src] .= t.elem_area[src] .* 0.02
     ew = elements(t, :window_1)
-    T = 2 / 7                                       # the default for 2 µm (τ = 4)
     # The early foil is intact, the mid foil is halfway through the transition (s = 1/2),
     # and the late foil is burned through.
     early, mid, late = (solve(m, laser; time) for time in (0.9, 1.2, 2.0))
@@ -182,9 +180,9 @@ end
     c = elements(t, :capsule)
     @test sum(late.H[c]) < sum(solve(m, laser; time = 2.0, burnthrough = fill(Inf, nelements(t))).H[c])
 
-    # the open hole, `after = 0`: the old default, in both albedo and accounting (the
-    # intact foil's loss stays absorbed, the excess is transmitted)
-    to = windowed(foil(burnthrough = 1.0, after = 0.0))
+    # the open hole, `after = 0`: the loss of the intact foil stays absorbed, and the excess
+    # is transmitted
+    to = windowed(open_foil(burnthrough = 1.0))
     mo = RadiationModel(to; F = m.F)
     earlyo, lateo = solve(mo, laser; time = 0.9), solve(mo, laser; time = 2.0)
     @test earlyo.albedo == early.albedo && earlyo.B == early.B      # identical while intact
@@ -198,7 +196,7 @@ end
         @test bal.absorbed[:window_1] ≈ sum((1 .- αb) .* Pin) rtol = 1e-14
         @test bal.transmitted[:window_1] ≈ sum((αb .- s.albedo[ew]) .* Pin) rtol = 1e-14 atol = 1e-15
     end
-    # it costs more drive than the default; `transmission = 1` has the same albedo but
+    # it costs more drive than the foil; `transmission = 1` has the same albedo but
     # books the whole loss as transmitted
     @test sum(lateo.H[c]) < sum(late.H[c])
     th = RadiationModel(windowed(foil(burnthrough = 1.0, transmission = 1.0)); F = m.F)
@@ -299,8 +297,8 @@ end
 
     # flux_change: the observed flux shape H/⟨H⟩ moves by at most the tolerance per
     # step (checked by re-solving at the steps with the final burnthrough times). The
-    # coarse steps move it by up to 0.045 with the default transmission (over 0.05 for
-    # the open hole that was the default before), so the tolerance is 0.01.
+    # coarse steps move it by up to 0.045 with a transmission of 2/7, so the tolerance is
+    # 0.01.
     hx = drive_history(mw, op, f, coarse; flux_change = 0.01, wall_history = false)
     @test issubset(coarse, hx.time) && length(hx.time) > length(coarse)
     obs = elements(tw, :capsule)
@@ -319,19 +317,20 @@ end
 end
 
 @testset "temperature-dependent foil transmission" begin
-    rt = RosselandTransmission()
-    bt = BurnthroughAlbedo(thickness = 2.5, transmission = rt)
-    # at the reference temperature, or without a known flux, it is the constant default
-    @test foil_transmission(bt) == foil_transmission(bt, 325.0) == 4 / 17
-    @test foil_transmission(BurnthroughAlbedo(thickness = 2.5)) == 4 / 17
-    @test foil_transmission(BurnthroughAlbedo(thickness = 2.5), 150.0) == 4 / 17
-    # τ follows gold's Rosseland opacity, K ∝ T^-1.5 (Hammer & Rosen, eq. 31)
-    for T in (150.0, 250.0, 400.0), x in (1.7, 3.6)
-        m = BurnthroughAlbedo(thickness = x, transmission = rt)
-        @test foil_transmission(m, T) ≈ eddington_transmission(5x / 2.5 * (T / 325)^-1.5) rtol = 1e-14
-    end
+    rt = DiffusionTransmission()
+    bt = BurnthroughAlbedo(thickness = 2.5)
+    # The default is evaluated at the reference temperature without a known flux. A number
+    # does not depend on the temperature.
+    @test foil_transmission(bt) == foil_transmission(bt, 325.0) == diffusion_transmission(5.0)
+    @test foil_transmission(BurnthroughAlbedo(thickness = 2.5, transmission = 0.3), 150.0) == 0.3
+    # τ follows gold's Rosseland opacity, K ∝ T^-1.5 (Hammer & Rosen, eq. 31), and a
+    # constant opacity (exponent 0) gives the gray estimate at any temperature
+    @test all(foil_transmission(BurnthroughAlbedo(thickness = x), T) ≈
+              diffusion_transmission(5x / 2.5 * (T / 325)^-1.5) for T in (150.0, 250.0, 400.0), x in (1.7, 3.6))
+    @test foil_transmission(BurnthroughAlbedo(thickness = 2.5, transmission = DiffusionTransmission(exponent = 0.0)),
+                            150.0) ≈ 4 / 17
     @test issorted([foil_transmission(bt, T) for T in 100:50:600])   # hotter foils transmit more
-    @test foil_transmission(bt, 2000.0) == 1                         # τ < 2/3: capped
+    @test foil_transmission(bt, 3000.0) == 1                         # thin foils are capped at 1
     @test isnan(foil_transmission(BurnthroughAlbedo(thickness = 2.5, after = 0)))
     # Hammer & Rosen's absolute fit, 1/K = T^1.5 ρ^-0.2 / 7200 g/cm² (T in heV), for the
     # as-built areal mass of 2.5 µm of gold at Lester's expanded 1 g/cm³: τ = 5.9 at
@@ -347,7 +346,7 @@ end
     end
     @test Briareus._temperature_dependent(BurnthroughAlbedo(thickness = 2.5, transmission = rt,
                                                             before = 0.8))
-    @test !Briareus._temperature_dependent(BurnthroughAlbedo(thickness = 2.5, before = 0.8))
+    @test !Briareus._temperature_dependent(BurnthroughAlbedo(thickness = 2.5, before = 0.8, transmission = 0.2))
 
     # In a hohlraum, `solve` iterates the transmission with the albedos, and each
     # burned-through element transmits the fraction for its converged temperature.
@@ -372,8 +371,8 @@ end
         @test bal.source ≈ sum(values(bal.absorbed)) + sum(values(bal.escaped)) +
                            sum(values(bal.transmitted)) + bal.lost rtol = 1e-12
         @test bal.transmitted[:window_1] ≈ sum(s.transmission[ew] .* s.H[ew] .* t.elem_area[ew]) rtol = 1e-14
-        # against the constant transmission: more where the foil is hotter than 325 eV
-        sc = solve(RadiationModel(windowed(nothing); F = m.F), laser; time = 2.0, tol = 1e-12)
+        # against the constant value at 325 eV: more where the foil is hotter
+        sc = solve(RadiationModel(windowed(diffusion_transmission(5.0)); F = m.F), laser; time = 2.0, tol = 1e-12)
         @test sign(sum(s.transmission[ew]) - sum(sc.transmission[ew])) ==
               sign(sum(Te) / length(Te) - 325)
     end
@@ -415,20 +414,8 @@ end
     let τ = 5.0, t = diffusion_transmission(5.0)
         @test ForwardDiff.derivative(diffusion_transmission, τ) ≈ -(0.75t) / (0.75τ + (t / 2)^(1.5 / 4) / 2) rtol = 1e-10
     end
-    # The albedo model applies the Rosseland scaling of τ with the flux temperature.
-    dt = DiffusionTransmission()
-    bd = BurnthroughAlbedo(thickness = 2.5, transmission = dt, burnthrough = 1.0)
-    @test foil_transmission(bd) == foil_transmission(bd, 325.0) == diffusion_transmission(5.0)
-    @test all(foil_transmission(BurnthroughAlbedo(thickness = x, transmission = dt), T) ≈
-              diffusion_transmission(5x / 2.5 * (T / 325)^-1.5) for T in (150.0, 300.0), x in (1.7, 3.6))
-    α, αb, τ = Briareus._burnthrough_split(bd, 3.0, 280.0, NaN)
-    @test τ == foil_transmission(bd, 280.0)
-    @test α ≈ (1 - τ) * αb rtol = 1e-15
-    @test (@inferred Briareus._transmission(dt, 5.0, 280.0)) isa Float64
+    @test (@inferred Briareus._transmission(DiffusionTransmission(), 5.0, 280.0)) isa Float64
     @test (@inferred diffusion_transmission(5.0)) isa Float64
-    @test Briareus._temperature_dependent(BurnthroughAlbedo(thickness = 2.5, transmission = dt, before = 0.8))
-    # The option is opt-in, so the default and the existing choices are unchanged.
-    @test BurnthroughAlbedo(thickness = 2.5).transmission == 4 / 17
 end
 
 @testset "laser on a burned-through foil" begin
@@ -440,13 +427,14 @@ end
 
     kw = (; nz = 12, nphi = 16, capsule_ntheta = 8, capsule_nphi = 12)
     wall = Material(:Au; albedo = WallLossAlbedo(), conversion = 0.8)
-    foil(; kwargs...) = Material(:Au; albedo = BurnthroughAlbedo(; thickness = 2.0, kwargs...), conversion = 0.8)
+    T = 2 / 7                                       # a constant transmission
+    foil(; kwargs...) = Material(:Au; albedo = BurnthroughAlbedo(; thickness = 2.0, transmission = T, kwargs...),
+                                 conversion = 0.8)
     windowed(material) = hohlraum(; kw..., wall, windows = [WallWindow(; phi = 0, diameter = 2.0, material)])
     t = windowed(foil(burnthrough = 1.0))
     m = RadiationModel(t; closed = true)
     ml = RadiationModel(windowed(foil(burnthrough = 1.0, conversion_leak = true)); F = m.F)
     ew, c = elements(t, :window_1), elements(t, :capsule)
-    T = 2 / 7                                       # the default for 2 µm (τ = 4)
     # laser on the wall and on the window
     lit = zeros(nelements(t))
     src = elements(t, :wall)
@@ -626,7 +614,8 @@ end
     kw = (; nz = 12, nphi = 16, capsule_ntheta = 8, capsule_nphi = 12)
     wall = Material(:Au; albedo = WallLossAlbedo(), conversion = 0.8)
     x = 2.0                                  # burns through in the peak, after the trough
-    foil = Material(:Au; albedo = BurnthroughAlbedo(; thickness = x), conversion = 0.8)
+    bt = BurnthroughAlbedo(; thickness = x, transmission = 2 / 7)
+    foil = Material(:Au; albedo = bt, conversion = 0.8)
     build(m) = hohlraum(; kw..., wall, windows = [WallWindow(phi = 0, diameter = 2.0, material = m)])
     tw, t0 = build(foil), build(wall)
     m0 = RadiationModel(t0; closed = true)
@@ -651,12 +640,11 @@ end
 
     # Through the transition and after it, `BurnthroughAlbedo`'s formulas with the history's
     # `before`: albedo (1 - s f) α_before, transmitted s f, the re-emitted stored energy
-    # scaled by 1 - s f (here f the constant gray fraction, s the smooth step from each
+    # scaled by 1 - s f (here f is a constant fraction, and s the smooth step from each
     # element's burnthrough time). Reference: the wall albedo on the element history, rebuilt
     # from the recorded temperatures with `drive_history`'s documented effective time
     # (no release: `wall_release = false`, so the albedo is Lindl's at t_eff).
     hn = drive_history(mw, op, f, times; record = rec, wall_release = false, tol = 1e-10)
-    bt = BurnthroughAlbedo(thickness = x)
     wm = WallLossAlbedo()
     r(T) = (T / 100)^((4 + wm.temperature_exponent) / (1 + wm.time_exponent))
     Iw = zeros(length(ew))

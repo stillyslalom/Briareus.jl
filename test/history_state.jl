@@ -6,7 +6,7 @@ using Briareus, Test
 @testset "history_state" begin
     kw = (; nz = 12, nphi = 16, capsule_ntheta = 8, capsule_nphi = 12)
     wall = Material(:Au; albedo = WallLossAlbedo(), conversion = 0.8)
-    foil = Material(:Au; albedo = BurnthroughAlbedo(; thickness = 1.0), conversion = 0.8)
+    foil = Material(:Au; albedo = BurnthroughAlbedo(; thickness = 1.0, transmission = 0.5), conversion = 0.8)
     t = hohlraum(; kw..., wall, windows = [WallWindow(phi = 0, diameter = 2.0, material = foil)])
     m = RadiationModel(t; closed = true)
     q = [remake(b; aim = (0.0, 0.0, sign(b.port[3]) * 4.0)) for b in nif_quads()]
@@ -79,17 +79,17 @@ using Briareus, Test
     @test_throws ArgumentError history_state(t, h, 0.1)
     @test_throws ArgumentError history_state(t, h, 3.5)
 
-    # a window whose transmission follows its temperature profile (`DiffusionTransmission`):
-    # once burned through, each element transmits the fraction for the flux on it at that step
-    fd = Material(:Au; albedo = BurnthroughAlbedo(; thickness = 1.0, transmission = DiffusionTransmission()),
-                  conversion = 0.8)
+    # a window whose transmission follows its temperature profile (the default
+    # `DiffusionTransmission`): once burned through, each element transmits the fraction for
+    # the flux on it at that step
+    fd = Material(:Au; albedo = BurnthroughAlbedo(; thickness = 1.0), conversion = 0.8)
     td = hohlraum(; kw..., wall, windows = [WallWindow(phi = 0, diameter = 2.0, material = fd)])
     hd = drive_history(RadiationModel(td; F = m.F), op, beams_at, times; keep_albedo = true, lmax = 4,
                        record = sol -> radiation_temperature.(sol.H[ew]))
     ld = history_state(td, hd, times[end])
     @test ld.windows[:window_1].burned
     @test ld.transmission[ew] ≈ foil_transmission.(Ref(fd.albedo), hd.record[end]) rtol = 1e-3
-    # below the gray estimate at the same temperature (`RosselandTransmission`)
-    gray = BurnthroughAlbedo(; thickness = 1.0, transmission = RosselandTransmission())
-    @test all(ld.transmission[ew] .< foil_transmission.(Ref(gray), hd.record[end]))
+    # below the gray estimate for the optical depth at the same temperature
+    τs = optical_depth(fd.albedo) .* (hd.record[end] ./ 325) .^ -1.5
+    @test all(ld.transmission[ew] .< eddington_transmission.(τs))
 end
