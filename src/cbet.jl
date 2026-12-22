@@ -99,8 +99,7 @@ end
 const CH_IONS = [(0.5, 6.0, 12.011), (0.5, 1.0, 1.008)]
 
 """
-    RayBypass(; profile = nothing, cell = 0.1, reference = nothing,
-              normalize = reference === nothing ? :group : :reference, nsteps = 5, rtol = 1e-4)
+    RayBypass(; reference, profile = nothing, cell = 0.1, nsteps = 5, rtol = 1e-4)
 
 The exchange of a [`CBET`](@ref) zone resolved across the crossing plane (ray bypass),
 set with `CBET(...; bypass)` or [`ray_bypass`](@ref). The reduced model lets every pair of
@@ -129,9 +128,12 @@ cone pointing of the tests, at 4 TW per beam).
 The pair coefficients (gain, interaction length, ion-wave amplitude) are those of the
 reduced model, scaled so that two identical, coincident beams of uniform intensity
 exchange as in the reduced model. Calibrations such as
-[`hybride_cbet`](@ref Briareus.Benchmarks.hybride_cbet) fix the total transfer between the
-cones, which the partial overlaps would change. With `normalize = :group`, the gains are
-therefore renormalized at every call, for the powers, plasma and pointing of that call:
+[`hybride_cbet_iraum`](@ref Briareus.Benchmarks.hybride_cbet_iraum) fix the total transfer
+between the cones at the pointing of their shots, which the partial overlaps would change.
+The gains are therefore normalized with the beams at the aims of `reference`, a vector of
+beams that contains every beam of the call by name. Pass the pointing of the calibration or
+a symmetric design. Only the aims of the reference beams are used, with the powers, Δλ, and
+plasma of the call:
 
 1. Each pair of beam groups (`Beam.group`, the cones) takes a factor on its gains and one
    on its ion-wave amplitude. These give it the exchange of the reduced model at low gain,
@@ -146,26 +148,13 @@ therefore renormalized at every call, for the powers, plasma and pointing of tha
    [0.01, 100]; where the overlaps cannot carry the exchange of the reduced model even
    then, as when it moves most of a cone's power, the pair exchanges less.
 
-The power of each group therefore leaves a zone as in the reduced model, for the beams
-that enter it. The 3D content is the distribution of each group pair's exchange over the
-beams of the two groups, by their overlaps and local intensities, and the bypass of the
-rays that miss a partner. In a [`TwoZoneCBET`](@ref) the inside zone receives beams whose
-powers the outside zone has redistributed, so the group totals after both zones can depart
-slightly from the reduced model's (by 2 × 10⁻⁴ of the exchange for the NIF quads of the
-tests under `hybride_cbet`). The factors of a pair of groups apply to all its beam pairs at the
-LEH, so moving one beam away from its partners raises the factors, and thus the exchange,
-of the other beam pairs of the two groups, wherever they are.
-
-With `normalize = :reference` (set by passing `reference`, a vector of beams that
-contains every beam by name), both steps run with the beams at the reference-pointing
-aims (the pointing of a calibration, or a symmetric design) and with the call's powers,
-Δλ, and plasma, and the factors then apply to the beams at their actual aims. At the
-reference pointing the exchange of each pair of groups is that of the reduced model; away
-from it, the overlaps change the total exchange between the groups as well as its
-distribution over their beams, and the factors of a pair of groups do not depend on the
-pointing. Only the aims of the reference beams are used; a beam of the call missing from
-the reference is an error. With `normalize = :none` the overlaps act unscaled, and a
-calibrated model is no longer calibrated.
+The factors then apply to the beams at their actual aims. At the reference pointing, the
+power of each group leaves a zone as in the reduced model, for the beams that enter it.
+Away from that pointing, the overlaps change the total exchange between the groups as well
+as its distribution over their beams, while the factors remain fixed. In a
+[`TwoZoneCBET`](@ref), the inside zone receives beams whose powers the outside zone has
+redistributed. The group totals after both zones can therefore depart slightly from the
+reduced model, by less than 1% of the exchange for the NIF quads of the tests.
 
 The factors of step 2 are found on the values of the inputs. With ForwardDiff duals, they
 take the derivatives of the solution itself (implicit function theorem), so derivatives
@@ -178,27 +167,20 @@ Sums are taken in a fixed order, so the result is the same for every thread coun
 struct RayBypass
     profile::Union{Nothing,VisRadProfile}
     cell::Float64
-    normalize::Symbol
     nsteps::Int
     rtol::Float64
-    reference::Union{Nothing,Dict{String,Beam{Float64}}}
-    function RayBypass(profile, cell, normalize, nsteps, rtol, reference = nothing)
+    reference::Dict{String,Beam{Float64}}
+    function RayBypass(profile, cell, nsteps, rtol, reference)
         cell > 0 || throw(ArgumentError("cell must be positive (got $cell)"))
-        normalize in (:group, :reference, :none) ||
-            throw(ArgumentError("normalize must be :group, :reference or :none (got $normalize)"))
-        (normalize === :reference) == (reference !== nothing) ||
-            throw(ArgumentError("normalize = :reference takes a reference pointing, and only it"))
         nsteps >= 1 || throw(ArgumentError("nsteps must be at least 1 (got $nsteps)"))
         rtol > 0 || throw(ArgumentError("rtol must be positive (got $rtol)"))
-        ref = reference === nothing ? nothing :
-              Dict{String,Beam{Float64}}(b.name => _value_beam(b) for b in reference)
-        return new(profile, Float64(cell), normalize, Int(nsteps), Float64(rtol), ref)
+        ref = Dict{String,Beam{Float64}}(b.name => _value_beam(b) for b in reference)
+        return new(profile, Float64(cell), Int(nsteps), Float64(rtol), ref)
     end
 end
 
-RayBypass(; profile = nothing, cell::Real = 0.1, reference = nothing,
-          normalize::_Name = reference === nothing ? :group : :reference,
-          nsteps::Integer = 5, rtol::Real = 1e-4) = RayBypass(profile, cell, _sym(normalize), nsteps, rtol, reference)
+RayBypass(; reference, profile = nothing, cell::Real = 0.1, nsteps::Integer = 5, rtol::Real = 1e-4) =
+    RayBypass(profile, cell, nsteps, rtol, reference)
 
 Base.:(==)(a::RayBypass, b::RayBypass) =
     all(getfield(a, f) == getfield(b, f) for f in fieldnames(RayBypass))
@@ -244,8 +226,7 @@ among the beams. The reference powers do not enter.
 
 Nothing calibrates the pointing response itself: it is the geometry of Gaussian spots,
 not checked against a ray-based inline calculation. [`RayBypass`](@ref) resolves the
-overlaps cell by cell on the profiles; with its `normalize = :group` it keeps the
-transfer between cones at that of the reduced model at every pointing.
+overlaps cell by cell on the profiles.
 """
 struct GaussianOverlap
     reference::Union{Nothing,Dict{String,Beam{Float64}}}
@@ -534,8 +515,7 @@ apply_lpi(m::CBET, beams::AbstractVector{<:Beam}, time = 0.0) =
     _apply_cbet(m, beams, time, Threads.nthreads() > 1)
 
 _cone_averaged(m::CBET) =
-    m.bypass !== nothing ? (m.bypass.normalize === :group ? ["CBET with a ray bypass normalized at the present pointing"] : String[]) :
-    m.overlap === nothing ? ["reduced CBET"] : String[]
+    m.bypass === nothing && m.overlap === nothing ? ["reduced CBET"] : String[]
 
 # `threaded = false` is the serial reference. Both paths give identical results
 # for any thread count: each pair is written to separate slots of K and D, the two LEHs
@@ -586,12 +566,11 @@ function _apply_cbet(m::CBET, beams::AbstractVector{<:Beam}, time, threaded::Boo
         qis = [_quad_ids(beams[idx]) for idx in idxs]
         _cbet_exchanges!(Pls, Ks, Ds, Aeffs, qis, sat, m.nsteps, threaded)
     else
-        refs = m.bypass.normalize === :reference ?
-               _bypass_references(Ks, m, beams, idxs, tasks, zL, time, threaded) : nothing
+        refs = _bypass_references(Ks, m, beams, idxs, tasks, zL, time, threaded)
         for (l, idx) in enumerate(idxs)
             bl = beams[idx]
             _bypass_exchange!(Pls[l], Ks[l], Ds[l], Aeffs[l], bl, first(bl).port[3] > 0 ? zL : -zL,
-                              m.bypass, sat, m.nsteps, threaded, refs === nothing ? nothing : refs[l])
+                              m.bypass, sat, m.nsteps, threaded, refs[l])
         end
     end
     for (idx, Pl) in zip(idxs, Pls)
@@ -600,8 +579,8 @@ function _apply_cbet(m::CBET, beams::AbstractVector{<:Beam}, time, threaded::Boo
     return [remake(b; power = P[i]) for (i, b) in enumerate(beams)]
 end
 
-# The reference of `normalize = :reference` at every LEH of `idxs`: the beams at the aims of
-# the bypass reference, with their pair coefficients and effective areas, as (; K, D, Aeff, bs).
+# Returns the normalization reference at every LEH of `idxs`: the beams at the aims of the
+# bypass reference, with their pair coefficients and effective areas, as (; K, D, Aeff, bs).
 function _bypass_references(Ks::Vector{Matrix{Tk}}, m::CBET, beams, idxs, tasks, zL, time,
                             threaded::Bool) where {Tk}
     ref = m.bypass.reference
@@ -802,15 +781,16 @@ apply_lpi(m::TwoZoneCBET, beams::AbstractVector{<:Beam}, time = 0.0) =
 _cone_averaged(m::TwoZoneCBET) = unique!([_cone_averaged(m.outside); _cone_averaged(m.inside)])
 
 """
-    ray_bypass(m::CBET, bypass = RayBypass()) -> CBET
-    ray_bypass(m::TwoZoneCBET, bypass = RayBypass()) -> TwoZoneCBET
+    ray_bypass(m::CBET, bypass) -> CBET
+    ray_bypass(m::TwoZoneCBET, bypass) -> TwoZoneCBET
 
-`m` with the exchange resolved across the crossing plane ([`RayBypass`](@ref)) in every
-zone, e.g. `ray_bypass(hybride_cbet())`. `bypass = nothing` restores the reduced model.
+Return `m` with the exchange resolved across the crossing plane ([`RayBypass`](@ref)) in
+every zone, for example `ray_bypass(hybride_cbet_iraum(), RayBypass(reference = beams))`
+for the beams of its calibration. `bypass = nothing` restores the reduced model.
 """
-ray_bypass(m::CBET, bypass::Union{Nothing,RayBypass} = RayBypass()) =
+ray_bypass(m::CBET, bypass::Union{Nothing,RayBypass}) =
     _cbet_with(m, Dict{Symbol,Any}(:bypass => bypass))
-ray_bypass(m::TwoZoneCBET, bypass::Union{Nothing,RayBypass} = RayBypass()) =
+ray_bypass(m::TwoZoneCBET, bypass::Union{Nothing,RayBypass}) =
     TwoZoneCBET(ray_bypass(m.outside, bypass), ray_bypass(m.inside, bypass))
 
 """
@@ -872,33 +852,27 @@ cbet_overlap(m::TwoZoneCBET, beams::AbstractVector{<:Beam}, time = 0.0; kwargs..
 
 # The ray-bypass exchange (`RayBypass`) of the beams `bs` of one LEH, whose plane is z = zL,
 # in place on their powers `x`. K, D and Aeff are the reduced model's pair coefficients
-# (K = g ℓ / Ā) and effective areas. `ref` is `nothing` or, for `normalize = :reference`,
-# the same for the beams at the reference aims, as (; K, D, Aeff, bs).
+# (K = g ℓ / Ā) and effective areas. `ref` contains the same coefficients for the beams at
+# the reference aims, as (; K, D, Aeff, bs). The normalization uses the beam cells at those
+# aims.
 function _bypass_exchange!(x::AbstractVector, K::AbstractMatrix{Tk}, D, Aeff, bs, zL, rb::RayBypass,
-                           sat, nsteps, threaded::Bool, ref = nothing) where {Tk}
+                           sat, nsteps, threaded::Bool, ref) where {Tk}
     n = length(bs)
     groups = unique(b.group for b in bs)
     gi = [findfirst(==(b.group), groups) for b in bs]
     ng = length(groups)
     xT = Tk.(x)
-    S = _bypass_setup(Tk, bs, zL, rb, threaded)
-    Ab = [sqrt(Aeff[p] * Aeff[q]) for p in 1:n, q in 1:n]
-    # The normalization uses the beam cells at the reference aims, or at the current aims
-    # when `normalize` is not `:reference`.
-    Sr, Kr, Dr, Aeffr = rb.normalize === :reference ?
-        (_bypass_setup(Tk, ref.bs, zL, rb, threaded), ref.K, ref.D, ref.Aeff) : (S, K, D, Aeff)
-    Abr = Sr === S ? Ab : [sqrt(Aeffr[p] * Aeffr[q]) for p in 1:n, q in 1:n]
-    ρK, ρD = _bypass_norm(xT, Kr, Abr, Sr.W, Sr.kz, Sr.a, gi, ng, rb.normalize === :none ? :none : :group)
+    S, Sr = _bypass_setup(Tk, bs, zL, rb, threaded), _bypass_setup(Tk, ref.bs, zL, rb, threaded)
+    pair_area(A) = [sqrt(A[p] * A[q]) for p in 1:n, q in 1:n]
+    Ab, Abr = pair_area(Aeff), pair_area(ref.Aeff)
+    ρK, ρD = _bypass_norm(xT, ref.K, Abr, Sr.W, Sr.kz, Sr.a, gi, ng)
     # in-cell coefficients: K_c = ρK g ℓ / √(A_p A_q) with the normal areas A = |k_z| a of
     # the cell, so that identical, coincident flat beams reproduce the reduced model
     cellK(S, K, Ab) = [p == q ? zero(Tk) : ρK[p, q] * K[p, q] * Ab[p, q] / (S.a * sqrt(S.kz[p] * S.kz[q]))
                        for p in 1:n, q in 1:n]
-    K0, Dn = cellK(S, K, Ab), ρD .* D
-    λ, Pc = rb.normalize === :none ? (ones(Tk, ng, ng), nothing) :
-        _bypass_factors(Sr, xT, Sr === S ? K0 : cellK(Sr, Kr, Abr), ρD .* Dr,
-                        _reduced_exchange(xT, Kr, Dr, Aeffr, sat, nsteps, gi, Sr.qid, ng), gi, ng, sat, rb, threaded)
-    # the last run of the solve, in values on these cells, is the exchange itself
-    (Sr === S && Pc !== nothing) || (Pc = _bypass_run(S, xT, K0, Dn, λ, gi, ng, sat, rb.nsteps, threaded)[2])
+    E1 = _reduced_exchange(xT, ref.K, ref.D, ref.Aeff, sat, nsteps, gi, Sr.qid, ng)
+    λ = _bypass_factors(Sr, xT, cellK(Sr, ref.K, Abr), ρD .* ref.D, E1, gi, ng, sat, rb, threaded)
+    Pc = _bypass_run(S, xT, cellK(S, K, Ab), ρD .* D, λ, gi, ng, sat, rb.nsteps, threaded)[2]
     for p in 1:n
         # a beam that misses the grid entirely (no weight) passes unchanged
         x[p] = iszero(sum(view(S.W, :, p))) ? x[p] : sum(view(Pc, :, p))
@@ -979,15 +953,12 @@ function _bypass_factors(S, x::AbstractVector{Tk}, K0, Dn, E1, gi, ng, sat, rb::
     Sv = (; S.a, S.kz, W = val.(S.W), S.acts, S.qid)
     xv, K0v, Dnv, E1v = val.(x), val.(K0), val.(Dn), val.(E1)
     satv = sat === nothing ? nothing : (val(sat[1]), sat[2])
-    last = Ref{Any}(nothing)                 # the factors and cells of the last value run
-    runv(λ) = (r = _bypass_run(Sv, xv, K0v, Dnv, λ, gi, ng, satv, rb.nsteps, threaded); last[] = (λ, r[2]); r[1])
+    runv(λ) = _bypass_run(Sv, xv, K0v, Dnv, λ, gi, ng, satv, rb.nsteps, threaded)[1]
     pairs, y = _bypass_solve(runv, E1v, sum(xv), rb.rtol)
     setλ(y) = (l = ones(eltype(y), ng, ng); for (k, (i, j)) in enumerate(pairs); l[i, j] = l[j, i] = exp(y[k]); end; l)
     λv = setλ(y)
-    if eltype(xv) === Tk
-        return λv, last[] !== nothing && last[][1] == λv ? last[][2] : nothing
-    end
-    isempty(pairs) && return Tk.(λv), nothing
+    eltype(xv) === Tk && return λv
+    isempty(pairs) && return Tk.(λv)
     fpair(E, E1) = [log(E[i, j] / E1[i, j]) for (i, j) in pairs]
     Jy = ForwardDiff.jacobian(yy -> fpair(runv(setλ(yy)), E1v), y)
     fd = fpair(_bypass_run(S, x, K0, Dn, Tk.(λv), gi, ng, sat, rb.nsteps, threaded)[1], E1)
@@ -996,7 +967,7 @@ function _bypass_factors(S, x::AbstractVector{Tk}, K0, Dn, E1, gi, ng, sat, rb::
     free = [k for k in eachindex(y) if lo < y[k] < hi && abs(fv[k]) <= 10 * rb.rtol]
     yT = Tk.(y)
     isempty(free) || (yT[free] .-= inv(Jy[free, free]) * (fd[free] .- fv[free]))
-    return setλ(yT), nothing
+    return setλ(yT)
 end
 
 # Solves for the gain factors λ_ij of the pairs of groups (i < j) at which the bypass
@@ -1203,9 +1174,8 @@ end
 # Ω_pq = Σ_c w_cp w_cq / (a √(k_zp k_zq)) the overlap of the two intensities. Clamped,
 # where the exchange of a pair is g ℓ clamp/D √(P_p P_q) times the Bhattacharyya
 # coefficient B_pq = Σ_c √(w_cp w_cq) in cells: ρD = ρK Σ|K| Ā √(P_p P_q) B_pq over Σ|K| Ā √(P_p P_q).
-function _bypass_norm(x, K::AbstractMatrix{Tk}, Ab, W, kz, a, gi, ng, mode::Symbol) where {Tk}
+function _bypass_norm(x, K::AbstractMatrix{Tk}, Ab, W, kz, a, gi, ng) where {Tk}
     n = length(x)
-    mode === :none && return ones(Tk, n, n), ones(Tk, n, n)
     sq(v) = v > 0 ? sqrt(v) : zero(v)
     W1 = W ./ sqrt.(a .* kz')
     Ω = W1' * W1
