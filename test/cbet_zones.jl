@@ -480,9 +480,9 @@ end
     @test_throws ArgumentError VolumeCBET(two; normalize = :fixed)
     # The powers are smooth in the aims, so the derivative agrees with central differences
     # down to small steps. An interpolation that includes cells outside the beams makes the
-    # powers jump when a beam enters or leaves a cell. The second half of `vary` changes the powers, Δλ, and a
-    # clamp that limits the exchange, and its derivative includes the change of the solved
-    # factors.
+    # powers jump when a beam enters or leaves a cell. The second half of `vary` changes the
+    # powers, Δλ, and a clamp that limits the exchange, and its derivative includes the
+    # change of the solved factors.
     dir = [Briareus.SVector(sin(i), cos(2i), sin(3i)) for i in eachindex(kept)]
     clamped(c) = VolumeCBET(TwoZoneCBET(leh_z = 5.05, outside = (mach = 1.5, multiplier = 0.15, clamp = 5e-4, saturation = :min),
                                         inside = (mach = 0.0, multiplier = 0.7, clamp = c, saturation = :min));
@@ -511,6 +511,25 @@ end
     tt, t1 = totals(apply_lpi(vt, q, 0.0)), totals(apply_lpi(two, q, 0.0))
     @test abs(tt[1] + tt[2] - t1[1] - t1[2]) < 1e-3 * maximum(abs.(Δ1))
     @test abs(tt[4] - t1[4]) > 1e-3 * maximum(abs.(Δ1))
+    # A wide throat between opposed flows changes the sign of the gain within a region, so no
+    # factors reproduce the zone exchange.
+    slow = TwoZoneCBET(leh_z = 5.05, outside = (mach = 1.5, multiplier = 0.15, clamp = 5e-4, saturation = :min),
+                       inside = (mach = -0.4, multiplier = 0.7, clamp = 5e-4, saturation = :min))
+    wide = VolumeCBET(slow; cell = 0.15, dz = 0.1, throat = 1.0, reference = q)
+    @test_throws "cannot reproduce the zone exchange" fix_factors(wide, q, [0.0])
+    # At factors of 1000 the power of a weak beam underflows to zero in some cells. The
+    # powers and their derivatives in the aims remain finite, and the total is conserved.
+    top = [b for b in kept if b.port[3] > 0]
+    groups = unique(b.group for b in top)
+    strong = fill(1000.0, 2length(groups), 2length(groups))
+    function drained(s)
+        bs = [remake(b; aim = b.aim + s * dir[i]) for (i, b) in enumerate(top)]
+        setup = Briareus._volume_setup(typeof(s), wide, nothing, bs, groups, 0.0)
+        return setup.P .* Briareus._volume_run(setup, strong).gain
+    end
+    r = drained(ForwardDiff.Dual(0.0, 1.0))
+    @test all(p -> isfinite(ForwardDiff.value(p)) && isfinite(ForwardDiff.partials(p, 1)), r)
+    @test sum(ForwardDiff.value, r) ≈ sum(b.power for b in top) rtol = 1e-10
     # Linear polarizations (inside region only, where the inner beam gains): a pair polarized
     # normal to both beams couples at the factor 1, more than the smoothed average
     # (1 + cos²θ)/4 ≤ 1/2, and a pair with orthogonal polarizations does not couple.

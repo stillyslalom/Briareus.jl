@@ -1533,6 +1533,35 @@ bundle this changes the meaning of the model slightly, because the factors are t
 full set of beams and not those of the remaining beams. The table on missing bundles above
 lists this difference as 0.3–0.6% rms.
 
+### Reference factors with a throat (2026-12-22) *derived*
+
+With `throat > 0` the reference factors do not always exist. The flow then varies through
+each region, and the gain of a pair can change sign within it. The table lists the solve
+for the `hybride_cbet_iraum` zones at 6 ns, with 192 beams as 48 quads and 0.15 mm cells.
+The inner share is the fraction of the total power in the inner cones after the exchange.
+
+| Inside Mach | `throat` (mm) | Factors | Inner share, volume and zones |
+|:--|:--|:--|:--|
+| 0 | 0 | 0.99–2.4 | 0.572, 0.572 |
+| 0 | 0.2 | 1.0–3.0 | 0.572, 0.572 |
+| 0 | 0.5 | 1.0–17 | 0.572, 0.572 |
+| −0.4 | 0 | 0.99–2.9 | 0.779, 0.779 |
+| −0.4 | 0.2 | 1.0–4.8 | 0.779, 0.779 |
+| −0.4 | 0.5 | 1.0–67 | 0.645, 0.779 |
+
+In the last case the exchange of one pair differs from its target by 2.9 TW. Newton's
+method with the exact Jacobian and a line search reaches the same residual (36%, against
+38% for Broyden's method), so no better solution was found. `VolumeCBET` now throws an
+error where a pair differs by more than 0.1% of the beam power at the LEH. The check does
+not include pairs that the reduced zone does not exchange. With a stagnant inside zone and
+a throat of 0.5 mm, the volume transfers 0.64 TW between the two outer cones, for which
+the zone has no exchange.
+
+Large factors also caused NaN powers. The power of a weak beam can underflow to zero in a
+cell where strong beams drain it, and the update of its amplification was then 0/0. The
+amplification of such a beam is now zero from that cell on. At factors of 300 the earlier
+code returned 21 NaN gains out of 24.
+
 ## Callahan P2 metric and LASNEX Hohlraum Template common model (2026-12-05) *published*
 
 - **Callahan semi-analytic P2 metric (`callahan_p2_metric` in `src/picket_fluence.jl`; D. A. Callahan et al., Phys. Plasmas 25, 056305 (2018), Eq. 4; C. R. Weber et al., arXiv:2612.00400 (2026), Sec. V) — H.**

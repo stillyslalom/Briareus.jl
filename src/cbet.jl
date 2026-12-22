@@ -971,7 +971,7 @@ function _bypass_factors(S, x::AbstractVector{Tk}, K0, Dn, E1, gi, ng, sat, rb::
     satv = sat === nothing ? nothing : (val(sat[1]), sat[2])
     runv(λ) = _bypass_run(Sv, xv, K0v, Dnv, λ, gi, ng, satv, rb.nsteps, threaded)[1]
     run(λ) = _bypass_run(S, x, K0, Dn, λ, gi, ng, sat, rb.nsteps, threaded)[1]
-    return _matched_factors(runv, run, E1, sum(xv), rb.rtol)
+    return _matched_factors(runv, run, E1, sum(xv), rb.rtol)[1]
 end
 
 # The factors λ_ij at which the exchange equals the target E1 (`_bypass_solve`). `run` maps
@@ -980,16 +980,17 @@ end
 # derivatives of the solution by the implicit function theorem, ∂y/∂u = −(∂f/∂y)⁻¹ ∂f/∂u
 # for f = ln(E/E1) and y = ln λ, with ∂f/∂y from one run in duals of y and ∂f/∂u from one
 # run at the solved factors. Pairs at a bound of λ, or whose |f| is above 10 rtol (the
-# overlaps cannot carry the exchange), have the derivatives of a fixed factor.
+# overlaps cannot carry the exchange), have the derivatives of a fixed factor. The second
+# value returned is the largest |E − E1| from `_bypass_solve`.
 function _matched_factors(runv, run, E1::AbstractMatrix{Tk}, Ptot, rtol) where {Tk}
     val = ForwardDiff.value
     E1v = val.(E1)
     ng = size(E1, 1)
-    pairs, y = _bypass_solve(runv, E1v, Ptot, rtol)
+    pairs, y, missed = _bypass_solve(runv, E1v, Ptot, rtol)
     setλ(y) = (l = ones(eltype(y), ng, ng); for (k, (i, j)) in enumerate(pairs); l[i, j] = l[j, i] = exp(y[k]); end; l)
     λv = setλ(y)
-    eltype(E1v) === Tk && return λv
-    isempty(pairs) && return Tk.(λv)
+    eltype(E1v) === Tk && return λv, missed
+    isempty(pairs) && return Tk.(λv), missed
     fpair(E, E1) = [log(E[i, j] / E1[i, j]) for (i, j) in pairs]
     Jy = ForwardDiff.jacobian(yy -> fpair(runv(setλ(yy)), E1v), y)
     fd = fpair(run(Tk.(λv)), E1)
@@ -998,7 +999,7 @@ function _matched_factors(runv, run, E1::AbstractMatrix{Tk}, Ptot, rtol) where {
     free = [k for k in eachindex(y) if lo < y[k] < hi && abs(fv[k]) <= 10 * rtol]
     yT = Tk.(y)
     isempty(free) || (yT[free] .-= inv(Jy[free, free]) * (fd[free] .- fv[free]))
-    return setλ(yT)
+    return setλ(yT), missed
 end
 
 # Solves for the gain factors λ_ij of the pairs of groups (i < j) at which the bypass
@@ -1008,18 +1009,21 @@ end
 # with steps of at most 0.7 in y and halved while a ratio E/E1 is not positive. The
 # iteration stops when no halving keeps every sign, or when the largest |f| has not fallen
 # by 1% in four iterations (the overlaps cannot carry the exchange), and returns the best
-# factors. Pairs whose target is below 10⁻⁹ of the total
-# power, or of the other sign than the first run, keep λ = 1. The factors are kept in
-# [0.01, 100]. `run` maps the factors to the exchange. Returns the pairs solved for and
-# y = ln λ of each.
+# factors. Pairs whose target is below 10⁻⁹ of the total power, or has a different sign
+# from the first run, have λ = 1. The factors are limited to [0.01, 100]. `run` maps the
+# factors to the exchange. Returns the pairs solved for, y = ln λ of each, and the largest
+# |E − E1| (TW) over all pairs above 10⁻⁹. A pair of different sign enters this maximum
+# with its exchange in the first run.
 function _bypass_solve(run, E1, Ptot, rtol; maxiter = 30)
     ng = size(E1, 1)
     T = eltype(E1)
     val = ForwardDiff.value
     E = run(ones(T, ng, ng))
-    pairs = [(i, j) for i in 1:ng for j in i+1:ng
-             if abs(val(E1[i, j])) > 1e-9 * Ptot && sign(val(E1[i, j])) == sign(val(E[i, j]))]
-    isempty(pairs) && return pairs, T[]
+    targets = [(i, j) for i in 1:ng for j in i+1:ng if abs(val(E1[i, j])) > 1e-9 * Ptot]
+    samesign((i, j)) = sign(val(E1[i, j])) == sign(val(E[i, j]))
+    pairs = filter(samesign, targets)
+    missed = maximum(((i, j),) -> Float64(abs(val(E[i, j] - E1[i, j]))), filter(!samesign, targets); init = 0.0)
+    isempty(pairs) && return pairs, T[], missed
     npair = length(pairs)
     resid(E) = [E[i, j] / E1[i, j] for (i, j) in pairs]
     y = zeros(T, npair)
@@ -1028,7 +1032,7 @@ function _bypass_solve(run, E1, Ptot, rtol; maxiter = 30)
     setλ(y) = (l = ones(T, ng, ng); for (k, (i, j)) in enumerate(pairs); l[i, j] = l[j, i] = exp(y[k]); end; l)
     lo, hi = log(0.01), log(100.0)
     norm∞(f) = maximum(v -> abs(val(v)), f)
-    ybest, fbest, stall = y, norm∞(f), 0
+    ybest, best, fbest, stall = y, f, norm∞(f), 0
     for _ in 1:maxiter
         norm∞(f) <= rtol && break
         dy = -(J \ f)
@@ -1048,13 +1052,16 @@ function _bypass_solve(run, E1, Ptot, rtol; maxiter = 30)
         y, f = ynew, fnew
         # where the overlaps cannot carry the exchange, the residual stops falling
         if norm∞(f) < 0.99 * fbest
-            ybest, fbest, stall = y, norm∞(f), 0
+            ybest, best, fbest, stall = y, f, norm∞(f), 0
         else
             (stall += 1) >= 4 && break
         end
     end
-    norm∞(f) > fbest && (y = ybest)
-    return pairs, y
+    norm∞(f) > fbest && ((y, f) = (ybest, best))
+    for (k, (i, j)) in enumerate(pairs)
+        missed = max(missed, Float64(abs(val(E1[i, j]) * expm1(val(f[k])))))
+    end
+    return pairs, y, missed
 end
 
 # The exchange of one cell, dP_p/dτ = P_p Σ_q K_pq S_pq P_q over τ ∈ [0, 1] as in

@@ -66,6 +66,12 @@ with a throat, for example, the outer cones of equal Δλ exchange in the inside
 where the flow reaches and the stagnant inside zone has no exchange to match. Each cell's
 exchange takes at most `1 / nsteps` of the layer per RK4 step.
 
+A wide throat between two different flow speeds can make the zone exchange unreachable at
+any factors, because the gain of a pair changes sign within a region. An `ArgumentError`
+is thrown where the exchange between two groups differs from the zone exchange by more
+than 0.1% of the beam power at the LEH, an engineering default. The check excludes pairs
+that the reduced zone does not exchange.
+
 `polarization` is `nothing` (the zones' polarization, smoothed by default: the average
 ``(1 + \\cos^2\\theta)/4`` of two beams of random linear polarizations at angle ``\\theta``)
 or a function of a beam that returns its linear polarization direction, a 3-vector
@@ -243,10 +249,23 @@ function _volume_factors(::Type{T}, m::VolumeCBET, prof, bl, t) where {T}
     Ptot = sum(Sv.P)
     # In an optimization over the aims, no input of the factors has a derivative.
     if all(_constant, rb) && _constant(E1) && _constant(S)
-        return gr, T.(_matched_factors(runv, runv, ForwardDiff.value.(E1), Ptot, m.rtol))
+        λv, missed = _matched_factors(runv, runv, ForwardDiff.value.(E1), Ptot, m.rtol)
+        λ = T.(λv)
+    else
+        λ, missed = _matched_factors(runv, l -> exchanged(S, l), E1, Ptot, m.rtol)
     end
-    return gr, _matched_factors(runv, l -> exchanged(S, l), E1, Ptot, m.rtol)
+    # The negated comparison also rejects NaN.
+    if !(missed <= _VOLUME_MISS * Ptot)
+        throw(ArgumentError("the volume CBET cannot reproduce the zone exchange at the reference pointing at $t ns. " *
+                            "The exchange between two beam groups differs by $(round(missed; sigdigits = 2)) TW. " *
+                            "Reduce the throat width or the flow difference between the zones."))
+    end
+    return gr, λ
 end
+
+# The largest accepted |E − E1| of a pair of groups at the solved factors, as a fraction of
+# the beam power at the LEH. The value is an engineering default.
+const _VOLUME_MISS = 1e-3
 
 # Whether every partial derivative of a number, array, or beam is zero.
 _constant(x::Real) = true
@@ -574,7 +593,8 @@ function _volume_layer!(amp::Vector{T}, dP, E, L::_VolumeLattice, lay::_VolumeLa
             for (j, s) in enumerate(entries)
                 x0 = P[lay.beam[s]] * w[s] * amp[s]
                 dP[s] = work.x[j] - x0
-                amp[s] *= work.x[j] / x0
+                # The amplification of a weak beam that loses power can underflow to zero.
+                x0 > 0 && (amp[s] *= work.x[j] / x0)
             end
         end
     end
