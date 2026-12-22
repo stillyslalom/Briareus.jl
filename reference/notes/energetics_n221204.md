@@ -3053,3 +3053,40 @@ Closure loss divided by reference loss (`dev/hohlraum/blowoff.jl`):
 The excess loss after a foot is therefore a property of the closure, not of the limiter.
 A blow-off stopped at 0.45–0.86 mm absorbs 0.30–0.42 of the free loss within 0.5 ns
 (before: 0.32–0.43).
+
+### N221204 histories before and after
+
+`dev/hohlraum/ablating.jl n221204` was run at the commit before the correction (b4d4a6f6)
+and after it, on the same benchmark (fill 0.3 mg/cm³, coarse mesh, dt 0.25 ns). The older
+tables above are not comparable, because the benchmark changed on 2026-12-18 (CBET clamp
+per quad pair and both outer cones in the bubble footprint). That change raised the closure
+from 289.7 to 292.6 eV at 8 ns. The entries are Dante 1 over the initial area (eV), before
+/ after. Nothing was fitted.
+
+| t (ns) | Measured | Closure | Free, corona | Tamper (f = 0), corona | f = 0.15, no corona | f = 0.15, corona | Exhaust, f = 0.15, corona |
+|---|---|---|---|---|---|---|---|
+| 5.0 | 237.9 | 243.4 / 243.4 | 244.4 / 241.8 | 244.7 / 241.7 | 243.6 / 240.8 | 244.2 / 241.7 | 238.3 / 235.9 |
+| 6.0 | 275.5 | 265.8 / 265.8 | 273.2 / 271.3 | 273.1 / 271.1 | 271.9 / 270.0 | 273.0 / 272.0 | 265.8 / 264.2 |
+| 7.0 | 291.3 | 279.1 / 279.1 | 284.5 / 283.1 | 284.9 / 283.5 | 284.3 / 282.6 | 289.7 / 286.2 | 276.0 / 274.3 |
+| 8.0 | 310.1 | 292.6 / 292.7 | 296.3 / 295.1 | 299.9 / 298.4 | 297.4 / 295.8 | 300.4 / 298.9 | 295.0 / 293.7 |
+| 9.0 | 301.5 | 266.6 / 265.5 | 270.7 / 270.0 | 277.6 / 276.7 | 273.9 / 272.9 | 281.2 / 276.6 | 269.4 / 268.4 |
+| 9.35 | 293.8 | 248.5 / 246.5 | 251.6 / 251.0 | 259.0 / 258.3 | 257.0 / 256.2 | 263.5 / 258.1 | 252.7 / 251.8 |
+| Capsule Tr, 8.0 | HYDRA ~300 | 307.0 / 307.1 | 311.3 / 309.8 | 315.5 / 313.8 | 313.4 / 311.5 | 316.2 / 314.6 | 311.4 / 309.9 |
+
+| Energy (kJ), before / after | Closure | Free | Tamper | No corona | Corona | Exhaust |
+|---|---|---|---|---|---|---|
+| Absorbed by the wall | 867.4 / 868.5 | 819.4 / 838.4 | 775.7 / 796.7 | 675.3 / 695.7 | 731.5 / 756.4 | 619.9 / 639.3 |
+| Laser energy in the gas | — | — | 32.8 / 32.8 | 161.0 / 162.5 | 62.8 / 65.4 | 286.1 / 284.1 |
+
+- **The corrected wall absorbs 2–3% more.** The drive of every ablating wall falls by
+  1–4 eV from 6 to 8 ns. `release` = 0.95 changes the closure only after the peak,
+  by −1.1 eV at 9.0 ns and −2.0 eV at 9.35 ns.
+- **Two failures remain.** With gas and corona, Dante 1 is 35.7 eV low at 9.35 ns (30.3
+  before), and the capsule Tr at 8 ns is 314.6 eV, about 15 eV above HYDRA. The correction
+  increases the late deficit. The column with gas and corona changes by −5.4 eV at 9.35 ns
+  and the other ablating walls by less than 1 eV, so the zone-dependent corona deposition
+  probably caused the smaller deficit before (not isolated).
+- **The gas remains within its checks.** The helium absorbs 3.7% of the coupled energy
+  (HYDRA: 4.5%) and has 3.4–4.0 keV over 7.0–8.5 ns (measured: 2.6–4.5 keV). The corona
+  has 3.1–3.9 keV. Its store is 196 kJ at 8.0 ns and 262 kJ at 9.35 ns, of which 225 kJ is
+  deposited laser energy, and the store does not return after the laser falls.

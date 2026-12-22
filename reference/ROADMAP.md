@@ -314,32 +314,22 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       post-shot synthetic Dante, Dante spectra between laser-off and bang, gated LEH
       images after laser-off.
     - The ablating wall (`drive_history(...; ablating = AblatingWall(fill))`, opt-in;
-      "Ablating walls in `drive_history` and the helium tamper"). After a foot, the
-      effective-time closure loses 11–31% more than the one-dimensional wall, which
-      lowers the drive by 5–7 eV. `AblatingWall` runs that wall on bands of wall elements
-      behind a helium column at the fill density, heated by inverse bremsstrahlung, so the
-      stop and the work on the tamper come from the hydrodynamics. The gas tamps the
-      blow-off. The flat-top drive is 4–8 eV above the closure, and the capsule Tr at 8 ns
-      is 312 eV against about 300 in HYDRA, so the gas does not offset the wall
-      correction. Late in the pulse it adds 5–7 eV to the free wall, a third of the rigid
-      stop at the ridge distance. Electron conduction from the gas into the gold
-      (Spitzer–Härm, flux limiter 0.15) cools the gas to 1.05–1.18 keV and raises its
-      share of the coupled laser energy from 1.5–1.7% to 5.9–9.1% (HYDRA's gas: 4.5%;
-      measured gas temperatures: 2.6–4.5 keV). The gold re-emits the conducted energy, so
-      the drive changes by less than 1 eV through the flat top. The ablator exhaust
-      (`exhaust = RocketModel()`, the capsule's absorbed power entering the gas columns)
-      acts as a piston: it halves the blow-off kinetic energy, keeps 80–85% of its energy
-      through 9.35 ns, and raises Dante 1 by 4–10 eV in the flat top and 10–15 eV after
-      the laser falls. The late error on N221204 falls from 38 to 28 eV, but the capsule
-      Tr at 8 ns rises to 324 eV against about 300 in HYDRA. The laser-heated gold corona
-      (`corona = true`, the default) takes the unconverted share 1 − η of the wall's laser
-      light as non-radiating heat that exchanges energy with the gas. On N221204 the
-      helium then absorbs 3.5% of the coupled energy (HYDRA: 4.5%) at 3.6–3.9 keV (measured:
-      2.6–4.5 keV), against 9.1% at 1.1 keV with cold gold, and Dante 1 rises 3–6 eV. The
-      corona keeps its 225–239 kJ after the laser falls, so the late deficit remains.
-      With conduction the non-absorbing exhaust still drains and compresses the helium
-      (16% of the laser), and an absorbing exhaust spread over the planar column is
-      opaque. *Remains:* the corona emission after the laser falls (the return of its
+      "Ablating walls in `drive_history` and the helium tamper"; numbers below from "The
+      ablating wall: flux limiter, corona, and release (2026-12-22)", N221204). After a
+      foot, the effective-time closure loses 10–31% more than the one-dimensional wall.
+      `AblatingWall` runs that wall on bands of wall elements behind a helium column at the
+      fill density, heated by inverse bremsstrahlung, so the stop and the work on the
+      tamper come from the hydrodynamics. The laser-heated gold corona (`corona = true`,
+      the default) receives the unconverted share 1 − η of the wall's laser light as
+      non-radiating heat that exchanges energy with the gas. From 6 to 8 ns the free wall
+      raises Dante 1 by 2–6 eV over the closure, and the wall with gas and corona raises it
+      by 6–7 eV. The capsule Tr at 8 ns is then 315 eV against about 300 in HYDRA. The
+      helium absorbs 3.7% of the coupled energy (HYDRA: 4.5%) at 3.4–4.0 keV (measured:
+      2.6–4.5 keV), against 9.1% without the corona. The corona contains 262 kJ at 9.35 ns
+      and does not return it, so Dante 1 remains 36 eV low there. The ablator exhaust
+      (`exhaust = RocketModel()`) halves the blow-off kinetic energy, but with conduction
+      it drains and compresses the helium (16% of the laser), and an absorbing exhaust
+      spread over the planar column is opaque. *Remains:* the corona emission after the laser falls (the return of its
       store), the sink that holds the capsule near HYDRA while Dante rises, the rest of the
       late deficit, and exhaust absorption, which needs the density and temperature
       profile of the capsule blow-off along the beam paths. *Data:* a published internal
