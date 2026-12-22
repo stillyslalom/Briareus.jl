@@ -82,8 +82,8 @@ using Briareus, ForwardDiff, Test
     weak, strong = lin(1.0), lin(30.0)                       # beam 1 gains 0.04 and 1.3 of its 2 TW
     @test crossed(weak) ≈ 0.0381 rtol = 0.01
     @test crossed(strong) ≈ 1.32 rtol = 0.01
-    @test marched(weak) ≈ crossed(weak) rtol = 0.01          # 0.5% at this cell, first order in it
-    @test marched(strong) ≈ crossed(strong) rtol = 0.02      # 1.0%
+    # 0.4–0.5% at this cell, also where beam 1 gains 3.7 TW of the 5 TW of beam 2
+    @test all(z -> isapprox(marched(z), crossed(z); rtol = 0.006), (weak, strong, lin(100.0)))
 end
 
 @testset "CBET against published cases" begin
@@ -418,7 +418,6 @@ end
     @test_throws ArgumentError VolumeCBET(two; reference = q, normalize = :none)
     @test_throws ArgumentError VolumeCBET(two; normalize = :group)
     vn = VolumeCBET(two; cell = 0.15, dz = 0.1)
-    @test_throws ArgumentError apply_lpi(vn, [remake(b; power = ForwardDiff.Dual(1.0, 1.0)) for b in q], 0.0)
     # Unscaled gains: the power is conserved, the inner cones gain and the 44.5° cone loses as
     # in the reduced model (the 50° cone, a weak donor here, can go either way), and the
     # exchange by depth sums to the change of each group.
@@ -467,6 +466,40 @@ end
     @test maximum(abs.([b.power for b in coarse.beams] ./ fine .- 1)) < 1e-3
     short(dz) = [b.power for b in volume_cbet(VolumeCBET(two; outside = 1.5, inside = 0.7, cell = 0.15, dz), q, 0.0).beams]
     @test maximum(abs.(short(0.2) ./ short(0.05) .- 1)) < 2e-3
+    # Factors fixed at the powers of a call reproduce that call. The factors of the full set
+    # apply to a call with fewer beams, and differ from those solved for the remaining beams.
+    powers(m, bs = kept) = [b.power for b in apply_lpi(m, bs, 0.0)]
+    same, full = fix_factors(vr, kept, [0.0]), fix_factors(vr, t -> q, 0.0:1.0:1.0)
+    @test powers(same) == ref_power
+    @test volume_cbet(full, kept, 0.0).factors == volume_cbet(vr, q, 0.0).factors
+    @test 1e-5 < maximum(abs.(powers(full) ./ ref_power .- 1)) < 1e-2
+    @test fetch.([Threads.@spawn powers(full) for _ in 1:3]) == fill(powers(full), 3)
+    @test_throws ArgumentError apply_lpi(full, kept, 0.5)
+    @test_throws ArgumentError powers(full, [remake(b; group = :other) for b in kept])
+    @test_throws ArgumentError fix_factors(vn, q, [0.0])
+    @test_throws ArgumentError VolumeCBET(two; normalize = :fixed)
+    # The powers are smooth in the aims, so the derivative agrees with central differences
+    # down to small steps. An interpolation that includes cells outside the beams makes the
+    # powers jump when a beam enters or leaves a cell. The second half of `vary` changes the powers, Δλ, and a
+    # clamp that limits the exchange, and its derivative includes the change of the solved
+    # factors.
+    dir = [Briareus.SVector(sin(i), cos(2i), sin(3i)) for i in eachindex(kept)]
+    clamped(c) = VolumeCBET(TwoZoneCBET(leh_z = 5.05, outside = (mach = 1.5, multiplier = 0.15, clamp = 5e-4, saturation = :min),
+                                        inside = (mach = 0.0, multiplier = 0.7, clamp = c, saturation = :min));
+                            cell = 0.15, dz = 0.1, reference = q, rtol = 1e-9)
+    function vary(s)
+        moved = [remake(b; aim = b.aim + s * d) for (b, d) in zip(kept, dir)]
+        scaled = [remake(b; power = b.power * (1 + s * sin(i)), dlambda = b.dlambda * (1 + s)) for (i, b) in enumerate(kept)]
+        return [powers(full, moved) powers(clamped(1e-4 * (1 + 3s)), scaled)]
+    end
+    central(h) = (vary(h) - vary(-h)) / 2h
+    d = ForwardDiff.derivative(vary, 0.0)
+    c4, c5 = central(1e-4), central(1e-5)
+    @test all(c -> norm(c[:, 1] - d[:, 1]) < 1e-3 * norm(d[:, 1]), (c4, c5))
+    @test norm(c4[:, 2] - d[:, 2]) < 1e-3 * norm(d[:, 2])
+    @test maximum(abs.(powers(clamped(1.1e-4)) ./ powers(clamped(1e-4)) .- 1)) > 1e-3       # the clamp limits it
+    @test abs(sum(d[:, 1])) < 1e-10 * norm(d[:, 1])
+    @test ForwardDiff.value.(vary(ForwardDiff.Dual(0.0, 1.0))) ≈ vary(0.0) rtol = 1e-12
     # A beam alone at its LEH passes unchanged.
     lone = [q[i]; [b for b in q if b.port[3] < 0]]
     rl = volume_cbet(vn, lone, 0.0)

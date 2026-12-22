@@ -40,9 +40,13 @@ the local picket fluence, and it is the recommended model for such designs.
 
 [`VolumeCBET`](@ref) ([`volume_cbet`](@ref)) marches the exchange through the volume of
 each LEH region in layers, with each beam carrying its amplification along the beam
-direction: a reference for the reduced models, evaluated on values only, without
-derivatives. The
-unsaturated coupling of the CBET model overpredicts transfer, so calibrate it against shot data or
+direction. It is the reference for the reduced models, and it is differentiable in the
+beams and in the plasma parameters. [`fix_factors`](@ref) solves its normalization once for
+each time, so that an optimization over the aims can call it repeatedly. On two crossed
+flat beams it agrees with the exact solution of McKinstrie et al., Phys. Plasmas 3, 2686
+(1996), to 0.5% at 0.05 mm cells, and to 0.05% at 0.0125 mm cells.
+
+The unsaturated coupling of the CBET model overpredicts transfer, so calibrate it against shot data or
 reference transfer points before relying on quantitative transfer magnitudes.
 [`calibrate_cbet`](@ref) fits the multiplier, flow, and clamp of the CBET model to such
 transfer data.

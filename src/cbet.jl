@@ -517,18 +517,24 @@ apply_lpi(m::CBET, beams::AbstractVector{<:Beam}, time = 0.0) =
 _cone_averaged(m::CBET) =
     m.bypass === nothing && m.overlap === nothing ? ["reduced CBET"] : String[]
 
-# `threaded = false` is the serial reference. Both paths give identical results
-# for any thread count: each pair is written to separate slots of K and D, the two LEHs
-# share no data, and no sum is taken in a thread-dependent order.
-function _apply_cbet(m::CBET, beams::AbstractVector{<:Beam}, time, threaded::Bool)
+# The promoted number type of the beams and of the model parameters, which may be dual
+# numbers in a calibration.
+function _cbet_number_type(m::CBET, beams, time)
     T = promote_type(mapreduce(b -> typeof(b.power), promote_type, beams),
                      mapreduce(b -> typeof(b.dlambda), promote_type, beams),
                      mapreduce(b -> eltype(b.aim), promote_type, beams))
-    # Model parameters may be dual numbers in a calibration.
     for f in (:ne_nc, :Te, :Ti, :electron_order, :mach, :flow, :multiplier, :clamp)
         v = getfield(m, f)
         v === nothing || (T = promote_type(T, typeof(_tvalue(v, time))))
     end
+    return T
+end
+
+# `threaded = false` is the serial reference. Both paths give identical results
+# for any thread count: each pair is written to separate slots of K and D, the two LEHs
+# share no data, and no sum is taken in a thread-dependent order.
+function _apply_cbet(m::CBET, beams::AbstractVector{<:Beam}, time, threaded::Bool)
+    T = _cbet_number_type(m, beams, time)
     # every pair coefficient is built from T-typed inputs and Float64 constants
     Tk = promote_type(T, Float64)
     P = T[b.power for b in beams]
@@ -897,7 +903,13 @@ end
 function _reduced_exchange(x, K, D, Aeff, sat, nsteps, gi, qid, ng)
     E1 = zeros(eltype(x), ng, ng)
     on = findall(v -> ForwardDiff.value(v) > 0, x)
-    length(on) > 1 && _bypass_cell!(x[on], K[on, on], D[on, on], Aeff[on], sat, nsteps, gi[on], qid[on], E1)
+    length(on) > 1 || return E1
+    w = _CellWork(eltype(x), eltype(K), length(on), ng)
+    for (i, p) in enumerate(on)
+        w.x[i] = x[p]
+    end
+    _load_cell!(w, on, K, D, Aeff, gi, qid)
+    _cell_exchange!(w, length(on), _cell_clamp(sat), nsteps, E1)
     return E1
 end
 
@@ -916,55 +928,74 @@ function _bypass_run(S, x, K0, Dn, λ, gi, ng, sat, nsteps, threaded::Bool)
 end
 
 function _bypass_cells!(Pc::Matrix{T}, Ecs, S, x, Kn, Dn, gi, sat, nsteps, threaded::Bool) where {T}
-    W, acts, a, kz = S.W, S.acts, S.a, S.kz
-    function cell!(c)
-        act = acts[c]
-        for p in axes(Pc, 2)
-            Pc[c, p] = x[p] * W[c, p]
-        end
-        length(act) < 2 && return nothing
-        xc = T[Pc[c, p] for p in act]
-        _bypass_cell!(xc, Kn[act, act], Dn[act, act], kz[act] .* a, sat, nsteps, gi[act], S.qid[act], Ecs[c])
-        for (i, p) in enumerate(act)
-            Pc[c, p] = xc[i]
+    W, acts = S.W, S.acts
+    A = S.kz .* S.a
+    clampv = _cell_clamp(sat)
+    nch = threaded ? 4 * Threads.nthreads() : 1
+    function chunk!(k)
+        w = _CellWork(T, T, maximum(length, acts; init = 0), size(first(Ecs), 1))
+        for c in k:nch:size(Pc, 1)
+            act = acts[c]
+            for p in axes(Pc, 2)
+                Pc[c, p] = x[p] * W[c, p]
+            end
+            length(act) < 2 && continue
+            for (i, p) in enumerate(act)
+                w.x[i] = Pc[c, p]
+            end
+            _load_cell!(w, act, Kn, Dn, A, gi, S.qid)
+            _cell_exchange!(w, length(act), clampv, nsteps, Ecs[c])
+            for (i, p) in enumerate(act)
+                Pc[c, p] = w.x[i]
+            end
         end
         return nothing
     end
     if threaded
-        Threads.@threads for c in axes(Pc, 1)
-            cell!(c)
+        Threads.@threads for k in 1:nch
+            chunk!(k)
         end
     else
-        foreach(cell!, axes(Pc, 1))
+        chunk!(1)
     end
     return nothing
 end
 
 # The gain factors λ_ij of the pairs of groups at which the bypass exchange on the cells S
-# equals the target E1 (`_bypass_solve`). The solve runs on the values of the inputs. With
-# ForwardDiff duals the factors then take the derivatives of the solution by the implicit
-# function theorem, ∂y/∂u = −(∂f/∂y)⁻¹ ∂f/∂u for f = ln(E/E1) and y = ln λ, with ∂f/∂y from
-# one run in duals of y and ∂f/∂u from one run at the solved factors. Pairs at a bound of
-# λ, or whose |f| is above 10 rtol (the overlaps cannot carry the exchange), keep the
-# derivatives of a fixed factor.
+# equals the target E1.
 function _bypass_factors(S, x::AbstractVector{Tk}, K0, Dn, E1, gi, ng, sat, rb::RayBypass,
                          threaded::Bool) where {Tk}
     val = ForwardDiff.value
     Sv = (; S.a, S.kz, W = val.(S.W), S.acts, S.qid)
-    xv, K0v, Dnv, E1v = val.(x), val.(K0), val.(Dn), val.(E1)
+    xv, K0v, Dnv = val.(x), val.(K0), val.(Dn)
     satv = sat === nothing ? nothing : (val(sat[1]), sat[2])
     runv(λ) = _bypass_run(Sv, xv, K0v, Dnv, λ, gi, ng, satv, rb.nsteps, threaded)[1]
-    pairs, y = _bypass_solve(runv, E1v, sum(xv), rb.rtol)
+    run(λ) = _bypass_run(S, x, K0, Dn, λ, gi, ng, sat, rb.nsteps, threaded)[1]
+    return _matched_factors(runv, run, E1, sum(xv), rb.rtol)
+end
+
+# The factors λ_ij at which the exchange equals the target E1 (`_bypass_solve`). `run` maps
+# the factors to the exchange of inputs of number type Tk, and `runv` to that of their
+# values, on which the solve runs. With ForwardDiff duals the factors then receive the
+# derivatives of the solution by the implicit function theorem, ∂y/∂u = −(∂f/∂y)⁻¹ ∂f/∂u
+# for f = ln(E/E1) and y = ln λ, with ∂f/∂y from one run in duals of y and ∂f/∂u from one
+# run at the solved factors. Pairs at a bound of λ, or whose |f| is above 10 rtol (the
+# overlaps cannot carry the exchange), have the derivatives of a fixed factor.
+function _matched_factors(runv, run, E1::AbstractMatrix{Tk}, Ptot, rtol) where {Tk}
+    val = ForwardDiff.value
+    E1v = val.(E1)
+    ng = size(E1, 1)
+    pairs, y = _bypass_solve(runv, E1v, Ptot, rtol)
     setλ(y) = (l = ones(eltype(y), ng, ng); for (k, (i, j)) in enumerate(pairs); l[i, j] = l[j, i] = exp(y[k]); end; l)
     λv = setλ(y)
-    eltype(xv) === Tk && return λv
+    eltype(E1v) === Tk && return λv
     isempty(pairs) && return Tk.(λv)
     fpair(E, E1) = [log(E[i, j] / E1[i, j]) for (i, j) in pairs]
     Jy = ForwardDiff.jacobian(yy -> fpair(runv(setλ(yy)), E1v), y)
-    fd = fpair(_bypass_run(S, x, K0, Dn, Tk.(λv), gi, ng, sat, rb.nsteps, threaded)[1], E1)
+    fd = fpair(run(Tk.(λv)), E1)
     fv = val.(fd)
     lo, hi = log(0.01), log(100.0)
-    free = [k for k in eachindex(y) if lo < y[k] < hi && abs(fv[k]) <= 10 * rb.rtol]
+    free = [k for k in eachindex(y) if lo < y[k] < hi && abs(fv[k]) <= 10 * rtol]
     yT = Tk.(y)
     isempty(free) || (yT[free] .-= inv(Jy[free, free]) * (fd[free] .- fv[free]))
     return setλ(yT)
@@ -1034,91 +1065,165 @@ end
 # therefore at most 1/nsteps and at most 0.5 over the largest rate |d ln P/dτ| at its
 # start. The step count is not bounded. The power change of each beam is the RK4
 # combination of its pair exchanges, so the total of the cell is conserved and the power
-# change of every group equals the exchange accumulated into E, both to rounding. Each
-# stage computes √I of each beam's quad once for the clamp.
+# change of every group equals the exchange accumulated into E, both to rounding. With
+# E = nothing the exchange between groups is not computed. K is antisymmetric and D
+# symmetric, so each pair is computed once.
 const _BYPASS_HR = 0.5
 
-function _bypass_cell!(x::AbstractVector{T}, K, D, Aeff, sat, nsteps, gi, qi, E) where {T}
-    r1, r2, r3, r4, k1, k2, k3, k4, y, s = (similar(x) for _ in 1:10)
-    F = [zeros(T, size(E)) for _ in 1:4]
+# The state and the work arrays of one cell of at most n beams: the powers x, the pair
+# coefficients K and D (upper triangles), the areas A of the beams normal to their axes,
+# the group of each beam, and the index in the cell of the first beam of its quad. The
+# coefficients have number type C, which is Float64 where only the powers have derivatives.
+struct _CellWork{T,C}
+    x::Vector{T}
+    y::Vector{T}
+    s::Vector{T}
+    r::NTuple{4,Vector{T}}
+    F::NTuple{4,Matrix{T}}
+    K::Matrix{C}
+    D::Matrix{C}
+    A::Vector{C}
+    group::Vector{Int}
+    quad::Vector{Int}
+end
+_CellWork(::Type{T}, ::Type{C}, n, ng) where {T,C} =
+    _CellWork{T,C}(zeros(T, n), zeros(T, n), zeros(T, n), ntuple(_ -> zeros(T, n), 4),
+                   ntuple(_ -> zeros(T, ng, ng), 4), zeros(C, n, n), zeros(C, n, n), zeros(C, n), zeros(Int, n), zeros(Int, n))
+
+# Copies the coefficients of the beams `act` present in a cell. `qid` labels the quad of
+# each beam.
+function _load_cell!(w::_CellWork, act, K, D, A, gi, qid)
+    @inbounds for (j, q) in enumerate(act)
+        w.A[j] = A[q]
+        w.group[j] = gi[q]
+        w.quad[j] = j
+        for i in 1:j-1
+            p = act[i]
+            w.K[i, j] = K[p, q]
+            w.D[i, j] = D[p, q]
+            w.quad[j] == j && qid[p] == qid[q] && (w.quad[j] = i)
+        end
+    end
+    return w
+end
+
+# The clamp of a zone as (value, kind), with the kinds 0 (none), 1 (hard) and 2 (smooth).
+_cell_clamp(::Nothing) = (Inf, 0)
+_cell_clamp(sat::Tuple) = (sat[1], sat[2] ? 1 : 2)
+
+# Advances the powers w.x of the first n beams of the cell.
+function _cell_exchange!(w::_CellWork{T}, n, clampv, nsteps, E) where {T}
+    x, y = w.x, w.y
+    r1, r2, r3, r4 = w.r
+    F1, F2, F3, F4 = E === nothing ? ntuple(_ -> nothing, 4) : w.F
     val = ForwardDiff.value
     τ = zero(T)
-    while val(τ) < 1 - 1e-12
-        _bypass_rate!(r1, x, K, D, Aeff, sat, s, gi, qi, F[1])
+    @inbounds while val(τ) < 1 - 1e-12
+        _cell_rates!(r1, x, w, n, clampv, F1)
         # The step length depends on the rate, so it also has a derivative. Without it, the
         # derivative of a clamped exchange has a relative error of about 1e-5.
-        rmax = maximum(abs, r1)
+        rmax = zero(T)
+        for i in 1:n
+            rmax = max(rmax, abs(r1[i]))
+        end
         h = min(T(1 / nsteps), 1 - τ)
         val(rmax) > 0 && (h = min(h, _BYPASS_HR / rmax))
-        k1 .= x .* r1
-        y .= x .+ (h / 2) .* k1
-        _bypass_rate!(r2, y, K, D, Aeff, sat, s, gi, qi, F[2])
-        k2 .= y .* r2
-        y .= x .+ (h / 2) .* k2
-        _bypass_rate!(r3, y, K, D, Aeff, sat, s, gi, qi, F[3])
-        k3 .= y .* r3
-        y .= x .+ h .* k3
-        _bypass_rate!(r4, y, K, D, Aeff, sat, s, gi, qi, F[4])
-        k4 .= y .* r4
-        x .+= (h / 6) .* (k1 .+ 2 .* k2 .+ 2 .* k3 .+ k4)
-        E .+= (h / 6) .* (F[1] .+ 2 .* F[2] .+ 2 .* F[3] .+ F[4])
+        for i in 1:n
+            r1[i] *= x[i]
+            y[i] = x[i] + (h / 2) * r1[i]
+        end
+        _cell_rates!(r2, y, w, n, clampv, F2)
+        for i in 1:n
+            r2[i] *= y[i]
+            y[i] = x[i] + (h / 2) * r2[i]
+        end
+        _cell_rates!(r3, y, w, n, clampv, F3)
+        for i in 1:n
+            r3[i] *= y[i]
+            y[i] = x[i] + h * r3[i]
+        end
+        _cell_rates!(r4, y, w, n, clampv, F4)
+        for i in 1:n
+            x[i] += (h / 6) * (r1[i] + 2 * r2[i] + 2 * r3[i] + y[i] * r4[i])
+        end
+        E === nothing || (E .+= (h / 6) .* (F1 .+ 2 .* F2 .+ 2 .* F3 .+ F4))
         τ += h
     end
-    return x
+    return w
 end
 
-# Returns d(ln P_p)/dτ = Σ_q K_pq S_pq P_q in `out`, and the exchange rates between groups in F.
-# `qi` labels each beam's quad, and the clamp acts on the quad intensities in the cell.
-function _bypass_rate!(out, x, K, D, Aeff, sat, s, gi, qi, F)
-    n = length(x)
-    fill!(F, zero(eltype(F)))
-    if sat !== nothing
-        for p in 1:n
-            out[p] = x[p] / Aeff[p]
+# Returns d(ln P_p)/dτ = Σ_q K_pq S_pq P_q at the powers x in `r`, and the exchange rates
+# between groups in F. The clamp acts on the quad intensities in the cell.
+function _cell_rates!(r::Vector{T}, x, w::_CellWork{T}, n, (clampv, kind), F) where {T}
+    s, K, D, quad, group = w.s, w.K, w.D, w.quad, w.group
+    F === nothing || fill!(F, zero(T))
+    @inbounds begin
+        for i in 1:n
+            r[i] = zero(T)
+            s[i] = zero(T)
         end
-        for p in 1:n
-            I = zero(eltype(out))
-            for q in 1:n
-                qi[q] == qi[p] && (I += out[q])
+        if kind != 0
+            for i in 1:n
+                s[quad[i]] += x[i] / w.A[i]
             end
-            s[p] = I > 0 ? sqrt(I) : zero(I)
+            for i in 1:n
+                j = quad[i]                         # j ≤ i, and √I of the quad is taken at j = i
+                s[i] = j < i ? s[j] : s[i] > 0 ? sqrt(s[i]) : zero(T)
+            end
+        end
+        for j in 2:n, i in 1:j-1
+            k = K[i, j]
+            iszero(k) && continue
+            g = T(k)
+            if kind != 0
+                δn = D[i, j] * s[i] * s[j]
+                if kind == 1
+                    δn > clampv && (g *= clampv / δn)
+                else
+                    g /= sqrt(1 + (δn / clampv)^2)
+                end
+            end
+            r[i] += g * x[j]
+            r[j] -= g * x[i]
+            if F !== nothing && group[i] != group[j]
+                f = g * x[i] * x[j]
+                F[group[i], group[j]] += f
+                F[group[j], group[i]] -= f
+            end
         end
     end
-    for p in 1:n
-        acc = zero(eltype(out))
-        for q in 1:n
-            q == p && continue
-            f = K[p, q] * x[q]
-            if sat !== nothing
-                clampv, hard = sat
-                δn = D[p, q] * s[p] * s[q]
-                f *= hard ? (δn <= clampv ? one(δn) : clampv / δn) : 1 / sqrt(1 + (δn / clampv)^2)
-            end
-            acc += f
-            gi[p] == gi[q] || (F[gi[p], gi[q]] += x[p] * f)
-        end
-        out[p] = acc
-    end
-    return out
+    return r
 end
 
-# Cell centers (on a lattice of spacing h anchored at the axis, so that the cells do not
-# move with the beams) and the cell area, covering the footprint of every beam on the plane.
+# Cell centers and the cell area of the lattice that covers the footprint of every beam on
+# the plane.
 function _bypass_grid(bs, zL, h)
-    xlo, xhi, ylo, yhi = Inf, -Inf, Inf, -Inf
-    for b in bs
-        k = direction(b)
-        aim = ForwardDiff.value.(b.aim)
-        τ = (zL - aim[3]) / k[3]
-        c = aim + τ * k
-        R = _bypass_reach(b, τ - ForwardDiff.value(b.defocus)) / abs(k[3])
-        xlo, xhi = min(xlo, c[1] - R), max(xhi, c[1] + R)
-        ylo, yhi = min(ylo, c[2] - R), max(yhi, c[2] + R)
-    end
-    is = floor(Int, xlo / h):ceil(Int, xhi / h) - 1
-    js = floor(Int, ylo / h):ceil(Int, yhi / h) - 1
+    is, js = _beam_lattice(bs, (zL,), h)
     pts = [Vec3((i + 0.5) * h, (j + 0.5) * h, zL) for j in js for i in is]
     return pts, h^2
+end
+
+# The index ranges in x and y of the cells that cover the footprint of every beam on the
+# planes `zs`. Cell i is centered at (i + 1/2) h, so the lattice is anchored at the axis
+# and its cells do not move with the beams.
+function _beam_lattice(bs, zs, h)
+    xlo, xhi, ylo, yhi = Inf, -Inf, Inf, -Inf
+    for b in bs, z in zs
+        x, y, R = _plane_footprint(b, z)
+        xlo, xhi = min(xlo, x - R), max(xhi, x + R)
+        ylo, yhi = min(ylo, y - R), max(yhi, y + R)
+    end
+    return floor(Int, xlo / h):ceil(Int, xhi / h) - 1, floor(Int, ylo / h):ceil(Int, yhi / h) - 1
+end
+
+# The center (x, y) and the radius of a circle on the plane z that contains the profile of
+# the beam (`_bypass_reach`), on values.
+function _plane_footprint(b::Beam, z)
+    k = direction(b)
+    aim = ForwardDiff.value.(b.aim)
+    τ = (z - aim[3]) / k[3]
+    c = aim + τ * k
+    return c[1], c[2], _bypass_reach(b, τ - ForwardDiff.value(b.defocus)) / abs(k[3])
 end
 
 # Radius (mm, normal to the beam) beyond which the profile of `b` is below 10⁻⁶ of its
@@ -1136,26 +1241,28 @@ function _bypass_reach(b::Beam, s)
     return 1.1 * (sqrt(r^2 + s^2 / (2F^2)) + abs(s) * cone + spread)
 end
 
+# Returns the intensity of the beam `b` at unit power as a function of the point: the f-cone
+# sum of deposition, on the directions of the default `ncone`, or a `VisRadProfile`.
+function _unit_intensity(b::Beam, ::Nothing)
+    f = BeamFrame(remake(b; power = one(b.power)))
+    ds, _ = cone_directions(_value_beam(b), 13)
+    return x -> _cone_mean_intensity(f, ds, x)
+end
+function _unit_intensity(b::Beam, prof::VisRadProfile)
+    u = remake(b; power = one(b.power))
+    f = _VRFrame(BeamFrame(u), _vr_envelope(prof, u), prof.taper)
+    return x -> _vr_intensity(f, x)
+end
+
 # Fraction of the power of each beam (column) in each cell (row): the intensity on the plane
 # times |k_z|, normalized over the cells. A beam of zero power has a zero column.
 function _bypass_weights(::Type{Tk}, bs, pts, prof, threaded::Bool) where {Tk}
     W = zeros(Tk, length(pts), length(bs))
     function col!(p)
-        b = bs[p]
-        iszero(b.power) && return nothing
-        u = remake(b; power = one(b.power))
-        if prof === nothing
-            # The f-cone sum of deposition, on the directions of the default `ncone`.
-            f = BeamFrame(u)
-            ds, _ = cone_directions(_value_beam(u), 13)
-            for (c, x) in enumerate(pts)
-                W[c, p] = _cone_mean_intensity(f, ds, x)
-            end
-        else
-            f = _VRFrame(BeamFrame(u), _vr_envelope(prof, u), prof.taper)
-            for (c, x) in enumerate(pts)
-                W[c, p] = _vr_intensity(f, x)
-            end
+        iszero(bs[p].power) && return nothing
+        f = _unit_intensity(bs[p], prof)
+        for (c, x) in enumerate(pts)
+            W[c, p] = f(x)
         end
         s = sum(view(W, :, p))
         iszero(s) || (W[:, p] ./= s)

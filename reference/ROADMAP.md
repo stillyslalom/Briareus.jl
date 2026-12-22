@@ -260,9 +260,7 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       moves agrees within 2–20%, and `GaussianOverlap` is 20–37% low on the cone moves
       (2026-12-18). *Remains:* the plasma of each cell (one state per zone, as in the
       reduced model), and a check against CBET ray-traced through a simulated plasma.
-    - A Langdon order per cell in `VolumeCBET` from the local overlapped intensity, and
-      amplification fields carried along each beam (the bilinear transport diffuses
-      sharp beams).
+    - A Langdon order per cell in `VolumeCBET` from the local overlapped intensity.
     - Plasma-state tables as inputs, an inner-quad SBS proxy and the 23.5°/30° split
       remain. No resolved model moves the inner split toward HYDRA's (2026-12-18).
       *Data:* N230729

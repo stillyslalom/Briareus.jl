@@ -755,6 +755,25 @@ end
         @warn "JET is not in the environment: test/inference.jl skips its JET checks"
     end
 
+    @testset "volume CBET march" begin
+        # The factors are Float64 or duals, and the exchange between groups is optional.
+        two = TwoZoneCBET(leh_z = 5.05, outside = (; clamp = 5e-4), inside = (; clamp = 5e-4))
+        vol = VolumeCBET(two; cell = 0.3, dz = 0.5)
+        for D in (Float64, eltype(_inf_duals(x0)))
+            bl = [remake(b; aim = D.(b.aim)) for b in quads if b.port[3] > 0][1:4]
+            gr = unique(b.group for b in bl)
+            setup = Briareus._volume_setup(D, vol, vol.profile, bl, gr, 0.0)
+            λ = ones(D, 2length(gr), 2length(gr))
+            @test (@inferred Briareus._volume_run(setup, λ)).gain isa Vector{D}
+            if _INF_JET
+                for args in ((setup, λ), (setup, λ, zero(λ)))
+                    VERSION >= v"1.11" && @test _inf_jet_clean(JET.report_opt, Briareus._volume_run, args...)
+                    @test _inf_jet_clean(JET.report_call, Briareus._volume_run, args...)
+                end
+            end
+        end
+    end
+
     @testset "threaded kernel allocates per task" begin
         # a boxed capture allocates per point (1.8 million here); the tasks' overhead
         # is ~1 kB each

@@ -1222,14 +1222,13 @@ the pointing responses below are properties of the models and not predictions fo
 | Gain constant | k₀ sin²(θ/2) Im Γ a²/I with a² = 2e²I/(ε₀m²c³ω²) | agrees to 2×10⁻³ (the constant has three digits) |
 | Two-beam exchange | logistic curve | 4×10⁻¹⁶ to 4×10⁻⁷ relative for K·P from 0.03 to 3.3 at 20 RK4 steps |
 | Two-beam exchange, hard clamp binding | P_b = P_t sin²(φ₀ + κ/2), κ = K·clamp·Ā/D | 7×10⁻¹⁶ relative |
-| `VolumeCBET`, two crossed flat beams with pump depletion | McKinstrie et al., Phys. Plasmas 3, 2686 (1996), integrated over the chords | −0.46%, −0.20%, and −0.07% at cells of 0.05, 0.025, and 0.0125 mm (gain 0.04 of 2 TW) |
+| `VolumeCBET`, two crossed flat beams with pump depletion | McKinstrie et al., Phys. Plasmas 3, 2686 (1996), integrated over the chords | −0.41%, −0.16%, and −0.05% at cells of 0.05, 0.025, and 0.0125 mm (gain 0.04 of 2 TW) |
 
-The volumetric march is first order in the cell. At a gain of 1.3 of 2 TW its error is
-−0.97%, −0.51%, and −0.31% on the same cells, and at strong depletion (multiplier 100)
-it is +2.2% to +1.6%. A layer spacing below the cell makes the result worse (4.95% at a
-cell of 0.0125 mm and `dz` of 0.003 mm), because every layer interpolates the
-amplification fields bilinearly and the interpolation diffuses them. Keep `dz` equal to
-`cell`. Flat beams need a super-Gaussian order of 4000: order 100 leaves a 0.7% offset
+At a gain of 1.3 of 2 TW the error of the volumetric march is −0.43%, −0.11%, and −0.02%
+on the same cells, and at strong depletion (multiplier 100) it is −0.46%, +0.01%, and
+0.00%. A layer spacing of a quarter of the cell does not make the result worse (−0.14% to
+−0.18% at a cell of 0.025 mm). See "Amplification at the beam edges" below for the
+interpolation that these values depend on. Flat beams need a super-Gaussian order of 4000: order 100 leaves a 0.7% offset
 from the top-hat area.
 
 ### Published cases
@@ -1499,9 +1498,40 @@ quad-level clamp now permits without a change in the clamped transfer.
   and the paper's Eq. 2.
 - A cell-resolved Langdon order in `VolumeCBET` from the local overlapped intensity.
 - The split between the 23.5° and 30° cones against HYDRA.
-- The volumetric transport of the amplification fields is diffusive on sharp beams (its
-  `transport` diagnostic is 3–6% on flat beams and 8–12% on NIF beams, while the powers
-  converge). Fields carried along each beam would remove it.
+
+### Amplification at the beam edges (2026-12-22) *derived*
+
+`VolumeCBET` transports the amplification of each beam from layer to layer by bilinear
+interpolation. Until this date a cell outside the beam had an amplification of 1, and the
+interpolation mixed this value into cells just inside the edge. The powers therefore
+jumped when a beam entered or left a cell, and the error did not converge at strong
+depletion. The interpolation weight of each cell is now multiplied by
+φ = w/(w + ε w_max), with w the power of the beam in the cell and ε = 0.01.
+
+| Check | Interpolation with 1 outside | φ, ε = 0.01 |
+|:--|:--|:--|
+| Derivative in all aims against central differences, 23 quads, steps of 5, 1, and 0.1 µm | 4.7%, 4.2%, 1.3% | 0.14%, 0.04%, 0.01% |
+| Two flat beams, multiplier 100, cells of 0.05, 0.025, and 0.0125 mm | +2.2%, +2.1%, +1.6% | −0.46%, +0.01%, 0.00% |
+| `transport` for the same beams at 0.0125 mm | −2.9% | −0.1% |
+| Quad powers at a cell of 0.15 mm against 0.05 mm, rms | 0.52% | 0.14% |
+
+The last row uses as its reference a march that integrates the amplification of every beam
+in every cell, with a beam that has no power there as a test particle. This march has no
+edge, but it integrates every beam in every cell, and its error at 0.15 mm is 0.21%. The weights
+φ = w alone give 0.91%, and ε = 0.1 gives 0.27%. The factor ε was chosen on this
+comparison and is an engineering default.
+
+The powers of 46 re-pointed quads at 0.15 mm cells change by 0.06% rms and by at most
+0.15%, so the comparisons with the reduced models above still apply. With 184 beams, VisRad
+profiles, and 0.15 mm cells, the derivative in the aims agrees with central differences to
+0.004% at a step of 0.1 µm. The derivatives in the powers, Δλ, and clamp include the change of the
+normalization by the implicit function theorem. Those in the powers and in Δλ agree with
+central differences to better than 10⁻⁵.
+
+`fix_factors` solves the normalization once for each time. For a design with a missing
+bundle this changes the meaning of the model slightly, because the factors are those of the
+full set of beams and not those of the remaining beams. The table on missing bundles above
+lists this difference as 0.3–0.6% rms.
 
 ## Callahan P2 metric and LASNEX Hohlraum Template common model (2026-12-05) *published*
 
