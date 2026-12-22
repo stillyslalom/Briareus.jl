@@ -9,7 +9,7 @@
                   wall_history = true, wall_release = true, mband = MBandSplit(),
                   spectral = nothing, unconverted = nothing, colors = nif_unconverted(),
                   unconverted_kw = (;), prepulse = nothing, by = :group,
-                  per_component = false, ablating = nothing) -> NamedTuple
+                  per_component = false) -> NamedTuple
 
 Quasi-static drive history. At each time, `beams_at(t)` is deposited with `op` after the
 laser–plasma model `lpi`, evaluated at that time. The radiosity is solved at that time,
@@ -91,19 +91,6 @@ with time- and temperature-dependent albedos, and the following records are kept
   unconverted power delivered at each step (TW, before absorption), and the beams whose
   unconverted light cannot be placed (see [`unconverted_deposition`](@ref)); otherwise
   `nothing`.
-- `gas` — the laser power that the fill gas of an `ablating` wall absorbs (TW); zero
-  without one.
-- `ablating` — with `ablating`, `(; wall, kinetic, gas, conducted, gas_temperature,
-  exhaust, exhaust_injected, corona, corona_deposited, corona_temperature)`. At each step
-  these are the internal and kinetic energy of the gold walls, corona heat included (kJ),
-  the kinetic energy of the gold blow-off (kJ), and the internal and kinetic energy of
-  the fill gas (kJ). They continue with the energy that electron conduction has carried
-  into the gold since the start (kJ), the mass-mean gas temperature (eV), the internal
-  and kinetic energy of the ablator exhaust in the gas columns (kJ), and the exhaust
-  energy that has entered the columns since the start (kJ). The last three are the corona
-  heat (kJ), the unconverted laser energy deposited in the corona since the start (kJ),
-  and the mean corona electron temperature, weighted by the corona heat (eV). Without
-  `ablating` the record is `nothing`.
 
 **Unconverted light.** `unconverted` gives the unconverted power per color of `colors`
 ([`UnconvertedColor`](@ref)s, the NIF 1ω and 2ω by default) as a fraction of the 3ω
@@ -219,24 +206,6 @@ surface layer, but never more than the flux on it: its radiosity is kept ≥ 0 (
 no emission, *engineering*). `released` records the re-emitted power per component, and
 `energy_budget` integrates it; `absorbed` is net of it.
 
-**Ablating wall.** With `ablating = AblatingWall(...)`, one-dimensional radiation
-hydrodynamics replaces the effective-time closure on every `WallLossAlbedo` wall element
-that is not a thin foil (see [`AblatingWall`](@ref)). The history groups these elements
-into bands and advances one wall per band from the previous step under the band
-temperature, which changes linearly through the step. Each step iterates the band
-temperatures to `tol / 4`. Every iteration advances each wall twice to linearize its net
-flux, solves the radiosity, and updates the band temperatures from the solution. The
-light that the fill gas absorbs is removed from the deposition of the step and the
-M-band, and the `gas` record contains it. With an `exhaust`, the power that the capsule
-absorbs in the solution of a pass enters the gas columns as ablator exhaust in the
-next pass, and the iteration also converges that power. With the `corona` of the wall,
-the laser power that the walls absorb and do not convert in the solution of a pass heats
-the gold corona in the next pass, and the iteration converges that power too. That
-power then appears in both the `heating` of `energy_budget` and the corona record. The
-re-emission of a band whose net flux is negative is recorded in `released`. The wall needs `wall_history = true`, and
-`wall_release` does not apply to it. A first step at a positive time advances the walls
-from `t = 0` at the temperature of that step.
-
 **Computed lip closure.** Each entrance-hole lip with a [`LipClosure`](@ref) albedo has
 a closure depth `d`, open at `times[1]`. The depth is advanced over each step from the
 trapezoidal mean of the free speed `v(T)` of the lip and of the laser hold. `T` is the
@@ -336,12 +305,11 @@ Base.@nospecializeinfer function _drive_history(
                         mband = MBandSplit(), @nospecialize(spectral = nothing),
                         @nospecialize(unconverted = nothing), colors = nif_unconverted(),
                         @nospecialize(unconverted_kw = (;)), @nospecialize(prepulse = nothing),
-                        @nospecialize(by = :group), per_component::Bool = false,
-                        ablating::Union{Nothing,AblatingWall} = nothing)
+                        @nospecialize(by = :group), per_component::Bool = false)
     cx, st, rec, spectral = _init_history_state(
         t, beams_at, times; observe, lmax, wall, cavities, holes, ylm, observed_flux, transition, flux_change,
         min_step, tol, keep_albedo, record, wall_history, wall_release, mband, spectral, unconverted, colors,
-        unconverted_kw, prepulse, by, per_component, ablating)
+        unconverted_kw, prepulse, by, per_component)
     _march_history!(cx, st, rec, model_at, operator_at, beams_at, times, lpi, record, spectral)
     return _assemble_history_output(cx, st, rec)
 end
@@ -357,7 +325,7 @@ Base.@nospecializeinfer function _init_history_state(
                         @nospecialize(record), wall_history::Bool, wall_release::Bool, mband,
                         @nospecialize(spectral), @nospecialize(unconverted), colors,
                         @nospecialize(unconverted_kw), @nospecialize(prepulse), @nospecialize(by),
-                        per_component::Bool, ablating::Union{Nothing,AblatingWall})
+                        per_component::Bool)
     # fractions and depositions of the unconverted light (`nothing` without it)
     ulight = unconverted === nothing ? nothing :
              _UnconvertedLight(unconverted, prepulse, by, colors, unconverted_kw)
@@ -432,16 +400,6 @@ Base.@nospecializeinfer function _init_history_state(
     wl(e) = (m = model(e); m isa BurnthroughAlbedo ? m.before : m)
     lossy = wall_history ?
             [e for e in 1:N if !is_aperture(t, e) && wl(e) isa WallLossAlbedo] : Int[]
-    # With `ablating`, one-dimensional walls replace the closure on the wall elements
-    # that are not thin foils.
-    abl = nothing
-    if ablating !== nothing
-        wall_history || throw(ArgumentError("an ablating wall needs wall_history = true"))
-        ab = [e for e in lossy if model(e) isa WallLossAlbedo]
-        isempty(ab) && throw(ArgumentError("an ablating wall needs WallLossAlbedo wall elements"))
-        abl = _AblatingState(ablating, t, ab)
-        lossy = [e for e in lossy if !(model(e) isa WallLossAlbedo)]
-    end
     Iw, ratew = zeros(N), zeros(N) # their wall-energy integral and integrand
     # For re-emission (`wall_release`), the highest temperature of each element, the
     # deficit φ(T_max) − φ(T) at every step taken, and the times of those steps
@@ -488,14 +446,11 @@ Base.@nospecializeinfer function _init_history_state(
                               Float64(min_step), Float64(tol), Int(lmax), ylm, observed_flux, keep_albedo,
                               wall_release, per_component, record !== nothing)
     cx = (; t, obs, we, cavity_elems, weights, N, foils, foil_elems, transmitters, tracked, smooth,
-     lips, need, lossy, lossy_index, holes, apertures, partof, names, options, abl)
+     lips, need, lossy, lossy_index, holes, apertures, partof, names, options)
     st = _MarchState(I, tb, rate, Iw, ratew, Tmax, Dw, deficits, dtimes, cooled, ldepth, lT, lI)
     rec = (; time, delivered, flux, Tr, wall_Tr, wall_albedo, cavity_Tr, moments, clm, Hobs,
      escaped, transmitted, front, window_loss, albedo_steps, transmission_steps, recorded, setup,
-     lost, laser, source, released, absorbed, lip_radius, mband_moments, mband_clm, mband_laser, uc_delivered,
-     ablated = (; gas = Float64[], wall = Float64[], kinetic = Float64[], energy = Float64[],
-                conducted = Float64[], temperature = Float64[], exhaust = Float64[], injected = Float64[],
-                corona = Float64[], deposited = Float64[], corona_temperature = Float64[]))
+     lost, laser, source, released, absorbed, lip_radius, mband_moments, mband_clm, mband_laser, uc_delivered)
     return cx, st, rec, spectral
 end
 
@@ -537,29 +492,27 @@ Base.@nospecializeinfer function _solve_history_step!(cx, st::_MarchState, @nosp
                                      (_lip_hold(L.model, lI[k]) + _lip_hold(L.model, Il[k])) / 2),
                         0.0, L.r0 - L.rin) for (k, L) in enumerate(lips)]
     ds = depths(lT)            # the predictor uses the lip temperatures of the last step
-    # The wall histories per element, as `solve` takes them (`_StepState`). The ablating
-    # walls set the linear state of their elements in this vector on every solve.
+    # The wall histories per element, as `solve` takes them (`_StepState`).
     walls = Vector{_WallState}(nothing, N)
     for e in lossy
         walls[e] = hist[e]
     end
-    abl = cx.abl
     function state(bt)
-        isempty(lossy) && isempty(lips) && abl === nothing && return bt
+        isempty(lossy) && isempty(lips) && return bt
         s = copy(bt)
         for (k, L) in enumerate(lips), (j, e) in enumerate(L.elems)
             s[e] = _ring_closed(L.ra[j], L.rb[j], L.r0 - ds[k])
         end
         return _StepState(s, walls)
     end
-    sol, ab = _history_solve(abl, mτ, dep, τ, state(pred), guess, tol, ucs)
+    sol = solve(mτ, dep; time = τ, burnthrough = state(pred), guess, tol, unconverted = ucs)
     # The corrector sets the lip depths from the lip temperatures of this step.
     for _ in 1:5
         (isempty(lips) || τ0 === nothing) && break
         dn = depths(_lip_temperatures(lips, sol))
         maximum(abs.(dn .- ds)) <= 1e-5 && break
         ds = dn
-        sol, ab = _history_solve(abl, mτ, dep, τ, state(pred), sol, tol, ucs)
+        sol = solve(mτ, dep; time = τ, burnthrough = state(pred), guess = sol, tol, unconverted = ucs)
     end
     # The corrector computes the trapezoidal integral with the temperatures of this
     # step, from the state at τ0 in `I0, tb0, rate0`. The `I, tb, rate` of the march
@@ -592,7 +545,7 @@ Base.@nospecializeinfer function _solve_history_step!(cx, st::_MarchState, @nosp
                    !(abs(tk[e] - used[e]) <= 1e-12 * max(abs(τ), 1.0))
         any(moved, tracked) || break
         used = tk
-        sol, ab = _history_solve(abl, mτ, dep, τ, state(used), sol, tol, ucs)
+        sol = solve(mτ, dep; time = τ, burnthrough = state(used), guess = sol, tol, unconverted = ucs)
         Ik, tk, rk = advance(sol)
     end
     # the wall-energy integrals at τ with the temperatures of this step (the heating
@@ -604,57 +557,8 @@ Base.@nospecializeinfer function _solve_history_step!(cx, st::_MarchState, @nosp
         rwk[e] = _loss_rate(wl(e), T)
         Iwk[e] = τ0 === nothing ? max(τ, 0.0) * rwk[e] : hist[e].A + Δ * rwk[e] / 2
     end
-    return sol, Ik, tk, rk, Iwk, rwk, hist, ds, uc, ab
+    return sol, Ik, tk, rk, Iwk, rwk, hist, ds, uc
 end
-
-# Solves a step at τ with the per-element state `bs` from the solution `guess`. Without
-# ablating walls it is `solve`, and the second output is `nothing`.
-_history_solve(::Nothing, mτ, dep, τ, bs, guess, tol, ucs) =
-    (solve(mτ, dep; time = τ, burnthrough = bs, guess, tol, unconverted = ucs), nothing)
-
-# With ablating walls `s`, the band temperatures are iterated to `tol / 4`: each pass
-# advances and linearizes the walls (`_ablating_linearize`), sets the linear state of
-# the wall elements in `bs`, removes the light absorbed by the gas from the deposition
-# `dep`, and solves. The exhaust and corona rates of a pass (`_wall_rates`) come from the
-# solution of the previous pass. The second output contains the advanced walls, the band
-# temperatures, the laser flux, the rates, the gas fraction, the deposited power before
-# the gas absorption, and the deposition that was solved.
-function _history_solve(s::_AblatingState, mτ, dep, τ, bs::_StepState, guess, tol, ucs)
-    t = mτ.target
-    Ab = [sum(t.elem_area[e] for e in g) for g in s.bands]
-    P = sum(ForwardDiff.value, dep.per_beam; init = 0.0)
-    if guess === nothing
-        # The first step starts from the static albedo of the wall model.
-        for g in s.bands, e in g
-            bs.wall[e] = nothing
-        end
-        guess = solve(mτ, dep; time = τ, burnthrough = bs, tol, unconverted = ucs)
-    end
-    sol = guess
-    Tb = _band_temperatures(s, t, sol.H)
-    X = _wall_rates(s, t, sol, sum(Ab))
-    rel(a, b) = abs(a - b) / max(b, eps())
-    for _ in 1:40
-        walls, lin, Q, f = _ablating_linearize(s, τ, Tb, P, Ab, X)
-        for (j, g) in enumerate(s.bands), e in g
-            bs.wall[e] = lin[j]
-        end
-        depg = _scale_deposition(dep, 1 - f)
-        sol = solve(mτ, depg; time = τ, burnthrough = bs, guess = sol, tol, unconverted = ucs)
-        Tn = _band_temperatures(s, t, sol.H)
-        Xn = _wall_rates(s, t, sol, sum(Ab))
-        δT, δX = maximum(abs.(Tn .- Tb) ./ Tb), max(rel(Xn[2], X[2]), rel(Xn[3], X[3]))
-        δT < tol / 4 && δX <= tol / 4 && return sol, (; walls, T = Tb, Q, X, f, P, dep = depg)
-        get(ENV, "BRIAREUS_ABLATING_TRACE", "") == "" ||
-            @info "ablating pass" τ δT δX X Xn extrema(Tb)
-        Tb, X = Tn, Xn
-    end
-    error("the ablating walls did not converge at $τ ns")
-end
-
-# Returns the deposition `d` with every absorbed power scaled by `s`; the delivered power
-# is unchanged.
-_scale_deposition(d::Deposition, s) = Deposition(d.element .* s, d.backside .* s, d.per_beam .* s, d.delivered)
 
 # Marches the history through `times`: plans each step, solves it (`_solve_history_step!`),
 # halves it while a transition or the flux shape moves too far, and records it
@@ -704,7 +608,7 @@ Base.@nospecializeinfer function _march_history!(cx, st::_MarchState, rec, @nosp
                     τgoal - τ < min_step && (τ = τgoal)
                 end
             end
-            local sol, Ik, tk, rk, Iwk, rwk, hist, ds, Il, a, dep, P0, bl, msplit, uc, ab
+            local sol, Ik, tk, rk, Iwk, rwk, hist, ds, Il, a, dep, P0, bl, msplit, uc
             while true
                 b0 = beams_at(τ)
                 P0 = sum(b -> ForwardDiff.value(b.power), b0; init = 0.0)
@@ -715,14 +619,8 @@ Base.@nospecializeinfer function _march_history!(cx, st::_MarchState, rec, @nosp
                          _mband_split(emission, t, bl)
                 dep = _lpi_deposit(lr, operator_at(τ), bl, τ, msplit)
                 Il = _lip_intensities(lips, bl)
-                sol, Ik, tk, rk, Iwk, rwk, hist, ds, uc, ab =
+                sol, Ik, tk, rk, Iwk, rwk, hist, ds, uc =
                     _solve_history_step!(cx, st, model_at, τ0, τ, dep, last, Il, b0)
-                # The light that the gas of the ablating walls absorbs leaves the
-                # deposition and the M-band split of the step.
-                if ab !== nothing
-                    dep = ab.dep
-                    msplit === nothing || (msplit = (msplit[1], msplit[2] .* (1 - ab.f)))
-                end
                 a = legendre_moments(sol.H, sol.model.target, obs; lmax)
                 τ0 === nothing && break
                 h = τ - τ0
@@ -734,7 +632,7 @@ Base.@nospecializeinfer function _march_history!(cx, st::_MarchState, rec, @nosp
                 τ = τ0 + h / 2
             end
             _record_history_step!(cx, st, rec, record, spectral, τ, sol, dep, hist, ds, Il, uc, P0, msplit, a,
-                                  Ik, tk, rk, Iwk, rwk, ab)
+                                  Ik, tk, rk, Iwk, rwk)
             τ0, last = τ, sol
             shape0 = shape(sol, a[1])
             τ == τgoal && break
@@ -746,11 +644,11 @@ end
 # Commits the step solved at `τ` to the state of the march and appends its records: the
 # thin-foil and wall states `Ik, tk, rk, Iwk, rwk`, the lip state (`ds`, `Il`), the wall
 # release, and one entry per recorded quantity from the solution `sol`, the deposition
-# `dep`, the unconverted light `uc`, the setup power `P0`, the M-band split `msplit`, the
-# moments `a`, and the state `ab` of the ablating walls (`nothing` without them).
+# `dep`, the unconverted light `uc`, the setup power `P0`, the M-band split `msplit`, and
+# the moments `a`.
 Base.@nospecializeinfer function _record_history_step!(cx, st::_MarchState, rec, @nospecialize(record),
                                                        @nospecialize(spectral), τ, sol, dep, hist, ds, Il, uc, P0,
-                                                       msplit, a, Ik, tk, rk, Iwk, rwk, ab)
+                                                       msplit, a, Ik, tk, rk, Iwk, rwk)
     (; t, obs, we, cavity_elems, weights, N, foils, foil_elems, transmitters, tracked, smooth,
      lips, need, lossy, lossy_index, holes, apertures, partof, names) = cx
     (; transition, flux_change, emission, ulight, min_step, tol, lmax, ylm, observed_flux,
@@ -789,32 +687,6 @@ Base.@nospecializeinfer function _record_history_step!(cx, st::_MarchState, rec,
         push!(deficits, Dw[lossy])
         push!(dtimes, τ)
     end
-    # The ablating walls advance to τ. An element of a band whose net flux is negative
-    # re-emits stored energy.
-    abl = cx.abl
-    if abl !== nothing
-        _ablating_commit!(abl, ab.walls, ab.T, ab.Q, ab.X, τ)
-        tg = sol.model.target
-        for g in abl.bands, e in g
-            H = ForwardDiff.value(sol.H[e])
-            net = (1 - sol.albedo[e]) * H - (ForwardDiff.value(sol.source[e]) - ForwardDiff.value(sol.converted[e]))
-            rel[e] = max(-net, 0.0) * tg.elem_area[e]
-        end
-        r = _ablating_records(abl, tg)
-        push!(rec.ablated.gas, ab.f * ab.P)
-        push!(rec.ablated.wall, r.wall)
-        push!(rec.ablated.kinetic, r.kinetic)
-        push!(rec.ablated.energy, r.gas)
-        push!(rec.ablated.conducted, r.conducted)
-        push!(rec.ablated.temperature, r.gas_temperature)
-        push!(rec.ablated.exhaust, r.exhaust)
-        push!(rec.ablated.injected, r.injected)
-        push!(rec.ablated.corona, r.corona)
-        push!(rec.ablated.deposited, r.deposited)
-        push!(rec.ablated.corona_temperature, r.corona_temperature)
-    else
-        push!(rec.ablated.gas, 0.0)
-    end
     push!(time, τ)
     # the unconverted light delivered and absorbed, per color (TW)
     udel = 0.0
@@ -838,7 +710,7 @@ Base.@nospecializeinfer function _record_history_step!(cx, st::_MarchState, rec,
     end
     # The emission that a re-emitting wall adds to the source of the solution
     # (TW/mm²). The wall albedo is the effective one, reflected over incident flux.
-    xe = (wall_release && !isempty(lossy)) || abl !== nothing ?
+    xe = wall_release && !isempty(lossy) ?
          ForwardDiff.value.(sol.source) .- ForwardDiff.value.(sol.converted) :
          nothing
     αw = xe === nothing || all(iszero, xe) ? sol.albedo[we] :
@@ -941,14 +813,7 @@ function _assemble_history_output(cx, st::_MarchState, rec)
             mband_ylm = emission === nothing || !ylm ? nothing : _columns(mband_clm, (lmax + 1)^2),
             mband = emission === nothing ? nothing : mband_laser,
             unconverted = ulight === nothing ? nothing :
-                          (; delivered = uc_delivered, skipped = copy(ulight.skipped)),
-            gas = rec.ablated.gas,
-            ablating = cx.abl === nothing ? nothing :
-                       (; wall = rec.ablated.wall, kinetic = rec.ablated.kinetic, gas = rec.ablated.energy,
-                        conducted = rec.ablated.conducted, gas_temperature = rec.ablated.temperature,
-                        exhaust = rec.ablated.exhaust, exhaust_injected = rec.ablated.injected,
-                        corona = rec.ablated.corona, corona_deposited = rec.ablated.deposited,
-                        corona_temperature = rec.ablated.corona_temperature))
+                          (; delivered = uc_delivered, skipped = copy(ulight.skipped)))
 end
 
 """
@@ -1098,9 +963,8 @@ bound. The energies are:
 - `setup` — the laser power that `beams_at(t)` delivers (before the laser–plasma
   model); `coupled` — after it (`delivered`); `backscattered` — their difference, which
   is the power that `Backscatter` and other lossy models remove (CBET conserves power);
-- `laser` — absorbed laser energy per component (front elements plus back side), `gas` —
-  the laser energy that the fill gas of an `AblatingWall` absorbs, `unabsorbed` —
-  `coupled − Σ laser − gas`, the light that leaves through the holes;
+- `laser` — absorbed laser energy per component (front elements plus back side);
+  `unabsorbed` — `coupled − Σ laser`, the light that leaves through the holes;
 - `source` — x-ray energy converted per component (Σ η P); `absorbed` — x-ray energy
   absorbed per surface component (`(1 − α) H A`, for a `CapsuleAlbedo` capsule at its
   effective radius, ``E_{cap}``); `escaped` per aperture; `transmitted` per thin-foil or
@@ -1111,7 +975,7 @@ bound. The energies are:
   (the `wall_release` of `drive_history`). `absorbed` is net of it: a wall component took
   in `absorbed + released` and holds `absorbed`.
 
-`setup ≈ backscattered + unabsorbed + gas + Σ heating + Σ escaped + Σ transmitted + lost`,
+`setup ≈ backscattered + unabsorbed + Σ heating + Σ escaped + Σ transmitted + lost`,
 to the closure of the view factors.
 """
 function energy_budget(h; from = nothing, to = nothing)
@@ -1123,9 +987,8 @@ function energy_budget(h; from = nothing, to = nothing)
     setup, coupled = ∫(h.setup), ∫(h.delivered)
     laser, source, absorbed = d(h.laser), d(h.source), d(h.absorbed)
     heating = Dict(n => laser[n] - source[n] + absorbed[n] for n in keys(absorbed))
-    gas = haskey(h, :gas) ? ∫(h.gas) : 0.0
-    return (; setup, coupled, backscattered = setup - coupled, laser, gas,
-            unabsorbed = coupled - sum(values(laser); init = 0.0) - gas, source, absorbed,
+    return (; setup, coupled, backscattered = setup - coupled, laser,
+            unabsorbed = coupled - sum(values(laser); init = 0.0), source, absorbed,
             escaped = d(h.escaped), transmitted = d(h.transmitted), lost = ∫(h.lost), heating,
             released = haskey(h, :released) ? d(h.released) : Dict{Symbol,Float64}())
 end

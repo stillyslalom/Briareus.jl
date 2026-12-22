@@ -1083,30 +1083,13 @@ struct _FoilHistory
     wall::_WallHistory
 end
 
-# The state of a wall element of an `AblatingWall` through a `drive_history` step. Its net
-# flux is linear in its incident flux H near the state of its band, `A0 + a1 (H − Hb)`
-# (TW/mm²), so the element has albedo `α = 1 − a1` and the emission `E = a1 Hb − A0`.
-struct _LinearWall
-    α::Float64
-    E::Float64
-end
-
-# Returns the albedo and emission of such an element at incident flux `H` (TW/mm²). Where
-# the radiosity αH + E would be negative, the element absorbs all it receives.
-function _linear_split(w::_LinearWall, H)
-    H === nothing && return w.α, w.E
-    w.α * H + w.E >= 0 && return w.α, w.E
-    return 0.0, 0.0
-end
-
-const _WallState = Union{Nothing,_WallHistory,_LinearWall}
+const _WallState = Union{Nothing,_WallHistory}
 
 # The per-element state that `drive_history` passes to `solve` in place of the public
 # `burnthrough` vector. `values` is that vector: the burnthrough time of each thin-foil
 # element (NaN when none is known) and the closed fraction of each closing-lip element.
 # `wall` contains the wall-loss history of the elements whose loss follows their
-# temperature history, the linear state of the elements of an `AblatingWall`, and
-# `nothing` elsewhere.
+# temperature history, and `nothing` elsewhere.
 struct _StepState
     values::Vector{Float64}
     wall::Vector{_WallState}
