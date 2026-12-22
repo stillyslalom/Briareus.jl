@@ -8,7 +8,7 @@ module Setup
 const id = get(Base.ARGS, 1, "n221204")
 id in ("n221204", "n191118", "n210601") || error("unknown shot")
 const mesh = parse(Float64, get(Base.ARGS, 2, "0.8"))
-const ARGS = [string(mesh), string(mesh/2), "setup", id == "n221204" ? "calibrated" : "joint", "x", id]
+const ARGS = [string(mesh), string(mesh/2), "setup", id == "n221204" ? "calibrated" : "iraum", "x", id]
 include(joinpath(@__DIR__, "../../examples/n221204.jl"))
 end
 

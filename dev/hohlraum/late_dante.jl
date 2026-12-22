@@ -8,7 +8,7 @@ const W = WallComparison
 module Setup
 const id = get(Base.ARGS, 1, "n221204")
 id in ("n221204", "n191118", "n210601") || error("unknown shot")
-const ARGS = ["0.8", "0.4", "setup", id == "n221204" ? "calibrated" : "joint", "x", id,
+const ARGS = ["0.8", "0.4", "setup", id == "n221204" ? "calibrated" : "iraum", "x", id,
               "dt=" * get(Base.ARGS, 3, "0.25")]
 include(joinpath(@__DIR__, "../../examples/n221204.jl"))
 end

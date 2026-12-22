@@ -213,7 +213,7 @@ generic in the number type. The cost is a few 2 × 2 solves per pair.
 
 Without a `reference`, beams whose axes meet on the plane (one plane) couple as in the
 reduced model, and beams that cross away from it couple less. A calibrated model
-([`hybride_cbet`](@ref Briareus.Benchmarks.hybride_cbet)) fixes the transfer between cones
+([`hybride_cbet_iraum`](@ref Briareus.Benchmarks.hybride_cbet_iraum)) fixes the transfer between cones
 at the pointing of its shots, where the beams cross the LEH plane up to 1 mm apart. With
 `reference`, a vector of beams that contains every beam by name (the pointing of the
 calibration), the factors are normalized per pair of beam groups (`Beam.group`, the
@@ -799,7 +799,7 @@ ray_bypass(m::TwoZoneCBET, bypass::Union{Nothing,RayBypass}) =
 
 `m` with its pair couplings weighted by the overlap of the beams on the crossing plane
 ([`GaussianOverlap`](@ref)) in every zone, e.g.
-`with_overlap(hybride_cbet(), GaussianOverlap(reference = beams))` for the beams of its
+`with_overlap(hybride_cbet_iraum(), GaussianOverlap(reference = beams))` for the beams of its
 calibration shots. `overlap = nothing` restores the reduced model.
 """
 with_overlap(m::CBET, overlap::Union{Nothing,GaussianOverlap} = GaussianOverlap()) =
@@ -1042,11 +1042,14 @@ function _bypass_cell!(x::AbstractVector{T}, K, D, Aeff, sat, nsteps, gi, qi, E)
     r1, r2, r3, r4, k1, k2, k3, k4, y, s = (similar(x) for _ in 1:10)
     F = [zeros(T, size(E)) for _ in 1:4]
     val = ForwardDiff.value
-    τ = 0.0
-    while τ < 1 - 1e-12
+    τ = zero(T)
+    while val(τ) < 1 - 1e-12
         _bypass_rate!(r1, x, K, D, Aeff, sat, s, gi, qi, F[1])
-        rmax = maximum(v -> abs(val(v)), r1)
-        h = min(1 / nsteps, 1 - τ, rmax > 0 ? _BYPASS_HR / rmax : Inf)
+        # The step length depends on the rate, so it also has a derivative. Without it, the
+        # derivative of a clamped exchange has a relative error of about 1e-5.
+        rmax = maximum(abs, r1)
+        h = min(T(1 / nsteps), 1 - τ)
+        val(rmax) > 0 && (h = min(h, _BYPASS_HR / rmax))
         k1 .= x .* r1
         y .= x .+ (h / 2) .* k1
         _bypass_rate!(r2, y, K, D, Aeff, sat, s, gi, qi, F[2])

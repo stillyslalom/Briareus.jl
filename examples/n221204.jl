@@ -10,12 +10,12 @@
 # `h`, `capsule_h`: mesh (default 0.28 / 0.16, the standard mesh); `runs`: `all`
 # (default), `full` (only the full model, e.g. for a fine-mesh confirmation), or
 # `setup` (define the benchmark inputs for a separate study without solving or writing CSV);
-# `transfer`: `calibrated` (the default, `joint` for Zylstra's pair below; the two-zone
+# `transfer`: `calibrated` (the default, `iraum` for Zylstra's pair below; the two-zone
 # reduced CBET calibrated to PRE 109 Fig. 9, `n221204_cbet()`), `fig9b` (the
 # outer-to-inner transfer that gives PRE 109 Fig. 9b's
-# post-transfer cone fraction, the HYDRA CBET result for this shot), `joint` (the
-# joint three-shot calibration, `hybride_cbet()`) or `iraum` (the same with the Δλ null
-# at I-Raum's ≤ 0.5 Å, `hybride_cbet_iraum()`); `table` as 5th
+# post-transfer cone fraction, the HYDRA CBET result for this shot), or `iraum` (the
+# joint three-shot calibration with the Δλ null at I-Raum's ≤ 0.5 Å,
+# `hybride_cbet_iraum()`); `table` as 5th
 # argument solves only the comparison times (any other word, e.g. `x`, the default
 # times); `shot`: `n221204` (default),
 # `n220919` or `n210808` (proxies, see below), or `n191118` / `n210601`, Zylstra 2022's
@@ -97,9 +97,9 @@ end
 h = parse(Float64, get(pos, 1, "0.28"))
 capsule_h = parse(Float64, get(pos, 2, "0.16"))
 which = get(pos, 3, "all")
-transfer = get(pos, 4, pair ? "joint" : "calibrated")   # for the pair, the joint multi-shot fit (below)
-transfer in ("calibrated", "fig9b", "joint", "iraum") ||
-    error("transfer calibrated, fig9b, joint or iraum, not $transfer")
+transfer = get(pos, 4, pair ? "iraum" : "calibrated")   # for the pair, the joint multi-shot fit (below)
+transfer in ("calibrated", "fig9b", "iraum") ||
+    error("transfer must be calibrated, fig9b, or iraum, not $transfer")
 
 # The geometry in mm (n221204_benchmark.md §1, PRE 109 Fig. 1a) is an 11.24 × 6.4 mm
 # Au-lined DU hohlraum with 3.1 mm LEHs and a 1.135 mm capsule. The corners and windows are
@@ -346,18 +346,15 @@ fig9b = CalibratedTransfer((:outer44, :outer50), (:inner23, :inner30), fig9b_fra
 # calibration used HYDRA's degraded input powers (~370 TW at peak); here it acts on the
 # delivered 442 TW.
 calibrated = n221204_cbet(leh_z = geometry.length / 2)
-# `joint`: the two-zone model fitted jointly to N210808, N220919 and N221204 with the Te
-# and Δλ-null constraints (`hybride_cbet()`; research notes, "Joint multi-shot CBET
-# calibration"); its time tables follow each shot's rise (N210808's 0.2 ns early).
-# Zylstra's pair: the tables follow the rise of each shot (`pulse_rise`, against N221204's).
+# `iraum`: the two-zone model fitted jointly to N210808, N220919, and N221204 with Te ≤ 5.5
+# keV and the null at the ≤ 0.5 Å of I-Raum, since the 1–1.55 Å of NC24 is the Δλ of round
+# hot spots, which differs from the null (`hybride_cbet_iraum()`; research notes, "Joint
+# multi-shot CBET calibration: the null"). Its time tables follow the rise of each shot
+# (N210808's 0.2 ns early; for Zylstra's pair, `pulse_rise` against N221204's).
 cbet_delay = shot == "n210808" ? -0.2 :
              pair ? pulse_rise((pt, total)) - pulse_rise((n221204_pulse().t, n221204_pulse().power)) : 0.0
-joint = hybride_cbet(leh_z = geometry.length / 2, delay = cbet_delay)
-# `iraum`: the same joint fit with the null held at the ≤ 0.5 Å of I-Raum, since the 1–1.55
-# Å of NC24 is the Δλ of round hot spots, which differs from the null
-# (`hybride_cbet_iraum()`; research notes, "Joint multi-shot CBET calibration: the null")
 iraum = hybride_cbet_iraum(leh_z = geometry.length / 2, delay = cbet_delay)
-cbet = transfer == "fig9b" ? fig9b : transfer == "joint" ? joint : transfer == "iraum" ? iraum : calibrated
+cbet = transfer == "fig9b" ? fig9b : transfer == "iraum" ? iraum : calibrated
 
 # Hohlraum dynamics, calibrated against published data other
 # than Fig. 10 (research notes, "Hohlraum dynamics calibrated to published data

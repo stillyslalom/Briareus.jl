@@ -12,7 +12,7 @@ using ..Briareus
 using ..Briareus: _BASECAMP, _data_table
 using LinearAlgebra
 
-export n221204_fig9, n220919_fig9, n210808_fig1, pre109_fig1, hybride_shots, n221204_fig10, n221204_pulse, zylstra2022_fig2, n221204_fig9_beams, n221204_cbet, hybride_cbet, hybride_cbet_iraum, young2020_radii, young2020_albedos, chen2020_leh, pre109_fig1a_wall, kritcher2024_capsule, kritcher2024_radius, izumi2021_bubble, izumi2021_absorption, young2020_green, young2020_kernel, young2020_pulses, young2020_dropped_quads, kemp2026_sbs, basecamp_picket_fluence, hybride_mock_pointing
+export n221204_fig9, n220919_fig9, n210808_fig1, pre109_fig1, hybride_shots, n221204_fig10, n221204_pulse, zylstra2022_fig2, n221204_fig9_beams, n221204_cbet, hybride_cbet_iraum, young2020_radii, young2020_albedos, chen2020_leh, pre109_fig1a_wall, kritcher2024_capsule, kritcher2024_radius, izumi2021_bubble, izumi2021_absorption, young2020_green, young2020_kernel, young2020_pulses, young2020_dropped_quads, kemp2026_sbs, basecamp_picket_fluence, hybride_mock_pointing
 
 # ---- from cbet.jl
 
@@ -189,45 +189,8 @@ n221204_cbet(; leh_z = _HYBRIDE_LEH_Z, offset::Real = 0.5) =
     _calibrated_two_zone(_N221204_FIT; leh_z, offset, delay = 0.0)
 
 # The joint fit contains the LEH electron temperature (eV), the clamp knots (ns, in
-# N221204's timing) and HYDRA's hard-minimum saturation.
-const _HYBRIDE_FIT = (Te = ([1.0, 3.0, 4.0, 4.75, 5.5, 6.5, 8.0],
-                            [2054.0, 2502.0, 2799.0, 3949.0, 3357.0, 3622.0, 5500.0]),
-                      clamp = ([3.88, 4.08], [0.00572, 0.001904]),
-                      mach = 1.54, outside = 0.142, inside = 0.729, saturation = :min)
-
-"""
-    hybride_cbet(; leh_z = 5.62, offset = 0.5, delay = 0.0) -> TwoZoneCBET
-
-Two-zone CBET fitted jointly to HYDRA's post-transfer cone fraction of three HYBRID-E
-shots at three detunings: N210808 (1.8 Å, PRE 109 Fig. 1e with PRE 106 Fig. 1d's incident
-powers, [`pre109_fig1`](@ref), [`n210808_fig1`](@ref)), N220919 (2.5 Å,
-[`n220919_fig9`](@ref)) and N221204 (2.75 Å, [`n221204_fig9`](@ref)), with one plasma
-history for all, under two published constraints: Te ≤ 5.5 keV (the LEH values of Michel
-2009 and Barrios 2016) and the Δλ null inside NC24's 1–1.55 Å for HYBRID-E. That band is
-the Δλ of round hot spots in the 2020–21 shots and lies above the transfer null; in
-[`hybride_cbet_iraum`](@ref) the null is held at I-Raum's ≤ 0.5 Å instead. The model has
-HYDRA's hard-minimum saturation (`saturation = :min`), with the clamp schedule switched at
-the rise ([`cbet_clamp_schedule`](@ref)) and both clamp values fitted: 5.7×10⁻³ in the
-foot (not binding, unconstrained) and 1.9×10⁻³ at peak (binding; ±27%). The outside zone
-has Mach 1.54 and multiplier 0.14 (×/÷ 2), and the inside zone Mach 0 and multiplier 0.73
-(±18%). The fitted Te(t) is 2.1 keV at 1 ns, 2.8 at 4, 3.4–3.9 in the peak and 5.5 (the
-bound) at 8 ns (±6–14%).
-
-The fit (107 rows, 0.8–8.4 ns) has a cone-fraction rms of 0.028 (N221204), 0.016 (N220919)
-and 0.047 (N210808), against 0.016 / 0.030 / 0.067 for [`n221204_cbet`](@ref); the null is
-0.98 ± 0.10 Å at 5.6 ns. The model does not reproduce HYDRA's flat cross-shot response.
-Its dCF/dΔλ at peak is 0.17–0.20 per Å, whereas HYDRA's N220919 and N221204 differ by
-0.03–0.06 per Å, so N210808's peak is 0.07–0.10 low and N221204's 0.03 high. `delay` (ns)
-shifts the time tables for a pulse whose rise comes `delay` later than N221204's (a
-negative `delay` for an earlier rise); `leh_z` is as in [`n221204_cbet`](@ref).
-
-*Derived*: the parameters are effective values fitted to HYDRA and do not describe a
-measured plasma state.
-"""
-hybride_cbet(; leh_z = _HYBRIDE_LEH_Z, offset::Real = 0.5, delay::Real = 0.0) =
-    _calibrated_two_zone(_HYBRIDE_FIT; leh_z, offset, delay)
-
-# The joint fit with the null at I-Raum's ≤ 0.5 Å
+# N221204's timing), and HYDRA's hard-minimum saturation. The Δλ null is held at I-Raum's
+# ≤ 0.5 Å.
 const _HYBRIDE_IRAUM_FIT = (Te = ([1.0, 3.0, 4.0, 4.75, 5.5, 6.5, 8.0],
                                   [3223.0, 3899.0, 4522.0, 3806.0, 2544.0, 3031.0, 5500.0]),
                             clamp = ([3.88, 4.08], [0.003648, 0.0005664]),
@@ -236,14 +199,24 @@ const _HYBRIDE_IRAUM_FIT = (Te = ([1.0, 3.0, 4.0, 4.75, 5.5, 6.5, 8.0],
 """
     hybride_cbet_iraum(; leh_z = 5.62, offset = 0.5, delay = 0.0) -> TwoZoneCBET
 
-The joint three-shot fit of [`hybride_cbet`](@ref) (same data, model, Te ≤ 5.5 keV bound
-and fitted hard-minimum clamps) with the Δλ null constraint corrected. NC24's
-1–1.55 Å for HYBRID-E is the detuning that minimized hot-spot P2 in the 2020–21 shots,
-which also compensates the bubble absorption of the inner beams, so it lies above the
-transfer null. The published statement on the null itself is I-Raum's (0.5 Å "mostly to
-negate the flow-induced CBET", NC24). Here the null at N221204's peak (5.6 and 7.0 ns) is
-held in 0.25–0.5 Å. The lower edge was chosen in Briareus so that a flow-driven transfer
-remains at Δλ = 0.
+Two-zone CBET fitted jointly to HYDRA's post-transfer cone fraction of three HYBRID-E
+shots, with one plasma history for all three:
+
+- N210808 at 1.8 Å (PRE 109 Fig. 1e, [`pre109_fig1`](@ref), with the incident powers of
+  PRE 106 Fig. 1d, [`n210808_fig1`](@ref))
+- N220919 at 2.5 Å ([`n220919_fig9`](@ref))
+- N221204 at 2.75 Å ([`n221204_fig9`](@ref))
+
+Two published constraints apply. The electron temperature is at most 5.5 keV, the LEH
+value of Michel 2009 and Barrios 2016. The Δλ null at N221204's peak (5.6 and 7.0 ns) lies
+between 0.25 and 0.5 Å, where the upper edge is the I-Raum value of 0.5 Å "mostly to
+negate the flow-induced CBET" (NC24). The lower edge was chosen in Briareus so that a
+flow-driven transfer remains at Δλ = 0. NC24's band of 1–1.55 Å for HYBRID-E is not used
+as the null: it is the detuning that minimized hot-spot P2 in the 2020–21 shots, which
+also compensates the bubble absorption of the inner beams.
+
+The model has HYDRA's hard-minimum saturation (`saturation = :min`), with the clamp
+schedule switched at the rise ([`cbet_clamp_schedule`](@ref)) and both clamp values fitted.
 
 The outside zone has Mach 1.49 (± 0.8) and multiplier 0.072 (×/÷ 5), and the inside zone
 Mach 0 and multiplier 1.60 (± 31%). The fitted clamps are 3.6×10⁻³ (foot, not binding,
@@ -252,15 +225,18 @@ of the 5×10⁻⁴–7.5×10⁻³ range of HYDRA decks and is correlated with th
 and Te (correlations −0.92 to −0.97). The fitted Te(t) is 3.2 keV at 1 ns, 4.5 at 4, 2.5–3.8 in
 the peak and 5.5 (the bound) at 8 ns (± 7–15%).
 
-The fit (107 rows, 0.8–8.4 ns) has a cone-fraction rms of 0.024 (N221204), 0.016 (N220919)
-and 0.028 (N210808), and 0.024 over all shots, against 0.028 / 0.016 / 0.047 and 0.033
-over all shots for `hybride_cbet`. Its loss is 0.059, against 0.120 with the null in
-1–1.55 Å. The null is 0.24 ± 0.20 Å at 5.6 ns (0.29 at 7 ns), and dCF/dΔλ is 0.137 ± 0.011
-per Å at peak (2.5–2.75 Å), linear from 1 Å. HYDRA's cross-shot response stays 2–3×
-flatter, which the measured hot-spot P2 sensitivity of about 50–75 µm per Å does not
-support (Ralph et al., Nat. Commun. 15, 2975 (2024); Kritcher et al., PRE 109, 025204
-(2024)).
-`delay` and `leh_z` are as in [`hybride_cbet`](@ref).
+The fit (107 rows, 0.8–8.4 ns) has a cone-fraction rms of 0.024 (N221204), 0.016 (N220919),
+and 0.028 (N210808), and 0.024 over all shots. [`n221204_cbet`](@ref), fitted to N221204
+only, has 0.016, 0.030, and 0.067 on the same shots. A fit with the null in 1–1.55 Å has
+0.028, 0.016, and 0.047, and twice the loss (0.120 against 0.059). The null is
+0.24 ± 0.20 Å at 5.6 ns (0.29 at 7 ns), and dCF/dΔλ is 0.137 ± 0.011 per Å at peak
+(2.5–2.75 Å), linear from 1 Å. HYDRA's cross-shot response is 2–3× flatter, which the
+measured hot-spot P2 sensitivity of about 50–75 µm per Å does not support (Ralph et al.,
+Nat. Commun. 15, 2975 (2024); Kritcher et al., PRE 109, 025204 (2024)).
+
+`delay` (ns) shifts the time tables for a pulse whose rise comes `delay` later than
+N221204's, and a negative `delay` applies to an earlier rise. `leh_z` is as in
+[`n221204_cbet`](@ref).
 
 *Derived*: the parameters are effective values fitted to HYDRA and do not describe a
 measured plasma state.

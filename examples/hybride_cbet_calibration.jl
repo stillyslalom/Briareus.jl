@@ -8,7 +8,7 @@
 # constraints are Te ≤ `temax` (published LEH values) and a band for the Δλ null, applied as
 # a penalty on the peak beams of N221204. The band is either the ≤ 0.5 Å of I-Raum (`iraum`,
 # the default, with the result in `hybride_cbet_iraum()`) or the 1–1.55 Å of NC24 for
-# HYBRID-E (`constrained`, `clamp`, with the result in `hybride_cbet()`). The NC24 band is
+# HYBRID-E (`constrained`, `clamp`, kept for comparison). The NC24 band is
 # the Δλ of round hot spots; it is not the null. PRE 109 Fig. 10 is not used. The research
 # notes sections are "Joint multi-shot CBET calibration (2026-10-24)" and "Joint multi-shot
 # CBET calibration: the null". A fit takes from about a quarter of an hour to an hour and a

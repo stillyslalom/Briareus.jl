@@ -385,17 +385,17 @@ end
     @test retained(strong, 1.0) < 1e-3
     @test retained(ray_bypass(strong, rr), 1.0) > 0.5 && retained(ray_bypass(strong, rr), 2.0) > 0.99
     # The forward-mode derivative through the matched exchange agrees with central
-    # differences. The number of integration steps in a cell depends on the clamp, so the
-    # differences also contain small jumps, of relative size 10⁻⁶ away from the reference.
+    # differences. It includes the derivative of the step length, which depends on the rate.
     f(c) = sum(b.power for b in apply_lpi(ray_bypass(CBET(leh_z = 5.05, clamp = c, saturation = :min),
                                                     RayBypass(reference = q, rtol = 1e-10)), moved, 0.0) if b.group === :inner23)
     h = 1e-9
-    @test ForwardDiff.derivative(f, 3e-4) ≈ (f(3e-4 + h) - f(3e-4 - h)) / 2h rtol = 1e-5
-    # The factors take the derivatives of the solution, not of the iteration: at the
-    # default rtol the derivative agrees with central differences to the accuracy of rtol.
+    df = ForwardDiff.derivative(f, 3e-4)
+    @test df ≈ (f(3e-4 + h) - f(3e-4 - h)) / 2h rtol = 1e-7
+    # The factors have the derivatives of the solution, not of the iteration: at the default
+    # rtol of 1e-4 the derivative agrees with the converged one to the accuracy of rtol.
     fd(c) = sum(b.power for b in apply_lpi(ray_bypass(CBET(leh_z = 5.05, clamp = c, saturation = :min), rr), moved, 0.0)
                 if b.group === :inner23)
-    @test ForwardDiff.derivative(fd, 3e-4) ≈ (fd(3e-4 * (1 + 1e-7)) - fd(3e-4 * (1 - 1e-7))) / 6e-11 rtol = 1e-3
+    @test ForwardDiff.derivative(fd, 3e-4) ≈ df rtol = 1e-4
     # The derivative of a cone total in an aim agrees with central differences to the
     # accuracy of rtol.
     ga(x) = sum(b.power for b in apply_lpi(hb, [remake(b; aim = b.aim .+ Briareus.SVector(j == i ? x : zero(x), zero(x), zero(x)))
@@ -654,7 +654,7 @@ end
     @test maximum(f.n220919) ≈ 0.153 atol = 0.005
 end
 
-@testset "joint HYBRID-E CBET calibration (hybride_cbet)" begin
+@testset "joint HYBRID-E CBET calibration (hybride_cbet_iraum)" begin
     base = hybride_mock_pointing(nif_beams())
     isin(b) = b.group in (:inner23, :inner30)
     cfr(x) = sum(b.power for b in x if isin(b)) / sum(b.power for b in x)
@@ -665,7 +665,7 @@ end
     total(tab) = (ok = isfinite.(tab.cf_in) .& isfinite.(tab.p44_in) .& isfinite.(tab.p50_in);
                   (tab.t[ok], ((tab.p44_in .+ tab.p50_in) ./ (1 .- tab.cf_in))[ok]))
     ref = n221204_fig9()
-    m = hybride_cbet()
+    m = hybride_cbet_iraum()
     function rmsres(tab, dλ)
         delay = pulse_rise(total(tab)) - pulse_rise(total(ref))
         r = Float64[]
@@ -677,30 +677,22 @@ end
         end
         return sqrt(sum(abs2, r) / length(r))
     end
-    # the joint fit's stated cone-fraction rms per shot (0.028 / 0.016 / 0.047)
-    @test rmsres(ref, 2.75) < 0.03
-    @test rmsres(n220919_fig9(), 2.5) < 0.02
-    @test rmsres(t808, 1.8) < 0.05
-    # the Δλ null at peak inside (or at the edge of) NC24's 1–1.55 Å
+    # the fit's stated cone-fraction rms per shot (0.024 / 0.016 / 0.028)
+    @test rmsres(ref, 2.75) < 0.026
+    @test rmsres(n220919_fig9(), 2.5) < 0.017
+    @test rmsres(t808, 1.8) < 0.03
+    # the Δλ null at peak at I-Raum's ≤ 0.5 Å, and Te within the bound
     bs = [remake(b; dlambda = 0.0) for b in n221204_fig9_beams(base, ref, 5.6)]
-    @test 0.85 < 3cbet_null(m, bs, 5.6; receivers = (:inner23, :inner30)) < 1.1
+    @test 0.15 < 3cbet_null(m, bs, 5.6; receivers = (:inner23, :inner30)) < 0.5
+    @test maximum(m.inside.Te[2]) <= 5500 && m.outside.Te === m.inside.Te
     # The hard clamp binds at peak, at a value inside the 5×10⁻⁴–7.5×10⁻³ range of HYDRA
     # decks. `delay` shifts the time tables.
     peak = [remake(b; dlambda = isin(b) ? 2.75 / 3 : 0.0) for b in n221204_fig9_beams(base, ref, 5.6)]
     i23, o44 = findfirst(b -> b.group === :inner23, peak), findfirst(b -> b.group === :outer44, peak)
     @test m.inside.saturation === :min && 5e-4 < m.inside.clamp[2][2] < 7.5e-3
     @test ion_wave_amplitude(m.inside, peak[i23], peak[o44], 5.6; beams = peak) > m.inside.clamp[2][2]
-    d = hybride_cbet(delay = -0.2)
+    d = hybride_cbet_iraum(delay = -0.2)
     @test d.inside.Te[1] ≈ m.inside.Te[1] .- 0.2 && d.outside.clamp[1] ≈ m.outside.clamp[1] .- 0.2
-    # the same fit with the null at I-Raum's ≤ 0.5 Å (0.024 / 0.016 / 0.028): better on
-    # every shot, null 0.24 Å at peak, Te within the bound
-    m = hybride_cbet_iraum()
-    @test rmsres(ref, 2.75) < 0.026
-    @test rmsres(n220919_fig9(), 2.5) < 0.017
-    @test rmsres(t808, 1.8) < 0.03
-    @test 0.15 < 3cbet_null(m, bs, 5.6; receivers = (:inner23, :inner30)) < 0.5
-    @test maximum(m.inside.Te[2]) <= 5500 && m.outside.Te === m.inside.Te
-    @test 5e-4 < m.inside.clamp[2][2] < 7.5e-3
     # The model was fitted on 192 beams. On the 48 quads with the same pointing and power
     # it gives the same cone powers to the difference between the quad and beam spots.
     quads = [remake(b; dlambda = isin(b) ? 2.75 / 3 : 0.0)
