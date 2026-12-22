@@ -10,9 +10,10 @@ Cross-beam energy transfer resolved in the volume of each LEH region, a referenc
 reduced models ([`TwoZoneCBET`](@ref), [`RayBypass`](@ref), [`GaussianOverlap`](@ref)).
 It is evaluated on values only (no derivatives) at seconds to minutes per call.
 
-Every beam of an LEH travels toward the hohlraum, so the exchange is marched in layers of
-thickness `dz` (mm) normal to the axis, from `outside` mm outside the LEH plane to
-`inside` mm inside it. The LEH plane is midway between the planes of the two zones. Each
+Every beam of an LEH travels toward the hohlraum, so the exchange is marched in layers
+normal to the axis, from `outside` mm outside the LEH plane to `inside` mm inside it. The
+thickness of the layers is the value nearest `dz` (mm) that divides each region into a
+whole number of layers. The LEH plane is midway between the planes of the two zones. Each
 layer is a lattice of square cells of side `cell` (mm), anchored on the axis. In each cell
 the beams present exchange power as in the cells of [`RayBypass`](@ref), at their local
 intensities at the depth of the layer, with the clamp applied to the local δn/n. The
@@ -130,9 +131,7 @@ function volume_cbet(m::VolumeCBET, beams::AbstractVector{<:Beam}, time = 0.0)
     t = Float64(time)
     bs = [_value_beam(b) for b in beams]
     zL = (_tvalue(m.zones.outside.leh_z, t) + _tvalue(m.zones.inside.leh_z, t)) / 2
-    nz = max(1, round(Int, (m.outside + m.inside) / m.dz))
-    dz = (m.outside + m.inside) / nz
-    depth = [m.outside - (l - 0.5) * dz for l in 1:nz]
+    depth, dz = _volume_layers(m)
     P = [b.power for b in bs]
     gain = ones(length(bs))
     shift = [SVector(0.0, 0.0) for _ in bs]
@@ -199,17 +198,29 @@ function _volume_target(m::VolumeCBET, bl, gr, t)
     return E
 end
 
+# Returns the center depth and the thickness of every layer. Each region contains a whole
+# number of layers, because a layer across the LEH plane would use the plasma of one zone
+# over its full thickness.
+function _volume_layers(m::VolumeCBET)
+    count(L) = L > 0 ? max(1, round(Int, L / m.dz)) : 0
+    no, ni = count(m.outside), count(m.inside)
+    dzo, dzi = m.outside / max(no, 1), m.inside / max(ni, 1)
+    depth = [[m.outside - (l - 0.5) * dzo for l in 1:no]; [-(l - 0.5) * dzi for l in 1:ni]]
+    return depth, [fill(dzo, no); fill(dzi, ni)]
+end
+
 # Everything of the march at the beams `bl` of one LEH that does not depend on the
 # factors: the lattice, the weights of every beam on every layer (sparse, per cell), the
-# step of each beam between layers, and the pair coefficients of each layer.
+# step of each beam to each layer from the previous one, and the pair coefficients of each
+# layer.
 function _volume_setup(m::VolumeCBET, bl, gr, σ, zL, depth, dz, t)
     n, h = length(bl), m.cell
     ng = length(gr)
     gi = [findfirst(==(b.group), gr) for b in bl]
     kd = [direction(b) for b in bl]
     kz = [abs(k[3]) for k in kd]
-    # transverse step of each beam from one layer to the next (toward the hohlraum)
-    step = [SVector(k[1], k[2]) * (dz / abs(k[3])) for k in kd]
+    # transverse step of each beam to each layer from the previous one (toward the hohlraum)
+    step = [[SVector(k[1], k[2]) * ((dz[max(l - 1, 1)] + dz[l]) / 2 / abs(k[3])) for k in kd] for l in eachindex(dz)]
     # the lattice covers the footprint of every beam on the first and last layer
     xlo, xhi, ylo, yhi = Inf, -Inf, Inf, -Inf
     for (b, k) in zip(bl, kd), d in (depth[1], depth[end])
@@ -249,7 +260,7 @@ function _volume_setup(m::VolumeCBET, bl, gr, σ, zL, depth, dz, t)
         norm(e) > 1e-9 || throw(ArgumentError("the polarization of beam $(b.name) is along the beam"))
         e / norm(e)
     end
-    function coeffs(st)
+    function coeffs(st, dz)
         K, D = zeros(n, n), zeros(n, n)
         stp = ev === nothing ? st : merge(st, (; polarization = :parallel))
         for p in 1:n, q in p+1:n
@@ -265,13 +276,13 @@ function _volume_setup(m::VolumeCBET, bl, gr, σ, zL, depth, dz, t)
         return K, D
     end
     if m.throat > 0
-        KD = map(depth) do d
+        KD = map(depth, dz) do d, dzl
             w = (1 + tanh(d / m.throat)) / 2
             st = merge(d > 0 ? so : si, (; u = si.u + (so.u - si.u) * w))
-            coeffs(st)
+            coeffs(st, dzl)
         end
     else
-        ko, ki = coeffs(so), coeffs(si)
+        ko, ki = coeffs(so, dz[1]), coeffs(si, dz[end])
         KD = [d > 0 ? ko : ki for d in depth]
     end
     sat(z) = z.clamp === nothing ? nothing : (Float64(_tvalue(z.clamp, t)), z.saturation === :min)
@@ -326,7 +337,7 @@ function _volume_run(S, λ)
                 act, w = lay.acts[ci], lay.ws[ci]
                 ix, iy = mod1(c, nx), (c - 1) ÷ nx + 1
                 x, y = S.xs[ix], S.ys[iy]
-                a = [l == 1 ? 1.0 : _volume_interp(A[p], S, x - S.step[p][1], y - S.step[p][2]) for p in act]
+                a = [l == 1 ? 1.0 : _volume_interp(A[p], S, x - S.step[l][p][1], y - S.step[l][p][2]) for p in act]
                 x0 = [S.P[p] * wi * ai for (p, wi, ai) in zip(act, w, a)]
                 if length(act) >= 2
                     xc = copy(x0)
