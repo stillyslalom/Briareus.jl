@@ -4,6 +4,8 @@
 # Gaussian spot convolved with a uniform square, integrated exactly over square cells, and
 # for a quad the sum of that closed form over the four beam directions of the LMF table.
 
+using SpecialFunctions: erf
+
 @testset "beam aperture" begin
     F, P, a, b, s = 8.0, 2.0, 0.45, 0.3, 6.0
     sq = Beam("s"; theta = 0, phi = 0, power = P, spot = SuperGaussianSpot(a, b), fnumber = F,
@@ -72,7 +74,7 @@
                     M[floor(Int, (c[1] + width / 2) / w)+1, floor(Int, (c[2] + width / 2) / w)+1] += E[e]
                 end;
                 M)
-    G(x) = x * Briareus.erf(x) + exp(-x^2) / sqrt(π)
+    G(x) = x * erf(x) + exp(-x^2) / sqrt(π)
     strip(u1, u2, r) = (r / 2) * ((G((u2 + H) / r) - G((u2 - H) / r)) - (G((u1 + H) / r) - G((u1 - H) / r)))
     xs = [-width / 2 + i * w for i in 0:n]
     exact = [P / (4H^2) * strip(xs[i], xs[i+1], a) * strip(xs[j], xs[j+1], b) for i in 1:n, j in 1:n]
@@ -160,7 +162,7 @@ end
     # The closed form on a plate normal to the quad axis through the origin.
     width, n = 8.0, 60
     plate = Target(foil(:f, (0, 0, 0), Tuple(-k); width, n))
-    profile(U, H, r) = H > 1e-9 ? (Briareus.erf((U + H) / r) - Briareus.erf((U - H) / r)) / (4H) :
+    profile(U, H, r) = H > 1e-9 ? (erf((U + H) / r) - erf((U - H) / r)) / (4H) :
                        exp(-(U / r)^2) / (r * sqrt(π))
     function density(q, x)
         focus = Vec3(q.aim) + q.defocus * k
