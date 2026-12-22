@@ -2400,3 +2400,55 @@ largest power error against dz = 0.05 mm falls from 0.31% to 0.019% with a whole
 layers on each side. The ray-bypass integrator dropped the derivative of its step length,
 which depends on the rate. Forward-mode derivatives of a clamped exchange were off by up
 to 1.6e-5 relative, and they now agree with central differences to 1e-10 on one cell.
+
+### Evidence on the models that are not yet decided
+
+**`AblatingWall` with a missing bundle.** N221204's pulse drives a coarse fixed hohlraum
+(480 wall elements, no LPI) with and without bundle 31. The table lists the change of the
+capsule flux at l = 1 relative to P0. Both ablating walls have 160 gold zones (14 µm) and
+no gas or corona, with bands of 1.6 mm. The sector run also splits the bands into six
+azimuthal sectors.
+
+| Time (ns) | Closure | Ablating, ring bands | Ablating, sectors |
+|---|---|---|---|
+| 2 | 1.97% | 1.87% | 1.84% |
+| 5 | 1.95% | 2.05% | 2.04% |
+| 7 | 1.52% | 1.45% | 1.43% |
+| 8 | 1.42% | 1.36% | 1.35% |
+
+The ablating wall therefore changes the response to a missing bundle by about 5% of its
+value, and the azimuthal averaging of its bands does not affect the comparison. The two
+histories of the closure took 29 s. Those of the ablating wall took 678 s with rings and
+1845 s with sectors, with other jobs running. The closure is therefore sufficient for this
+use. The effect of the gas and corona on the response was not measured with a thick wall.
+
+**A trap in `zones`.** The zones grow by 4% from a fixed surface mass, so `zones` also sets
+the thickness of the slab: 220 zones are 145 µm of gold, 160 are 14 µm, and 120 are 2.8 µm.
+A run with 120 zones burned through and gave 334 eV at 8 ns instead of 298 eV, and an l = 1
+change of 0.81%. The model does not warn about it.
+
+**`TrajectoryRadius`.** Between 3 and 9 ns its largest error in R/R0 against Kritcher 2024
+Fig. 1 is 0.019 for N221204 with seven inputs. The N210808 curve of the same figure, scaled
+to the bang time of N221204 (`ScaledRadius`, one input), is within 0.006. That test is
+favorable to the scaling, because both capsules have the same drive. `rocket_implosion` on
+the measured Dante 1 temperature (4.55 mg, 0.22 mg of fuel) is 0.08–0.10 off without an
+offset in temperature. The rocket computes the ablation front, whereas the figure shows the
+ablator–fuel interface or the center of mass of the fuel, so its error includes that
+difference.
+
+**`callahan_p2_metric`.** Callahan et al., Phys. Plasmas 25, 056305 (2018), fit the
+hot-spot P2 of 39 NIF shots with R² = 0.84 and a scatter of ±8 µm. The HYBRID-E design
+paper (OSTI 1818404) uses the metric for the late-time P2, because its hohlraum model does
+not predict that quantity. The metric is axisymmetric and has no term for a missing
+bundle. **H**
+
+**`shell_displacement_proxy`.** Yeamans et al., Nucl. Fusion 61, 046031 (2021), Eq. 3, give
+the exponent 0.72 from simulations and 0.71 from experiments. The proxy takes 0.04 s
+against 0.3–3 s for `ablation_pressure_proxy`. It applies to direct drive only. **H**
+
+**`TemperatureAlbedo`, `linear_transfer`, `tabulated_transfer`, `bubble_prediction`.** Two
+literature searches found no published table of albedo against temperature. Published wall
+albedos are against time (Young 2020). The two transfer functions are one-line closures for
+`CalibratedTransfer` that only the tests use. `bubble_prediction` runs `linked_bubble` for
+two pointings and reports the difference. One search found no published measurement of a
+bubble after re-pointing, so its output has no test.
