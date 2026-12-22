@@ -186,8 +186,7 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     `z_b = 3.00` mm, splitting outer quads and cones lowers `picket_fluence.mean` by 27%
     (matching N180117), and the `1.5×` picket, `0.15` mg/cm³ fill, and `0.73×` split-picket
     trends predict −24.1, +11.7, and +18.2 µm (measured −21 to −24, +10 to +15, and +10 to
-    +16 µm). `bubble_prediction` (74e7ae3)
-    reproduces the re-pointing table; peak picket fluence does not bound the mean. With the outer cones
+    +16 µm). Peak picket fluence does not bound the mean. With the outer cones
     moved +0.5 mm in z, the peak changes by ×1.000 and the mean by ×1.010. Ralph 2018's
     18.5% high-foot cone-fraction anchor is bracketed at 19.0%–19.1% on the 6.72 × 11.3 mm
     hohlraum at measured peak wall radius with z-scaled aims (17.7% at Young's 85% static
@@ -313,28 +312,18 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       *Data:* HYDRA's energy inventory through the coast, a
       post-shot synthetic Dante, Dante spectra between laser-off and bang, gated LEH
       images after laser-off.
-    - The ablating wall (`drive_history(...; ablating = AblatingWall(fill))`, opt-in;
-      "Ablating walls in `drive_history` and the helium tamper"; numbers below from "The
-      ablating wall: flux limiter, corona, and release (2026-12-22)", N221204). After a
-      foot, the effective-time closure loses 10–31% more than the one-dimensional wall.
-      `AblatingWall` runs that wall on bands of wall elements behind a helium column at the
-      fill density, heated by inverse bremsstrahlung, so the stop and the work on the
-      tamper come from the hydrodynamics. The laser-heated gold corona (`corona = true`,
-      the default) receives the unconverted share 1 − η of the wall's laser light as
-      non-radiating heat that exchanges energy with the gas. From 6 to 8 ns the free wall
-      raises Dante 1 by 2–6 eV over the closure, and the wall with gas and corona raises it
-      by 6–7 eV. The capsule Tr at 8 ns is then 315 eV against about 300 in HYDRA. The
-      helium absorbs 3.7% of the coupled energy (HYDRA: 4.5%) at 3.4–4.0 keV (measured:
-      2.6–4.5 keV), against 9.1% without the corona. The corona contains 262 kJ at 9.35 ns
-      and does not return it, so Dante 1 remains 36 eV low there. The ablator exhaust
-      (`exhaust = RocketModel()`) halves the blow-off kinetic energy, but with conduction
-      it drains and compresses the helium (16% of the laser), and an absorbing exhaust
-      spread over the planar column is opaque. *Remains:* the corona emission after the laser falls (the return of its
-      store), the sink that holds the capsule near HYDRA while Dante rises, the rest of the
-      late deficit, and exhaust absorption, which needs the density and temperature
-      profile of the capsule blow-off along the beam paths. *Data:* a published internal
-      Tr history to check the level, HYDRA's gas and corona energy history, and the
-      corona's emission or cooling time after the laser falls.
+    - A one-dimensional ablating wall in `drive_history` was built and removed
+      (2026-12-16 to 2026-12-22; "The ablating wall: flux limiter, corona, and release"
+      and "Model survey and removals"). After a foot, the effective-time closure loses
+      10–31% more than that wall. With gas and corona, the wall raised Dante 1 on N221204
+      by 6–7 eV from 6 to 8 ns, but it raised the capsule Tr to 315 eV against about 300
+      in HYDRA, and Dante 1 remained 36 eV low at 9.35 ns. With a missing bundle it
+      changed the l = 1 response of the capsule flux by 5% of its value. Published work
+      attributes the drive deficit to the NLTE emission of gold, which such a wall does
+      not compute. *Remains:* the late deficit, and the sink that holds the capsule near
+      HYDRA while Dante rises. *Data:* a published internal Tr history to check the level,
+      HYDRA's gas and corona energy history, and the corona's emission or cooling time
+      after the laser falls.
     - Hydrodynamic scaling (`examples/hydro_scaling.jl`, "Hydrodynamic scaling, CH ablator
       albedo, and NLTE drive deficit"): at fixed static geometry and `du_wall_loss()`,
       constant peak $T_r$ across $S = 1 \to 1.8$ scales as $P_L \propto S^{1.85}$ (constant
@@ -349,7 +338,7 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     - Some sinks are sized from published numbers and not modeled: LEH windows, diffusely
       scattered laser light (5–9% of the light not absorbed at the first hit; one bounce
       sends 72% of it back to the wall) and specular glint, each under 2 eV. The He gas
-      (4.5% in HYDRA) is modeled with the ablating wall, where it is not a drive sink.
+      absorbs 4.5% in HYDRA. In the ablating-wall study it was not a drive sink.
     - The LEH difference of the Zylstra pair is 2–4 eV too large (N191118's pointing and
       cone fraction are unpublished), and the hot-spot velocity needs per-quad delivered
       powers.
@@ -733,10 +722,8 @@ phases of a pulse (the public example is the pointing-design tutorial,
       the picket, and the aim is prediction of the bubble, not a limit standing in for it
       (user, 2026-11-18).
       Since 74e7ae3 there are `picket_ceiling` (the outer cones' peak picket irradiance on the
-      wall, held exactly, or its energy-weighted mean), `PicketLinkedBubble` (the
-      bubble's speed follows the pointing inside an evaluation) and
-      `bubble_prediction` (picket ratios, tip speed, collision and the P2 swing of a
-      design against its reference). On the larger problem, with picket powers assumed
+      wall, held exactly, or its energy-weighted mean) and `PicketLinkedBubble` (the
+      bubble's speed follows the pointing inside an evaluation). On the larger problem, with picket powers assumed
       from a public pulse, the peak-power and picket-peak ceilings conflict by 1–4% (each is
       exceeded by the design that holds the other), neither bounds the mean fluence,
       and the predicted bubble change of either design is under 0.2% in tip speed;
@@ -825,8 +812,8 @@ phases of a pulse (the public example is the pointing-design tutorial,
 19. **Polar direct drive** (`reference/litreview/polar_direct_drive.md`). *State:* stage 0
     (hard-sphere illumination, `mode_rms`, spherical pointing, the LMJ fixture), the corona
     operator (stage 1) with its absorbed power per steradian and radius (`shells`) and the
-    Ba24 P_abl and Ye21 proxies, the Ba24 σ₁ comparison and optimization. *Remains:* the
-    CompactLES snapshot example; the Ye21 m ≠ 0 benchmark (needs a comparable profile);
+    Ba24 P_abl proxy, the Ba24 σ₁ comparison and optimization. *Remains:* the
+    CompactLES snapshot example;
     OMEGA fixtures (`omega_ports` is an idealized icosahedron, not chamber coordinates or
     port IDs; OMEGA EP, LMJ beyond the fixture and Z are absent); stages 2–3 (a corona
     time series, direct-drive CBET; the corona is static, inverse bremsstrahlung only);

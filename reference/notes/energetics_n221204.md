@@ -1864,7 +1864,8 @@ anchors (breakout, peak velocity and its time and radius, bang).
   a table, which is what the example did, so the pair's schedule
   (`ScaledRadius(kritcher2024_radius(:n210808); time_scale = bang/9.18)`) is the same
   table, exactly. Its `source` records it as derived.
-- `TrajectoryRadius(; start, peak_time, peak_radius, velocity, bang, minimum, radius)`:
+- `TrajectoryRadius(; start, peak_time, peak_radius, velocity, bang, minimum, radius)`
+  (removed on 2026-12-22, "Model survey and removals"):
   a kinematic interpolant through published anchors, for a shot with anchors but no
   history: R(0) to `start`, a cubic Hermite segment to `peak_radius` at `peak_time` with
   speed `velocity` (at rest at `start`), a second to `minimum` at `bang` (at rest), held
@@ -2622,8 +2623,9 @@ the initial area, eV:
 
 > **Superseded in part (2026-12-22).** The history tables of this section used a flux
 > limiter four times too strict and a zone-dependent corona deposition. "The ablating wall:
-> flux limiter, corona, and release" repeats the N221204 histories. The inputs and the
-> structure of the model stand.
+> flux limiter, corona, and release" repeats the N221204 histories. `AblatingWall` and
+> `dev/hohlraum/ablating.jl` were removed later that day ("Model survey and removals"), so
+> commit 4fe80664 is the last one that can repeat these histories.
 
 `drive_history(...; ablating = AblatingWall(fill))` replaces the wall closure with the
 one-dimensional gold wall of `examples/late_time_wall.jl` on bands of wall elements, as
@@ -2935,6 +2937,10 @@ The tamper and exhaust columns include the corona. At f = 0.15 with the corona:
   exhaust at `flux_limiter = 0`.
 
 ## The ablating wall: flux limiter, corona, and release (2026-12-22) *derived*
+
+> **Superseded in part (2026-12-22).** `AblatingWall` was removed after this section was
+> written ("Model survey and removals"). The solver in `examples/late_time_wall.jl` and the
+> `release` calibration stand.
 
 This section corrects two defects of the 1-D ablating gold wall and replaces every number
 that earlier sections derived from it. The wall is used by `AblatingWall`,

@@ -2380,6 +2380,12 @@ as records.
 | `hybride_cbet` | `hybride_cbet_iraum` | Cone-fraction rms over three shots: 0.033 against 0.024 |
 | `Float32Matrix`, `storage = Float32` | `HMatrix` (default) | The hierarchical matrix is about twice as fast in a third of the memory, with capsule moments within about 1e-8 |
 | `DanteChannel`, `dante1_channels` | `dante1_responses` | A Gaussian channel has no absorption edges, mirror cutoffs, or high-energy tails |
+| `AblatingWall` | `WallLossAlbedo` | The l = 1 response to a missing bundle differs by 5% of its value at more than 20 times the cost |
+| `TrajectoryRadius` | `ScaledRadius` | Error in R/R0: 0.019 with seven inputs against 0.006 with one |
+| `shell_displacement_proxy` | `ablation_pressure_proxy` | Direct drive only, and nothing used it |
+| `TemperatureAlbedo` | none | No published table was found for it |
+| `linear_transfer`, `tabulated_transfer` | any function | One-line closures that only the tests used |
+| `bubble_prediction` | `linked_bubble` | A comparison of two calls, without a measurement to test it |
 
 The ratios of the foil laws are from `examples/tamped_foil.jl energy` at the unscaled
 drive. The ranges over both drive scales are in "A diffusion transmission for burned-through
@@ -2401,7 +2407,11 @@ layers on each side. The ray-bypass integrator dropped the derivative of its ste
 which depends on the rate. Forward-mode derivatives of a clamped exchange were off by up
 to 1.6e-5 relative, and they now agree with central differences to 1e-10 on one cell.
 
-### Evidence on the models that are not yet decided
+### Evidence on `AblatingWall` and the unused models
+
+The user removed `AblatingWall`, `shell_displacement_proxy` (direct drive is not a reason
+to keep it), and the other unused models after this evidence. `callahan_p2_metric`
+remains.
 
 **`AblatingWall` with a missing bundle.** N221204's pulse drives a coarse fixed hohlraum
 (480 wall elements, no LPI) with and without bundle 31. The table lists the change of the
@@ -2425,7 +2435,8 @@ use. The effect of the gas and corona on the response was not measured with a th
 **A trap in `zones`.** The zones grow by 4% from a fixed surface mass, so `zones` also sets
 the thickness of the slab: 220 zones are 145 µm of gold, 160 are 14 µm, and 120 are 2.8 µm.
 A run with 120 zones burned through and gave 334 eV at 8 ns instead of 298 eV, and an l = 1
-change of 0.81%. The model does not warn about it.
+change of 0.81%. The model did not warn about it. Commit 4fe80664 is the last one that
+contains the model.
 
 **`TrajectoryRadius`.** Between 3 and 9 ns its largest error in R/R0 against Kritcher 2024
 Fig. 1 is 0.019 for N221204 with seven inputs. The N210808 curve of the same figure, scaled

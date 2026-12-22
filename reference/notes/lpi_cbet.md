@@ -541,6 +541,9 @@ at peak, against HYDRA's 0.65. Its Mach-1 outflow outweighs the 0.917 Å (3ω) d
 
 ## Joint multi-shot CBET calibration (2026-10-24) *derived*
 
+> **Superseded (2026-12-22).** `hybride_cbet`, the result of this fit, was removed in favor
+> of `hybride_cbet_iraum` ("Model survey and removals").
+
 ROADMAP "Shot-data calibration" (CBET bullets). `n221204_cbet()` was fitted to one HYDRA run of one shot; its
 Te(t) reaches 7.4 keV and a Te ≤ 5.5 keV refit fitted Fig. 9b as well but moved the Δλ
 null from 1.2 to 0.5 Å ("Hohlraum dynamics calibrated", above). Here the two-zone model is

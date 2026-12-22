@@ -781,7 +781,8 @@ done 2026-11-02, next section.)
 
 Polar direct drive, the rest of Stage 1 (review §5; decision 4): `CoronaOperator(...;
 shells)`, `deposit(op, beams).shell_ylm` / `.radial`, `ablation_pressure_proxy`,
-`shell_displacement_proxy` (`src/corona.jl`, tests in `test/corona.jl`).
+`shell_displacement_proxy` (`src/corona.jl`, tests in `test/corona.jl`). The last function
+was removed on 2026-12-22 ("Model survey and removals").
 
 **Deposition per radius.** `shells` (edges covering the profile) become panel boundaries
 of every ray (the t-grid of r = r_t + (R − r_t)t² takes t = √((e − r_t)/(R − r_t)) for
