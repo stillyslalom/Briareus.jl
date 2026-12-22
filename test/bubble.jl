@@ -302,7 +302,7 @@
     # ray lies on the ray and on the local height of the bubble.
     axial = [x.name == gap.name ? remake(x; aim = x.aim .- (0, 0, 1.0)) : x for x in quads]
     plane(bs) = (rec = [i for (i, x) in enumerate(bs) if x.group in fp && x.port[3] > 0];
-                 Briareus._azimuthal_bubble(m15, bs, rec, 6.0, Briareus._footprint_z(m15, bs, 1, 6.0), fp, 1))
+                 Briareus._azimuthal_bubble(m15, bs, rec, 6.0, Briareus._footprint_z(m15, bs, 1, 6.0), 1))
     pz0, pz1 = plane(quads), plane(axial)
     @test pz1.z[away(φg) .+ 1] ≈ pz0.z[away(φg) .+ 1] rtol = 1e-12
     @test pz1.z[kg] < pz0.z[kg] - 0.3
@@ -469,44 +469,14 @@ end
         if x.group in (:outer44, :outer50))
     @test ForwardDiff.derivative(frust_fn, 0.0) ≈ (frust_fn(1e-5) - frust_fn(-1e-5)) / 2e-5 rtol = 1e-5
 
-    # 4. Per-cone multi-plane bubble (`per_cone = true`, `cone_ratios`): reduces to the
-    # single-plane model for one footprint cone, reproduces Izumi 2021 Fig. 10a without
-    # refitting τ_b, routes power per cone, and differentiates cleanly.
-    m50_1 = BubbleAbsorption(radius = 2.875, turn_on = 0.3, footprint = (:outer50,))
-    m50_pc = BubbleAbsorption(radius = 2.875, turn_on = 0.3, footprint = (:outer50,), per_cone = true)
-    @test occursin("[per-cone]", sprint(show, m50_pc))
-    @test [b.power for b in apply_lpi(m50_pc, qbc, 5.5)] ≈ [b.power for b in apply_lpi(m50_1, qbc, 5.5)] rtol = 1e-12
-    mpc = BubbleAbsorption(radius = 2.875, turn_on = 0.3, per_cone = true,
-                           cone_ratios = (:outer50 => 1.08, :outer44 => 0.92))
-    mpc_str = BubbleAbsorption(radius = 2.875, turn_on = 0.3, per_cone = true,
-                               inner = ("inner23", "inner30"), footprint = ["outer44", "outer50"],
-                               ridge_components = "wall", cone_ratios = Dict("outer50" => 1.08, "outer44" => 0.92))
-    @test [b.power for b in apply_lpi(mpc_str, qbc, 5.5)] == [b.power for b in apply_lpi(mpc, qbc, 5.5)]
-    @test_throws ArgumentError BubbleAbsorption(radius = 2.875, per_cone = true, cone_ratios = (:outer50 => 0.0,))
-    @test_throws ArgumentError BubbleAbsorption(radius = 2.875, per_cone = true, cone_ratios = (:inner23 => 1.0,))
+    # Cone and component names are accepted as symbols or strings.
+    m_str = BubbleAbsorption(radius = 2.875, turn_on = 0.3, inner = ("inner23", "inner30"),
+                             footprint = ["outer44", "outer50"], ridge_components = "wall")
+    @test [b.power for b in apply_lpi(m_str, qbc, 5.5)] == [b.power for b in apply_lpi(m_rad, qbc, 5.5)]
     ab = izumi2021_absorption()
     hyd = findall(==("hydra"), ab.source)
-    @test all(k -> abs(sum(bubble_fractions(mpc, qbc, ab.t[k]).absorbed[ii_bc]) / length(ii_bc) -
-                       ab.absorbed[k]) < 0.045, hyd)
-    fpc = bubble_fractions(mpc, qbc, 5.5)
-    @test all(fpc.absorbed .<= fpc.clipped .+ 1e-14)
-    epc = apply_lpi(mpc, qbc, 5.5)
-    @test sum(b.power for b in epc if b.port[3] > 0) ≈ sum(b.power for b in qbc if b.port[3] > 0) rtol = 1e-13
-    # Azimuthal localization composes with `per_cone = true`.
-    mpc15 = remake(mpc; azimuthal_width = 15.0, reference = qbc)
-    epc15 = apply_lpi(mpc15, qbc, 5.5)
-    # Without one outer cone, the plane of the other cone is unchanged.
-    no44 = [b for b in qbc if b.group !== :outer44]
-    acf, ac5 = Briareus._active_cones(mpc15, qbc, 1, 5.5, Float64), Briareus._active_cones(mpc15, no44, 1, 5.5, Float64)
-    k50 = findfirst(==(:outer50), acf.cones)
-    @test ac5.cones == [:outer50] && ac5.weights[1] == acf.weights[k50]
-    @test ac5.zs[1] ≈ acf.zs[k50] rtol = 1e-14
-    @test sum(b.power for b in epc15 if b.port[3] > 0) ≈ sum(b.power for b in qbc if b.port[3] > 0) rtol = 1e-13
-    pc_grad_fn(r50) = sum(b.power for b in apply_lpi(remake(mpc; cone_ratios = [2.0 - r50, r50]), qbc, 5.5)
-                          if b.group === :outer50)
-    @test ForwardDiff.derivative(pc_grad_fn, 1.08) ≈ (pc_grad_fn(1.08 + 1e-5) - pc_grad_fn(1.08 - 1e-5)) / 2e-5 rtol = 1e-5
 
-    # 5. 3D parabolic-dome ray-chord model (`plume_bubble`): exact analytic chord integral
+    # 4. 3D parabolic-dome ray-chord model (`plume_bubble`): exact analytic chord integral
     # for a vertical pencil ray piercing a parabolic dome, calibration against Izumi 2021
     # Fig. 10a, conservation, and ForwardDiff derivatives.
     R_d, Lz_d, κ_d = 2.875, 0.90, 0.219
@@ -515,7 +485,7 @@ end
               Beam("out"; theta = 45.0, phi = 0.0, aim = (0.0, 0.0, 3.0 + 2.875),
                    spot = SuperGaussianSpot(0.5), fnumber = 20.0, group = :outer50, power = 1.0)]
     mdome_120 = plume_bubble(radius = R_d, turn_on = 0.3, footprint = (:outer50,), footprint_z = 3.0,
-                             per_cone = false, opacity = κ_d, dome_width = Lz_d, dome_slices = 120,
+                             opacity = κ_d, dome_width = Lz_d, dome_slices = 120,
                              edge = 1e-5, nr = 1, nangle = 4, ncone = 1, stagnation = Inf)
     mdome_1200 = remake(mdome_120; dome_slices = 1200)
     x0_d = bubble_depth(mdome_120, 5.55)
@@ -525,7 +495,7 @@ end
     abs_exact = 1.0 - exp(-τ_exact)
     @test abs(bubble_fractions(mdome_120, pencil, 5.55).absorbed[1] - abs_exact) < 3.5e-3
     @test abs(bubble_fractions(mdome_1200, pencil, 5.55).absorbed[1] - abs_exact) < 4e-4
-    mpl = plume_bubble(radius = 2.875, turn_on = 0.3, footprint_z = 3.0, per_cone = false)
+    mpl = plume_bubble(radius = 2.875, turn_on = 0.3, footprint_z = 3.0)
     @test occursin("[dome 0.9 mm]", sprint(show, mpl))
     @test_throws ArgumentError plume_bubble(radius = 2.875, azimuthal_width = 15.0)
     @test all(k -> abs(sum(bubble_fractions(mpl, qbc, ab.t[k]).absorbed[ii_bc]) / length(ii_bc) -
@@ -535,7 +505,7 @@ end
     pl_fn(κ) = sum(b.power for b in apply_lpi(remake(mpl; opacity = κ), qbc, 5.5) if b.group in (:outer44, :outer50))
     @test ForwardDiff.derivative(pl_fn, 0.219) ≈ (pl_fn(0.219 + 1e-5) - pl_fn(0.219 - 1e-5)) / 2e-5 rtol = 1e-5
 
-    # 5b. Dome iris spot shadowing (`spot_shift > 0`) and eikonal dome refraction (`ne_tip > 0`):
+    # 4b. Dome iris spot shadowing (`spot_shift > 0`) and eikonal dome refraction (`ne_tip > 0`):
     # inward radial refraction off the dome gradient shifts surviving inner aims further
     # toward the opposite hemisphere, preserves Fig. 10a absorption and power conservation,
     # and differentiates smoothly through `lpi_deposit`.
@@ -543,7 +513,7 @@ end
     @test_throws ArgumentError BubbleAbsorption(radius = 2.875, spot_shift = 1.8)
     @test_throws ArgumentError plume_bubble(radius = 2.875, ne_tip = -0.01)
     @test_throws ArgumentError plume_bubble(radius = 2.875, spot_shift = -0.1)
-    m_sh = plume_bubble(radius = 2.875, turn_on = 0.3, footprint_z = 3.0, per_cone = false, spot_shift = 1.8)
+    m_sh = plume_bubble(radius = 2.875, turn_on = 0.3, footprint_z = 3.0, spot_shift = 1.8)
     m_rf = remake(mpl; ne_tip = 0.036)
     @test m_rf.spot_shift == 1.8 && occursin("[ne_tip = 0.036]", sprint(show, m_rf))
     f_sh = bubble_fractions(m_sh, qbc, 5.5)

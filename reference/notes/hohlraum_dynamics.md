@@ -2120,7 +2120,8 @@ blind comparison of alternate spatial, radiative, and dynamic bubble models on N
   Gaussian plume (`±3σ_z`) overpredicts 4 ns absorption (`0.084` vs. `0.020` HYDRA) because
   Gaussian tails extend to the waist where inner beams reach the wall; compact parabolic
   support eliminates that artifact.
-- **Per-cone multi-plane clipping (`per_cone = true`, `cone_ratios`).** Each active outer
+- **Per-cone multi-plane clipping (`per_cone = true`, `cone_ratios`; removed 2026-12-22,
+  "Model survey and removals").** Each active outer
   cone forms an attenuation plane at its wall crossing height with optical-depth share
   `w_c` equal to its hemisphere picket share (`T_c = T_b(x_c)^{w_c}`), so coincident cones
   with equal fluence recover the single-plane model while separate `44.5°` and `50°` planes

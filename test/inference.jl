@@ -159,16 +159,15 @@ end
     pavg = picket_ceiling(evaluate(s, xo), :wall; measure = :average, lpi = true)
     pcor = picket_ceiling(evaluate(s, xo), :wall; pkw..., measure = :corridor)
     bubble = BubbleAbsorption(radius = 2.875)
-    bubble_pc = BubbleAbsorption(profile = frustraum_profile(length = 10.1, waist_radius = 2.875, end_radius = 2.3),
-                                 per_cone = true)
+    bubble_shaped = BubbleAbsorption(profile = frustraum_profile(length = 10.1, waist_radius = 2.875, end_radius = 2.3))
     bubble_az = remake(bubble; azimuthal_width = 15.0, reference = quads)
-    bubble_pcaz = remake(bubble_pc; azimuthal_width = 15.0, reference = quads)
+    bubble_shaped_az = remake(bubble_shaped; azimuthal_width = 15.0, reference = quads)
     bubble_pl = plume_bubble(radius = 2.875)
     bubble_rf = plume_bubble(radius = 2.875, ne_tip = 0.036)
     linked = PicketLinkedBubble(bubble, t, apply(p, xo); pkw...)
-    linked_pc = PicketLinkedBubble(bubble_pc, t, apply(p, xo); pkw...)
+    linked_shaped = PicketLinkedBubble(bubble_shaped, t, apply(p, xo); pkw...)
     linked_az = PicketLinkedBubble(bubble_az, t, apply(p, xo); pkw...)
-    linked_pcaz = PicketLinkedBubble(bubble_pcaz, t, apply(p, xo); pkw...)
+    linked_shaped_az = PicketLinkedBubble(bubble_shaped_az, t, apply(p, xo); pkw...)
     # phase 1's infeasibility and a relaxation's objective; the mode gate and the drive
     # floor from a reference evaluation
     infeas = Briareus._Infeasibility((ceilc, gatec, clf))
@@ -467,12 +466,12 @@ end
             @test (@inferred pavg.f(evs)) isa T && (@inferred pown.f(evs)) isa T
             @test (@inferred Briareus._deposit(s.deposition, bs, getfield(evs, :_split))).element isa Vector{T}
             @test (@inferred linked_bubble(linked, bs)) isa BubbleAbsorption{T}
-            @test all(m -> (@inferred linked_bubble(m, bs)) isa BubbleAbsorption{T}, (linked_pc, linked_az, linked_pcaz))
+            @test all(m -> (@inferred linked_bubble(m, bs)) isa BubbleAbsorption{T}, (linked_shaped, linked_az, linked_shaped_az))
             # The bubble and the linked bubble act on the beams at 6 ns, with clipping and
             # the ridge stop.
             @test all(m -> (@inferred apply_lpi(m, bs, 6.0)) isa Vector{Beam{T}},
-                      (bubble, bubble_pc, bubble_az, bubble_pcaz, bubble_pl, bubble_rf, linked, linked_pc,
-                       linked_az, linked_pcaz))
+                      (bubble, bubble_shaped, bubble_az, bubble_shaped_az, bubble_pl, bubble_rf, linked, linked_shaped,
+                       linked_az, linked_shaped_az))
             @test all(m -> (@inferred lpi_deposit(m, s.deposition, bs, 6.0)).element isa Vector{T},
                       (bubble, bubble_rf, linked))
         end
@@ -622,15 +621,15 @@ end
                     @test _inf_jet_clean(JET.report_opt, pavg.f, evs) && _inf_jet_clean(JET.report_opt, pown.f, evs)
                     @test _inf_jet_clean(JET.report_opt, Briareus._deposit, s.deposition, bs, getfield(evs, :_split))
                     @test _inf_jet_clean(JET.report_opt, linked_bubble, linked, bs)
-                    @test all(m -> _inf_jet_clean(JET.report_opt, linked_bubble, m, bs), (linked_pc, linked_az, linked_pcaz))
+                    @test all(m -> _inf_jet_clean(JET.report_opt, linked_bubble, m, bs), (linked_shaped, linked_az, linked_shaped_az))
                     @test all(m -> _inf_jet_clean(JET.report_opt, (q, b) -> apply_lpi(q, b, 6.0), m, bs),
-                              (linked, linked_pc, linked_az, linked_pcaz))
+                              (linked, linked_shaped, linked_az, linked_shaped_az))
                     @test all(m -> _inf_jet_clean(JET.report_opt, (q, o, b) -> lpi_deposit(q, o, b, 6.0), m, s.deposition, bs),
-                              (bubble, bubble_pc, bubble_pl, bubble_rf, linked, linked_pc))
+                              (bubble, bubble_shaped, bubble_pl, bubble_rf, linked, linked_shaped))
                 end
                 # The clipping of the bubble has no dispatch on either version.
                 @test all(m -> _inf_jet_clean(JET.report_opt, (q, b) -> apply_lpi(q, b, 6.0), m, bs),
-                          (bubble, bubble_pc, bubble_az, bubble_pcaz, bubble_pl, bubble_rf))
+                          (bubble, bubble_shaped, bubble_az, bubble_shaped_az, bubble_pl, bubble_rf))
                 @test _inf_jet_clean(JET.report_call, pceil.f, ev) && _inf_jet_clean(JET.report_call, pmean.f, ev)
                 @test _inf_jet_clean(JET.report_call, pavg.f, ev) && _inf_jet_clean(JET.report_call, pcor.f, ev)
                 @test _inf_jet_clean(JET.report_call, pcross.f, evaluate(sw, x))
@@ -639,7 +638,7 @@ end
                       _inf_jet_clean(JET.report_call, pown.f, evaluate(ssp, x))
                 @test all(m -> _inf_jet_clean(JET.report_call, (q, b) -> apply_lpi(q, b, 6.0), m, bs) &&
                                _inf_jet_clean(JET.report_call, (q, o, b) -> lpi_deposit(q, o, b, 6.0), m, s.deposition, bs),
-                          (bubble, bubble_pc, bubble_pl, bubble_rf, linked, linked_pc))
+                          (bubble, bubble_shaped, bubble_pl, bubble_rf, linked, linked_shaped))
             end
             # Spherical pointing fields have no dispatch (from 1.11, as for the deposition
             # checks above) and no possible errors.

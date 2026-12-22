@@ -458,19 +458,6 @@ end
         @test bubble_prediction(linked, design, quads; history = synth,
                                 reference_history = synth(quads, bubble)).history.shift == sp.history.shift
 
-        # With `per_cone = true`, `PicketLinkedBubble` also populates per-cone `cone_ratios`
-        # from each cone's energy-weighted mean picket fluence, with exact gradients.
-        bpc = BubbleAbsorption(radius = 2.875, turn_on = 0.3, picket_ratio = 1.1, per_cone = true)
-        lpc = PicketLinkedBubble(bpc, t, quads; kw...)
-        ld_pc = linked_bubble(lpc, design)
-        f44 = picket_fluence(s.deposition, design, pulses, w; groups = (:outer44,)).mean
-        f50 = picket_fluence(s.deposition, design, pulses, w; groups = (:outer50,)).mean
-        fbar_c = (f44 + f50) / 2
-        @test ld_pc.cone_ratios ≈ [f44 / fbar_c, f50 / fbar_c] rtol = 1e-12
-        fpc_grad(τ) = sum(evaluate(remake(s; lpi = lpc, time = 5.5), x0 .+ τ .* d).deposition.element .*
-                          (1:nelements(t)) ./ nelements(t))
-        @test ForwardDiff.derivative(fpc_grad, 0.0) ≈ (fpc_grad(1e-6) - fpc_grad(-1e-6)) / 2e-6 rtol = 1e-5
-
         # The local fluence of a finite azimuthal width. A uniform fluence is returned
         # exactly. For a fluence 1 + 0.1 cos 2φ, the smoothing of rms σ multiplies the
         # modulation by e^(-2σ²), the kernel of 4° applies the same factor, and the energy
@@ -503,16 +490,16 @@ end
         @test_throws ArgumentError PicketLinkedBubble(baz, t, quads; kw..., groups = (:outer50,))
         # The model of a re-pointed design is the two models built by hand, and a subset
         # warns only when the model does not resolve a missing part of a cone.
-        cb = hybride_cbet()
+        cb = hybride_cbet_iraum()
         full = repointing_lpi(bubble, t, quads; cbet = cb, kw...)
         @test full[1].outside.bypass == RayBypass(reference = quads) == full[1].inside.bypass
         @test linked_bubble(full[2], quads[keep]).fluence == ek
-        @test repointing_lpi(bubble, t, quads; cbet = ray_bypass(cb), overlap = :gaussian, kw...)[1].inside.overlap ==
+        @test repointing_lpi(bubble, t, quads; cbet = full[1], overlap = :gaussian, kw...)[1].inside.overlap ==
               GaussianOverlap(reference = quads)
         @test length(repointing_lpi(bubble, t, quads; kw...)) == 1
         @test_throws ArgumentError repointing_lpi(bubble, t, quads; cbet = cb, overlap = :none, kw...)
         @test_throws ArgumentError repointing_lpi(bubble, t, quads; azimuthal_width = Inf, kw...)
-        for lpi in (bubble, linked, (cb, laz), ray_bypass(cb))
+        for lpi in (bubble, linked, (cb, laz))
             @test_logs (:warn, r"repointing_lpi") subset(remake(s; lpi), keep)
         end
         @test_logs subset(remake(s; lpi = full), keep)

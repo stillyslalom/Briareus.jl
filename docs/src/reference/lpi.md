@@ -19,25 +19,22 @@ in order. The package provides the following models:
   from the stagnant plasma inside it, with calibrations to published HYDRA transfer for
   HYBRID-E shots.
 - [`BubbleAbsorption`](@ref), inner-beam absorption in the gold wall bubble on cylindrical
-  or profiled walls, with thin-plane, per-cone, azimuthal, and 3D parabolic-dome
+  or profiled walls, with thin-plane, azimuthal, and 3D parabolic-dome
   ([`plume_bubble`](@ref)) modes.
 
 The CBET model assumes a uniform LEH plasma, and by default full pairwise beam overlap,
 so that re-pointing at fixed powers barely changes the transfer.
 [`GaussianOverlap`](@ref) ([`with_overlap`](@ref)) weights each pair's coupling by the
 overlap of the two beams on the crossing plane in closed form, so the transfer follows
-the pointing at the cost of the reduced model and with its gradients;
+the pointing at the cost of the reduced model and with its gradients.
 [`cbet_overlap`](@ref) reports the factors. [`RayBypass`](@ref) ([`ray_bypass`](@ref))
 resolves the exchange cell by cell on the beam profiles instead, at about a second per
-call, and by default matches the transfer between the cones to the reduced model.
+call. It matches the transfer between the cones to the reduced model at a reference
+pointing, `RayBypass(reference = beams)`, which is the pointing of the calibration.
 
-Pass the calibrated pointing as `RayBypass(reference = beams)` for a design with
-re-pointed or missing beams. The default normalization matches the reduced model at every
-pointing, so it removes the change in cone power that the moves cause. On a mock-up of
-the NIF N221204 peak with one bundle missing and the remaining quads moved by up to
-0.56 mm toward or away from the gap, the quad powers with a reference differ from
-`VolumeCBET` by 1–2% rms and at most 5%. With the default normalization they differ by
-2–8% rms and at most 16%.
+On a mock-up of the NIF N221204 peak with one bundle missing and the remaining quads moved
+by up to 0.56 mm toward or away from the gap, the quad powers of `RayBypass` differ from
+`VolumeCBET` by 1–2% rms and at most 5%.
 [`repointing_lpi`](@ref) builds this exchange together with a gold bubble that depends on
 the local picket fluence, and it is the recommended model for such designs.
 
@@ -51,14 +48,12 @@ reference transfer points before relying on quantitative transfer magnitudes.
 transfer data.
 
 [`BubbleAbsorption`](@ref) clips inner beams on cylindrical walls or shaped axisymmetric
-walls ([`HohlraumProfile`](@ref)), using one shared footprint plane, separate per-cone
-planes (`per_cone = true`), or a 3D parabolic dome integrated along ray chords
-([`plume_bubble`](@ref), with optional eikonal dome refraction `ne_tip` and surviving-spot
-aim shift `spot_shift`). The tip speed scales with a dimensionless outer picket fluence
-ratio, which [`picket_ratio`](@ref) computes from the wall fluence map of
-[`picket_fluence`](@ref). [`PicketLinkedBubble`](@ref) recomputes that ratio (and
-per-cone fluence ratios when `per_cone = true`) on every evaluation so the bubble tracks
-a re-pointed design. With a finite `azimuthal_width`, the linked bubble follows the local
+walls ([`HohlraumProfile`](@ref)), using one shared footprint plane or a 3D parabolic dome
+per outer cone integrated along ray chords ([`plume_bubble`](@ref), with optional eikonal
+dome refraction `ne_tip` and surviving-spot aim shift `spot_shift`). The tip speed scales
+with a dimensionless outer picket fluence ratio, which [`picket_ratio`](@ref) computes from
+the wall fluence map of [`picket_fluence`](@ref). [`PicketLinkedBubble`](@ref) recomputes
+that ratio on every evaluation, so the bubble tracks a re-pointed design. With a finite `azimuthal_width`, the linked bubble follows the local
 fluence at each azimuth, which includes the gap of a missing quad and the overlap of moved
 spots. [`bubble_prediction`](@ref) summarizes how re-pointing shifts the
 picket fluence, bubble trajectory, and capsule ``P_2`` swing.

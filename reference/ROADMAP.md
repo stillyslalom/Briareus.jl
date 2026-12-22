@@ -159,14 +159,14 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     collision time (none found published); a thermal-band LEH radius or the warm lip's
     opacity; the rise (0.072 above Fig. 10 at 4.5 ns and 0.054 below at 5.0 ns, since the
     model falls into the minimum later and more steeply) and the foot at 3–4 ns (0.016–0.054
-    above). `BubbleAbsorption(; per_cone = true, cone_ratios, profile)` and `plume_bubble`
-    (2026-12-19, "Gold bubble validation, shaped walls, and alternate models") implement the
-    per-cone multi-plane bubble (also populated automatically by `PicketLinkedBubble`),
-    shaped axisymmetric walls (`HohlraumProfile` for frustraums and Robey 2018 recessed-pocket
-    I-Raums), and a 3D parabolic-dome chord-integrated model calibrated to Izumi 2021
-    Fig. 10a (`opacity = 0.219` mm⁻¹ at `dome_width = 0.9` mm, HYDRA rms 0.012 vs. 0.018
-    single-plane). On N221204, per-cone planes and the unrefracted 3D parabolic dome shift
-    the upward zero crossing by −0.01 to +0.04 ns and 8 ns P2/P0 by +0.002 to +0.007.
+    above). `BubbleAbsorption(; profile)` and `plume_bubble` (2026-12-19, "Gold bubble
+    validation, shaped walls, and alternate models") implement shaped axisymmetric walls
+    (`HohlraumProfile` for frustraums and Robey 2018 recessed-pocket I-Raums) and a 3D
+    parabolic-dome chord-integrated model calibrated to Izumi 2021 Fig. 10a (`opacity =
+    0.219` mm⁻¹ at `dome_width = 0.9` mm, HYDRA rms 0.012 vs. 0.018 single-plane). On
+    N221204, thin planes per cone (removed 2026-12-22) and the unrefracted 3D parabolic
+    dome shift the upward zero crossing by −0.01 to +0.04 ns and 8 ns P2/P0 by +0.002 to
+    +0.007.
     Enabling differential iris spot-and-ridge shadowing and first-principles Kruer dome
     refraction (`plume_bubble(; ne_tip = 0.036)`, corresponding to gold at `T_e ≈ 3` keV
     and `Z ≈ 50` at `opacity = 0.219` mm⁻¹ without fitting to N221204) moves the
@@ -220,8 +220,8 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     `repointing_lpi` builds it together with the ray bypass normalized at the full design.
     *Open:* the lag of the wall behind a missing quad (up to 0.3%) and an azimuthal dome
     model. *Data:* 3D bubble or inner-spot images with missing or repointed outer quads.
-11. **Shot-data calibration (CBET and effective parameters).** *State:* `n221204_cbet()`,
-    `hybride_cbet()` and `hybride_cbet_iraum()` share one builder since d72ed90 ("Joint
+11. **Shot-data calibration (CBET and effective parameters).** *State:* `n221204_cbet()`
+    and `hybride_cbet_iraum()` share one builder since d72ed90 ("Joint
     multi-shot CBET calibration"; "CBET without new data: the Δλ slope and the Te
     history"). The models' dCF/dΔλ, 2–3× steeper than HYDRA's cross-shot response, is
     not shown to be a model defect. On the one step with the pulse held (from N220919 to
@@ -248,13 +248,13 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     - Te is at the 5.5 keV fit bound at 8 ns; a laser-power Te prior is not run.
     - Ray-bypass CBET (2026-12-07). The reduced CBET lets every pair of beams at an LEH
       exchange as if they overlapped fully, so every quad of a cone gets the same exchange
-      whatever its pointing. `RayBypass` (`ray_bypass(m)`) spreads each beam over cells of
-      the crossing plane by its profile (VisRad's by default), runs the clamped exchange per
-      cell at the local intensities, so that rays missing a partner keep their power, and
-      renormalizes the gain of each pair of cones at every call to the reduced model's
-      exchange between them (a joint Broyden solve, 3–8 cell solutions). The calibrations
-      therefore carry over, and the 3D content is the distribution over the quads of each
-      cone. A 23.5° quad aimed 1 mm to the side keeps 24% more power than its cone in the
+      whatever its pointing. `RayBypass(reference = beams)` spreads each beam over cells of
+      the crossing plane by its profile (the f-cone sum by default), runs the clamped
+      exchange per cell at the local intensities, so that rays missing a partner keep their
+      power, and normalizes the gain of each pair of cones to the reduced model's exchange
+      between them at the reference pointing (a joint Broyden solve, 3–8 cell solutions).
+      The calibrations therefore carry over at that pointing, and a move changes both the
+      cone totals and the distribution over the quads of each cone. A 23.5° quad aimed 1 mm to the side keeps 24% more power than its cone in the
       tests. Where the reduced exchange moves most of a cone's power, the overlaps cannot
       carry it and the cones exchange less (13% less on the tests' uncalibrated smooth
       clamp). Against `VolumeCBET` on the same plasma its response to five re-pointing
