@@ -6,6 +6,7 @@
 #
 #   julia --project=. examples/tamped_foil.jl nova            # ~2 min
 #   julia --project=. examples/tamped_foil.jl table [scale]   # ~3 min; scale of the drive (1.0)
+#   julia --project=. examples/tamped_foil.jl energy [scale]  # ~1 min
 #
 # The gold follows the power laws of Hammer & Rosen, Phys. Plasmas 10, 1829 (2003), with e =
 # 3.4 T^1.6 ρ^-0.14 MJ/g, κ_R = 7200 T^-1.5 ρ^0.2 cm²/g and T in heV, and P = 0.25 e/V. The
@@ -45,6 +46,9 @@
 # - the emergence with the arrival of `HeatFront` and the transition and transmission of
 #   `BurnthroughAlbedo` (`RosselandTransmission`) driving the backing;
 # - the 1-D emergence.
+# `energy` compares the energy that the epoxy-backed 1-D gold transmits over 4–9 ns on the
+# same drive with the three transmission laws of `BurnthroughAlbedo`, and prints the
+# transmitted fractions of the 2.5 µm foil against time.
 
 using Briareus, Printf, LinearAlgebra
 using Briareus.Benchmarks
@@ -125,7 +129,7 @@ function rad!(f, TD, dt; tol = 1e-8)
         A.d[n] += σ1 * gn
         for i in 1:n-1
             τ = (κR(T[i], V[i]) * dm[i] + κR(T[i+1], V[i+1]) * dm[i+1]) / 2
-            c = (4σ1 / 3) / (τ + (4 / 3) * abs(y[i+1] - y[i]) / ((y[i] + y[i+1]) / 2))
+            c = (4σ1 / 3) / (τ + (1 / 3) * abs(y[i+1] - y[i]) / ((y[i] + y[i+1]) / 2))
             A.d[i] += c; A.du[i] -= c; A.d[i+1] += c; A.dl[i] -= c
         end
         Tn = max.(A \ rhs, 1e-12) .^ 0.25
@@ -211,6 +215,33 @@ if mode == "nova"
         e = foil_run(TD, 2.0; mass = 19.3e-4x, backing = 1.185 * 35e-4)
         on(r) = (t1 = crossing(r.t, r.tr, 0.01); (t1, r.ρ[something(findfirst(>=(t1), r.t), length(r.t))]))
         @printf("| %.2f | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f |\n", x, measured, hr, on(b)..., on(e)...)
+    end
+elseif mode == "energy"
+    scale = parse(Float64, get(ARGS, 2, "1.0"))
+    td, Td = public_drive(scale)
+    laws = ("default" => (;), "Rosseland" => (; transmission = RosselandTransmission()),
+            "diffusion" => (; transmission = DiffusionTransmission()))
+    println("drive ×$scale: energy transmitted over 4–9 ns, the 1-D foil over each law")
+    println("| Au (µm) | front (ns) | 1-D 1% (ns) | ", join(first.(laws), " | "), " |")
+    for x in (1.5, 2.0, 2.5, 3.0)
+        r = foil_run(t -> interp(td, Td, t) / 100, 9.0; mass = 19.3e-4x, backing = 1.185 * 35e-4)
+        Tr = [interp(td, Td, τ) for τ in r.t]
+        ms = [BurnthroughAlbedo(; thickness = x, law...) for (_, law) in laws]
+        tb = burnthrough_time(ms[1], r.t, Tr)
+        function transmitted(m, k)
+            u = clamp((r.t[k] - tb) / m.width, 0, 1)
+            return u^2 * (3 - 2u) * foil_transmission(m, Tr[k])
+        end
+        ks = findall(τ -> 4 <= τ <= 9, r.t)
+        E(f) = sum(f(k) * Tr[k]^4 for k in ks)
+        E1 = E(k -> r.tr[k])
+        @printf("| %.1f | %.2f | %.2f | %s |\n", x, tb, crossing(r.t, r.tr, 0.01),
+                join((@sprintf("%.3f", E1 / E(k -> transmitted(m, k))) for m in ms), " | "))
+        x == 2.5 || continue
+        for τ in (5.0, 5.4, 6.0, 7.0, 8.0, 8.5)
+            k = argmin(abs.(r.t .- τ))
+            @printf("  %.1f ns: 1-D %.3f, laws %s\n", τ, r.tr[k], join((@sprintf("%.3f", transmitted(m, k)) for m in ms), " / "))
+        end
     end
 else
     scale = parse(Float64, get(ARGS, 2, "1.0"))

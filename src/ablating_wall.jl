@@ -18,9 +18,11 @@ state, so the radiosity solve of a step converges as it does for a fixed albedo.
 **The gold wall.** Each wall is a Lagrangian gold slab of `zones` zones with the power laws
 of Hammer and Rosen, Phys. Plasmas 10, 1829 (2003), `e = 3.4 T^1.6 ρ^-0.14` MJ/g and
 `κ_R = 7200 T^-1.5 ρ^0.2` cm²/g (T in units of 100 eV), with `P = 0.25 e/V` (Rosen,
-OSTI 885380 (2005), Lecture 1). Radiation diffuses through it with a sum flux limiter
-and a Marshak boundary at the incident temperature. This wall reproduces the ablative
-self-similar solution of Hammer and Rosen to 1–3% in stored energy. A wall of another
+OSTI 885380 (2005), Lecture 1). Radiation diffuses through it with a Marshak boundary at
+the incident temperature and a sum flux limiter, which caps the flux at the free-streaming
+flux `c E`. In pure diffusion, this wall reproduces the ablative self-similar solution of
+Hammer and Rosen to 1–3% in stored energy. With the limiter, which that solution omits, the
+stored energy at 200–300 eV is 2–7% below the solution from 0.5 to 3 ns. A wall of another
 material, such as the depleted uranium of `du_wall_loss()`, scales the net flux of the
 gold wall by the loss ratio of its `WallLossAlbedo`. The ratio blends from 1 to the
 material `factor` as the heated mass of the gold wall passes the `liner`.
@@ -51,9 +53,10 @@ without the wall model, with `η` the `conversion` of the wall material. The res
 share `1 − η` that a fixed-albedo history books as heating, enters the corona as heat.
 Kline et al., Phys. Rev. Lett. 106, 085003 (2011), identify `1 − η` with the energy
 that the hot, underdense corona retains. The power comes from the radiosity solve of
-each step and is spread uniformly over the wall area. It is deposited by inverse
-bremsstrahlung from the gold surface inward, and the light that reaches the critical
-density is absorbed there.
+each step and is spread uniformly over the wall area. The light crosses the corona at
+normal incidence, reflects at the critical density, and crosses the corona again. The
+absorbed power is distributed in proportion to the inverse-bremsstrahlung absorption on
+the two passes.
 
 The corona heat is an ideal plasma of mean ionization Z = 50, an engineering estimate for
 gold at 2–4 keV, where charge states near the Ni-like Z = 51 dominate. It raises the
@@ -299,6 +302,17 @@ function _aw_corona_zones(w::_Wall1D)
     end
     return m
 end
+# The position of the critical density between the centers of the last corona zone `m`
+# (0) and the zone behind it (1), linear in density. A zone that expands through the
+# critical density joins the corona at 0 and becomes a full corona zone at 1, when the
+# next zone reaches the critical density. The deposition and conduction of the last corona
+# zone increase with this share, so the state of the wall remains a continuous function of
+# the drive. The surface zone always has the full share.
+function _aw_critical_share(w::_Wall1D, m)
+    1 < m < length(w.dm) || return 1.0
+    a, b = 1 / w.V[m], 1 / w.V[m+1]
+    return a < _AW_AU_RHOC < b ? (_AW_AU_RHOC - a) / (b - a) : 1.0
+end
 _aw_gold_kinetic(w::_Wall1D) =
     sum(((w.u[i] + w.u[i+1]) / 2)^2 / (2_AW_C2) * w.dm[i] for i in eachindex(w.dm))
 function _aw_gas_energy(w::_Wall1D, ks = eachindex(w.gm))
@@ -390,7 +404,8 @@ end
 
 # Takes a backward-Euler step of flux-limited diffusion in y = T⁴ with Picard iteration
 # and a Marshak boundary at the incident temperature `TD`. Returns the net flux into the
-# gold (MJ/(ns cm²)).
+# gold (MJ/(ns cm²)). The sum limiter F = c ∇E/(3κρ + |∇E|/E) caps the flux at the
+# free-streaming flux c E = 4σT⁴.
 function _aw_radiation!(w::_Wall1D, TD, dt; tol = 1e-9)
     n = length(w.dm)
     T, V, dm, e = w.T, w.V, w.dm, w.e
@@ -410,7 +425,7 @@ function _aw_radiation!(w::_Wall1D, TD, dt; tol = 1e-9)
         for i in 1:n-1
             τ = (_aw_kappa(T[i], V[i]) * dm[i] + _aw_kappa(T[i+1], V[i+1]) * dm[i+1]) / 2
             y0, y1 = T[i]^4, T[i+1]^4
-            c = (4_AW_SIGMA / 3) / (τ + (4 / 3) * abs(y1 - y0) / ((y0 + y1) / 2))
+            c = (4_AW_SIGMA / 3) / (τ + (1 / 3) * abs(y1 - y0) / ((y0 + y1) / 2))
             d[i] += c; du[i] -= c; d[i+1] += c; dl[i] -= c
         end
         LinearAlgebra.LAPACK.gtsv!(dl, d, du, rhs)
@@ -455,18 +470,34 @@ function _aw_heat_gas!(w::_Wall1D, Q, ℓ, dt)
 end
 
 # Deposits the unconverted laser flux `q` (MJ/(ns cm²)) for `dt` in the corona as heat.
-# The light crosses the corona zones from the surface inward at normal incidence and is
-# absorbed by inverse bremsstrahlung. The light that reaches the last corona zone is
-# absorbed there, at the critical density.
+# The light crosses the corona zones at normal incidence from the surface to the critical
+# density, reflects there, and crosses them again. Each zone receives a share of `q`
+# proportional to its inverse-bremsstrahlung absorption on the two passes. `q` is absorbed
+# power, so the shares sum to 1. The optical depth of the last corona zone counts only the
+# part of the zone below the critical density (`_aw_critical_share`).
 function _aw_heat_corona!(w::_Wall1D, q, dt)
     q > 0 || return w
     m = _aw_corona_zones(w)
-    E = q * dt
-    for i in 1:m
-        τ = _aw_ib_au(w.V[i], _aw_te(w, i)) * (w.x[i+1] - w.x[i])
-        dE = i == m ? E : -expm1(-τ) * E
-        w.h[i] += dE / w.dm[i]
-        E -= dE
+    if m == 1
+        w.h[1] += q * dt / w.dm[1]
+    else
+        a = view(w.work[12], 1:m)
+        s = _aw_critical_share(w, m)
+        depth = 0.0                # from the surface to zone i
+        for i in 1:m
+            a[i] = _aw_ib_au(w.V[i], _aw_te(w, i)) * (w.x[i+1] - w.x[i]) * (i == m ? s : 1.0)
+            depth += a[i]
+        end
+        total, depth = depth, 0.0
+        for i in 1:m
+            f = -expm1(-a[i])
+            depth += a[i]
+            a[i] = f * (exp(a[i] - depth) + exp(depth - 2total))
+        end
+        A = -expm1(-2total)
+        for i in 1:m
+            w.h[i] += q * dt * a[i] / A / w.dm[i]
+        end
     end
     w.corona_in += q * dt
     return w
@@ -546,7 +577,8 @@ end
 # the gas, with the flux limiter `f`. The unknowns are the electron temperatures of the
 # corona zones, from the innermost zone to the surface zone, and the gas temperatures,
 # iterated with lagged conductances. The corona zones exchange corona heat at the heat
-# capacity _AW_AU_E. No heat conducts into the gold above the critical density, because
+# capacity _AW_AU_E, and the face of the last corona zone conducts with the factor
+# `_aw_critical_share`. No heat conducts into the gold above the critical density, because
 # the conversion efficiency of the wall contains that conduction. The heat that flows
 # from the gas into the surface zone is converted as laser heat is: the share `η` joins
 # the radiating energy of that zone, and the rest joins its corona heat. The step
@@ -554,6 +586,7 @@ end
 function _aw_conduct_corona!(w::_Wall1D, f, η, dt)
     f <= 0 && return w
     ng, m = length(w.gm), _aw_corona_zones(w)
+    share = _aw_critical_share(w, m)
     N = m + ng
     dl, d, du = view(w.work[9], 1:N-1), view(w.work[10], 1:N), view(w.work[11], 1:N-1)
     x, T, T0 = view(w.work[12], 1:N), view(w.work[13], 1:N), view(w.work[14], 1:N)
@@ -585,6 +618,7 @@ function _aw_conduct_corona!(w::_Wall1D, f, η, dt)
                 ne = _AW_AU_NE / w.V[Ta > Tb ? i : i - 1]
                 G = _aw_conductance(Ta, Tb, ne, (w.x[i+1] - w.x[i-1]) / 2, f, _AW_AU_SH,
                                     _aw_coulomb_au(ne, max(Ta, Tb)))
+                i == m && (G *= share)
             elseif u == m
                 Δx = (w.x[2] - w.x[1] + _aw_thickness(w, 1)) / 2
                 if Ta > Tb

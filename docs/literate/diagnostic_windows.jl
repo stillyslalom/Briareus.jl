@@ -195,7 +195,7 @@ end
 #
 # This timing is calibrated on bare foils under Nova's slowly rising drive. Under an
 # ignition-scale drive, a 1-D gold-foil model (`examples/tamped_foil.jl`) starts
-# transmitting about 0.6 ns after the front arrives. It transmits about half the energy
+# transmitting about 0.3 ns after the front arrives. It transmits about 70% of the energy
 # that the default transition and transmission predict, and the
 # [`BurnthroughAlbedo`](@ref) docstring lists the numbers. A window design for such a
 # drive should therefore bracket both the start time and the transmission of the window.

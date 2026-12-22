@@ -7,7 +7,7 @@
 # = 0.5, and a coefficient from the constant-T energy of the reference. The example prints
 # the release factor each drive needs, in which the closure is linear for a prescribed T_D,
 # and the check at the default of `WallLossAlbedo`. A static wall needs 0.76–0.78, the
-# default until 2026-10-25. The default is now 1.0, the value for the ablating wall
+# default until 2026-10-25. The default is now 0.95, the value for the ablating wall
 # (`examples/late_time_wall.jl release`), so the check at the default shows the overshoot of
 # the static wall. The research notes sections are "Wall re-emission and the capsule radius
 # (2026-10-24)" and "Capsule absorption, conversion and the ablating-wall release

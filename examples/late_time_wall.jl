@@ -7,9 +7,9 @@
 # `hydro = false` freezes the wall (the static reference of `examples/wall_reemission.jl`).
 # `rosen` validates this wall against Hammer & Rosen's ablative self-similar solution
 # (stored energy and heated mass at constant and ramped surface temperature); `release`
-# calibrates `WallLossAlbedo`'s default `release` (1.0). Research notes, "Late-time drive:
-# the wall, the plasma and Dante (2026-10-25)" and "Capsule absorption, conversion and
-# the ablating-wall release (2026-10-25)"; reference/litreview/late_time_drive.md.
+# calibrates `WallLossAlbedo`'s default `release` (0.95). Research notes, "Late-time drive:
+# the wall, the plasma and Dante (2026-10-25)" and "The ablating wall: flux limiter,
+# corona, and release (2026-12-22)"; reference/litreview/late_time_drive.md.
 #
 #   julia --project=. examples/late_time_wall.jl rosen [limiter=on] [fine=on]
 #   julia --project=. examples/late_time_wall.jl release [limiter=off]   # ~3 min
@@ -88,8 +88,9 @@ end
 # Backward-Euler diffusion in y = T⁴ with Picard iteration and a sum flux limiter, with a
 # Marshak boundary at the incident T_D. Returns the net flux into the wall in MJ/(ns cm²).
 # `surface = true` holds the surface temperature at T_D instead, the boundary condition of
-# the self-similar solution of Hammer & Rosen. `limiter = false` drops the flux limiter, as
-# in their pure diffusion.
+# the self-similar solution of Hammer & Rosen. The sum limiter F = c ∇E/(3κρ + |∇E|/E) caps
+# the flux at the free-streaming flux c E = 4σT⁴. `limiter = false` drops it, as in the pure
+# diffusion of Hammer & Rosen.
 function rad!(w, TD, dt; tol = 1e-9, surface = false, limiter = true)
     n = length(w.dm)
     T, V, dm = w.T, w.V, w.dm
@@ -109,7 +110,7 @@ function rad!(w, TD, dt; tol = 1e-9, surface = false, limiter = true)
         rhs[1] += σ1 * g0 * TD^4
         for i in 1:n-1
             τ = (κR(T[i], V[i]) * dm[i] + κR(T[i+1], V[i+1]) * dm[i+1]) / 2
-            c = (4σ1 / 3) / (τ + (limiter ? (4 / 3) * abs(y[i+1] - y[i]) / ((y[i] + y[i+1]) / 2) : 0.0))
+            c = (4σ1 / 3) / (τ + (limiter ? (1 / 3) * abs(y[i+1] - y[i]) / ((y[i] + y[i+1]) / 2) : 0.0))
             A.d[i] += c; A.du[i] -= c; A.d[i+1] += c; A.dl[i] -= c
         end
         Tn = max.(A \ rhs, 1e-12) .^ 0.25

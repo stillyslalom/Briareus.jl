@@ -103,7 +103,7 @@ _front_integral(f::HeatFront, m) = (m / f.coefficient)^(1 / f.time_exponent)
     WallLossAlbedo(; coefficient = 0.32, temperature_exponent = -0.7, time_exponent = -0.38,
                    reference_temperature = 250.0, t0 = 0.1, range = (0.0, 0.95),
                    factor = 1.0, factor_exponent = 0.0, factor_temperature = 300.0,
-                   liner = 0.0, front = HeatFront(), release = 1.0)
+                   liner = 0.0, front = HeatFront(), release = 0.95)
 
 Marshak-wave wall-loss albedo, `1 - α = c (T/100 eV)^p (t/1 ns)^q`, with defaults for
 gold from Lindl's scaling (T in heV, t in ns). `t` is clamped below at `t0`, and α to
@@ -147,19 +147,22 @@ that of gold.
 
 **Re-emission.** `release` scales the stored energy that the wall gives back under a falling
 drive in a `drive_history` (`wall_release`). The released energy is the linear (Duhamel)
-response of the self-similar loss of the wall, times `release`. The default 1.0 is
+response of the self-similar loss of the wall, times `release`. The default 0.95 is
 *calibrated* against 1-D Lagrangian radiation hydrodynamics of an ablating gold wall in
-`examples/late_time_wall.jl`. That model uses the Hammer & Rosen 2003 power laws,
-`P = 0.25 e/V`, flux-limited diffusion and a Marshak boundary, and the closure is given the
-constant-T scaling of that wall. Drops of 10, 30 and 50% in the drive temperature after a
-NIF-like peak need 1.07, 0.99 and 0.91 for the energy the wall takes in over the next
-1.5 ns. On the pulses of three NIF shots, 0-D hohlraums need 0.92–1.06 (range
-0.9–1.07). That wall reproduces Hammer & Rosen's ablative
-self-similar solution (Rosen, OSTI 885380 (2005), Lecture 1) to 1–3% in stored energy
-and 3–7% in heated mass at constant and ramped temperature, within the first-order
-accuracy of that solution. A static (non-ablating) wall needs 0.77 (the value before
-2026-10-25): its cooled surface throttles the release more, while Lindl's loss, which
-this model uses, is the ablative one.
+`examples/late_time_wall.jl`. That model uses the power laws of Hammer and Rosen (Phys.
+Plasmas 10, 1829 (2003)), `P = 0.25 e/V`, flux-limited diffusion, and a Marshak boundary.
+With the constant-T scaling of that wall, the closure needs 1.00, 0.92, and 0.84 for the
+energy that the wall absorbs in the 1.5 ns after drops of 10, 30, and 50% in the drive
+temperature. In 0-D hohlraums on the laser pulses of three NIF shots, the closure with
+Lindl's loss matches the wall best at 0.90, 0.95, and 1.00. The range over drop size,
+pulse, and flux limiter is 0.82–1.05.
+
+Without its flux limiter, that wall reproduces Hammer and Rosen's ablative self-similar
+solution (Rosen, OSTI 885380 (2005), Lecture 1) to 1–3% in stored energy and 3–7% in
+heated mass at constant and ramped temperature, within the first-order accuracy of that
+solution. The flux limiter lowers the stored energy by a further 2–6% after 0.5 ns. A static
+wall, which does not ablate, needs 0.77 because its cooled surface throttles the release
+more. Lindl's loss, which this model uses, is the ablative one.
 """
 Base.@kwdef struct WallLossAlbedo <: AlbedoModel
     coefficient::Float64 = 0.32
@@ -173,7 +176,7 @@ Base.@kwdef struct WallLossAlbedo <: AlbedoModel
     factor_temperature::Float64 = 300.0
     liner::Float64 = 0.0
     front::HeatFront = HeatFront()
-    release::Float64 = 1.0
+    release::Float64 = 0.95
     function WallLossAlbedo(coefficient, temperature_exponent, time_exponent,
                             reference_temperature, t0, range, factor, factor_exponent,
                             factor_temperature, liner, front, release)
@@ -372,10 +375,11 @@ with no parameter fitted to a measurement, and capped at 1 like the gray estimat
 The arrival of the front and the `width` of the transition are unchanged by this choice.
 `examples/tamped_foil.jl` models 1-D gold foils with Hammer & Rosen's power laws,
 flux-limited diffusion and hydrodynamics. On a public ignition-scale drive, N221204's Dante
-temperature at ×1 and ×0.95, those foils transmit over 4–9 ns 0.76–0.79 of the energy this
-model gives for 1.5–3 µm of gold. They transmit 0.49–0.54 of the energy the constant
-default gives and 0.59–0.62 of that of `RosselandTransmission`. The remainder of the gap
-is the later onset of the 1-D foil. Generic in the number type.
+temperature at ×1 and ×0.95, those foils transmit 1.04–1.11 times the energy of this model
+over 4–9 ns for 1.5–3 µm of gold. They transmit 0.66–0.78 of the energy that the constant
+default gives and 0.81–0.90 of the energy that `RosselandTransmission` gives. The 1-D
+foils start transmitting later than all three laws and transmit more than this model
+later in the peak. Generic in the number type.
 """
 Base.@kwdef struct DiffusionTransmission
     reference_temperature::Float64 = 325.0
@@ -498,15 +502,16 @@ gold foils on a 260 eV hohlraum wall (Nova; Lindl et al., Phys. Plasmas 11, 339
 come from bare Nova foils and the Letter's estimate. `examples/tamped_foil.jl` models a
 1-D gold foil with Hammer & Rosen's power laws, flux-limited diffusion and hydrodynamics.
 On an ignition-scale drive (N221204's Dante temperature) that foil starts transmitting
-about 0.6 ns after the arrival of the front, and its transmission rises slowly. Over
-4–9 ns it passes 0.49–0.54 of the energy this default gives it (1.5–3 µm). On Nova's
-drive the modeled onset comes 0.2–0.45 ns after the arrival, and the measured half signal
-0.09–0.23 ns after it. The one ignition-scale measurement, the window flux
-Lester et al. extracted from Dante (its solid-angle calibration pending), corresponds to
-about 0.18 of the flux on a 2.5 µm window near 8.5 ns, between 0.16 for the 1-D foil and
-0.235 for this default. A study should bracket the transmission and start time of a window
-accordingly: `transmission = DiffusionTransmission()` (lower, temperature-following)
-against the default, and the arrival of the front against a start up to 0.6 ns later.
+0.2–0.35 ns after the arrival of the front, and its transmission rises slowly. Over
+4–9 ns it transmits 0.66–0.78 of the energy that this default gives (1.5–3 µm). On Nova's
+drive the modeled onset (1% transmission) comes 0.07–0.17 ns after the arrival, and the
+measured half signal comes 0.09–0.23 ns after it. The one ignition-scale measurement is
+the window flux that Lester et al. extracted from Dante, whose solid-angle calibration is
+pending. It corresponds to about 0.18 of the flux on a 2.5 µm window near 8.5 ns, against
+0.21 for the 1-D foil and 0.235 for this default. A study should bracket the transmission
+and start time of a window accordingly: `transmission = DiffusionTransmission()` (lower,
+temperature-following) against the default, and the arrival of the front against a start
+up to 0.35 ns later.
 
 **Laser light on the foil.** Gold converts laser light in a thin layer that emits half of
 its x-rays outward and half into the target, which re-emits the inward half with its

@@ -77,36 +77,36 @@ part of the wall directly.
 
 ## Closure and reference after a foot
 
-**The closure loses 12% to 29% more than the reference when a foot precedes the
+**The closure loses 11% to 31% more than the reference when a foot precedes the
 rise.** [The wall study](blowoff.jl) drives the
 [ablating wall](../../examples/late_time_wall.jl) with an incident temperature that
 rises linearly from a foot value to 300 eV between 4 and 5 ns. The closure uses the
-constant-temperature law of the same wall, `E = K T^a t^b` with K = 0.003899,
-a = 3.476, and b = 0.675, so the comparison isolates the history. The table gives
+constant-temperature law of the same wall, `E = K T^a t^b` with K = 0.004594,
+a = 3.419, and b = 0.643, so the comparison isolates the history. The table gives
 the closure loss divided by the reference loss.
 
 | Foot | 5.5 ns | 6.0 | 7.0 | 8.0 | 9.0 |
 |---|---:|---:|---:|---:|---:|
-| None | 1.063 | 1.037 | 1.040 | 1.053 | 1.066 |
-| 100 eV | 1.245 | 1.197 | 1.148 | 1.128 | 1.121 |
-| 170 eV | 1.270 | 1.292 | 1.257 | 1.223 | 1.203 |
+| None | 1.079 | 1.043 | 1.034 | 1.039 | 1.045 |
+| 100 eV | 1.278 | 1.218 | 1.152 | 1.120 | 1.105 |
+| 170 eV | 1.287 | 1.307 | 1.260 | 1.215 | 1.187 |
 
 The effective time of the closure weights earlier temperatures by `(T'/T)^(a/b)`.
 A 4 ns foot at 100 eV therefore adds 0.014 ns to the age of a 300 eV wall. In the
 reference, the foot leaves expanded gold in front of the wall, about 2 mg/cm² by
 the Hammer–Rosen front mass, and the main blow-off expands against it. At 8 ns the
-reference wall has absorbed 0.355 MJ/cm² after the 100 eV foot and 0.367 MJ/cm²
-without a foot, and its kinetic energy is 0.096 against 0.114 MJ/cm².
+reference wall has absorbed 0.375 MJ/cm² after the 100 eV foot and 0.389 MJ/cm²
+without a foot, and its kinetic energy is 0.100 against 0.121 MJ/cm².
 
-The loss ratio between the 100 eV foot and no foot is 0.818 at 5.5 ns and 0.925 at
+The loss ratio between the 100 eV foot and no foot is 0.807 at 5.5 ns and 0.919 at
 8 ns. Doubling the zone count changes these ratios by 0.002, and removing the flux
-limiter lowers them by 0.007 to 0.015. A separate calculation added a cold pressure
+limiter lowers them by 0.003 to 0.004. A separate calculation added a cold pressure
 with a 1.8 Mbar bulk modulus to the equation of state. The ratios changed by less
 than 0.006, although the peak density fell from 825 to 54 g/cc.
 
 ## Stopping the blow-off
 
-**A stopped blow-off absorbs 32% to 43% as much as a free one.** The same study
+**A stopped blow-off absorbs 30% to 42% as much as a free one.** The same study
 stops the surface node of the wall at a rigid boundary a distance d from the
 initial surface. The boundary does no work, so the kinetic energy of the arriving
 gold becomes heat and radiation. The table gives the loss with the 100 eV foot
@@ -114,11 +114,11 @@ divided by the free loss, followed by the kinetic energy at 9 ns.
 
 | d (mm) | 6.0 ns | 7.0 | 7.5 | 8.0 | 8.5 | 9.0 | Kinetic energy (MJ/cm²) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Free | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0.119 |
-| 2.00 | 0.997 | 0.995 | 0.991 | 0.982 | 0.976 | 0.970 | 0.117 |
-| 0.86 | 0.973 | 0.947 | 0.931 | 0.838 | 0.319 | 0.388 | 0.080 |
-| 0.60 | 0.955 | 0.916 | 0.650 | 0.430 | 0.395 | 0.407 | 0.052 |
-| 0.45 | 0.938 | 0.680 | 0.341 | 0.418 | 0.426 | 0.433 | 0.035 |
+| Free | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0.124 |
+| 2.00 | 0.997 | 0.994 | 0.990 | 0.978 | 0.976 | 0.967 | 0.122 |
+| 0.86 | 0.971 | 0.944 | 0.927 | 0.869 | 0.297 | 0.368 | 0.084 |
+| 0.60 | 0.951 | 0.911 | 0.651 | 0.410 | 0.377 | 0.391 | 0.054 |
+| 0.45 | 0.933 | 0.680 | 0.314 | 0.410 | 0.417 | 0.422 | 0.036 |
 
 The loss decreases slowly until the bulk of the blow-off reaches the boundary and
 then drops within 0.5 ns. The free wall and the rigid boundary are opposite limits.

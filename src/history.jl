@@ -204,7 +204,7 @@ which is linear in `φ` (*engineering*):
     F = L(T_h, t_eff) − f_r b C ∫ (t − t′)^(b−1) dD(t′),    C = L t_eff^(1−b) / (b φ(T_h)),
 
 is the net flux into the wall. `C`, the coefficient of the loss, is constant for the
-Lindl loss of gold. `f_r` is the `release` of `WallLossAlbedo`, 1.0, calibrated against
+Lindl loss of gold. `f_r` is the `release` of `WallLossAlbedo`, 0.95, calibrated against
 1-D radiation hydrodynamics of an ablating gold wall (`examples/late_time_wall.jl`). A
 constant-T wall loses `C b φ t^(b−1)`. A drop `D` at `t_d` gives back
 `f_r C D (t − t_d)^b` by `t`, quickly at first from the hot surface layer and then as

@@ -1380,6 +1380,7 @@ rendered figure, **L** our construction.
 | | "up to 40%" stored in the corona at NIF scale (XSN); after N091204's laser peak the XSN, f = 0.05 model follows Dante's fall, DCA f = 0.15 falls ~20–25% lower in flux by 1.5–2 ns | Town et al., PoP 18, 056302 (2011) (OSTI 1018446) Fig. 2 | H, H-img |
 | Cooling term in 0-D models | T^3.3 ∝ exp[−3.3 (t − t_laser)/τ_decay] (τ_decay not printed); 0-D fails in the cooling phase | Callahan et al., PoP 27, 072704 (2020) eq. 9, Sec. II; after Moody et al., PoP 24, 042709 (2017) (closed) | H |
 | Cooling rate | set by the laser fall, LEH size, wall area and opacity; drive-pressure cooling "typical[ly] 1.5 ns" | Lindl, Haan & Landen, PoP 30, 012705 (2023) (OSTI 1961756) | H |
+| Empirical cooling rate | T_r ∝ exp(−Δt/τ) with 1/τ = −0.0146 A_hohl + 0.395 A_LEH (ns⁻¹, mm²). With the wall (275 mm²) and both LEHs (15.1 mm²) of N221204, 1/τ = 1.9 ns⁻¹, against 0.03 ns⁻¹ measured by Dante from 8 to 9 ns, and one LEH gives a negative rate. The areas of the fit are therefore not these, and it is not used | OSTI 1524748, late-time ablation pressure | H (formula), L (reading) |
 | Ablating gold wall | P = r e/V, r = 0.25; E/A = 0.58 T^3.34 t^0.59 hJ/mm² (k = 0) | Rosen 2005 (OSTI 885380) eqs. 1.26–1.30 | H |
 | Reheating after bang | W-doped detritus heated by the exploding core, Dante peak ~500 ps after bang; 220 ± 30 kJ on N221204 | Rubery 2024 | H |
 
@@ -1434,7 +1435,9 @@ ablating scaling against the ablating reference, T normalized at 7 ns), the fall
 `WallLossAlbedo`'s loss is Lindl's ablative one, so 1.0 is the consistent value.
 **Not adopted** (a default change for the user to decide; see §3). *Adopted later the
 same day: `release` = 1.0, "Capsule absorption, conversion and the ablating-wall
-release" §1.*
+release" §1.* *Superseded 2026-12-22: the ablating wall's flux limiter was four times too
+strict. The corrected wall needs 1.00 / 0.92 / 0.84, and the default is 0.95 ("The
+ablating wall: flux limiter, corona, and release").*
 
 ### 3. The full model with `release` 1.0 (sensitivity)
 
@@ -1653,6 +1656,11 @@ default; `capsule=mesh` stays off.*
 > ablator–fuel interface or fuel center of mass, not the ice–gas surface). The schedules
 > are now `RadiusSchedule`s with exactly the same values ("Capsule radius schedules:
 > published histories and the API (2026-10-26)"). The numbers stand.
+
+> **Superseded in part (2026-12-22).** The flux-limited numbers of §1 used a limiter four
+> times too strict. The limited wall now stores 2–7% less than the Hammer–Rosen solution
+> at 200–300 eV after 0.5 ns, and the default `release` is 0.95, not 1.0 ("The ablating
+> wall: flux limiter, corona, and release"). The pure-diffusion comparison stands.
 
 ROADMAP "Absolute energetics on N221204" (and 9): the user's four decisions of 2026-10-25 on "Energetics defaults and
 the capsule share", "Late-time drive" and "The P2 swing", implemented together. Dante 1,
@@ -1921,7 +1929,7 @@ within the published spread.
 |---|---|---|---|---|---|
 | Au wall, static | x-ray albedo | 0.8 (`gold()`, `src/target.jl`; `hohlraum()` wall) | 0.8, the static VisRad model of N170827 (Young et al., PoP 27, 082702 (2020); "Young 2020 validation (2026-10-24)") **H** | 0.77 (Swadling et al., PoP 32, 052707 (2025), VisRad fitted to Dante at 400 TW, **H**) to 0.84 (same paper's 0-D model at 288 eV, **H-img**); Lindl's loss at a NIF peak's effective wall age 0.88–0.94 ("Energetics defaults and the capsule share (2026-10-25)", *derived*) | yes (equal to Young's) |
 | Au wall, static | conversion | 0.75 (`gold()`, `uranium()`) | ≈0.7 at 1 ns on Nova, up to 0.85 for shaped pulses (Lindl et al., PoP 11, 339 (2004) §IV); 0.68 at 1 ns, Omega (Rosen, OSTI 885380 (2005)); "Energetics (`energetics.md`)" **H** | 1 ns hohlraums 0.68–0.85; NIF: 0.85–0.90 (Olson et al., PoP 19, 053301 (2012), **M**), 0.9 (Young 2020 static model, **H**), 0.95 (Swadling 2025, **H**) | yes for 1 ns pulses; below every NIF value |
-| Au wall, drive history | albedo model | `WallLossAlbedo()` (`nif_gold()`) | Lindl 2004 eq. 4-31 ("Gold wall loss and thin-foil burnthrough (2026-10-16)") **H-img** | Hammer & Rosen and Shussman & Heizler losses within ~10% over 1–3 heV, 1–10 ns (*derived*); `release` 1.0, range 0.84–1.07 (*calibrated*) | yes |
+| Au wall, drive history | albedo model | `WallLossAlbedo()` (`nif_gold()`) | Lindl 2004 eq. 4-31 ("Gold wall loss and thin-foil burnthrough (2026-10-16)") **H-img** | Hammer & Rosen and Shussman & Heizler losses within ~10% over 1–3 heV, 1–10 ns (*derived*); `release` 0.95, range 0.82–1.05 (*calibrated*, 2026-12-22) | yes |
 | Au wall, drive history | conversion | `nif_conversion()`, 0.7 t^0.12 ≤ 0.95 | "Wall material, conversion and capsule energetics (2026-10-24)" §2 (*derived*) | 0.80 / 0.85 / 0.90 at 3 / 5 / 8 ns against Olson's 0.85–0.90 (**M**); exponents 0.12–0.2 published | yes at NIF peak |
 | Au-lined DU wall | albedo model | `du_wall_loss()` (`uranium()`, `nif_uranium()`) | factor 0.836 at 300 eV *calibrated* to Döppner et al., PRL 115, 055001 (2015) ("Energetics defaults and the capsule share (2026-10-25)") | 0.827–0.838 over effective ages 2–4 ns; Rosen's 0.83 and Schein's 0.825 (**H**) | yes |
 | Au-lined DU wall | conversion | 0.75 / `nif_conversion()` | as the Au wall (the liner converts) | as the Au wall | as the Au wall |
@@ -2490,6 +2498,10 @@ source and capsule columns apply at the end of the flat top.
 
 ### 2. The closure against the ablating wall after a foot *L*
 
+> **Superseded (2026-12-22).** The numbers of §2 and §3 used a flux limiter four times too
+> strict. "The ablating wall: flux limiter, corona, and release" lists the corrected
+> tables. The conclusions stand. The replay of §4 has not been repeated.
+
 `blowoff.jl` drives the ablating wall of `examples/late_time_wall.jl` with an incident
 temperature that rises linearly from a foot value to 300 eV between 4 and 5 ns. The
 closure uses the constant-temperature law of the same wall (K = 0.003899, a = 3.476,
@@ -2602,6 +2614,11 @@ the initial area, eV:
   independent stop distance and a treatment of the work on the tamper before adoption.
 
 ## Ablating walls in `drive_history` and the helium tamper (2026-12-16) *derived*
+
+> **Superseded in part (2026-12-22).** The history tables of this section used a flux
+> limiter four times too strict and a zone-dependent corona deposition. "The ablating wall:
+> flux limiter, corona, and release" repeats the N221204 histories. The inputs and the
+> structure of the model stand.
 
 `drive_history(...; ablating = AblatingWall(fill))` replaces the wall closure with the
 one-dimensional gold wall of `examples/late_time_wall.jl` on bands of wall elements, as
@@ -2911,3 +2928,128 @@ The tamper and exhaust columns include the corona. At f = 0.15 with the corona:
   profile of the blow-off along the beam paths, from a spherical radiation-hydrodynamic
   model of the capsule blow-off, not a geometric correction. The docstring keeps the
   exhaust at `flux_limiter = 0`.
+
+## The ablating wall: flux limiter, corona, and release (2026-12-22) *derived*
+
+This section corrects two defects of the 1-D ablating gold wall and replaces every number
+that earlier sections derived from it. The wall is used by `AblatingWall`,
+`examples/late_time_wall.jl`, and `examples/tamped_foil.jl`. It is also the reference for
+the `release` factor of `WallLossAlbedo`. The default `release` changes from 1.0 to 0.95.
+
+### The two defects
+
+- **The flux limiter was four times too strict.** The sum limiter is
+  F = c∇E/(3κρ + |∇E|/E) with E = 4σT⁴/c, which approaches the free-streaming flux
+  cE = 4σT⁴ at vanishing opacity. The code multiplied the limiter term by 4/3 in units
+  where 1/3 is correct, so the flux was capped at σT⁴. The limiter throttled the
+  low-density blow-off and delayed the emergence through thin foils. **H** (algebra, and
+  the free-streaming test in `test/energetics.jl`).
+- **The corona deposition depended on the zoning.** All unconverted light that reached
+  the critical density was deposited in the single last subcritical zone. The flux at the
+  end of a step then jumped by up to 1% of the incident flux when a zone crossed the
+  critical density, and the iteration of a history step could enter a limit cycle. The
+  light now crosses the corona, reflects at the critical density, and crosses it again.
+  Each zone receives the inverse-bremsstrahlung share of both passes. The opacity and
+  conductance of the last corona zone are scaled by the position of the critical surface
+  between zone centers, so both are continuous in time.
+
+Two alternatives for the second defect were rejected. Sharing the light with the first
+supercritical zone also converges, but it heats gold above the critical density and cools
+the corona to 1.9 keV. Fading the last zone without the second pass gives a corona of
+4.4 keV.
+
+### Checks of the wall
+
+| Check | Result |
+|---|---|
+| Hammer–Rosen stored energy, surface at 300 eV, 0.5 / 1 / 2 / 3 ns, limiter on | 0.945 / 0.961 / 0.974 / 0.980 of the solution (before: 0.88–0.91 at 2–3 ns) |
+| The same with pure diffusion | 0.98–1.006 (unchanged) |
+| Heated mass, limiter on / pure diffusion | 0.97–1.01 / 1.03–1.07 |
+| Zones 110 / 220 / 440: stored energy at 3 ns over the 440-zone value | 0.989 / 0.997 / 1 |
+| Zones 110 / 220 / 440: corona temperature (eV) | 4147 / 4204 / 4285 |
+| Jump of the end-of-step flux with the incident temperature, 0.5 ns step | 1.1e-3 (before: 6.8e-3 to 9.8e-3) |
+| Iterations of a history step with the corona, 0.1–0.5 ns steps | 2–4 (before: no convergence in 40) |
+
+The constant-temperature fit of the limited wall is E = 0.004594 T^3.419 t^0.643 MJ/cm²
+(T in heV, t in ns). It replaces 0.003899 T^3.476 t^0.675.
+
+### Nova burnthrough, an independent check
+
+The 1-D foil of `examples/tamped_foil.jl nova` against the measured half-signal times.
+Nothing was fitted. The onset is the time of 1% transmission.
+
+| Au (µm) | 0.77 | 1.07 | 1.55 | 1.93 | 2.05 | 2.27 | 3.00 |
+|---|---|---|---|---|---|---|---|
+| Measured half signal (ns) | 0.33 | 0.56 | 0.78 | 0.86 | 1.03 | 1.14 | 1.52 |
+| 1-D onset, bare | 0.31 | 0.45 | 0.68 | 0.87 | 0.94 | 1.06 | 1.46 |
+| 1-D onset before the correction | 0.44 | 0.60 | 0.87 | 1.09 | 1.16 | 1.29 | 1.74 |
+
+The bare foil was 0.04–0.23 ns late against the half signal. The onset now precedes the
+half signal by 0.02–0.11 ns, as an onset must, except at 1.93 µm, where it is 0.01 ns
+late.
+
+### The Lester window: the drive matters more than the epoxy
+
+On the public ignition-scale drive (the Dante history of N221204), the emergence through
+2.5 µm of gold and 35 µm of epoxy moves from 7.00 to 6.61 ns (6.33–7.08 for Olson's rate
+×1.3–×0.7). The measured leading edge is at 7.5 ns. With the drive ×0.95 the emergence is
+at 6.99 ns (6.68–7.51). The earlier agreement at 7.0–7.4 ns partly came from the strict
+limiter.
+
+That drive is a substitute for the window shot. The companion paper on the THOR windows
+(LLNL-JRNL-2018274, OSTI 17432927; Phys. Plasmas 33, 122703 (2026)) publishes the incident
+radiation temperature of its 1-D Au/EPON calculations and the temperature at the outer
+surface of the EPON (Fig. 5, **H-img**, read by eye to about 5 eV and 0.1 ns). Those
+calculations use tabular opacities and equations of state for both materials and a source
+with an 11% M-band fraction. The table compares them with the foil of this section on the
+same incident temperature.
+
+| Au (µm), 35 µm EPON | Published steep rise (ns) | 1-D onset | 1-D emergence (rate ×1.3–×0.7) |
+|---|---|---|---|
+| 2.5 | 7.3 | 5.30 | 7.03 (6.74–7.53) |
+| 3.5 | 8.1 | 6.02 | 7.87 (7.55–8.39) |
+
+The foil and burn law are 0.2–0.3 ns early on the published drive, inside the range of
+the burn rate, and the delay of 0.8 ns for the extra 1 µm of gold agrees. The measured
+7.5 ns lies in the range also. The cooler foot and later rise of the published drive
+account for 0.4 ns of the 0.9 ns difference on the substitute drive. The published outer
+surface warms to 40–70 eV before the steep rise, which the burn law does not model. The
+emergence is later by about 0.35 ns for 10 µm more epoxy, so the tamper thickness is an
+input of the same importance as the burn rate. Neither paper gives as-built values for it.
+
+| Au (µm), 35 µm epoxy | 1.5 | 2.0 | 2.5 | 3.0 |
+|---|---|---|---|---|
+| 1-D onset, ×1 (ns) | 3.16 | 4.22 | 4.91 | 5.33 |
+| 1-D emergence, ×1 (ns) | 5.80 | 6.21 | 6.61 | 7.01 |
+| 1-D emergence behind 50 µm of Be, ×1 (ns) | 6.53 | 7.01 | 7.47 | 7.89 |
+| 1-D emergence, ×0.95 (ns) | 6.08 | 6.54 | 6.99 | 7.43 |
+| Energy over 4–9 ns, 1-D / constant default, ×1 (×0.95) | 0.775 (0.724) | 0.753 (0.701) | 0.739 (0.685) | 0.722 (0.663) |
+| 1-D / `RosselandTransmission` | 0.899 (0.896) | 0.877 (0.868) | 0.850 (0.838) | 0.822 (0.805) |
+| 1-D / `DiffusionTransmission` | 1.106 (1.109) | 1.102 (1.095) | 1.083 (1.072) | 1.057 (1.039) |
+
+The onset follows the arrival of `HeatFront` by 0.2–0.35 ns on this drive. Near 8.5 ns
+the 2.5 µm foil transmits 0.21, the default 0.235, and `DiffusionTransmission` 0.175,
+against about 0.18 extracted from Dante.
+
+### `release` = 0.95 *calibrated*
+
+The closure with the constant-temperature law of the same wall reproduces the re-emission
+after temperature drops of 10 / 30 / 50% with `release` 1.00 / 0.92 / 0.84 (limiter on)
+and 0.98 / 0.90 / 0.82 (pure diffusion). In 0-D hohlraums driven by the three shots'
+pulses, the best release over 8–10 ns is 0.90 on N191118, 0.95 on N210601, and 1.00 on
+N221204 with Lindl's loss, against the ablating wall as the reference. The adopted value
+is 0.95, with a range of 0.82–1.05. Measured Dante temperatures did not enter the fit.
+
+### The closure after a foot, and a stopped blow-off
+
+Closure loss divided by reference loss (`dev/hohlraum/blowoff.jl`):
+
+| Foot | 5.5 ns | 6.0 | 7.0 | 8.0 | 9.0 |
+|---|---|---|---|---|---|
+| none | 1.079 | 1.043 | 1.034 | 1.039 | 1.045 |
+| 100 eV | 1.278 | 1.218 | 1.152 | 1.120 | 1.105 |
+| 170 eV | 1.287 | 1.307 | 1.260 | 1.215 | 1.187 |
+
+The excess loss after a foot is therefore a property of the closure, not of the limiter.
+A blow-off stopped at 0.45–0.86 mm absorbs 0.30–0.42 of the free loss within 0.5 ns
+(before: 0.32–0.43).

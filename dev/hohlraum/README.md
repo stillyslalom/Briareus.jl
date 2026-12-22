@@ -27,8 +27,8 @@ julia --project=. -t 8 dev/hohlraum/views.jl
 
 **Retain the current closure.** A trial model that assigns the surface temperature
 history to the entire heated layer releases too much energy during cooling. A second
-trial that superposes the thermal response throughout the pulse gives errors similar
-to the current closure. All three models overestimate energy release after the
+trial that superposes the thermal response throughout the pulse gives larger errors
+than the current closure. All three models overestimate energy release after the
 largest drop, even with matched constant-drive scaling.
 
 [The wall study](wall.jl) compares the net energy per unit area that enters an ablating
@@ -39,23 +39,23 @@ returns linearly to 300 eV over 0.5 ns.
 
 | Temperature after 8 ns | 1-D reference | Current | Front integral | Full history |
 |---|---:|---:|---:|---:|
-| Constant | 0.102196 | 0.114724 | 0.113551 | 0.113693 |
-| 10% drop over 0.5 ns | 0.046344 | 0.051147 | 0.036444 | 0.050114 |
-| 30% drop over 1 ns | −0.015521 | −0.016391 | −0.079201 | −0.017427 |
-| 50% drop over 0.5 ns | −0.061794 | −0.079435 | −0.186642 | −0.080491 |
-| Drop and reheat | 0.017865 | 0.007392 | 0.055345 | 0.006328 |
-| Mean absolute error (MJ/cm²) | — | 0.00926 | 0.04945 | 0.00948 |
+| Constant | 0.104341 | 0.115700 | 0.114308 | 0.114404 |
+| 10% drop over 0.5 ns | 0.046331 | 0.050290 | 0.031505 | 0.045549 |
+| 30% drop over 1 ns | −0.016726 | −0.020465 | −0.093951 | −0.028934 |
+| 50% drop over 0.5 ns | −0.065833 | −0.085640 | −0.208938 | −0.097559 |
+| Drop and reheat | 0.019028 | 0.007327 | 0.055883 | 0.000291 |
+| Mean absolute error (MJ/cm²) | — | 0.01011 | 0.05640 | 0.01470 |
 
 All entries are in MJ/cm². The reference integrates boundary flux on each substep of
 [the existing wall solver](../../examples/late_time_wall.jl). The table uses 25 ps
 steps for the reduced models. Halving the step from 50 ps changed the integrated
-energy by at most 0.00022 MJ/cm². The small difference between the current and
-full-history mean errors warrants no ranking. The three cooling ramps also appear in
-the original release calibration. Only the reheat case tests a new pulse shape here.
+energy by at most 0.00028 MJ/cm². The three cooling ramps also appear in
+the release calibration of the current closure, whose release factor is 0.95. The full
+history has no such factor. Only the reheat case tests a new pulse shape here.
 
 The common normalization is `E = K T^a t^b`, where T is in units of 100 eV and t
-is in ns. Three constant-drive reference energies give K = 0.003899, a = 3.476, and
-b = 0.675. The comparison isolates thermal history by using the same scaling in each
+is in ns. Three constant-drive reference energies give K = 0.004594, a = 3.419, and
+b = 0.643. The comparison isolates thermal history by using the same scaling in each
 model. Production material coefficients may differ.
 
 - **Current.** The existing effective-time law treats heating and superposes the

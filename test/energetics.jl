@@ -429,15 +429,24 @@ end
     B = Briareus
     # Without gas the wall is the ablating gold wall of examples/late_time_wall.jl, which
     # reproduces the self-similar solution of Hammer and Rosen. Its constant-temperature
-    # loss E = K T^a t^b, fitted there at 200 and 300 eV over 1–2 ns, is K = 0.003899,
-    # a = 3.476, b = 0.675 (research notes, "Wall blow-off, stagnation, and the Dante
-    # energy audit").
+    # loss E = K T^a t^b, fitted there at 200 and 300 eV over 1–2 ns, is K = 0.004594,
+    # a = 3.419, b = 0.643 (`release` mode; research notes, "The ablating wall: flux
+    # limiter, corona, and release").
     e31, e32 = [r.E for r in _ablating_run(t -> 3.0, (1.0, 2.0))]
     e22 = only(_ablating_run(t -> 2.0, (2.0,))).E
     b = log2(e32 / e31)
     a = log(e32 / e22) / log(1.5)
-    @test isapprox(e32 / (3^a * 2^b), 0.003899; rtol = 2e-4) && isapprox(a, 3.476; atol = 1e-3) &&
-          isapprox(b, 0.675; atol = 1e-3)
+    @test isapprox(e32 / (3^a * 2^b), 0.0045936; rtol = 2e-4) && isapprox(a, 3.4187; atol = 1e-3) &&
+          isapprox(b, 0.6425; atol = 1e-3)
+    # Between hot and cold gold that is optically thin, the flux limiter gives the
+    # free-streaming flux c E = 4σT⁴, with T⁴ the mean of the two sides.
+    w = B._Wall1D(40, 0, 0.0, 0.0; q = 1.0)
+    w.V .= 1e7
+    w.T .= [fill(3.0, 20); fill(0.5, 20)]
+    w.e .= B._aw_e.(w.T, w.V)
+    e0 = copy(w.e)
+    B._aw_radiation!(w, 3.0, 1e-9)
+    @test sum(w.dm[i] * (w.e[i] - e0[i]) for i in 21:40) / 1e-9 ≈ 4B._AW_SIGMA * (3.0^4 + 0.5^4) / 2 rtol = 0.01
     # The inverse-bremsstrahlung coefficient in Kruer's form, (ν_c/c)(n_e/n_c)²/√(1 − n_e/n_c),
     # with ν_c the collision rate at the critical density: 0.3 mg/cm³ of He at 3 keV.
     ne = B._AW_HE_NE * 3e-4
@@ -524,6 +533,35 @@ end
     end
     @test B._aw_gold_internal(w) + B._aw_gas_energy(w) ≈ E0 rtol = 1e-12
     @test B._aw_corona_zones(w) == 10 && w.h[11] == 0 && all(>(0), w.h[1:10])
+    # In a uniform corona, the light passes twice and reflects at the critical density, so
+    # the share absorbed between the surface and the optical depth τ of a corona of depth τc
+    # is (1 − e^−τ + e^(τ − 2τc) − e^−2τc) / (1 − e^−2τc). No light heats denser gold.
+    function corona_wall(ρ, ρm)
+        w = B._Wall1D(220, 20, 3e-4 * 0.129, 0.129)
+        w.V[1:10] .= 1 / ρ
+        w.V[10] = 1 / ρm
+        w.x .= [0.0; cumsum(w.dm .* w.V)]
+        w.h[1:10] .= 20 * B._AW_AU_E
+        return w
+    end
+    w = corona_wall(0.03, 0.03)
+    h0 = copy(w.h)
+    τ = [0.0; cumsum(B._aw_ib_au(w.V[i], B._aw_te(w, i)) * (w.x[i+1] - w.x[i]) for i in 1:10)]
+    τ[end] = τ[end-1] + B._aw_critical_share(w, 10) * (τ[end] - τ[end-1])
+    B._aw_heat_corona!(w, 2e-3, 1e-3)
+    absorbed = cumsum((w.h .- h0) .* w.dm)
+    @test absorbed[1:10] ≈ 2e-6 .* (1 .- exp.(-τ[2:end]) .+ exp.(τ[2:end] .- 2τ[end]) .- exp(-2τ[end])) ./
+                           (1 - exp(-2τ[end])) rtol = 1e-9
+    @test all(iszero, w.h[11:end]) && w.corona_in ≈ 2e-6
+    # A zone that expands through the critical density joins the corona without a jump in
+    # the deposition.
+    below, above = map((1 - 1e-9, 1 + 1e-9)) do s
+        w = corona_wall(0.03, s * B._AW_AU_RHOC)
+        h0 = copy(w.h)
+        B._aw_heat_corona!(w, 2e-3, 1e-3)
+        w.h .- h0
+    end
+    @test maximum(abs, below .- above) < 1e-3 * maximum(above)
     # The corona receives the unconverted laser light (1 − η, η = 0.7 t^0.12 of Lindl). It
     # heats the gas, which then absorbs less of the laser, and the column conserves energy.
     η = t -> min(0.95, 0.7 * max(t, 0.1)^0.12)
@@ -562,6 +600,12 @@ end
     @test a.exhaust[end] > 0 && a.corona[end] > 0 && a.corona_deposited[end] > 0
     # Both are trapezoids of the converged step-end capsule absorption.
     @test a.exhaust_injected[end] - a.exhaust_injected[1] ≈ eb.absorbed[:capsule] rtol = 1e-4
+    # The band iteration converges on long steps through a foot, while the gold zones pass
+    # the critical density. The temperature at 1 ns differs little from that on short steps.
+    foot = τ -> with_pulses(wl_beams, PulseShape([0.0, 0.2, 3.0], [0.0, 0.16, 0.16]), τ)
+    walls = AblatingWall(fill = 0.3, band = 12.0, zones = 120)
+    long, short = [drive_history(m, wl_op, foot, [Δ:Δ:1.0;]; mband = nothing, ablating = walls).Tr[end] for Δ in (0.5, 0.25)]
+    @test long ≈ short rtol = 0.02
     @test_throws ArgumentError drive_history(m, wl_op, ba, times; ablating = AblatingWall(), wall_history = false)
     @test_throws ArgumentError AblatingWall(fill = -1)
     @test_throws ArgumentError AblatingWall(flux_limiter = -0.1)

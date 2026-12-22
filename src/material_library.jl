@@ -82,10 +82,10 @@ const _UNC_CONV_STATIC = "0.85-0.90 in NIF vacuum hohlraums at 235-345 eV (Olson
     "(2012)); 0.95 in the only published VisRad energetics calibration (Swadling 2025); 0.68-0.85 in 1 ns " *
     "Nova and Omega hohlraums (Lindl 2004 Sec. IV, Rosen 2005), so gold(conversion = 0.75) for those"
 const _SRC_LINDL_LOSS = "Lindl et al., Phys. Plasmas 11, 339 (2004), eq. 4-31: 1 - α = 0.32 T^-0.7 t^-0.38 " *
-    "(T in heV, t in ns); re-emission `release` 1.0 calibrated against 1-D ablating-wall " *
+    "(T in heV, t in ns); re-emission `release` 0.95 calibrated against 1-D ablating-wall " *
     "radiation hydrodynamics"
 const _UNC_LINDL_LOSS = "Hammer & Rosen 2003 and Shussman & Heizler 2015 losses within about 10% of " *
-    "Lindl's over 1-3 heV and 1-10 ns (derived); release 1.0, range 0.84-1.07"
+    "Lindl's over 1-3 heV and 1-10 ns (derived); release 0.95, range 0.82-1.05"
 const _SRC_DU = "du_wall_loss(): Rosen, OSTI 885380 (2005) sec. VI and Schein et al., PRL 98, 175003 " *
     "(2007) for the T^-0.2 scaling; factor 0.836 at 300 eV calibrated to the 6.5% peak-power " *
     "equivalence of Döppner et al., PRL 115, 055001 (2015); 0.7 µm gold liner from the same paper"
