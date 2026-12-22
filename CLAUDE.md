@@ -125,8 +125,7 @@ of runtests.jl's outer `@testset` (one top-level expression: its locals live to 
 - Deposition sums the best-focus profile over the f-cone directions; the moment-matched
   `intensity` is for envelopes only (wrong shape far from focus).
 - A `RadiationModel` computes hierarchical view factors (`HMatrix`) by default.
-  `storage = Float64` is the dense reference for validation, and `Float32Matrix` is opt-in
-  only (not precompiled). Storage and solver are independent: a model up to
+  `storage = Float64` is the dense reference for validation. Storage and solver are independent: a model up to
   `LARGE_MODEL[]` (10k) elements factors the dense expansion of its radiosity matrix, and
   a larger one is never densified or factored. Go through `mul!`/`*`, and never index
   `m.F` element by element (an `HMatrix` entry searches the blocks). `RadiationModel{M}`
@@ -143,7 +142,7 @@ of runtests.jl's outer `@testset` (one top-level expression: its locals live to 
 roughly shared helpers (`utils.jl`, `csv.jl`), geometry, meshes and BVH → albedo models,
 materials, targets and CAD fitting → beams, pulses, facilities, deposition, the
 laser–plasma protocol (`lpi.jl`) → view factors
-(`viewfactors.jl`, `storage.jl`, `hmatrix_tree.jl`, `hmatrix.jl`) → radiation → analysis,
+(`viewfactors.jl`, `hmatrix_tree.jl`, `hmatrix.jl`) → radiation → analysis,
 imaging, optimization (`pointing.jl`, `scenario.jl`, `objectives.jl`, `optimizer.jl`,
 `constraints.jl`, `al_solver.jl`) → time dependence (`spectral.jl`, `history.jl`, Dante,
 `dynamics.jl`) → clearance, backlighters, uncertainty, implosion → bubble, VisRad and

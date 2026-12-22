@@ -79,9 +79,8 @@ several times less memory than a dense matrix. Its entries are stored in single
 precision, and its far blocks are compressed to a relative tolerance of 1e-6. Against
 dense view factors, the capsule flux moments change by about 1e-8 and the incident flux
 on an element by about 1e-7. `storage = Float64` computes the dense matrix of
-`view_factors(target)`, which is the reference for validation, and `storage = Float32`
-computes a dense [`Float32Matrix`](@ref). A given `F` keeps its storage unless `storage`
-selects another.
+`view_factors(target)`, which is the reference for validation. A given `F` keeps its
+storage unless `storage` selects another.
 
 `solver` selects the radiosity solver, independently of the storage. `:direct` factors
 the dense radiosity matrix, at 8N² bytes per cached factorization for N elements, and
@@ -101,7 +100,7 @@ struct RadiationModel{M<:AbstractMatrix{Float64}}
         solver = _sym(solver)
         solver in (:auto, :direct, :iterative) ||
             throw(ArgumentError("solver must be :auto, :direct or :iterative, got :$solver"))
-        F = F isa Union{Float32Matrix,_OperatorMatrix} ? F : convert(Matrix{Float64}, F)
+        F = F isa _OperatorMatrix ? F : convert(Matrix{Float64}, F)
         iterative = solver === :iterative || (solver === :auto && size(F, 1) > LARGE_MODEL[])
         return new{typeof(F)}(t, F, _FactorCache(), iterative)
     end
@@ -121,8 +120,8 @@ const LARGE_MODEL = Ref(10_000)
 function RadiationModel(t::Target; F = nothing, closed = nothing, min_closure::Real = 0,
                         storage = :auto, solver::_Name = :auto, kwargs...)
     storage, solver = _sym(storage), _sym(solver)
-    storage in (:auto, Float64, Float32, :hmatrix) ||
-        throw(ArgumentError("storage must be :auto, Float64, Float32 or :hmatrix, got $storage"))
+    storage in (:auto, Float64, :hmatrix) ||
+        throw(ArgumentError("storage must be :auto, Float64, or :hmatrix, got $storage"))
     closed = something(closed, F === nothing && t.closed)
     cavities = _cavities(t, closed)
     closed = cavities !== nothing
@@ -132,9 +131,7 @@ function RadiationModel(t::Target; F = nothing, closed = nothing, min_closure::R
         F = view_factors(t; storage = st, kwargs...)
     elseif storage === :hmatrix && !(F isa HMatrix)
         throw(ArgumentError("storage = :hmatrix computes the view factors: pass no F"))
-    elseif storage === Float32 && !(F isa Float32Matrix)
-        F = Float32Matrix(F)
-    elseif storage === Float64 && F isa Union{Float32Matrix,HMatrix}
+    elseif storage === Float64 && F isa HMatrix
         F = Matrix{Float64}(F)
     elseif closed
         F = copy(F)                 # balanced below; the matrix of the caller stays unchanged
@@ -363,7 +360,7 @@ end
 
 function Base.show(io::IO, m::RadiationModel)
     print(io, "RadiationModel(", nelements(m.target), " elements",
-          m.F isa Float32Matrix ? ", Float32" : m.F isa _OperatorMatrix ? ", hierarchical" : "", m.iterative ? ", iterative" : "", ")")
+          m.F isa _OperatorMatrix ? ", hierarchical" : "", m.iterative ? ", iterative" : "", ")")
 end
 
 # Returns the LU factorization of I - diag(α) F, from the cache of the model when α was
@@ -402,7 +399,6 @@ function _radiosity_matrix(F::AbstractMatrix{Float64}, α::Vector{Float64})
     return M
 end
 _row_scaled(F::Matrix{Float64}, r::Vector{Float64}) = F .* r
-_row_scaled(F::Float32Matrix, r::Vector{Float64}) = F.data .* r
 _row_scaled(F::HMatrix, r::Vector{Float64}) = _hdense_matrix(F, r)
 _row_scaled(F::AbstractMatrix{Float64}, r::Vector{Float64}) = Matrix{Float64}(F) .* r
 

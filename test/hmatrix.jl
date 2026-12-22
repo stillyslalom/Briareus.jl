@@ -94,7 +94,6 @@
     ms = RadiationModel(ts)
     @test ms.F isa HMatrix && !ms.iterative
     @test RadiationModel(ts; storage = Float64).F isa Matrix{Float64}
-    @test RadiationModel(ts; storage = Float32).F isa Float32Matrix
     old = Briareus.LARGE_MODEL[]
     try
         Briareus.LARGE_MODEL[] = nelements(ts) - 1

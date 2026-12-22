@@ -45,7 +45,7 @@ export SuperGaussianSpot, Beam, port_vector, port_angles, direction, spot_axes, 
 export DepositionOperator, Deposition, deposit, CoronaProfile, CoronaOperator, ablation_pressure_proxy, shell_displacement_proxy, raytrace_deposition, raytrace_component_power, laser_flux,
        component_power
 export Enclosure, enclosure, cad_target, cad_roles, entrance_edges, fit_apertures
-export view_factors, Float32Matrix, HMatrix, closure_error, enforce_closure!, open_fraction, RadiationModel, RadiationSolution, solve,
+export view_factors, HMatrix, closure_error, enforce_closure!, open_fraction, RadiationModel, RadiationSolution, solve,
        flux_response, energy_balance, radiation_temperature, wall_temperature, to_Wcm2, SIGMA_SB, albedos, conversions,
        montecarlo_incident
 export history_state
@@ -157,7 +157,6 @@ include("frames.jl")
 include("placement.jl")
 include("deposition.jl")
 include("lpi.jl")
-include("storage.jl")
 include("viewfactors.jl")
 include("hmatrix_tree.jl")
 include("hmatrix.jl")

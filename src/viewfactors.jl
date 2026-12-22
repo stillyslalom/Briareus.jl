@@ -2,14 +2,12 @@
 
 """
     view_factors(target; near = 3.0, level = 1, visibility = target.visibility, visibility_grid = 4,
-                 storage = Float64, tol, eta, leaf, maxrank) -> Matrix{Float64}, Float32Matrix or HMatrix
+                 storage = Float64, tol, eta, leaf, maxrank) -> Matrix{Float64} or HMatrix
 
 Dense view-factor matrix `F[i, j]`, the fraction of diffuse radiation leaving element
 `i` that arrives at element `j`. Reciprocity `Aᵢ Fᵢⱼ = Aⱼ Fⱼᵢ` holds exactly by
 construction, and rows sum to one for a closed enclosure (counting apertures); see
-`closure_error`. `storage = Float32` assembles into a [`Float32Matrix`](@ref) instead,
-with half the memory, each factor rounded to single precision and products in Float64.
-`storage = :hmatrix` assembles a hierarchical [`HMatrix`](@ref), with near cluster
+`closure_error`. `storage = :hmatrix` assembles a hierarchical [`HMatrix`](@ref), with near cluster
 pairs dense and far ones of uniform visibility low rank (keywords `tol`, `eta`, `leaf`,
 `maxrank`; `Briareus.HMATRIX_DEFAULTS`). On a hohlraum its assembly and storage grow as
 N^1.3–1.6 instead of N², and at 17–29k elements it is 2–3× faster and 5–8× smaller.
@@ -90,14 +88,14 @@ function view_factors(t::Target; near = 3.0, mid = 12.0, level::Integer = 1, exa
     visibility in (:centroid, :sampled) ||
         throw(ArgumentError("visibility must be :centroid or :sampled, got :$visibility"))
     visibility_grid >= 1 || throw(ArgumentError("visibility_grid must be at least 1"))
-    storage in (Float64, Float32, :hmatrix) ||
-        throw(ArgumentError("storage must be Float64, Float32 or :hmatrix, got $storage"))
+    storage in (Float64, :hmatrix) ||
+        throw(ArgumentError("storage must be Float64 or :hmatrix, got $storage"))
     storage === :hmatrix || isempty(hmatrix) ||
         throw(ArgumentError("keywords $(join(keys(hmatrix), ", ")) apply to storage = :hmatrix only"))
     ctx = _vf_context(t; near, mid, level, exact_far, visibility, visibility_grid)
     storage === :hmatrix && return _hmatrix_view_factors(ctx; hmatrix...)
     N = nelements(t)
-    F = storage === Float32 ? Float32Matrix(zeros(Float32, N, N)) : zeros(N, N)
+    F = zeros(N, N)
     # Rows have i:N pairs, so they are handed out one at a time, longest first. Equal
     # contiguous chunks would leave most of the work in the first chunk.
     next = Threads.Atomic{Int}(1)
@@ -1574,6 +1572,11 @@ geometry entirely. It is zero for every element of a closed enclosure, up to
 discretization error.
 """
 closure_error(F::AbstractMatrix) = 1 .- _rowsums(F)
+
+_rowsums(F::AbstractMatrix) = vec(sum(F; dims = 2))
+
+# F .= s .* F .* s' (symmetric balancing)
+_balance!(F::AbstractMatrix, s) = (F .= s .* F .* s'; F)
 
 # Adaptive outer quadrature for near pairs. Emitter cells are subdivided while they lie
 # within `ratio` cell sizes of the receiver, so the points concentrate along a shared

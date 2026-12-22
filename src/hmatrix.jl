@@ -241,7 +241,6 @@ end
 
 Base.Matrix(H::HMatrix) = _hdense_matrix(H)
 Base.Matrix{Float64}(H::HMatrix) = Matrix(H)
-Float32Matrix(H::HMatrix) = Float32Matrix(Matrix{Float32}(Matrix(H)))
 
 function Base.show(io::IO, ::MIME"text/plain", H::HMatrix)
     print(io, H.n, "×", H.n, " HMatrix: ", length(H.dense) + length(H.scattered), " dense and ",
@@ -966,8 +965,8 @@ Defaults of the hierarchical view factors (`view_factors(...; storage = :hmatrix
 - `maxrank`: the most terms of a cross approximation before the block is refined.
 
 These are engineering defaults, chosen from work–precision sweeps on the hohlraum
-presets. At `tol = 1e-6` the capsule moments agree with the dense Float32 matrix to a
-few 1e-9 relative.
+presets. At `tol = 1e-6` the capsule moments agree with a dense single-precision matrix to
+a few 1e-9 relative.
 """
 const HMATRIX_DEFAULTS = (tol = 1e-6, eta = 1.0, leaf = 48, maxrank = 32)
 
@@ -1300,6 +1299,16 @@ function _hmul!(Y::AbstractMatrix{Float64}, B::_BlendedExchange, X::AbstractMatr
 end
 
 const _HT = Union{Transpose{Float64,<:_OperatorMatrix},Adjoint{Float64,<:_OperatorMatrix}}
+
+# y = α z + β y, where z is the product op(H) x
+function _axpby!(y, z, α, β)
+    if iszero(β)
+        isone(α) ? copyto!(y, z) : (y .= α .* z)
+    else
+        y .= α .* z .+ β .* y
+    end
+    return y
+end
 
 function LinearAlgebra.mul!(y::StridedVector{Float64}, H::_OperatorMatrix, x::StridedVector{Float64},
                             α::Number, β::Number)
