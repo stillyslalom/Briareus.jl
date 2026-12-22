@@ -151,7 +151,7 @@ tabulate the response on 50 eV – 30 keV; a spectrum `dI/dE` (GW/sr/eV) gives t
 seen at the view center in place of the field of the view ([`DanteView`](@ref)). With
 `nothing`, the default, the channel takes the field of the view.
 """
-struct DanteResponse <: AbstractDanteChannel
+struct DanteResponse
     number::Int
     energy::Float64
     filters::Vector{Pair{Symbol,Union{Float64,Tuple{Float64,Float64}}}}
@@ -205,11 +205,10 @@ _sensitivity(c::Symbol, E) = xrd_sensitivity(c, E)
 _sensitivity(c::TabulatedCurve, E) = c(E)
 
 # Returns a channel with field of view `f` (mm), or with the field of the view for
-# `nothing`. Other channel types have no field of view.
+# `nothing`.
 _with_field(c::DanteResponse, f) =
     DanteResponse(c.number, c.energy, c.filters, c.tables, c.grid, c.mirror, c.cathode, c.response,
                   c.solid_angle, c.E, c.R, f === nothing ? nothing : Float64(f))
-_with_field(c, f) = c
 
 _show_filter(k, v::Float64) = "$(k) $(round(1000v; digits = 3)) µm"
 _show_filter(k, v::Tuple) = "$(k) $(round(1000v[1]; digits = 3)) µm ($(v[2]) g/cm³)"
@@ -249,7 +248,7 @@ dante1_responses() = _channels(_builtin_definition("nif_dante1_2021").data["chan
 # Fills W[c, g] with the voltage of channel c per GW/sr in group g, including the solid
 # angle. The power is spread over the group as a Planckian at `T` (eV), or flat for
 # `nothing`.
-function _channel_matrix(ch::Vector{<:DanteResponse}, E::Vector{Float64}; T = nothing)
+function _channel_matrix(ch::Vector{DanteResponse}, E::Vector{Float64}; T = nothing)
     G = length(E) - 1
     W = zeros(length(ch), G)
     for g in 1:G
@@ -319,7 +318,7 @@ Returns a named tuple with fields:
 - `solver`, which is `:sweep`, `:direct` or `:nnls`;
 - `iterations`, the number of sweeps.
 """
-function dante_unfold(ch::AbstractVector{<:DanteResponse}, V::AbstractVector{<:Real}; area::Real,
+function dante_unfold(ch::AbstractVector{DanteResponse}, V::AbstractVector{<:Real}; area::Real,
                       cos::Real = 1.0, method::_Name = :traditional, below::Real = 1500.0,
                       mband = (1.0, 2500.0, 600.0), λ::Real = 1e-3, knots::Integer = 48,
                       tol::Real = 1e-4, maxiter::Integer = 50)

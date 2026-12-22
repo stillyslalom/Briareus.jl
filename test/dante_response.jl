@@ -60,8 +60,6 @@ using Briareus: _rubery_dante, _response, _DANTE_GRID, _planck_shape, _channel_m
             c.number in (11, 16, 18) && continue
             @test c.E[argmax(c.R)] / c.energy ≈ 1 atol = 0.25
         end
-        @test dante1_channels(model = :gaussian)[3] == DanteChannel(250.0, 75.0)
-        @test dante1_channels() === dante1_responses()
     end
 
     @testset "unfold: Planckians in closed form" begin
@@ -115,7 +113,7 @@ using Briareus: _rubery_dante, _response, _DANTE_GRID, _planck_shape, _channel_m
         @test !haskey(dante(dante1(), s; unfold = nothing), :unfold)
         # Dante 2 from its definition records the same values as the bare view at its port
         # with the Dante 1 channels, which have no separate fields.
-        bare = DanteView(64, 350; through = :leh_top, channels = Briareus._with_field.(dante1_channels(), nothing))
+        bare = DanteView(64, 350; through = :leh_top, channels = Briareus._with_field.(dante1_responses(), nothing))
         r2, rb = dante(dante2(), s), dante(bare, s)
         @test all(k -> isequal(r2[k], rb[k]), (:intensity, :Tr, :channels, :Tr_unfold)) && all(>(0), r2.channels)
         # Sentinel on the polar DIM looks down the axis through the upper hole, onto the
@@ -127,8 +125,5 @@ using Briareus: _rubery_dante, _response, _DANTE_GRID, _planck_shape, _channel_m
         @test sp.Tr ≈ T0 * (0.9^2 / 1.6^2)^0.25 rtol = 0.03     # the capsule; the rest is the lower hole
         @test_throws ArgumentError sentinel(:equatorial_78)
         @test sentinel(:equatorial_315; through = :leh_top).phi == 315
-        g = dante(dante1(channels = dante1_channels(model = :gaussian)), s)
-        @test !haskey(g, :unfold)
-        @test g.color_temperature ≈ T0 rtol = 0.02
     end
 end

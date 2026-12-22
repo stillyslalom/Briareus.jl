@@ -66,7 +66,7 @@ csv(dir, name, E, v) = (open(joinpath(dir, name), "w") do io
         d2, ref = dante2(), DanteView(64, 350; through = :leh_top)
         @test all(f -> isequal(getfield(d2, f), getfield(ref, f)),
                   (:theta, :phi, :direction, :through, :pixels, :area, :field_of_view, :center))
-        @test [c.R for c in d2.channels] == [c.R for c in dante1_channels()] &&
+        @test [c.R for c in d2.channels] == [c.R for c in dante1_responses()] &&
               all(c -> c.field_of_view === nothing, d2.channels)
         @test dante2(pixels = 50).pixels == 50 && dante2(channels = old_dante1()[1:2]).channels[2].R == old_dante1()[2].R
         @test_throws ArgumentError diagnostic("nif_dante2"; paths = diagnostic_paths()[1:1])   # no channels
@@ -78,7 +78,6 @@ csv(dir, name, E, v) = (open(joinpath(dir, name), "w") do io
         @test (s2.theta, s2.phi, s2.through, s2.field_of_view, s2.area) == (d2.theta, d2.phi, :leh_top, v.field_of_view, nothing)
         @test all(s2.channels .=== v.channels)
         @test sight_line(sd).axis == d2.direction && sight_line(sd).radius == 30.0
-        @test dante1(channels = dante1_channels(model = :gaussian)).channels[1] isa DanteChannel
         # the built-ins report only values that are not public ("public definitions")
         @test all(i -> i.level === :missing, check_diagnostics(; paths = diagnostic_paths(builtin = true)[1:1]))
         defs = diagnostics(; paths = diagnostic_paths()[1:1])

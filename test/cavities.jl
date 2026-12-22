@@ -97,7 +97,7 @@ using Briareus: RadiationSolution
     spec(B) = (G = length(E) - 1; Z = zeros(n, G);
                SpectralSolution(bb(B), E, Z, B .* planck_fractions(T0, E)', Z, Z, fill(T0, n), z, zeros(G), false))
     sa, sb, sab = spec(lit(:a)), spec(lit(:b)), spec(lit(:a) .+ lit(:b))
-    chans(f) = [c.number == 1 ? Briareus._with_field(c, f) : Briareus._with_field(c, nothing) for c in dante1_channels()]
+    chans(f) = [c.number == 1 ? Briareus._with_field(c, f) : Briareus._with_field(c, nothing) for c in dante1_responses()]
     chview(f; kw...) = DanteView(d1...; through = :a_leh_bottom, channels = chans(f), kw...)
     # A channel given the view field records the same values as without one.
     same = dante(chview(60.0; field_of_view = 60.0), sab)

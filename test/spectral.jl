@@ -337,7 +337,7 @@ using Briareus: RadiationSolution, _planck_tail, _channel_matrix, _color_tempera
         end
         # The channel signals of a Planckian spectrum unfold to its temperature.
         E = spectral_edges()
-        ch = dante1_channels()
+        ch = dante1_responses()
         W = _channel_matrix(ch, E)
         for T in (100.0, 200.0, 300.0)
             sig = W * planck_fractions(T, E)

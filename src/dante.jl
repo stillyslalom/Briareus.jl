@@ -3,50 +3,7 @@
 # spectrometer through an entrance hole.
 
 """
-    AbstractDanteChannel
-
-The spectral response of a Dante channel: a [`DanteChannel`](@ref) (Gaussian approximation)
-or a [`DanteResponse`](@ref) (built from filters, mirror and XRD).
-"""
-abstract type AbstractDanteChannel end
-
-"""
-    DanteChannel(energy, fwhm)
-
-The spectral response of one Dante channel, approximated by a unit-peak Gaussian centered on
-`energy` (eV) with full width `fwhm` (eV): the fallback of `dante1_channels(model =
-:gaussian)`.
-"""
-struct DanteChannel <: AbstractDanteChannel
-    energy::Float64
-    fwhm::Float64
-end
-
-# These are the NIF Dante 1 channel energies (eV), channels 1–18, as configured for ICF
-# experiments (Rubery et al., "Soft x-ray power diagnostics for fusion experiments at NIF,
-# Omega and Z facilities", RSI 2023, OSTI 1975922, Fig. 4).
-const _DANTE1_ENERGIES = [1170.0, 3060.0, 250.0, 470.0, 710.0, 870.0, 940.0, 1170.0, 1430.0,
-                          1710.0, 3430.0, 2580.0, 3000.0, 1700.0, 940.0, 14370.0, 690.0, 3660.0]
-
-"""
-    dante1_channels(; model = :hardware, resolution = 0.3) -> Vector
-
-The 18 NIF Dante 1 channels (Rubery et al., RSI 2023, Fig. 4). `model = :hardware`
-(default): [`dante1_responses`](@ref), each response built from the channel filters,
-grid, mirror and XRD cathode. `model = :gaussian`: the fallback approximation, a
-[`DanteChannel`](@ref) Gaussian at each published band energy (0.25–3.66 keV and one at
-14.4 keV) of FWHM `resolution × energy`; it has no K- or L-edge structure, mirror
-cutoffs or high-energy tails, and `resolution` is an engineering choice.
-"""
-function dante1_channels(; model::_Name = :hardware, resolution::Real = 0.3)
-    model = _sym(model)
-    model === :hardware && return dante1_responses()
-    model === :gaussian || throw(ArgumentError("model must be :hardware or :gaussian"))
-    return [DanteChannel(E, resolution * E) for E in _DANTE1_ENERGIES]
-end
-
-"""
-    DanteView(theta, phi; through = :leh_bottom, pixels = 400, channels = dante1_channels(),
+    DanteView(theta, phi; through = :leh_bottom, pixels = 400, channels = dante1_responses(),
               area = nothing, field_of_view = nothing, center = (0, 0, 0))
 
 A broadband spectrometer at port (θ, φ) (degrees). The visible surface is found by
@@ -114,7 +71,7 @@ struct DanteView
     direction::Vec3
     through::Union{Nothing,Symbol}
     pixels::Int
-    channels::Vector{<:AbstractDanteChannel}
+    channels::Vector{DanteResponse}
     area::Union{Nothing,Float64,Symbol,TabulatedCurve}
     field_of_view::Union{Nothing,Float64}
     center::Union{Vec3,Symbol}
@@ -123,7 +80,7 @@ struct DanteView
 end
 
 function DanteView(theta::Real, phi::Real; through::Union{Nothing,_Name} = :leh_bottom,
-                   pixels::Integer = 400, channels = dante1_channels(), area = nothing,
+                   pixels::Integer = 400, channels = dante1_responses(), area = nothing,
                    field_of_view = nothing, center = zero(Vec3))
     through, area, center = _sym(through), _sym(area), _sym(center)
     pixels >= 1 || throw(ArgumentError("pixels must be positive"))
@@ -151,11 +108,11 @@ equatorial DIM (NIF User Guide 2024-09, Table 5-1):
   port a hohlraum is seen only through a diagnostic window, so `through` must name it.
 
 The Sentinel filter set of 16 Al, Ni and Cr MiniXRDs behind Dante filters is not
-tabulated in Briareus. The channels default to those of Dante 1 (`dante1_channels()`,
+tabulated in Briareus. The channels default to those of Dante 1 (`dante1_responses()`,
 *assumed*) without their per-channel fields of view, since the Sentinel fields are not
 public. The channels of the shot configuration should replace them.
 """
-function sentinel(dim::Symbol = :polar; through = nothing, channels = _with_field.(dante1_channels(), nothing),
+function sentinel(dim::Symbol = :polar; through = nothing, channels = _with_field.(dante1_responses(), nothing),
                   kwargs...)
     dim === :polar && return DanteView(0, 0; through = something(through, :leh_top), channels, kwargs...)
     φ = dim === :equatorial_78 ? 78.75 : dim === :equatorial_315 ? 315 :
@@ -471,15 +428,13 @@ For a `SpectralSolution` the result also contains:
   of the channels below 1.5 keV, as the Dante unfold starts;
 - `mband_fraction`, the fraction of the intensity above 1.8 keV, `NaN` without that edge.
 
-With [`DanteResponse`](@ref) channels, the default of `dante1_channels()`, `channels` are
-the voltages `Ω ∫ (dI/dE) R dE` (V). The spectrum within each group is taken as a
+The channel signals are the voltages `Ω ∫ (dI/dE) R dE` (V) of the
+[`DanteResponse`](@ref) channels of the view. The spectrum within each group is taken as a
 Planckian at `Tr_open`, the temperature behind the hole. The voltages are then unfolded
 as data are, by [`dante_unfold`](@ref) with `method = unfold` and `kwargs` over the area
 and angle of the view. The result then also contains `unfold`, the result of the unfold,
 and `Tr_unfold`, the unfolded radiation temperature to compare with `Tr`.
-`unfold = nothing` skips the unfold. With Gaussian [`DanteChannel`](@ref)s, `channels`
-is ∫ (dI/dE) R(E) dE (TW/sr) with the spectrum flat within each group, and there is no
-unfold.
+`unfold = nothing` skips the unfold.
 """
 function dante(v::DanteView, sol::RadiationSolution)
     fp = _footprint(v, sol.model.target)
@@ -516,9 +471,8 @@ function dante(v::DanteView, s::SpectralSolution; unfold = :traditional, kwargs.
     seen = sum(fp.area; init = 0.0)
     Tshape = isfinite(Tr_open) ? Tr_open : radiation_temperature(π * I / seen)
     Au, cu = isfinite(A * c) ? (A, c) : (seen, 1.0)
-    hw = eltype(v.channels) <: DanteResponse
-    W = hw ? _channel_matrix(v.channels, s.edges; T = Tshape) : _channel_matrix(v.channels, s.edges)
-    signals = hw ? W * (1e3 .* spectrum) : W * spectrum
+    W = _channel_matrix(v.channels, s.edges; T = Tshape)
+    signals = W * (1e3 .* spectrum)
     # For channels with a separate field, compute the footprint and spectrum of each
     # distinct field.
     fields = [_channel_field(v, c) for c in v.channels]
@@ -526,7 +480,7 @@ function dante(v::DanteView, s::SpectralSolution; unfold = :traditional, kwargs.
         isequal(f, v.field_of_view) && continue
         fpf = _footprint(v, sol.model.target, f)
         sf = _los_spectrum(fpf, s)
-        sig = hw ? W * (1e3 .* sf) : W * sf
+        sig = W * (1e3 .* sf)
         for c in eachindex(signals)
             isequal(fields[c], f) && (signals[c] = sig[c])
         end
@@ -537,23 +491,9 @@ function dante(v::DanteView, s::SpectralSolution; unfold = :traditional, kwargs.
             cos = c, Tr_open, spectrum, edges = s.edges, channels = signals,
             color_temperature = _color_temperature(v.channels, s.edges, W, signals),
             mband_fraction)
-    (hw && unfold !== nothing) || return base
+    unfold === nothing && return base
     u = dante_unfold(v.channels, signals; area = Au, cos = cu, method = unfold, kwargs...)
     return (; base..., unfold = u, Tr_unfold = u.Tr)
-end
-
-# Fills W[c, g] with the signal of channel c per unit power in group g, with the power
-# spread flat over the group.
-function _channel_matrix(ch::Vector{DanteChannel}, E::Vector{Float64}; T = nothing)
-    G = length(E) - 1
-    W = zeros(length(ch), G)
-    for (c, h) in enumerate(ch), g in 1:G
-        isfinite(E[g+1]) || continue
-        σ = h.fwhm / (2 * sqrt(2 * log(2)))
-        a, b = (E[g] - h.energy) / (sqrt(2) * σ), (E[g+1] - h.energy) / (sqrt(2) * σ)
-        W[c, g] = σ * sqrt(π / 2) * (erf(b) - erf(a)) / (E[g+1] - E[g])
-    end
-    return W
 end
 
 function _color_temperature(ch, E, W, signals; below = 1500.0)

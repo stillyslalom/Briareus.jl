@@ -434,7 +434,6 @@ dante_tr(sol) = (d = dante(d1, sol); (d.Tr, d.Tr_open))
 # rule.
 unfold_times = get(opt, "unfold", "off") == "on" ? [5.0, 6.0, 7.0, 8.0, 8.5] : Float64[]
 unfolds = Dict{Float64,Any}()
-d1g = dante1(channels = dante1_channels(model = :gaussian))   # the Gaussian fallback, for comparison
 alpha_m = parse(Float64, get(opt, "alpha_m", "0.55"))
 full_lpi = with_pre(cbet, bubble)          # the full model's laser–plasma chain
 if which != "setup"
@@ -454,8 +453,7 @@ function dante_spectral(sol)
     for kw in cases
         s = spectral_solve(sol; edges = E, kw...)
         d = dante(d1, s)
-        gauss = dante(d1g, s).color_temperature
-        push!(out, (; d.Tr, d.Tr_open, d.mband_fraction, d.color_temperature, gauss, traditional = d.Tr_unfold,
+        push!(out, (; d.Tr, d.Tr_open, d.mband_fraction, d.color_temperature, traditional = d.Tr_unfold,
                     smooth = dante_unfold(d1.channels, d.channels; area = d.area, cos = d.cos, method = :smooth).Tr,
                     misfit = d.unfold.misfit, solver = d.unfold.solver,
                     laser_mband = sum(s.mband .* t.elem_area) / sum(Float64.(sol.laser))))
@@ -622,14 +620,14 @@ for (n, r) in runs
 end
 if !isempty(unfolds)
     println("\nDante 1 unfolded (full model; eV over the initial LEH area): input spectrum Tr / traditional unfold /",
-            " smooth unfold; color temperature (hardware, Gaussian channels); M-band share > 1.8 keV;",
+            " smooth unfold; color temperature; M-band share > 1.8 keV;",
             " worst channel misfit (traditional)")
     labels = ("brightness", "brightness + M-band", "spots thermal", "spots thermal + M-band",
               "brightness, cones α_M 0.5", @sprintf("thermal, cones α_M %.2g", alpha_m))
     for t in sort(collect(keys(unfolds))), (u, lab) in zip(unfolds[t], labels)
-        @printf("  %.1f ns %-25s %.1f (open %.1f) / %.1f / %.1f (%+.2f / %+.2f); Tc %.1f, %.1f; M-band %.3f (laser → M-band %.3f); misfit %.1e (%s)\n",
+        @printf("  %.1f ns %-25s %.1f (open %.1f) / %.1f / %.1f (%+.2f / %+.2f); Tc %.1f; M-band %.3f (laser → M-band %.3f); misfit %.1e (%s)\n",
                 t, lab, u.Tr, u.Tr_open, u.traditional, u.smooth, u.traditional - u.Tr, u.smooth - u.Tr,
-                u.color_temperature, u.gauss, u.mband_fraction, u.laser_mband, u.misfit, u.solver)
+                u.color_temperature, u.mband_fraction, u.laser_mband, u.misfit, u.solver)
     end
 end
 

@@ -5,7 +5,7 @@
 # 2015); and Opachich et al. 2021 Fig. 5 gives only normalized responses. Supply [[channel]]
 # tables in a file that extends this one. Its fields of view are not public either, and it
 # looks through the hole. dante2() builds this definition with the Dante 1 channels
-# (dante1_channels(), without their per-channel fields). That is an assumption made in code;
+# (dante1_responses(), without their per-channel fields). That is an assumption made in code;
 # this file does not hold such a value.
 
 schema = 1

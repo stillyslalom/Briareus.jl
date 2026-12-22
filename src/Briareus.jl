@@ -17,7 +17,7 @@ using Printf
 using Random
 using StaticArrays
 using ForwardDiff
-using SpecialFunctions: gamma, gamma_inc, gamma_inc_inv, dawson, erf
+using SpecialFunctions: gamma, gamma_inc, gamma_inc_inv, dawson
 import Optim
 using PrecompileTools: @setup_workload, @compile_workload
 
@@ -107,8 +107,7 @@ export kshell_line_energy, kshell_ce_data, kshell_ce_model, KShellCEModel, kshel
        henke_mass_attenuation, mirror_reflectivity
 export planck_fraction, planck_fractions, spectral_edges, MBandEmission, mband_conversion,
        nif_mband, mband_power, mband_albedo, MBandSplit, SpectralSolution, spectral_solve, ngroups, band_flux,
-       mband_recirculation, DanteChannel, dante1_channels, DanteView, dante1, dante2, dante, visible_area,
-       AbstractDanteChannel, DanteResponse, GrazingMirror, dante1_responses, xrd_sensitivity, dante_unfold,
+       mband_recirculation, DanteView, dante1, dante2, dante, visible_area, DanteResponse, GrazingMirror, dante1_responses, xrd_sensitivity, dante_unfold,
        sentinel
 export AbstractParameterization, GroupPointing, nparams, parameter_names, initial_parameters, parameters, apply, bounds,
        Scenario, Evaluation, evaluate, subset, flux_ylm, asymmetry_objective, influence_matrix,
@@ -180,8 +179,8 @@ include("spectral.jl")
 include("ablating_wall.jl")
 include("history.jl")
 include("xray_optics.jl")
-include("dante.jl")
 include("dante_response.jl")
+include("dante.jl")
 include("imager.jl")
 include("dynamics.jl")
 include("retune.jl")
