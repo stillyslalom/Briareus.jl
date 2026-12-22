@@ -2345,7 +2345,13 @@ amplitudes of `l = 1, 2, 3, 4` in % of the mean.
   missing quads. `WallMotion` moves the wall in by 0.38 mm at saturation, and an x-ray
   share of one half would leave an unlit patch about 0.2 mm behind. That changes the
   modes by up to 0.3%, a tenth of the effect of the missing bundle. A design study should
-  include the recess as a model uncertainty of this size.
+  include the recess as a model uncertainty of this size. The l = 1 change for bundle 31 is
+  0.297% on a 0.45 mm mesh and 0.299% on a 0.30 mm mesh. A recess of 0.38 mm with a wider
+  rms of 1.0 mm changes l = 1 by 0.87%.
+- **Quads or split beams.** The width of 15° was chosen with quads as single beams. With
+  the 192 beams of `nif_beams(quads)`, the smoothing width is 13.5° in place of 13.2°, and
+  the departure for a missing bundle 35 changes by 0.001% of the mean flux. The model
+  therefore applies to per-beam pointings without a separate width.
 
 **Published shots with missing quads.** N180917 had one top outer quad missing (Izumi et
 al., Phys. Plasmas 28, 022706 (2021), Sec. II, **H**), and the paper makes no correction
