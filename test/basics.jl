@@ -1044,22 +1044,19 @@ end
     @test all(b.power ≈ 1.8 for b in bs if b.group === :inner)
     @test all(b.power ≈ 2.7 for b in bs if b.group === :outer)
     # calibrated transfer conserves power and responds to Δλ
-    ct = CalibratedTransfer((:outer,), (:inner,), linear_transfer(0.05, 0.1))
+    ct = CalibratedTransfer((:outer,), (:inner,), (Δλ, t) -> clamp(0.05 + 0.1Δλ, 0, 1))
     shifted = [remake(b; dlambda = b.group === :inner ? 1.0 : 0.0) for b in beams]
     eff = apply_lpi(ct, shifted)
     @test sum(b.power for b in eff) ≈ sum(b.power for b in beams)
     @test sum(b.power for b in eff if b.group === :outer) ≈ 12 * (1 - 0.15)
     chain = apply_lpi((Backscatter(:inner => 0.1), ct), shifted)
     @test sum(b.power for b in chain) ≈ 20 - 0.8
-    tab = tabulated_transfer([-1.0, 0.0, 2.0], [0.0, 0.1, 0.3])
-    @test tab(1.0, 0.0) ≈ 0.2
-    @test ForwardDiff.derivative(x -> tab(x, 0.0), 1.0) ≈ 0.1
     # gradients flow through dlambda in a scenario
     t = hohlraum(nz = 10, nphi = 16, capsule_ntheta = 8, capsule_nphi = 12)
     q = [remake(b; aim = (0.0, 0.0, sign(b.port[3]) * (b.group in (:inner23, :inner30) ? 3.3 : 5.0)))
          for b in nif_quads()]
     p = GroupPointing(q; fields = (:dlambda,))
-    lpi = CalibratedTransfer((:outer44, :outer50), (:inner23, :inner30), linear_transfer(0.0, 0.05))
+    lpi = CalibratedTransfer((:outer44, :outer50), (:inner23, :inner30), (Δλ, t) -> clamp(0.05Δλ, 0, 1))
     sc = Scenario(t, p; observe = :capsule, lpi)
     f(x) = (a = flux_moments(evaluate(sc, x); lmax = 2); a[3] / a[1])
     x0 = zeros(nparams(p))

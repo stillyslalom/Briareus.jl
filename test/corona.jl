@@ -180,7 +180,7 @@ end
         # the product quadrature reproduces band-limited coefficients
         c = randn(MersenneTwister(5), 49)
         c[1] = 10.0
-        @test maximum(abs, Briareus._sphere_transform((v, μ) -> v, c, 6) .- c) < 1e-12   # 8.4e-14
+        @test maximum(abs, Briareus._sphere_transform(identity, c, 6) .- c) < 1e-12   # 8.4e-14
         # Ba24 Eqs. 2a–2b by hand: an axisymmetric (l ≤ 1) deposition in three shells,
         # weights (n_e/n_c)^{2/3}/r_c² at the shells' middles, Legendre projection of
         # 24.7 F^{2/3} by 1-D quadrature
@@ -195,27 +195,6 @@ end
         ref = [2π * sum(wμ .* 24.7 .* F.(μ) .^ (2 / 3) .* sqrt((2l + 1) / 4π) .* _co_P.(l, μ)) for l in 0:8]
         @test maximum(abs, P[[mode_index(l, 0) for l in 0:8]] .- ref) < 1e-12 * ref[1]   # 4.1e-15
         @test maximum(abs, P[[mode_index(l, m) for l in 1:8 for m in -l:l if m != 0]]) < 1e-12 * ref[1]
-        # Ye21 Eq. 3 by hand: E = A Y₀₀ + B Y₁₀ + C Y₁₁, Ē(θ) = A Y₀₀ + B Y₁₀, and a mean
-        # displacement d̄(θ); hand-written harmonics on a finer product grid
-        A, B, C = 1.0, 0.15, 0.2
-        E(t) = (v = zeros(typeof(t), 81); v[1] = A; v[3] = B; v[mode_index(1, 1)] = t; v)
-        dbar(θ) = 1 + 0.05cosd(2θ)
-        d = shell_displacement_proxy(E(C), 8; mean_displacement = dbar)
-        x, wx = Briareus._gauss_legendre(100)
-        φs = 2π .* (0:199) ./ 200
-        Yh = ((0, 0) => (μ, φ) -> 1 / sqrt(4π), (1, 0) => (μ, φ) -> sqrt(3 / 4π) * μ,
-              (1, 1) => (μ, φ) -> sqrt(3 / 4π) * sqrt(1 - μ^2) * cos(φ),
-              (2, 0) => (μ, φ) -> sqrt(5 / 16π) * (3μ^2 - 1),
-              (2, 1) => (μ, φ) -> sqrt(15 / 4π) * μ * sqrt(1 - μ^2) * cos(φ),
-              (2, 2) => (μ, φ) -> sqrt(15 / 16π) * (1 - μ^2) * cos(2φ))
-        Ē(μ) = A / sqrt(4π) + B * sqrt(3 / 4π) * μ
-        dh(μ, φ) = dbar(acosd(μ)) * ((Ē(μ) + C * sqrt(3 / 4π) * sqrt(1 - μ^2) * cos(φ)) / Ē(μ))^0.72
-        errs = [abs(sum(wx[i] * 2π / 200 * dh(x[i], φ) * Y(x[i], φ) for i in eachindex(x), φ in φs) -
-                    d[mode_index(l, m)]) for ((l, m), Y) in Yh]
-        @test maximum(errs) < 1e-12                          # 1.4e-14 measured
-        # an axisymmetric E gives d = d̄ (here 1)
-        d0 = shell_displacement_proxy(E(0.0), 8)
-        @test isapprox(d0[1], sqrt(4π); rtol = 1e-13) && maximum(abs, d0[2:end]) < 1e-13
         # lmax filters the result; the field is not filtered. With l = 6 content in the
         # deposition, the l ≤ 4 output is the leading 25 coefficients of the full-degree (l
         # ≤ 8) output.
@@ -224,22 +203,13 @@ end
         S6[mode_index(6, 3), :] .= (0.05, -0.04, 0.01)
         P8, P4 = ablation_pressure_proxy(o3, (; shell_ylm = S6)),
                  ablation_pressure_proxy(o3, (; shell_ylm = S6); lmax = 4)
-        E6 = E(C)
-        E6[mode_index(6, 2)] = 0.04
-        d8, d4 = shell_displacement_proxy(E6, 8; mean_displacement = dbar),
-                 shell_displacement_proxy(E6, 4; mean_displacement = dbar)
-        @test length(P4) == length(d4) == 25
-        @test maximum(abs, P4 .- P8[1:25]) <= 1e-12 * P8[1] &&
-              maximum(abs, d4 .- d8[1:25]) <= 1e-12 * d8[1]
-        # derivatives through both, against central differences
+        @test length(P4) == 25 && maximum(abs, P4 .- P8[1:25]) <= 1e-12 * P8[1]
+        # the derivative against central differences
         fP(t) = mode_rms(ablation_pressure_proxy(o3, (; shell_ylm = S(t))), 8)
-        fd(t) = mode_rms(shell_displacement_proxy(E(t), 8; mean_displacement = dbar), 8; m = :nonzero)
-        @test all(isapprox(ForwardDiff.derivative(g, 0.2), (g(0.2 + 1e-6) - g(0.2 - 1e-6)) / 2e-6;
-                           rtol = 1e-7) for g in (fP, fd))      # 5e-11, 3e-11 measured
+        @test ForwardDiff.derivative(fP, 0.2) ≈ (fP(0.2 + 1e-6) - fP(0.2 - 1e-6)) / 2e-6 rtol = 1e-7   # 5e-11 measured
         # Errors are raised without shells and for a deposition that leaves part of the
         # sphere dark.
         @test_throws ArgumentError ablation_pressure_proxy(op, dep)
         @test_throws ArgumentError ablation_pressure_proxy(o3, deposit(o3, beams))
-        @test_throws ArgumentError shell_displacement_proxy(dep.ylm, 30)
     end
 end

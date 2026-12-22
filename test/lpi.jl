@@ -4,7 +4,7 @@
     group(pin, pout; dl = 0.0) =
         [[Beam("i$k"; theta = 23.5, phi = 90k, power = pin, group = :inner, dlambda = dl) for k in 1:4];
          [Beam("o$k"; theta = 50, phi = 90k + 45, power = pout, group = :outer, dlambda = k / 4) for k in 1:4]]
-    ct = CalibratedTransfer((:outer,), (:inner,), linear_transfer(0.1, 0.02))
+    ct = CalibratedTransfer((:outer,), (:inner,), (Δλ, t) -> clamp(0.1 + 0.02Δλ, 0, 1))
     # donors without power give nothing, and the derivatives with respect to their power
     # are the transfer's: receivers gain f × (donor power) shared by their power
     bs = apply_lpi(ct, group(2.0, 0.0), 0.0)

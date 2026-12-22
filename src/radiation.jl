@@ -814,7 +814,6 @@ _temperature_dependent(t::Target) =
     any(c -> _temperature_dependent(c.material.albedo)::Bool, t.components)
 _temperature_dependent(::AlbedoModel) = false
 _temperature_dependent(::WallLossAlbedo) = true
-_temperature_dependent(::TemperatureAlbedo) = true
 _temperature_dependent(m::CapsuleAlbedo) = _temperature_dependent(m.albedo)
 _temperature_dependent(m::BurnthroughAlbedo) =
     _temperature_dependent(m.before) || m.transmission isa DiffusionTransmission ||

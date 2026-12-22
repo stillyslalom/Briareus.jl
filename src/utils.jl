@@ -28,14 +28,6 @@ _symbol_keys(d) = Dict(Symbol(k) => v for (k, v) in pairs(d))
     return e1, cross(n, e1)
 end
 
-# Cubic Hermite interpolation at `t` on the segment from (t0, r0) with slope d0 to
-# (t1, r1) with slope d1.
-function _hermite(t, t0, r0, d0, t1, r1, d1)
-    L = t1 - t0
-    s = (t - t0) / L
-    return (2s^3 - 3s^2 + 1) * r0 + (s^3 - 2s^2 + s) * L * d0 + (3s^2 - 2s^3) * r1 + (s^3 - s^2) * L * d1
-end
-
 # Cubic Hermite interpolation at `x` in the table `y` on the increasing grid `r`, with the
 # slopes `dy` at the grid points. Outside the grid the end segment is extended.
 @inline function _hermite(r, y, dy, x)

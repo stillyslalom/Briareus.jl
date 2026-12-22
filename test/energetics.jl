@@ -212,22 +212,11 @@ wl_op = DepositionOperator(hohlraum(; h = 0.8, capsule_h = 0.4, wall = nif_gold(
     @test all(same(ScaledRadius(kritcher2024_radius(:n210808); time_scale = bang / 9.18),
                    ([k.t[ok]; 9.18] .* (bang / 9.18), [k.n210808[ok]; 0.055])) for bang in (9.37, 9.48))
     @test_throws ArgumentError kritcher2024_radius(:n230729)
-    # A kinematic trajectory passes through its anchors exactly, is at rest at start and
-    # bang, and is monotone.
-    tr = TrajectoryRadius(; start = 3.864, peak_time = 9.09, peak_radius = 0.197, velocity = 383.0,
-                          bang = 9.53, minimum = 0.055, radius = 1.050)
-    v = 0.383 / 1.050
-    @test radius_fraction(tr, 3.0) == 1.0 && radius_fraction(tr, 10.0) == 0.055
-    @test radius_fraction(tr, 9.09) ≈ 0.197 / 1.050 rtol = 1e-12
-    @test ForwardDiff.derivative(t -> radius_fraction(tr, t), 9.09) ≈ -v rtol = 1e-10
-    @test abs(ForwardDiff.derivative(t -> radius_fraction(tr, t), 3.864 + 1e-9)) < 1e-8
-    @test abs(ForwardDiff.derivative(t -> radius_fraction(tr, t), 9.53 - 1e-9)) < 1e-8
-    @test all(diff([radius_fraction(tr, t) for t in ts]) .<= 0)
-    @test_throws ArgumentError TrajectoryRadius(; start = 3.864, peak_time = 9.09, peak_radius = 0.197,
-                                                velocity = 900.0, bang = 9.53, minimum = 0.055, radius = 1.050)
-    # against Kritcher 2024 Fig. 1 (independent of its anchors): within 0.02 to peak velocity
+    # The N210808 history scaled to the bang time of N221204 (9.53 ns) against the published
+    # N221204 history up to peak velocity. The largest difference is 0.006.
+    sr = ScaledRadius(kritcher2024_radius(:n210808); time_scale = 9.53 / 9.18)
     i = findall(t -> 3.0 <= t <= 9.0, k.t)
-    @test maximum(abs(radius_fraction(tr, k.t[j]) - k.n221204[j]) for j in i) < 0.02
+    @test maximum(abs(radius_fraction(sr, k.t[j]) - k.n221204[j]) for j in i) < 0.01
 end
 
 @testset "capsule albedo and energy budget" begin
@@ -242,9 +231,9 @@ end
     @test albedo(CapsuleAlbedo(outside_absorptance = 0.4), 1.0) == 0.2
     @test albedo(CapsuleAlbedo(radius = ca.radius, outside_absorptance = 0.0), 7.0) == albedo(ca, 7.0)
     @test_throws ArgumentError CapsuleAlbedo(outside_absorptance = 1.5)
-    ta = TemperatureAlbedo([100.0, 300.0], [0.4, 0.2])
-    @test albedo(ta, 0.0, 200.0) ≈ 0.3 && albedo(ta, 0.0) ≈ 0.25
-    @test albedo(CapsuleAlbedo(albedo = ta), 0.0, 300.0) ≈ 0.2
+    # an albedo that depends on the incident temperature
+    ta = WallLossAlbedo()
+    @test albedo(CapsuleAlbedo(albedo = ta), 5.0, 300.0) == albedo(ta, 5.0, 300.0) > albedo(ta, 5.0, 200.0)
 
     t = hohlraum(; h = 0.8, capsule_h = 0.4, wall = nif_gold(),
                  capsule = Material(:ablator; albedo = CapsuleAlbedo(albedo = ta, radius = ca.radius)))

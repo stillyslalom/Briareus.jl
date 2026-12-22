@@ -213,7 +213,7 @@ end
 
     # The report has one line per part above `minor` of the delivered power and sums the
     # rest.
-    lpi = CalibratedTransfer((:outer44, :outer50), (:inner23, :inner30), linear_transfer(0.0, 0.05))
+    lpi = CalibratedTransfer((:outer44, :outer50), (:inner23, :inner30), (Δλ, t) -> clamp(0.05Δλ, 0, 1))
     out = sprint(report, evaluate(Scenario(t, p; observe = :capsule, lpi), x0))
     lines = split(out, '\n')
     @test startswith(lines[1], "Setup laser power: 384 TW; after the laser–plasma model:")

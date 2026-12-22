@@ -30,8 +30,7 @@ export Vec3, Mesh, npatches, add_polygon!, merge_meshes, split_mesh, connected_p
 export AlbedoModel, ConstantAlbedo, TabulatedAlbedo, WallLossAlbedo, BurnthroughAlbedo, HeatFront,
        DiffusionTransmission, diffusion_transmission, foil_transmission, GapClosure, LipClosure, lip_depth,
        heat_front, burnthrough_time, areal_mass, optical_depth, eddington_transmission, albedo, Material, gold, ablator, BLACK,
-       TemperatureAlbedo, CapsuleAlbedo, RadiusSchedule, TabulatedRadius,
-       ScaledRadius, TrajectoryRadius, radius_fraction, du_wall_loss, wall_loss_factor, uranium,
+       CapsuleAlbedo, RadiusSchedule, TabulatedRadius, ScaledRadius, radius_fraction, du_wall_loss, wall_loss_factor, uranium,
        nif_gold, nif_uranium,
        Conversion, conversion_efficiency, nif_conversion,
        Component, aperture, Target, nelements, elements, component_index, parts, part_pieces,
@@ -42,7 +41,7 @@ export hohlraum, hohlraum_counts, capsule_counts, foil, HohlraumProfile, frustra
 export WallWindow, Sombrero, conforming_grid, equal_area_radius
 export SuperGaussianSpot, Beam, port_vector, port_angles, direction, spot_axes, remake, intensity, wavelength,
        beams_from_table, nif_quads, nif_beams, nif_spot, NIF_QUAD_NAMES, NIF_DIAGNOSTIC_PORTS, NIF_PORT_ROLES, NIF_PORT_ALIASES, diagnostic_ports, diagnostic_port, NIF_LENS_DISTANCE, nif_port, nif_bundle, nif_bundles, omega_ports, omega_beams, omega_spot
-export DepositionOperator, Deposition, deposit, CoronaProfile, CoronaOperator, ablation_pressure_proxy, shell_displacement_proxy, raytrace_deposition, raytrace_component_power, laser_flux,
+export DepositionOperator, Deposition, deposit, CoronaProfile, CoronaOperator, ablation_pressure_proxy,raytrace_deposition, raytrace_component_power, laser_flux,
        component_power
 export Enclosure, enclosure, cad_target, cad_roles, entrance_edges, fit_apertures
 export view_factors, HMatrix, closure_error, enforce_closure!, open_fraction, RadiationModel, RadiationSolution, solve,
@@ -60,11 +59,10 @@ export enclosed_radius, envelope_radius, focal_profile, enclosed_fraction, with_
        CaptureKeepIn, capture_margin, IncidenceRule, incidence_angle, Omega1KeepOut, omega1_clearance,
        beam_component_power, violations, min_clearance, write_clearance_csv,
        SpotWing, PowerLawWing, UniformScatter, nif_wings, DEFAULT_CLEARANCE_THRESHOLDS
-export LaserPlasmaModel, apply_lpi, Backscatter, CalibratedTransfer, linear_transfer,
-       tabulated_transfer, lpi_summary, BubbleAbsorption, plume_bubble, bubble_speed, bubble_depth,
+export LaserPlasmaModel, apply_lpi, Backscatter, CalibratedTransfer, lpi_summary, BubbleAbsorption, plume_bubble, bubble_speed, bubble_depth,
        bubble_transmission, bubble_fractions, iris_fraction, ridge_fraction, lpi_deposit
 export PicketFluence, picket_fluence, picket_ratio, callahan_p2_metric
-export picket_irradiance, picket_ceiling, PicketLinkedBubble, linked_bubble, bubble_prediction, repointing_lpi
+export picket_irradiance, picket_ceiling, PicketLinkedBubble, linked_bubble, repointing_lpi
 export picket_hot_elements
 export CBET, TwoZoneCBET, RayBypass, ray_bypass, VolumeCBET, volume_cbet, GaussianOverlap, with_overlap, cbet_overlap, pulse_rise, cbet_clamp_schedule, cbet_null, CH_IONS, ion_wave_amplitude, receiver_ratio, calibrate_cbet, cbet_gain, cbet_coupling, cbet_plasma, plasma_dispersion, langdon_order
 export UnconvertedColor, nif_unconverted, omega1_contour, UnconvertedRow, UnconvertedReport, unconverted_light_check,

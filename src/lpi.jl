@@ -171,8 +171,8 @@ derivatives with respect to their powers are finite. Nothing is transferred to r
 without power, since the light is shared in proportion to their powers, and the beams
 are then returned unchanged.
 
-Build `fraction` with `linear_transfer` or `tabulated_transfer`, or pass any
-differentiable function.
+`fraction` is any differentiable function, for example the bounded line
+`(Δλ, t) -> clamp(0.05 + 0.1Δλ, 0, 1)`.
 """
 struct CalibratedTransfer{F} <: LaserPlasmaModel
     donors::Vector{Symbol}
@@ -181,21 +181,6 @@ struct CalibratedTransfer{F} <: LaserPlasmaModel
 end
 CalibratedTransfer(donors, receivers, f) =
     CalibratedTransfer(Symbol[_sym(donors)...], Symbol[_sym(receivers)...], f)
-
-"""
-    linear_transfer(f0, slope; range = (0, 1))
-
-`fraction(Δλ, t) = clamp(f0 + slope·Δλ, range...)` (slope per Å).
-"""
-linear_transfer(f0, slope; range = (0.0, 1.0)) =
-    (Δλ, t) -> clamp(f0 + slope * Δλ, range...)
-
-"""
-    tabulated_transfer(Δλs, fractions)
-
-Piecewise-linear `fraction(Δλ, t)` through the table, constant beyond its ends.
-"""
-tabulated_transfer(xs, ys) = (Δλ, t) -> _interp(collect(Float64, xs), collect(Float64, ys), Δλ)
 
 function apply_lpi(m::CalibratedTransfer, beams::AbstractVector{<:Beam}, time = 0.0)
     isd = [b.group in m.donors for b in beams]

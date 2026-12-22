@@ -53,10 +53,9 @@ per outer cone integrated along ray chords ([`plume_bubble`](@ref), with optiona
 dome refraction `ne_tip` and surviving-spot aim shift `spot_shift`). The tip speed scales
 with a dimensionless outer picket fluence ratio, which [`picket_ratio`](@ref) computes from
 the wall fluence map of [`picket_fluence`](@ref). [`PicketLinkedBubble`](@ref) recomputes
-that ratio on every evaluation, so the bubble tracks a re-pointed design. With a finite `azimuthal_width`, the linked bubble follows the local
-fluence at each azimuth, which includes the gap of a missing quad and the overlap of moved
-spots. [`bubble_prediction`](@ref) summarizes how re-pointing shifts the
-picket fluence, bubble trajectory, and capsule ``P_2`` swing.
+that ratio on every evaluation, so the bubble tracks a re-pointed design. With a finite
+`azimuthal_width`, the linked bubble tracks the local fluence at each azimuth, which
+includes the gap of a missing quad and the overlap of moved spots.
 
 [`picket_irradiance`](@ref) computes the outer-cone irradiance in a phase, and
 [`picket_ceiling`](@ref) bounds it in a constrained optimization. The irradiance summary

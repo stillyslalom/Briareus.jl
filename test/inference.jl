@@ -348,13 +348,6 @@ end
         uh([τ -> 0.02], τ -> 0.0)
         @test _inf_body_instances(unconverted_history) == n
 
-        # the bubble's prediction: new history functions reuse the compiled bodies
-        bp(h) = bubble_prediction(linked, apply(p, xo .+ 0.01), apply(p, xo); history = h)
-        bp((bs, m) -> history(τ -> with_pulses(bs, pulse, τ), [0.5, 1.0]; lpi = m))
-        n, ns = _inf_body_instances(bubble_prediction), _inf_instances(Briareus._swing_history)
-        bp((bs, m) -> history(τ -> with_pulses(bs, pulse, 0.9τ), [0.5, 1.0]; lpi = (m,)))
-        @test _inf_body_instances(bubble_prediction) == n && _inf_instances(Briareus._swing_history) == ns
-
         # For pulse-shape groups, new class functions reuse the compiled grouping.
         mg = [1.0 + 0.1i + 0.01j for i in 1:6, j in 1:2]
         pulse_shape_groups(mg, 1:6; shapes = 2, class = i -> i <= 3)
@@ -380,7 +373,6 @@ end
             dc = _inf_positive(@inferred deposit(coronas, beams))
             @test dc.shell_ylm isa Matrix{T}
             @test (@inferred ablation_pressure_proxy(coronas, dc)) isa Vector{T}
-            @test (@inferred shell_displacement_proxy(dc.ylm, 4)) isa Vector{T}
             ev = evaluate(s, x)   # `Scenario.lpi` is dynamic by design: one dispatch per call
             @test (@inferred flux_moments(ev)) isa Vector{T}
             @test (@inferred mean_flux(ev)) isa T
@@ -569,9 +561,7 @@ end
                 @test _inf_jet_clean(JET.report_call, deposit, corona, beams)
                 dc = _inf_positive(deposit(coronas, beams))
                 @test _inf_jet_clean(JET.report_opt, ablation_pressure_proxy, coronas, dc)
-                @test _inf_jet_clean(JET.report_opt, shell_displacement_proxy, dc.ylm, 4)
                 @test _inf_jet_clean(JET.report_call, ablation_pressure_proxy, coronas, dc)
-                @test _inf_jet_clean(JET.report_call, shell_displacement_proxy, dc.ylm, 4)
                 @test _inf_jet_clean(JET.report_call, evaluate, s, x)
                 @test _inf_jet_clean(JET.report_call, flux_moments, ev)
                 @test _inf_jet_clean(JET.report_call, objectives[1], ev)

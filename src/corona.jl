@@ -645,7 +645,7 @@ end
 # applied on a product quadrature and projected back to harmonics.
 # ---------------------------------------------------------------------------------------
 
-# Applies `g(values, μ)` ring by ring to the band-limited field with coefficients `c`
+# Applies `g(values)` ring by ring to the band-limited field with coefficients `c`
 # (l ≤ L) and returns the coefficients (l ≤ Lout ≤ L) of the result. The grid is
 # Gauss–Legendre in μ with 2L + 2 nodes and 4L + 4 uniform azimuths, so the projection is
 # exact for results up to degree 3L + 3 (higher degrees alias), and the azimuthal mean of a
@@ -678,7 +678,7 @@ function _sphere_transform(g::G, c::AbstractVector, L::Integer, Lout::Integer = 
             end
             v[j] = s
         end
-        gv = g(v, μs[i])
+        gv = g(v)
         for m in 0:Lout
             a, b = zero(T), zero(T)
             for j in 1:nφ
@@ -757,57 +757,9 @@ function ablation_pressure_proxy(op::CoronaOperator, dep; lmax::Integer = op.lma
             F[k] += w * S[k, s]
         end
     end
-    return _sphere_transform(F, op.lmax, lmax) do v, _
+    return _sphere_transform(F, op.lmax, lmax) do v
         minimum(v) > 0 ||
             throw(ArgumentError("the weighted absorbed intensity F is not positive everywhere"))
         24.7 .* v .^ exponent
-    end
-end
-
-"""
-    shell_displacement_proxy(ylm, lmax; exponent = 0.72, mean_displacement = nothing) -> Vector
-
-The azimuthal shell-displacement model of Yeamans et al. (Nucl. Fusion 61, 046031, 2021,
-Eq. 3) from the absorbed power per steradian `ylm` (flat real-harmonic coefficients,
-`mode_index` order, polar axis ẑ; e.g. `deposit(op::CoronaOperator, beams).ylm`). The
-result is the coefficients (l ≤ `lmax`) of
-
-``d(θ, φ) = \\bar d(θ)\\, (E(θ, φ) / \\bar E(θ))^{0.72}``,
-
-with ``E`` the deposited energy per steradian (in a static deposition proportional to the
-absorbed power per steradian), ``\\bar E(θ)`` its mean over φ at each polar angle θ, and
-``\\bar d(θ)`` the mean distance the shell has moved at θ, `mean_displacement(θ)` (θ in
-degrees) or 1 when `nothing`. Ye21 take ``\\bar d(θ)`` from a 2-D (axisymmetric)
-hydrodynamics run; with ``\\bar d = 1`` the m ≠ 0 part, `mode_rms(d, lmax; m = :nonzero)`,
-is the azimuthal nonuniformity of the shell velocity (their ``ΔV_{m≠0}``, which adds in
-quadrature to the ``ΔV_{m=0}`` of the 2-D run). `exponent` replaces 0.72.
-
-Eq. 3 as published sets the factor 0.72 beside ``E/\\bar E`` without marking it as an
-exponent; the text defines it as the power with which the shell velocity scales with
-laser energy, which this function follows. The linear reading
-``\\bar d\\,(1 + 0.72 (E/\\bar E - 1))`` agrees with it to first order in ``E/\\bar E - 1``,
-and Ye21's statement that their velocity modes are 0.72 times those of the energy holds
-exactly for that reading and to first order for this one. ``E`` is the field of all of `ylm` (its full
-degree; `length(ylm)` must be a square), the map is formed on a Gauss–Legendre product
-grid for that degree, and the result is projected back to degree `lmax`, so it is ``d``
-filtered to l ≤ `lmax`; with a smaller `lmax` the leading coefficients of the full-degree
-result are returned. ``E`` must be positive everywhere (an `ArgumentError` otherwise).
-
-The proxy is an engineering estimate and is not a facility criterion. The 0.72 power
-comes from implosion simulations (Ye21's Ref. 47, an LLE report) and is close to an
-experimental 0.71 that Ye21 cite. The function is generic in the number type of `ylm`.
-"""
-function shell_displacement_proxy(ylm::AbstractVector, lmax::Integer; exponent::Real = 0.72,
-                                  mean_displacement = nothing)
-    L = isqrt(length(ylm)) - 1
-    (L + 1)^2 == length(ylm) ||
-        throw(ArgumentError("$(length(ylm)) coefficients: not a full set up to some degree"))
-    0 <= lmax <= L || throw(ArgumentError("coefficients reach l = $L, not lmax = $lmax"))
-    return _sphere_transform(ylm, L, lmax) do v, μ
-        minimum(v) > 0 ||
-            throw(ArgumentError("the absorbed power per steradian is not positive everywhere"))
-        Ē = sum(v) / length(v)
-        d̄ = mean_displacement === nothing ? 1.0 : mean_displacement(acosd(μ))
-        d̄ .* (v ./ Ē) .^ exponent
     end
 end

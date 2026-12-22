@@ -23,7 +23,7 @@ using Briareus, Test
     @test mean_flux(ev) == (s.moment_response*E)[1] && flux_ylm(ev) == s.ylm_response * E
 
     # the laser–plasma model: nothing rebuilt
-    lpi = CalibratedTransfer((:outer44, :outer50), (:inner23, :inner30), linear_transfer(0.0, 0.05))
+    lpi = CalibratedTransfer((:outer44, :outer50), (:inner23, :inner30), (Δλ, t) -> clamp(0.05Δλ, 0, 1))
     sl = remake(s; lpi)
     @test sl.lpi === lpi && sl.deposition === s.deposition && sl.model === s.model
     @test sl.moment_response === s.moment_response

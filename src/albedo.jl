@@ -44,26 +44,6 @@ albedo(m::ConstantAlbedo, t, T = nothing) = m.value
 albedo(m::TabulatedAlbedo, t, T = nothing) = _interp(m.t, m.value, t)
 
 """
-    TemperatureAlbedo(temperatures, values; reference_temperature = 250.0)
-
-Albedo interpolated linearly in the incident-flux radiation temperature (eV) and held
-constant outside the table; `reference_temperature` is used where no flux is known.
-`solve` iterates it to self-consistency, like `WallLossAlbedo`.
-"""
-struct TemperatureAlbedo <: AlbedoModel
-    T::Vector{Float64}
-    value::Vector{Float64}
-    reference_temperature::Float64
-    function TemperatureAlbedo(T, v; reference_temperature = 250.0)
-        length(T) == length(v) || throw(ArgumentError("temperatures and values differ in length"))
-        issorted(T) || throw(ArgumentError("temperatures must be sorted"))
-        new(collect(Float64, T), collect(Float64, v), Float64(reference_temperature))
-    end
-end
-albedo(m::TemperatureAlbedo, t, T = nothing) =
-    _interp(m.T, m.value, (T === nothing || T <= 0) ? m.reference_temperature : T)
-
-"""
     HeatFront(; coefficient = 9.51e-4, temperature_exponent = 1.914, time_exponent = 0.5156)
 
 Areal mass (g/cm²) behind the ablative (subsonic) Marshak heat front that radiation of
@@ -776,10 +756,10 @@ albedo(m::LipClosure, t, T = nothing) = first(_lip_split(m, t, T, 0.0))
 
 A capsule radius history, `R(t)/R₀` against time (ns), for `CapsuleAlbedo`'s `radius`
 and `moving_hohlraum`'s `capsule_shrink`; [`radius_fraction`](@ref)`(s, t)` evaluates it.
-Concrete schedules: [`TabulatedRadius`](@ref) (a table, linear, held at its ends),
-[`ScaledRadius`](@ref) (another schedule with its time and radius axes scaled) and
-[`TrajectoryRadius`](@ref) (a kinematic trajectory through published anchors). A new kind
-(a rocket model, say) subtypes this and defines `radius_fraction`. Both
+The concrete schedules are [`TabulatedRadius`](@ref) (a table, linear, held at its ends)
+and [`ScaledRadius`](@ref) (another schedule with its time and radius axes scaled). For a
+shot without a published radius history, scale the history of a similar shot to its bang
+time with `ScaledRadius`. A new kind subtypes this and defines `radius_fraction`. Both
 keywords also take a `(times, R/R₀)` table, which becomes a `TabulatedRadius`, or a
 function `t -> R/R₀`.
 
@@ -849,59 +829,6 @@ function ScaledRadius(base; time_scale::Real = 1.0, radius_scale::Real = 1.0,
 end
 
 """
-    TrajectoryRadius(; start, peak_time, peak_radius, velocity, bang, minimum, radius,
-                     source = "")
-
-A kinematic [`RadiusSchedule`](@ref) through the published anchors of an implosion, for a
-shot without a published radius history. The surface stays at its initial radius `radius`
-(mm) until `start` (ns), when the first shock reaches it, as at the shock-1 breakout of a
-keyhole from the ablator. It then falls along a cubic Hermite segment to `peak_radius` (mm)
-at `peak_time`, at rest at `start` and with the inward speed `velocity` (km/s) at
-`peak_time`. A second segment takes it to `minimum` (R/R₀) at `bang`, at rest there, and
-the radius stays at that value after bang; the rebound is not modeled.
-`R/R₀` = R/`radius`. The curve is anchored to a keyhole breakout, the bang time, and
-three HYDRA table values: the peak implosion velocity, its time, and the limb-minimum
-radius at peak velocity. Kritcher et al., PRE 106, 025201 (2022), list these values in
-Table I. Both segments must stay monotone, with the speed at most 3× the segment mean;
-otherwise the constructor throws an `ArgumentError`.
-
-The schedule is *derived*, an interpolant that does not model ablation physics. It is
-checked against Kritcher 2024 Fig. 1, which was not used to build it. N221204's anchors
-are a keyhole start at 3.864 ns, bang at 9.53 ns and 383 km/s, with peak velocity
-0.44 ns before bang at 197 µm; these two values come from the N210207/N210307/N210808
-HYDRA rows. With these anchors, R/R₀ lies within 0.019 of the published history (0.029
-in R²) from 3 ns to peak velocity.
-"""
-struct TrajectoryRadius <: RadiusSchedule
-    start::Float64
-    peak_time::Float64
-    peak_fraction::Float64
-    peak_speed::Float64      # R₀ per ns
-    bang::Float64
-    minimum::Float64
-    source::String
-end
-function TrajectoryRadius(; start::Real, peak_time::Real, peak_radius::Real, velocity::Real,
-                          bang::Real, minimum::Real, radius::Real, source::AbstractString = "")
-    start < peak_time < bang || throw(ArgumentError("need start < peak_time < bang"))
-    radius > 0 && velocity > 0 || throw(ArgumentError("radius and velocity must be positive"))
-    rv, v = peak_radius / radius, velocity / 1000 / radius
-    1 > rv > minimum >= 0 || throw(ArgumentError("need radius > peak_radius > minimum · radius ≥ 0"))
-    # A cubic Hermite segment with end slopes 0 and β times the mean slope stays monotone
-    # for β ≤ 3 (Fritsch & Carlson 1980).
-    v <= 3 * (1 - rv) / (peak_time - start) && v <= 3 * (rv - minimum) / (bang - peak_time) ||
-        throw(ArgumentError("velocity too high for a monotone trajectory through these anchors"))
-    return TrajectoryRadius(Float64(start), Float64(peak_time), Float64(rv), Float64(v),
-                            Float64(bang), Float64(minimum), String(source))
-end
-function radius_fraction(s::TrajectoryRadius, t)
-    t <= s.start && return one(t) * 1.0
-    t >= s.bang && return one(t) * s.minimum
-    t <= s.peak_time && return _hermite(t, s.start, 1.0, 0.0, s.peak_time, s.peak_fraction, -s.peak_speed)
-    return _hermite(t, s.peak_time, s.peak_fraction, -s.peak_speed, s.bang, s.minimum, 0.0)
-end
-
-"""
     radius_fraction(s, t) -> R(t)/R₀
 
 The capsule radius over its initial radius at time `t` (ns) on the schedule `s`: a
@@ -930,7 +857,7 @@ so that the capsule mesh absorbs `(1 - α_c) H 4πR(t)²`, the absorption of the
 sphere at the same incident flux, plus `a_out H 4π(R₀² - R(t)²)`. The mesh re-emits the
 rest, which approximates light crossing the surroundings of the shrunken capsule.
 `albedo` ``α_c`` is a number or an `AlbedoModel`, such as `TabulatedAlbedo` in time or
-`TemperatureAlbedo` in the incident radiation temperature. `radius` is `nothing`
+`WallLossAlbedo` in time and incident radiation temperature. `radius` is `nothing`
 (R = R₀), a [`RadiusSchedule`](@ref) such as [`TabulatedRadius`](@ref) or
 [`ScaledRadius`](@ref), a `(times, R/R₀)` table, or a function `t -> R/R₀`. A table is in
 ns, linear and held at its ends, and it is stored as a `TabulatedRadius`.

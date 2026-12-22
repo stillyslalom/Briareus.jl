@@ -555,7 +555,7 @@ choice for re-pointing. A re-pointing then limits first its peak, as an
 engineering limit on the hottest element of the picket, then the published `:average` in
 the picket, trough, and second step, with the `:corridor` reported. The model
 predicts the bubble of a design from the ratio of the means to the 0.2 power
-([`PicketLinkedBubble`](@ref), [`bubble_prediction`](@ref)). This prediction is rough.
+([`PicketLinkedBubble`](@ref)). This prediction is rough.
 """
 function picket_ceiling(reference::Evaluation, names::Symbol...; pulses = nothing, window = nothing,
                         by = :group, power = nothing, groups = (:outer44, :outer50), lpi::Bool = false,
@@ -944,100 +944,6 @@ _ridge_split(m::PicketLinkedBubble, op::DepositionOperator, b::Beam, time) =
 
 bubble_fractions(m::PicketLinkedBubble, beams::AbstractVector{<:Beam}, t) =
     bubble_fractions(linked_bubble(m, beams), beams, t)
-
-# ---------------------------------------------------------------------------------------
-# What a re-pointing does to the bubble, and through it to the swing
-# ---------------------------------------------------------------------------------------
-
-"""
-    bubble_prediction(model::PicketLinkedBubble, design, reference; history = nothing,
-                      reference_history = nothing, fixed = false, swing = (4.5, 9.0))
-        -> NamedTuple
-
-The prediction of the gold bubble model for a re-pointed `design` (beams) against a
-`reference` pointing. Both are mapped by `model`, a [`PicketLinkedBubble`](@ref) with its
-picket powers, target and bubble. Usually `reference` is the pointing on which the model
-was built. The fields are:
-
-- `peak_ratio`: the maximum picket fluence (equivalently irradiance) over the elements of
-  the model, design over reference (the `peak` of [`picket_fluence`](@ref));
-- `fluence_ratio`: the energy-weighted mean picket fluence, design over reference;
-- `picket_ratio`, `reference_picket_ratio`: E of each ([`linked_bubble`](@ref));
-- `speed_ratio`: the tip speed of the bubble, design over reference, `fluence_ratio^0.2`;
-- `collision`, `reference_collision`: the ablator–wall collision times (ns);
-- `bubble`, `reference_bubble`: the two [`BubbleAbsorption`](@ref)s; `fluence`,
-  `reference_fluence`: the two [`PicketFluence`](@ref) maps;
-- `history`: `nothing`, or, with `history`, the P2/P0 of the capsule drive through time
-  with the bubble linked.
-
-`history(beams, bubble)` runs a drive history of `beams` (the result of
-[`drive_history`](@ref), with `lmax ≥ 2`) with the laser–plasma chain built on `bubble`,
-for example
-`(bs, bub) -> drive_history(model, τ -> with_pulses(bs, pulses, τ), times; lpi = (cbet, bub))`.
-It is run for the design with its bubble and for the reference with a separate bubble.
-`reference_history`, a result of the same call for the reference, replaces that second
-run. With `fixed = true` it is also run for the design with the bubble of the reference,
-which splits the effect of the pointing into the parts through the deposition and
-through the bubble. `history` then contains `time`, `p2`, `reference_p2` and `fixed_p2`
-(or `nothing`). For each run (`design`, `reference`, `fixed`) it gives the `minimum` of
-P2/P0 in the swing over the `swing` window (ns), the time at which it is reached (`at`),
-and the upward zero `crossing` after it (linear between steps; `NaN` if none). It also
-gives `shift`, the value of the design minus that of the reference, and with `fixed`,
-`through_bubble` (design − fixed) and `through_deposition` (fixed − reference).
-
-*Derived* (confidence low). The response of the bubble to the pointing rests on the
-published exponents (tip speed ∝ E^0.2, Izumi 2021; collision ∝ E^-0.16, Izumi 2018)
-applied to a fluence changed by re-pointing, which has no published test
-([`PicketLinkedBubble`](@ref)). Ratios between pointings on one mesh converge to < 1%.
-"""
-Base.@nospecializeinfer function bubble_prediction(m::PicketLinkedBubble, design::AbstractVector{<:Beam},
-                                                   reference::AbstractVector{<:Beam};
-                                                   @nospecialize(history = nothing),
-                                                   @nospecialize(reference_history = nothing),
-                                                   fixed::Bool = false, swing = (4.5, 9.0))
-    fd, fr = _linked_fluence(m, design), _linked_fluence(m, reference)
-    at = m.bubble.picket_ratio
-    Ed, Er = picket_ratio(fd, m.reference; at), picket_ratio(fr, m.reference; at)
-    bd, br = _resolved_bubble(m, design, Ed), _resolved_bubble(m, reference, Er)
-    h = history === nothing ? nothing :
-        _swing_history(history, design, reference, bd, br, reference_history, fixed, swing)
-    return (; peak_ratio = fd.peak / fr.peak, fluence_ratio = fd.mean / fr.mean, picket_ratio = Ed,
-            reference_picket_ratio = Er, speed_ratio = (Ed / Er)^0.2,
-            collision = bd.collision, reference_collision = br.collision, bubble = bd,
-            reference_bubble = br, fluence = fd, reference_fluence = fr, history = h)
-end
-
-Base.@nospecializeinfer function _swing_history(@nospecialize(history), design, reference, bd, br,
-                                                @nospecialize(reference_history), fixed::Bool, window)
-    p2(r) = Float64.(ForwardDiff.value.(r.moments[3, :] ./ r.moments[1, :]))
-    rd = history(design, bd)
-    rr = reference_history === nothing ? history(reference, br) : reference_history
-    rf = fixed ? history(design, br) : nothing
-    t = collect(Float64, rd.time)
-    collect(Float64, rr.time) == t && (rf === nothing || collect(Float64, rf.time) == t) ||
-        throw(ArgumentError("the histories must share their times"))
-    pd, pr = p2(rd), p2(rr)
-    pf = rf === nothing ? nothing : p2(rf)
-    sd, sr = _swing(t, pd, window), _swing(t, pr, window)
-    sf = pf === nothing ? nothing : _swing(t, pf, window)
-    diff(a, b) = (minimum = a.minimum - b.minimum, at = a.at - b.at, crossing = a.crossing - b.crossing)
-    return (; time = t, p2 = pd, reference_p2 = pr, fixed_p2 = pf,
-            swing = (; design = sd, reference = sr, fixed = sf), shift = diff(sd, sr),
-            through_bubble = sf === nothing ? nothing : diff(sd, sf),
-            through_deposition = sf === nothing ? nothing : diff(sf, sr))
-end
-
-# Returns the swing of a P2/P0 history: its minimum over the window, the time of the
-# minimum, and the first upward zero crossing after it (linear between the steps; NaN if
-# none).
-function _swing(t::Vector{Float64}, p::Vector{Float64}, window)
-    ks = [k for k in eachindex(t) if window[1] <= t[k] <= window[2] && isfinite(p[k])]
-    isempty(ks) && return (minimum = NaN, at = NaN, crossing = NaN)    # no step in the window
-    km = ks[argmin(p[ks])]
-    kz = findfirst(k -> k > km && p[k-1] < 0 <= p[k], eachindex(p))
-    tz = kz === nothing ? NaN : t[kz-1] - p[kz-1] * (t[kz] - t[kz-1]) / (p[kz] - p[kz-1])
-    return (minimum = p[km], at = t[km], crossing = tz)
-end
 
 # ---------------------------------------------------------------------------------------
 # Callahan semi-analytic P2 symmetry metric
