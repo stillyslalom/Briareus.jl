@@ -171,8 +171,10 @@ Only the names, cones, and hemispheres of the reference beams are used. With
 Footprint picket weights come from `picket` (a dictionary mapping beam name to picket
 power in TW, where 0 marks an inactive or missing beam) or equal 1 for every footprint
 beam present when `picket = nothing`. With `picket`, also pass `reference_picket`, the
-picket powers of the reference beams in the same units. Under 4-fold 50° picket phasing on
-NIF, ``σ_φ = 15°`` reproduces the ``+300`` and ``-500\\,\\mu\\mathrm{m}`` spike-and-trough
+picket powers of the reference beams in the same units. [`PicketLinkedBubble`](@ref)
+replaces the kernel sum with the picket fluence deposited on the wall.
+
+Under 4-fold 50° picket phasing on NIF, ``σ_φ = 15°`` with the kernel sum reproduces the ``+300`` and ``-500\\,\\mu\\mathrm{m}`` spike-and-trough
 modulation measured by Izumi et al. (2023).
 
 The bubble edge is smoothed over `edge` (mm, logistic step), keeping clipping smooth in
@@ -259,6 +261,23 @@ struct BubbleAbsorption{S<:Real} <: LaserPlasmaModel
     ne_tip::S
     spot_shift::Float64
     reference::Union{Nothing,_FootprintReference}
+    # The local picket fluence ratio e by azimuth bin, hemisphere (upper, lower), and
+    # footprint cone (one entry unless `per_cone`), or `nothing` for the kernel sum.
+    fluence::Union{Nothing,Array{S,3}}
+end
+
+# Returns `m` with the local picket fluence ratio `e` and the collision time `collision`.
+function _with_fluence(m::BubbleAbsorption{S}, e::Array{T,3}, collision::Tc = m.collision) where {S,T<:Real,Tc<:Real}
+    R = promote_type(S, T, Tc)
+    cr = m.cone_ratios
+    return BubbleAbsorption{R}(m.radius, m.profile, m.turn_on, m.launch, R(m.speed), R(m.opacity), m.fill,
+                               R(m.picket_ratio), m.density_exponent, m.depth_exponent, m.x_ref,
+                               R(m.stagnation), m.stagnation_width, R(collision), m.ridge, m.ridge_width,
+                               m.ridge_rise, m.inner, m.footprint, m.ridge_components, m.wall,
+                               m.footprint_z, m.edge, m.nr, m.nangle, m.ncone, m.azimuthal_width,
+                               m.picket, m.per_cone, cr === nothing ? nothing : Vector{R}(cr),
+                               m.dome_width, m.dome_slices, R(m.ne_tip), m.spot_shift, m.reference,
+                               Array{R,3}(e))
 end
 
 # Returns the ablator–wall collision time (Izumi 2018), 5.5 ns after the outer turn-on for
@@ -399,7 +418,7 @@ function BubbleAbsorption(; radius::Union{Nothing,Real} = nothing,
                             footprint_z === nothing ? nothing : Float64(abs(footprint_z)),
                             Float64(edge), Int(nr), Int(nangle), Int(ncone), Float64(azimuthal_width),
                             pk, per_cone, cr_vec, Float64(dome_width), Int(dome_slices),
-                            ne0, sh, ref)
+                            ne0, sh, ref, nothing)
 end
 
 """
@@ -469,6 +488,10 @@ sets it directly. Calibration arguments, `picket_ratio`, `ne_tip`, and `cone_rat
 ForwardDiff dual numbers. The reference footprint of `m` is preserved unless `reference` or
 `reference_picket` is passed, and `reference_picket` applies to the stored reference beams
 when `reference` is omitted.
+
+A bubble resolved by [`linked_bubble`](@ref) with a finite `azimuthal_width` also contains
+the local picket fluence of its beams. Changing `azimuthal_width`, `picket`, `per_cone`,
+`cone_ratios`, or the reference removes it, and the kernel sum applies again.
 """
 function remake(m::BubbleAbsorption; speed = _KeepBubble(), opacity = _KeepBubble(),
                 stagnation = _KeepBubble(), picket_ratio = _KeepBubble(),
@@ -507,12 +530,17 @@ function remake(m::BubbleAbsorption; speed = _KeepBubble(), opacity = _KeepBubbl
     ref = _remake_reference(m, reference, reference_picket)
     _check_reference(ref, aw, pk)
     s, τ, xs, tc, E, ne0, cr_vec = _promote_bubble_params(s_in, τ_in, xs_in, tc_in, E_in, ne_in, cr)
-    return BubbleAbsorption(m.radius, prof, m.turn_on, m.launch, s, τ, m.fill, E,
-                            m.density_exponent, m.depth_exponent, m.x_ref, xs,
-                            m.stagnation_width, tc, m.ridge, m.ridge_width, m.ridge_rise,
-                            m.inner, m.footprint, m.ridge_components, m.wall, m.footprint_z,
-                            m.edge, m.nr, m.nangle, m.ncone, aw,
-                            pk, pc, cr_vec, dw, ds, ne0, sh, ref)
+    out = BubbleAbsorption(m.radius, prof, m.turn_on, m.launch, s, τ, m.fill, E,
+                           m.density_exponent, m.depth_exponent, m.x_ref, xs,
+                           m.stagnation_width, tc, m.ridge, m.ridge_width, m.ridge_rise,
+                           m.inner, m.footprint, m.ridge_components, m.wall, m.footprint_z,
+                           m.edge, m.nr, m.nangle, m.ncone, aw,
+                           pk, pc, cr_vec, dw, ds, ne0, sh, ref, nothing)
+    # The local fluence depends on these arguments, so changing one returns to the kernel sum.
+    fl = m.fluence
+    same = azimuthal_width isa _KeepBubble && picket isa _KeepBubble && per_cone isa _KeepBubble &&
+           cone_ratios isa _KeepBubble && reference isa _KeepBubble && reference_picket isa _KeepBubble
+    return same && fl !== nothing ? _with_fluence(out, fl) : out
 end
 
 # Returns the reference footprint of a remade bubble.
@@ -547,6 +575,7 @@ function Base.show(io::IO, m::BubbleAbsorption)
     m.dome_width > 0 && @printf(io, " [dome %.3g mm]", m.dome_width)
     ForwardDiff.value(m.ne_tip) > 0 && @printf(io, " [ne_tip = %.3g]", ForwardDiff.value(m.ne_tip))
     isfinite(m.azimuthal_width) && @printf(io, " [σ_φ = %.3g°]", m.azimuthal_width)
+    m.fluence !== nothing && print(io, " [local fluence]")
 end
 
 "Bubble tip speed (mm/ns): `speed · picket_ratio^0.2 · (fill/0.3)^-0.2`."
@@ -771,8 +800,8 @@ end
 # hemisphere `h`, with mean height `z0`, cone fluence factor `cone_e`, and chord exponent
 # `chord_w`. The kernel sum is normalized by its azimuthal mean over the reference
 # footprint, so beams that are missing from `beams` do not change the bubble far from them.
-# Receiver transfer shares `W` weight each Gaussian kernel by its picket weight when
-# `m.picket` is set, so zero-picket beams receive zero transferred power and active beams
+# A local fluence (`m.fluence`) replaces both the kernel sum and `cone_e`. Receiver
+# transfer shares `W` weight each Gaussian kernel by its picket weight when `m.picket` is set, so zero-picket beams receive zero transferred power and active beams
 # share continuously. The local height is the mean of the receiver heights under the same
 # shares. When all picket weights in `rec` are zero (`Fm == 0`), depth, absorption, and
 # transfer are zero.
@@ -838,12 +867,19 @@ function _azimuthal_bubble(m::BubbleAbsorption, beams::AbstractVector{Beam{Sb}},
         flat || (zφ[k] = Te(zk))
     end
     v = bubble_speed(m) * max(zero(t), t - m.launch)
+    fl = m.fluence
+    hi = h > 0 ? 1 : 2
+    ci = 1
+    if fl !== nothing && m.per_cone
+        i = findfirst(in(groups), m.footprint)
+        i === nothing || (ci = i)
+    end
     x = Vector{Te}(undef, n)
     rho = Vector{Te}(undef, n)
     absorb = Vector{Te}(undef, n)
     for k in 1:n
         R_loc = _local_radius(m, zφ[k])
-        ratio = cone_e * (F[k] / Fm)
+        ratio = Te(fl === nothing ? cone_e * (F[k] / Fm) : fl[k, hi, ci])
         fac = ForwardDiff.value(ratio) > 0 ? ratio^0.2 : zero(ratio)
         xk = Te(_stagnate_at(m, v * fac, R_loc))
         x[k] = xk
@@ -1664,6 +1700,8 @@ function _apply_dome_bubble(m::BubbleAbsorption, beams::AbstractVector{Beam{S}},
 end
 
 _deposits(::BubbleAbsorption) = true
+
+_cone_averaged(m::BubbleAbsorption) = isfinite(m.azimuthal_width) ? String[] : ["axisymmetric gold bubble"]
 
 # The ridge stop. The power of the inner beams times g(t) goes to a band of the ridge
 # components at the height where the axis of each beam crosses the ridge radius. The rest

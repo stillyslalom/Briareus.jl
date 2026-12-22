@@ -1340,6 +1340,14 @@ separate pulse are an assumption to state with each use.
 
 ## Backed windows: what delays the emergent flux, and eq. 3 (2026-11-18) *derived*
 
+> **Superseded in part (2026-12-22).** Every 1-D onset, emergence, and transmitted energy
+> of this section used a flux limiter four times too strict. The corrected emergence of the
+> published case is 6.61 ns (drive ×1) and 6.99 ns (×0.95) on the substitute drive, and
+> 7.03 ns on the incident temperature published for the windows, against 7.5 ns measured.
+> The corrected numbers are in
+> `energetics_n221204.md`, "The ablating wall: flux limiter, corona, and release". Items 1,
+> 5, and 6 stand.
+
 ROADMAP item 28. `HeatFront` puts a 2.5 µm gold window through at 4.6–4.9 ns on an
 ignition-scale drive; the window-emergent flux that Lester et al. (Phys. Rev. E 114,
 L023201 (2026)) extracted from Dante 2 has its leading edge at 7.5 ns. Sources, what was
@@ -1700,6 +1708,12 @@ table: unsplit 6.19 ns against the linked 6.00, s 0.225 6.19 against 6.15.
   is `:weighted` since 2026-11-18 (user), and its constraint `:picket_weighted`.
 
 ## A diffusion transmission for burned-through windows (2026-11-18) *derived*
+
+> **Superseded in part (2026-12-22).** The 1-D energies of check (b) used a flux limiter
+> four times too strict. Over 4–9 ns the corrected 1-D foil transmits 0.66–0.78 of the
+> constant default's energy, 0.81–0.90 of `RosselandTransmission`'s energy, and 1.04–1.11
+> times the energy of `DiffusionTransmission`. The law and checks (a) and (c) stand, except
+> that the 1-D foil now transmits 0.21 near 8.5 ns.
 
 ROADMAP item 28, the user's decision on the previous section's item 4: the default
 transition of `BurnthroughAlbedo` stays (Nova's `width`, the constant gray `f`), its
@@ -2257,8 +2271,88 @@ separate heights at their azimuths. With `per_cone = true` the nominal change is
 inner quad facing it from 0.81 to 0.62 at 15° and to 0.72 at 45° (0.67 and 0.75 before).
 
 **Open limits** (confidence low). The kernel weight of a beam is its picket power, so a
-changed spot size, defocus, or overlap on the wall enters only through `picket_ratio`,
-which is one energy-weighted mean over the footprint. The `e^0.2` speed law is fitted at
+changed spot size, defocus, or overlap on the wall does not enter the local fluence. The
+linked bubble of the next subsection removes this limit. The `e^0.2` speed law is fitted at
 0.73–1.5 of the basecamp fluence, and it is extrapolated to zero in the gap of a missing
 quad. X-ray ablation of the unlit wall, which would set a minimum depth there, is not
 modeled. The dome model (`plume_bubble`) remains axisymmetric.
+
+### Local fluence from the deposition map (2026-12-22) *derived*
+
+With a finite `azimuthal_width`, `PicketLinkedBubble` now computes the local fluence ratio
+e(φ) from the picket deposited on the wall. It is the energy-weighted mean fluence over the
+height at each azimuth, smoothed over the azimuth and divided by its azimuthal mean at the
+reference. Before, the linked bubble multiplied the kernel sum by the mean picket ratio of
+the design, so an overlap of moved spots changed the bubble at every azimuth.
+`picket_ratio` now remains that of the reference, and the collision time still scales with
+the mean ratio of the design. A bubble that is not linked, or that has an infinite width,
+gives the same results as before.
+
+**Smoothing width.** The kernel of 15° includes the spot. One 50° quad has an azimuthal rms
+of 7.9° on the basecamp wall, so smoothing the map by 15° would count the spot twice. The
+map is smoothed by √(15² − 7.9²) ≈ 12.8°, with the spot variance computed from the
+reference beams. The phasing test of Izumi et al. (2023) then follows without a new
+parameter:
+
+| Local fluence | Spike (µm) | Trough (µm) |
+|---|---|---|
+| Measured (Fig. 9b) | +300 | −500 |
+| Kernel sum, 15° | +280 | −487 |
+| Map, 12.8° (0.2 mm mesh) | +264 | −442 |
+| Map, 15° (rejected) | +226 | −372 |
+| Map, 10° | +310 | −524 |
+
+The width of 15° was chosen on these data, so the agreement is a consistency check and not
+a validation. Between wall meshes of 0.4, 0.2, and 0.1 mm, the extrema of e(φ) in this test
+change by at most 0.008 and the depths by at most 5 µm.
+
+**Effect.** The hohlraum is that of the table above at 6 ns, without CBET. The remaining
+quads are turned toward the gap by up to 0.56 mm by hand. The values are the capsule-flux
+departure from nominal, as rms amplitudes of `l = 1, 2, 3, 4` in % of the mean.
+
+| Case | Kernel sum | Deposition map | Difference | Range of e(φ) |
+|---|---|---|---|---|
+| Nominal | — | — | 0.00, 0.02, 0.00, 0.01 | 0.98–1.02 |
+| Bundle 31 missing | 1.60, 1.40, 1.00, 0.29 | 1.76, 1.45, 0.99, 0.29 | 0.18, 0.12, 0.10, 0.03 | 0.60–1.03 |
+| The same, re-pointed | 0.96, 1.28, 0.99, 0.40 | 1.04, 1.23, 1.00, 0.40 | 0.12, 0.24, 0.05, 0.03 | 0.86–1.27 |
+| Bundle 11 missing | 0.46, 1.19, 0.74, 0.07 | 0.18, 1.04, 0.59, 0.06 | 0.28, 0.21, 0.16, 0.03 | 0.56–1.03 |
+| The same, re-pointed | 1.64, 2.28, 1.12, 0.25 | 1.45, 2.29, 1.11, 0.27 | 0.19, 0.02, 0.11, 0.08 | 0.81–1.03 |
+
+`repointing_lpi` builds this bubble together with the CBET overlap normalized at the full
+design ("Missing bundles with re-pointing" in `lpi_cbet.md`). `subset` warns when it removes
+part of a cone from a model that does not resolve the missing beams.
+
+### Size of the omitted terms at a gap (2026-12-22) *L*
+
+Scratch calculations on the same hohlraum at 6 ns with a missing bundle and no
+re-pointing. The numbers are changes of the capsule-flux departure from nominal, as rms
+amplitudes of `l = 1, 2, 3, 4` in % of the mean.
+
+| Term | Bundle 31 missing | Bundle 11 missing |
+|---|---|---|
+| X-ray share of 1/3 to 1/2 in the bubble speed | 0.02, 0.02, 0.01, 0.00 | 0.05, 0.05, 0.03, 0.01 |
+| Wall recessed by 0.20 mm behind the gap | 0.30, 0.25, 0.19, 0.08 | 0.05, 0.06, 0.05, 0.01 |
+| Wall recessed by 0.38 mm behind the gap | 0.56, 0.48, 0.35, 0.14 | 0.11, 0.11, 0.10, 0.01 |
+
+- **X-ray share.** Ralph et al., Phys. Plasmas 25, 082701 (2018) (LLNL-JRNL-738440,
+  **H**) write the bubble speed as U_wall + U_las. Their simulations give about equal
+  parts at 0.6 mg/cm³, with U_las ∝ I^0.5 and U_wall ∝ I^0.21. The tested law is
+  v ∝ w + (1 − w) e^(0.2/(1 − w)), which preserves Izumi's local exponent of 0.2 at
+  e = 1 and gives a speed of w in a gap without light. The neighbors of one missing quad
+  raise the local fluence to 0.6 of nominal, where the two laws agree, so the term is not
+  implemented.
+- **Recessed wall.** The recess is a Gaussian of 0.7 mm rms at the wall hits of the
+  missing quads. `WallMotion` moves the wall in by 0.38 mm at saturation, and an x-ray
+  share of one half would leave an unlit patch about 0.2 mm behind. That changes the
+  modes by up to 0.3%, a tenth of the effect of the missing bundle. A design study should
+  include the recess as a model uncertainty of this size.
+
+**Published shots with missing quads.** N180917 had one top outer quad missing (Izumi et
+al., Phys. Plasmas 28, 022706 (2021), Sec. II, **H**), and the paper makes no correction
+because the azimuthal line of sight does not show the distortion. The 2DConA companion of
+N220301 dropped a 44.5° quad for the backlighter and the diagonally opposite 44.5° quad to
+cancel mode 1. The remaining 44.5° beams received 8/7 of their power, and the residual
+Y₂₁ was estimated at Δa₂ ≤ 3.3 µm with no re-pointing (Izumi et al., Phys. Plasmas 30,
+032706 (2023), **H**). The report LA-UR-12-22271 (OSTI 1044097, **H**) restores symmetry
+and yield within a few percent by re-pointing the seven remaining quads of a cone. That
+calculation is for polar direct drive, so it does not test a hohlraum model.

@@ -331,8 +331,14 @@ result equals the wrappers built by hand on the kept beams:
 - The power scale of a group with no kept beam is dropped too.
 
 Any other parameterization needs an explicit `parameterization`.
+
+The laser–plasma model of the scenario is retained. A warning is issued when the subset
+contains part of a cone in one hemisphere and the model treats that cone as a whole, as the
+reduced [`CBET`](@ref) and the axisymmetric [`BubbleAbsorption`](@ref) do.
+[`repointing_lpi`](@ref) builds a model that resolves the missing beams.
 """
 function subset(s::Scenario, keep::AbstractVector{<:Integer}; parameterization = nothing)
+    _warn_broken_cone(s.lpi, _scenario_beams(s.param), keep)
     param = parameterization === nothing ? _subset_param(s.param, keep) : parameterization
     return Scenario(s.target, param, s.deposition[keep], s.model, s.observed,
                     s.moment_weights, s.ylm_weights, s.moment_response, s.ylm_response,

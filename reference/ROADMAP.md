@@ -169,7 +169,7 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     the upward zero crossing by −0.01 to +0.04 ns and 8 ns P2/P0 by +0.002 to +0.007.
     Enabling differential iris spot-and-ridge shadowing and first-principles Kruer dome
     refraction (`plume_bubble(; ne_tip = 0.036)`, corresponding to gold at `T_e ≈ 3` keV
-    and `Z ≈ 50` at `opacity = 0.219` mm⁻¹ without fitting to N221204) moves the blind
+    and `Z ≈ 50` at `opacity = 0.219` mm⁻¹ without fitting to N221204) moves the
     N221204 upward zero crossing from 6.18 to 6.61 ns on the uniform cut (6.67 ns in
     Fig. 10, `rms` 0.047 to 0.039; 6.56 ns and `rms` 0.038 on Kemp `history`; minimum
     −0.171 and crossing 6.49 ns on `measured`, with 8 ns Dante 1 at 291.8 / 315.2 eV),
@@ -213,10 +213,13 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     Since 2026-12-22 the local fluence is relative to a required `reference` pointing, and
     the bubble height is local in azimuth ("The local gold bubble with missing or moved
     quads"). A missing 44.5° quad lowers the absorption of the inner quad facing it from
-    0.81 to 0.62 at 6 ns (0.72 at 45°). The default remains axisymmetric. *Open:* a local
-    fluence from the wall deposition map in place of the picket power per beam, a minimum
-    depth from x-ray ablation in a gap, and an azimuthal dome model. *Data:* 3D bubble or
-    inner-spot images with missing or repointed outer quads.
+    0.81 to 0.62 at 6 ns (0.72 at 45°). The default remains axisymmetric. A minimum depth
+    from x-ray ablation in a gap changes the capsule modes by at most 0.05% and is not
+    needed. `PicketLinkedBubble` with a finite width uses the local fluence of the wall
+    deposition map (0.1–0.3% in l = 1 and 2 against the picket power per beam), and
+    `repointing_lpi` builds it together with the ray bypass normalized at the full design.
+    *Open:* the lag of the wall behind a missing quad (up to 0.3%) and an azimuthal dome
+    model. *Data:* 3D bubble or inner-spot images with missing or repointed outer quads.
 11. **Shot-data calibration (CBET and effective parameters).** *State:* `n221204_cbet()`,
     `hybride_cbet()` and `hybride_cbet_iraum()` share one builder since d72ed90 ("Joint
     multi-shot CBET calibration"; "CBET without new data: the Δλ slope and the Te
@@ -226,7 +229,9 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     +11.1 µm and HYDRA's runs +3.8 µm, and no model term (the clamp, a local depletion,
     the plasma state, the outside zone) reaches HYDRA's slope. A Te(t) that follows the
     Dante drive removes the fitted Te's dip at 5.5 ns, but it doubles the loss and
-    worsens the blind Fig. 10 check on three shots, so it is not adopted. The clamp
+    worsens the Fig. 10 check on three shots, so it is not adopted. No parameter is fitted
+    to Fig. 10, but the check is no longer blind, because model choices such as this one
+    have been judged against it. The clamp
     limits the ion wave of a pair of quads since 2026-12-18 ("CBET validation, the
     quad-level clamp, and the Langdon effect"): a quad and its four beams give the same
     clamped transfer, and the fitted peak clamps (5.7×10⁻⁴ and 1.9×10⁻³) lie inside the
@@ -310,7 +315,7 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       images after laser-off.
     - The ablating wall (`drive_history(...; ablating = AblatingWall(fill))`, opt-in;
       "Ablating walls in `drive_history` and the helium tamper"). After a foot, the
-      effective-time closure loses 12–29% more than the one-dimensional wall, which
+      effective-time closure loses 11–31% more than the one-dimensional wall, which
       lowers the drive by 5–7 eV. `AblatingWall` runs that wall on bands of wall elements
       behind a helium column at the fill density, heated by inverse bremsstrahlung, so the
       stop and the work on the tamper come from the hydrodynamics. The gas tamps the
@@ -961,12 +966,17 @@ phases of a pulse (the public example is the pointing-design tutorial,
       put 2 µm of gold through 0.45 ns apart (6.6 and 7.05 ns), mid-peak either way.
       "Backed windows" (`examples/tamped_foil.jl`, `litreview/window_burnthrough.md`)
       accounts for the 2.7 ns with nothing fitted to that edge. The backing does not hold
-      the gold back: a backed foil starts transmitting 0.03–0.07 ns earlier than a bare
-      one in a 1-D model that reproduces Nova's bare foils to 0.04–0.23 ns. The measured
+      the gold back: a backed foil starts transmitting slightly earlier than a bare
+      one in a 1-D model. With the corrected flux limiter (2026-12-22), the onset of that
+      model precedes the half signal of Nova's bare foils by 0.02–0.11 ns, except for one
+      foil at 0.01 ns late. The measured
       edge is the flux emerging through gold and backing, and the backing burns through
-      1.8–2.4 ns (35 µm of epoxy, at the measured ablation rate of polyimide) or 2.7–3.3 ns
-      (50 µm of Be) after the gold. The prediction on a public drive is 7.0 ns (6.7–7.5
-      over the uncertainty of the rate; 7.4 ns for ≈ 3 µm of gold). For the hohlraum the
+      1.7–2.6 ns (35 µm of epoxy, at the measured ablation rate of polyimide) or 2.6–3.4 ns
+      (50 µm of Be) after the gold. The prediction for 2.5 µm of gold and 35 µm of epoxy is
+      6.61 ns (6.33–7.08 over the uncertainty of the rate) on the N221204 drive and 7.03 ns
+      (6.74–7.53) on the published drive of the windows' 1-D design calculations, which
+      rise at 7.3 ns. The drive and the as-built epoxy thickness (0.35 ns per 10 µm) are
+      therefore as important as the burn rate. For the hohlraum the
       loss through the window starts when the gold burns through, about 2 ns before the
       flux emerges, so both calibrations to the edge start the loss that much too late.
       No backing option was added (the albedo does not depend on the backing). The
@@ -974,7 +984,7 @@ phases of a pulse (the public example is the pointing-design tutorial,
       `DiffusionTransmission` is an opt-in transmitted fraction (steady diffusion through
       a foil whose opacity falls as T^−1.5 across it; no fitted parameter; Lester's eq. 2
       at a constant opacity). It gives 0.17–0.175 for 2.5 µm, against the Letter's
-      extracted 0.18 (a blind check) and the default's 0.235. On a public mock-up the
+      extracted 0.18 (not fitted) and the default's 0.235. On a public mock-up the
       peak loss of the windows falls from 10.4 to 7.0 TW and their peak δ₂ from 2.17 to
       1.45%. The default is unchanged (user, 2026-11-18). An intact foil whose `before` is
       a `WallLossAlbedo` now follows the wall history of its element under

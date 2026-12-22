@@ -58,7 +58,7 @@ each tutorial names the kinds of check that the tutorial performs.
 | Clearance envelopes, wings, worst-case formulas | code verification | "clearance" |
 | Differentiable entrance-hole keep-out against the clearance check | code verification | "clearance"; [Designing a hohlraum pointing](@ref) |
 | Laser deposition against VisRad 21 on NIF hohlraum workspaces | calibration (beam profile), validation (deposition) | [Comparison with VisRad](@ref) |
-| N221204 drive history against PRE 109 Fig. 10 and Dante (blind) | approximate validation | `examples/n221204.jl`; [The N221204 benchmark](@ref) |
+| N221204 drive history against PRE 109 Fig. 10 and Dante (not fitted) | approximate validation | `examples/n221204.jl`; [The N221204 benchmark](@ref) |
 
 A quoted name in the Location column is a testset in `test/basics.jl` unless a file is
 given.

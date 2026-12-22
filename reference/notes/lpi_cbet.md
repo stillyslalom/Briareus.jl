@@ -1369,6 +1369,46 @@ every model here gives the 30° cone 1–8% more. The rescale factors on the ins
 multiplier are 0.92–1.11 (reduced), 1.63–1.98 (Gaussian overlap), 1.70–2.09 (ray
 bypass), and 1.67–2.04 (volumetric).
 
+**Missing bundles with re-pointing (2026-12-22).** The comparison above moved beams of the
+full facility. The tables below remove a bundle, move the remaining quads by up to
+0.56 mm, and compare each model with `VolumeCBET` at the factors of the full
+design. The powers are those of the N221204 peak at 7 ns, and the moves were chosen by
+hand, not optimized. The entries are the rms power difference per quad for the inner and
+outer cones, and the largest difference of any quad.
+
+Wall spots moved toward the gap, as in a re-symmetrized design:
+
+| Model | Bundle 31: inner, outer, max | Bundle 11: inner, outer, max |
+|:--|:--|:--|
+| Volumetric, factors from the remaining quads | 0.5%, 0.5%, 0.9% | 0.3%, 0.5%, 0.7% |
+| Ray bypass, `:reference` | 1.1%, 1.2%, 4.2% | 1.1%, 1.6%, 4.8% |
+| Gaussian overlap, `reference` | 1.8%, 1.6%, 5.1% | 2.1%, 2.4%, 6.3% |
+| Ray bypass, `:group` | 2.3%, 2.9%, 5.3% | 2.7%, 2.9%, 4.5% |
+| Reduced model | 2.8%, 6.1%, 18.0% | 3.5%, 5.4%, 16.5% |
+
+The same moves with the azimuthal part reversed, away from the gap:
+
+| Model | Bundle 31: inner, outer, max | Bundle 11: inner, outer, max |
+|:--|:--|:--|
+| Volumetric, factors from the remaining quads | 0.5%, 0.6%, 0.9% | 0.3%, 0.5%, 0.8% |
+| Ray bypass, `:reference` | 1.1%, 1.6%, 3.7% | 1.3%, 1.7%, 3.2% |
+| Gaussian overlap, `reference` | 1.4%, 2.4%, 6.1% | 1.9%, 2.5%, 5.2% |
+| Ray bypass, `:group` | 5.3%, 7.8%, 16.2% | 5.7%, 8.4%, 14.4% |
+| Reduced model | 6.5%, 9.9%, 28.0% | 6.6%, 11.5%, 30.8% |
+
+- With all quads present, every model agrees with the volumetric model within 0.5% per
+  quad. With the bundle missing and no re-pointing, the ray bypass is within 2.0% on every
+  quad for both normalizations, and the reduced model is within 6%.
+- The normalization of the gains at each pointing (`:group`) cancels the response to the
+  moves. On bundle 31 the 50° cone on the side of the gap has 43.3 TW in the volumetric
+  model for moves toward the gap and 40.0 TW for moves away from it. The `:reference`
+  bypass gives 43.3 and 39.5 TW, and `:group` gives 44.7 TW in both cases.
+- The factors of `:reference` are solved with the powers of the call, so the missing quads
+  have zero power there also. Factors from the full design differ from them by at most
+  0.9% per quad. The present definition is therefore adequate for a missing bundle.
+
+A re-pointed design should use the ray bypass with the calibrated pointing as `reference`.
+
 ### Langdon effect (`electron_order`, `langdon_order`)
 
 Inverse-bremsstrahlung heating drives the electron distribution toward a super-Gaussian

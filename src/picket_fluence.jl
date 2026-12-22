@@ -674,6 +674,20 @@ footprint cone's relative picket ratio in `cone_ratios` is also computed from th
 energy-weighted mean picket fluence on `target`. The model composes as
 `bubble` does, for example `lpi = (cbet, linked)`.
 
+With a finite `azimuthal_width`, the bubble depends on the local picket fluence at each
+azimuth φ of a hemisphere (or of each cone with `per_cone`),
+
+    E(φ) = bubble.picket_ratio × F(φ) / ⟨F⟩,
+
+with F(φ) the energy-weighted mean fluence over the height of the wall, smoothed over the
+azimuth, and ⟨F⟩ its azimuthal mean for the `reference`. The smoothing width is
+√(`azimuthal_width`² − s²), where s is the rms azimuthal half-width of the reference spots
+on the wall, because the map already contains the spots. F(φ) includes the overlap, spot
+size, defocus, and incidence of each moved beam, and it falls where a beam is missing. The
+bubble's `picket_ratio` remains that of the `reference`, and the collision time depends on
+E(bs) as above. This is the recommended model for designs with missing or individually
+re-pointed quads.
+
 The picket map is computed on `target`. It is the hohlraum on a mesh fine enough for the map
 (h ≤ 0.2 mm), a separate target used only for the deposition; the radiation mesh of a
 drive history is usually too coarse. A deposition operator is built on
@@ -715,6 +729,8 @@ struct PicketLinkedBubble{S<:Real,F} <: LaserPlasmaModel
     groups::Vector{Symbol}
     elements::Vector{Int}
     reference::PicketFluence{Float64}   # map and summaries of the reference
+    local_width::Float64                # smoothing of the local fluence (degrees), Inf if unused
+    local_norm::Vector{Float64}         # local fluence at e = 1 per cone (finite azimuthal width)
 end
 
 function PicketLinkedBubble(bubble::BubbleAbsorption, target::Target, reference::AbstractVector{<:Beam};
@@ -724,13 +740,19 @@ function PicketLinkedBubble(bubble::BubbleAbsorption, target::Target, reference:
     gs = collect(Symbol, _symbols(groups))
     rb = Beam{Float64}[b for b in reference if b.group in gs]
     isempty(rb) && throw(ArgumentError("no reference beams in the groups $(Tuple(gs))"))
+    isfinite(bubble.azimuthal_width) && !(bubble.footprint ⊆ gs) &&
+        throw(ArgumentError("groups must contain the bubble footprint $(Tuple(bubble.footprint)) for a finite azimuthal width"))
     names = [b.name for b in rb]
     allunique(names) || throw(ArgumentError("the reference beams' names must be unique"))
     op = DepositionOperator(target, rb; deposition_kw...)
     es = _picket_elements(target, components)
     index = Dict(n => i for (i, n) in enumerate(names))
     ref = _linked_fluence(op, rb, index, pw, gs, es, reference)
-    return PicketLinkedBubble(bubble, op, rb, index, pw, gs, es, ref)
+    m(width, norm) = PicketLinkedBubble(bubble, op, rb, index, pw, gs, es, ref, width, norm)
+    m0 = m(Inf, Float64[])
+    isfinite(bubble.azimuthal_width) || return m0
+    width = _local_smoothing(m0, reference)
+    return m(width, _local_norms(m(width, Float64[]), reference))
 end
 
 function Base.show(io::IO, m::PicketLinkedBubble)
@@ -744,7 +766,10 @@ end
 _linked_fluence(m::PicketLinkedBubble, beams) =
     _linked_fluence(m.operator, m.beams, m.index, m.power, m.groups, m.elements, beams)
 
-function _linked_fluence(op, rb, index, power, gs, es, beams::AbstractVector{Beam{T}}) where {T<:Real}
+_linked_fluence(op, rb, index, power, gs, es, beams) =
+    _picket_fluence(deposit(op, _picket_beams(rb, index, power, gs, beams)).element, op.target, es)
+
+function _picket_beams(rb, index, power, gs, beams::AbstractVector{Beam{T}}) where {T<:Real}
     picket = Vector{Beam{T}}(undef, length(rb))
     found = falses(length(rb))
     for b in beams
@@ -757,28 +782,121 @@ function _linked_fluence(op, rb, index, power, gs, es, beams::AbstractVector{Bea
     for i in eachindex(rb)
         found[i] || (picket[i] = remake(rb[i]; power = zero(T)))
     end
-    return _picket_fluence(deposit(op, picket).element, op.target, es)
+    return picket
 end
-_linked_fluence(op, rb, index, power, gs, es, beams::AbstractVector{<:Beam}) =
-    _linked_fluence(op, rb, index, power, gs, es, _common_type(beams))
+_picket_beams(rb, index, power, gs, beams::AbstractVector{<:Beam}) =
+    _picket_beams(rb, index, power, gs, _common_type(beams))
+_picket_beams(m::PicketLinkedBubble, beams) = _picket_beams(m.beams, m.index, m.power, m.groups, beams)
+
+const _FLUENCE_KERNEL = 4.0      # degrees rms, resolves the wall elements of a 0.2 mm mesh
+
+# Returns the local picket fluence of the element powers `P` by azimuth bin and hemisphere
+# (upper, lower). It is the energy-weighted mean over the height of the wall at each
+# azimuth, smoothed over the azimuth by a Gaussian of rms `width` (degrees). An azimuth
+# without light has zero fluence before the smoothing.
+function _local_fluence(P::AbstractVector{T}, t::Target, es::Vector{Int}, width::Float64) where {T<:Real}
+    n = _AZIMUTH_BINS
+    s1, s2 = zeros(T, n, 2), zeros(T, n, 2)
+    inv_2s2 = 1 / (2 * _FLUENCE_KERNEL^2)
+    reach = ceil(Int, 4 * _FLUENCE_KERNEL * n / 360)
+    for e in es
+        c = t.elem_centroid[e]
+        hi = c[3] >= 0 ? 1 : 2
+        u = atand(c[2], c[1]) * n / 360
+        p = P[e]
+        pf = p * (p / t.elem_area[e])
+        k0 = round(Int, u)
+        for k in k0-reach:k0+reach
+            g = exp(-((k - u) * 360 / n)^2 * inv_2s2)
+            i = mod(k, n) + 1
+            s1[i, hi] += g * p
+            s2[i, hi] += g * pf
+        end
+    end
+    inv_2w2 = 1 / (2 * deg2rad(width)^2)
+    g = [exp(-_wrap_angle(2π * j / n)^2 * inv_2w2) for j in 0:n-1]
+    g ./= sum(g)
+    out = zeros(T, n, 2)
+    for hi in 1:2, i in 1:n
+        ForwardDiff.value(s1[i, hi]) > 0 || continue
+        f = s2[i, hi] / s1[i, hi]
+        for k in 1:n
+            out[k, hi] += g[mod(k - i, n)+1] * f
+        end
+    end
+    return out
+end
+
+# Returns the local fluence of `beams` by azimuth bin, hemisphere, and footprint cone, with
+# one entry in place of the cones unless `m.bubble.per_cone`.
+function _local_fluences(m::PicketLinkedBubble, beams::AbstractVector{Beam{T}}) where {T<:Real}
+    b, t, es = m.bubble, m.operator.target, m.elements
+    picket = _picket_beams(m, beams)
+    nc = b.per_cone ? length(b.footprint) : 1
+    out = zeros(T, _AZIMUTH_BINS, 2, nc)
+    for k in 1:nc
+        sub = b.per_cone ? Beam{T}[x.group === b.footprint[k] ? x : remake(x; power = zero(T)) for x in picket] : picket
+        out[:, :, k] = _local_fluence(deposit(m.operator, sub).element, t, es, m.local_width)
+    end
+    return out
+end
+
+# Returns the smoothing width (degrees) of the local fluence for the reference `beams`.
+# The azimuthal width of the bubble is the total width of the kernel of a beam. The
+# deposition map contains the spot of the beam, so the energy-weighted variance of the
+# spots over the azimuth is subtracted from the square of the total width.
+function _local_smoothing(m::PicketLinkedBubble, beams)
+    t, es = m.operator.target, m.elements
+    picket = _picket_beams(m, beams)
+    v, w = 0.0, 0.0
+    for i in eachindex(picket)
+        picket[i].power > 0 || continue
+        P = deposit(m.operator, [j == i ? b : remake(b; power = 0.0) for (j, b) in enumerate(picket)]).element
+        φ(e) = atan(t.elem_centroid[e][2], t.elem_centroid[e][1])
+        φ0 = atan(sum(P[e] * sin(φ(e)) for e in es), sum(P[e] * cos(φ(e)) for e in es))
+        v += sum(P[e] * _wrap_angle(φ(e) - φ0)^2 for e in es)
+        w += sum(P[e] for e in es)
+    end
+    s2 = w > 0 ? rad2deg(sqrt(v / w))^2 : 0.0
+    return sqrt(max(m.bubble.azimuthal_width^2 - s2, 1.0))
+end
+_local_fluences(m::PicketLinkedBubble, beams::AbstractVector{<:Beam}) = _local_fluences(m, _common_type(beams))
+
+# Returns the local fluence at which e = 1, per cone. It is the azimuthal mean over the lit
+# hemispheres of the reference `beams`, divided by the ratio of the cone's picket fluence to
+# the mean of the cones. An unlit cone returns `Inf`.
+function _local_norms(m::PicketLinkedBubble, beams)
+    F = _local_fluences(m, beams)
+    nc = size(F, 3)
+    r = nc == 1 ? [1.0] : _linked_cone_ratios(m, beams, 1.0)
+    return map(1:nc) do k
+        lit = [hi for hi in 1:2 if sum(view(F, :, hi, k)) > 0]
+        isempty(lit) ? Inf : sum(view(F, :, lit, k)) / (length(lit) * _AZIMUTH_BINS) / r[k]
+    end
+end
+
+# Returns the bubble of `m` for `beams`, whose mean picket ratio is `E`. A bubble with a
+# finite azimuthal width contains the local fluence ratio, which includes the change of the
+# mean, so its `picket_ratio` remains that of the reference.
+function _resolved_bubble(m::PicketLinkedBubble, beams, E)
+    b = m.bubble
+    if isfinite(b.azimuthal_width)
+        e = _local_fluences(m, beams)
+        for k in axes(e, 3)
+            e[:, :, k] ./= m.local_norm[k]
+        end
+        return _with_fluence(b, e, _rescaled_collision(b, E))
+    end
+    b.per_cone || return remake(b; picket_ratio = E)
+    return remake(b; picket_ratio = E, cone_ratios = _linked_cone_ratios(m, beams, E))
+end
 
 # Computes per-cone picket fluence ratios aligned with `m.bubble.footprint`, normalized so
 # the active cones have unit mean. Inactive cones default to 1.
 function _linked_cone_ratios(m::PicketLinkedBubble, beams::AbstractVector{Beam{T}}, e0::S) where {T<:Real,S<:Real}
     R = promote_type(T, S)
-    rb, index, power, gs, es, op = m.beams, m.index, m.power, m.groups, m.elements, m.operator
-    picket = Vector{Beam{T}}(undef, length(rb))
-    found = falses(length(rb))
-    for b in beams
-        b.group in gs || continue
-        i = get(index, b.name, 0)
-        i == 0 && throw(ArgumentError("beam $(b.name) is not among the linked bubble's reference beams"))
-        picket[i] = remake(b; power = oftype(b.power, power(b)))
-        found[i] = true
-    end
-    for i in eachindex(rb)
-        found[i] || (picket[i] = remake(rb[i]; power = zero(T)))
-    end
+    gs, es, op = m.groups, m.elements, m.operator
+    picket = _picket_beams(m, beams)
     fp = m.bubble.footprint
     means = zeros(R, length(fp))
     active = falses(length(fp))
@@ -810,18 +928,63 @@ _linked_cone_ratios(m::PicketLinkedBubble, beams::AbstractVector{<:Beam}, e0) =
 Returns the resolved [`BubbleAbsorption`](@ref) of `m` for `beams`, calling `remake` with
 `picket_ratio = E` from the picket fluence of `beams` relative to `m.reference` (and with
 per-cone `cone_ratios` when `m.bubble.per_cone` is `true`). At `m.reference` with
-`per_cone = false`, the result equals `m.bubble`. Preserves the number type of `beams`.
+`per_cone = false` and an infinite `azimuthal_width`, the result equals `m.bubble`. With a
+finite `azimuthal_width`, the result contains the local fluence ratio by azimuth, and its
+`picket_ratio` remains that of the reference. Preserves the number type of `beams`.
 """
 function linked_bubble(m::PicketLinkedBubble, beams::AbstractVector{<:Beam})
     E = picket_ratio(_linked_fluence(m, beams), m.reference; at = m.bubble.picket_ratio)
-    m.bubble.per_cone || return remake(m.bubble; picket_ratio = E)
-    return remake(m.bubble; picket_ratio = E, cone_ratios = _linked_cone_ratios(m, beams, E))
+    return _resolved_bubble(m, beams, E)
 end
 
 apply_lpi(m::PicketLinkedBubble, beams::AbstractVector{<:Beam}, time = 0.0) =
     apply_lpi(linked_bubble(m, beams), beams, time)
 
 _deposits(::PicketLinkedBubble) = true
+_cone_averaged(m::PicketLinkedBubble) = _cone_averaged(m.bubble)
+
+"""
+    repointing_lpi(bubble, target, reference; cbet = nothing, overlap = :ray,
+                   azimuthal_width = 15.0, kwargs...) -> Tuple
+
+The laser–plasma models of a design whose beams are missing or moved individually, for the
+`lpi` of a [`Scenario`](@ref) or [`drive_history`](@ref). `reference` contains the beams of
+the full design before any beam is removed or moved, at the pointing to which `bubble` and
+`cbet` apply. The tuple contains, in order:
+
+- `cbet` (a [`CBET`](@ref) or [`TwoZoneCBET`](@ref)) with the overlap of each pair of beams
+  resolved on the crossing plane and normalized at the aims of `reference`. `overlap = :ray`
+  uses [`RayBypass`](@ref), and `overlap = :gaussian` uses the cheaper
+  [`GaussianOverlap`](@ref). It is omitted for `cbet = nothing`.
+- A [`PicketLinkedBubble`](@ref) for `bubble` ([`BubbleAbsorption`](@ref)) with the rms
+  width `azimuthal_width` (degrees) and the picket map on `target`. The keywords `kwargs`,
+  such as `pulses`, `window`, and `power`, are those of [`PicketLinkedBubble`](@ref).
+
+```julia
+lpi = repointing_lpi(bubble, fine_target, design; cbet = hybride_cbet(),
+                     pulses, window = (0.5, 1.5))
+scenario = Scenario(target, pointing; model, time = 6.0, lpi)
+dropped = subset(scenario, findall(b -> nif_bundle(b) != "31", design))
+```
+
+*Derived* (confidence low for the bubble, medium for the exchange). Against
+[`volume_cbet`](@ref) for a NIF design with one missing bundle and the other quads moved by
+up to 0.56 mm, quad powers differ by 1–2% rms and at most 5% with `:ray`, by 1–3% rms and
+at most 6% with `:gaussian`, and by up to 31% with the reduced exchange. The azimuthal width
+was chosen on the azimuthal beam-phasing data of Izumi et al., Phys. Plasmas 30, 032706
+(2023). No published measurement tests the bubble with missing or re-pointed quads.
+"""
+function repointing_lpi(bubble::BubbleAbsorption, target::Target, reference::AbstractVector{<:Beam};
+                        cbet = nothing, overlap::_Name = :ray, azimuthal_width::Real = 15.0, kwargs...)
+    isfinite(azimuthal_width) || throw(ArgumentError("azimuthal_width must be finite"))
+    local_bubble = remake(bubble; azimuthal_width, reference)
+    linked = PicketLinkedBubble(local_bubble, target, reference; kwargs...)
+    cbet === nothing && return (linked,)
+    o = _sym(overlap)
+    o === :ray && return (ray_bypass(with_overlap(cbet, nothing), RayBypass(; reference)), linked)
+    o === :gaussian && return (with_overlap(ray_bypass(cbet, nothing), GaussianOverlap(; reference)), linked)
+    throw(ArgumentError("overlap must be :ray or :gaussian (got $overlap)"))
+end
 
 # An evaluation resolves the bubble once for its `apply_lpi` and `lpi_deposit`. The picket
 # powers do not depend on the beam powers, so the bubble of the setup beams is that of
@@ -892,14 +1055,11 @@ Base.@nospecializeinfer function bubble_prediction(m::PicketLinkedBubble, design
     fd, fr = _linked_fluence(m, design), _linked_fluence(m, reference)
     at = m.bubble.picket_ratio
     Ed, Er = picket_ratio(fd, m.reference; at), picket_ratio(fr, m.reference; at)
-    bd = m.bubble.per_cone ? remake(m.bubble; picket_ratio = Ed, cone_ratios = _linked_cone_ratios(m, design, Ed)) :
-         remake(m.bubble; picket_ratio = Ed)
-    br = m.bubble.per_cone ? remake(m.bubble; picket_ratio = Er, cone_ratios = _linked_cone_ratios(m, reference, Er)) :
-         remake(m.bubble; picket_ratio = Er)
+    bd, br = _resolved_bubble(m, design, Ed), _resolved_bubble(m, reference, Er)
     h = history === nothing ? nothing :
         _swing_history(history, design, reference, bd, br, reference_history, fixed, swing)
     return (; peak_ratio = fd.peak / fr.peak, fluence_ratio = fd.mean / fr.mean, picket_ratio = Ed,
-            reference_picket_ratio = Er, speed_ratio = bubble_speed(bd) / bubble_speed(br),
+            reference_picket_ratio = Er, speed_ratio = (Ed / Er)^0.2,
             collision = bd.collision, reference_collision = br.collision, bubble = bd,
             reference_bubble = br, fluence = fd, reference_fluence = fr, history = h)
 end

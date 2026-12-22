@@ -29,7 +29,18 @@ overlap of the two beams on the crossing plane in closed form, so the transfer f
 the pointing at the cost of the reduced model and with its gradients;
 [`cbet_overlap`](@ref) reports the factors. [`RayBypass`](@ref) ([`ray_bypass`](@ref))
 resolves the exchange cell by cell on the beam profiles instead, at about a second per
-call, and keeps the transfer between the cones at the reduced model's.
+call, and by default matches the transfer between the cones to the reduced model.
+
+Pass the calibrated pointing as `RayBypass(reference = beams)` for a design with
+re-pointed or missing beams. The default normalization matches the reduced model at every
+pointing, so it removes the change in cone power that the moves cause. On a mock-up of
+the NIF N221204 peak with one bundle missing and the remaining quads moved by up to
+0.56 mm toward or away from the gap, the quad powers with a reference differ from
+`VolumeCBET` by 1–2% rms and at most 5%. With the default normalization they differ by
+2–8% rms and at most 16%.
+[`repointing_lpi`](@ref) builds this exchange together with a gold bubble that depends on
+the local picket fluence, and it is the recommended model for such designs.
+
 [`VolumeCBET`](@ref) ([`volume_cbet`](@ref)) marches the exchange through the volume of
 each LEH region in layers, with each beam carrying its amplification along the beam
 direction: a reference for the reduced models, evaluated on values only, without
@@ -47,7 +58,9 @@ aim shift `spot_shift`). The tip speed scales with a dimensionless outer picket 
 ratio, which [`picket_ratio`](@ref) computes from the wall fluence map of
 [`picket_fluence`](@ref). [`PicketLinkedBubble`](@ref) recomputes that ratio (and
 per-cone fluence ratios when `per_cone = true`) on every evaluation so the bubble tracks
-a re-pointed design. [`bubble_prediction`](@ref) summarizes how re-pointing shifts the
+a re-pointed design. With a finite `azimuthal_width`, the linked bubble follows the local
+fluence at each azimuth, which includes the gap of a missing quad and the overlap of moved
+spots. [`bubble_prediction`](@ref) summarizes how re-pointing shifts the
 picket fluence, bubble trajectory, and capsule ``P_2`` swing.
 
 [`picket_irradiance`](@ref) computes the outer-cone irradiance in a phase, and

@@ -72,6 +72,31 @@ end
 # before it change the powers only.
 _resolve_lpi(m, beams) = m
 _resolve_lpi(ms::Tuple, beams) = map(m -> _resolve_lpi(m, beams), ms)
+
+# Returns a description of each part of the laser–plasma model `m` that does not resolve the
+# position of a missing or individually moved beam within its cone.
+_cone_averaged(m) = String[]
+function _cone_averaged(ms::Union{Tuple,AbstractVector})
+    out = String[]
+    for m in ms
+        append!(out, _cone_averaged(m))
+    end
+    return out
+end
+
+# Warns when `subset` removes part of a cone in one hemisphere from a model that treats the
+# cone as a whole. `beams` are all beams of the scenario.
+function _warn_broken_cone(m, beams, keep)
+    parts = _cone_averaged(m)
+    isempty(parts) && return
+    key(b) = (b.group, _hemisphere(b))
+    kept = Set(keep)
+    gone = Set(key(b) for (i, b) in enumerate(beams) if !(i in kept))
+    any(i -> key(beams[i]) in gone, keep) || return
+    @warn "The laser–plasma model does not resolve the missing beams of an incomplete cone. " *
+          "Use repointing_lpi for a design with missing or individually moved beams." parts maxlog = 1
+    return
+end
 _resolve_lpi(ms::AbstractVector, beams) = [_resolve_lpi(m, beams) for m in ms]
 
 # Returns the ridge split of the single beam `b`, for the beam-error sensitivities, whose

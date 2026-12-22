@@ -2552,6 +2552,15 @@ as the source and with Briareus's.
   beams, and −15.737% for the round quad, so the round quad was 0.15% from its beams.
   The README optimization now takes 24 iterations to 422.2 TW (20 and 422.1 TW
   before), with an inner-cone shift of +0.024 mm (−0.135 mm before). **H**
+- **Defocus and missing quads** (2026-12-22, the HYBRID-E mock pointing in a 6.0 mm by
+  11.24 mm hohlraum). The quad operator with 16 directions was compared with the split
+  square beams at 16 directions each, for the full design and with bundle 11 missing, at
+  defocus shifts of 0, +4, ±8, and ±12 mm. The largest difference of a capsule-flux mode
+  with l = 1–4 is 0.006% rms of the mean flux to 8 mm and 0.016% at −12 mm, against 0.6%
+  for the l = 1 of the missing bundle. The wall deposition differs by 0.8–1.2% rms over the
+  elements to 8 mm and by 2.0% at −12 mm. The plate errors
+  above therefore do not reach the capsule modes, and wider visibility masks are not
+  needed for hohlraum designs. **H**
 - **Size of the change for NIF beams** (192 beams at f/20.7, the cone pointing of the
   README, the README hohlraum). Square against round: wall flux 0.39% rms over elements
   above 1% of the peak, peak 0.4% lower, capsule P2/P0 −15.577% against −15.583%, mean

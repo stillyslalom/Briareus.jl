@@ -533,6 +533,10 @@ end
 apply_lpi(m::CBET, beams::AbstractVector{<:Beam}, time = 0.0) =
     _apply_cbet(m, beams, time, Threads.nthreads() > 1)
 
+_cone_averaged(m::CBET) =
+    m.bypass !== nothing ? (m.bypass.normalize === :group ? ["CBET with a ray bypass normalized at the present pointing"] : String[]) :
+    m.overlap === nothing ? ["reduced CBET"] : String[]
+
 # `threaded = false` is the serial reference. Both paths give identical results
 # for any thread count: each pair is written to separate slots of K and D, the two LEHs
 # share no data, and no sum is taken in a thread-dependent order.
@@ -794,6 +798,8 @@ end
 
 apply_lpi(m::TwoZoneCBET, beams::AbstractVector{<:Beam}, time = 0.0) =
     apply_lpi(m.inside, apply_lpi(m.outside, beams, time), time)
+
+_cone_averaged(m::TwoZoneCBET) = unique!([_cone_averaged(m.outside); _cone_averaged(m.inside)])
 
 """
     ray_bypass(m::CBET, bypass = RayBypass()) -> CBET

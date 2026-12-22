@@ -470,7 +470,82 @@ end
         fpc_grad(τ) = sum(evaluate(remake(s; lpi = lpc, time = 5.5), x0 .+ τ .* d).deposition.element .*
                           (1:nelements(t)) ./ nelements(t))
         @test ForwardDiff.derivative(fpc_grad, 0.0) ≈ (fpc_grad(1e-6) - fpc_grad(-1e-6)) / 2e-6 rtol = 1e-5
+
+        # The local fluence of a finite azimuthal width. A uniform fluence is returned
+        # exactly. For a fluence 1 + 0.1 cos 2φ, the smoothing of rms σ multiplies the
+        # modulation by e^(-2σ²), the kernel of 4° applies the same factor, and the energy
+        # weighting adds terms of order 0.1².
+        es, A = linked.elements, t.elem_area
+        φe = [atan(c[2], c[1]) for c in t.elem_centroid]
+        @test all(≈(3.0; rtol = 1e-12), Briareus._local_fluence(3.0 .* A, t, es, 15.0))
+        wave = Briareus._local_fluence((1 .+ 0.1 .* cos.(2 .* φe)) .* A, t, es, 20.0)[:, 1]
+        amp = 2 / 360 * sum(wave[k] * cos(2 * 2π * (k - 1) / 360) for k in 1:360)
+        @test amp ≈ 0.1 * exp(-2 * deg2rad(20.0)^2) * exp(-2 * deg2rad(4.0)^2) rtol = 0.02
+        baz = remake(bubble; azimuthal_width = 15.0, reference = quads)
+        laz = PicketLinkedBubble(baz, t, quads; kw...)
+        # A 50° spot is several degrees wide on the wall, which the smoothing excludes.
+        @test 11.0 < laz.local_width < 14.5
+        e0 = linked_bubble(laz, quads)
+        @test sum(e0.fluence) / length(e0.fluence) ≈ 1 rtol = 1e-12
+        @test all(x -> 0.85 < x < 1.15, e0.fluence)
+        @test e0.picket_ratio === baz.picket_ratio && isapprox(e0.collision, baz.collision; rtol = 1e-12)
+        # A missing bundle lowers the fluence at its azimuth and does not change it at the
+        # opposite azimuth.
+        gone = [b for b in quads[bundle] if b.group in (:outer44, :outer50)]
+        ek = linked_bubble(laz, quads[keep]).fluence
+        wp = Briareus._initial_wall_point(baz, gone[1])
+        kg, hg = mod(round(Int, atand(wp[2], wp[1])), 360) + 1, gone[1].port[3] > 0 ? 1 : 2
+        @test ek[kg, hg] < 0.75 * e0.fluence[kg, hg]
+        @test ek[mod(kg + 179, 360)+1, hg] ≈ e0.fluence[mod(kg + 179, 360)+1, hg] rtol = 1e-3
+        # The calibration arguments preserve the local fluence, and a new width removes it.
+        @test remake(e0; speed = 0.3).fluence == e0.fluence && remake(e0; azimuthal_width = 20.0).fluence === nothing
+        @test occursin("local fluence", sprint(show, e0))
+        @test_throws ArgumentError PicketLinkedBubble(baz, t, quads; kw..., groups = (:outer50,))
+        # The model of a re-pointed design is the two models built by hand, and a subset
+        # warns only when the model does not resolve a missing part of a cone.
+        cb = hybride_cbet()
+        full = repointing_lpi(bubble, t, quads; cbet = cb, kw...)
+        @test full[1].outside.bypass == RayBypass(reference = quads) == full[1].inside.bypass
+        @test linked_bubble(full[2], quads[keep]).fluence == ek
+        @test repointing_lpi(bubble, t, quads; cbet = ray_bypass(cb), overlap = :gaussian, kw...)[1].inside.overlap ==
+              GaussianOverlap(reference = quads)
+        @test length(repointing_lpi(bubble, t, quads; kw...)) == 1
+        @test_throws ArgumentError repointing_lpi(bubble, t, quads; cbet = cb, overlap = :none, kw...)
+        @test_throws ArgumentError repointing_lpi(bubble, t, quads; azimuthal_width = Inf, kw...)
+        for lpi in (bubble, linked, (cb, laz), ray_bypass(cb))
+            @test_logs (:warn, r"repointing_lpi") subset(remake(s; lpi), keep)
+        end
+        @test_logs subset(remake(s; lpi = full), keep)
+        @test_logs subset(remake(s; lpi = bubble), findall(b -> b.group !== :inner23, quads))
+        faz(τ) = sum(evaluate(remake(s; lpi = laz, time = 5.5), x0 .+ τ .* d).deposition.element .*
+                     (1:nelements(t)) ./ nelements(t))
+        @test ForwardDiff.derivative(faz, 0.0) ≈ (faz(1e-6) - faz(-1e-6)) / 2e-6 rtol = 1e-5
     end
+end
+
+@testset "local picket fluence under azimuthal beam phasing" begin
+    # The four-of-eight 50° picket of Izumi et al., PoP 30, 032706 (2023) gives bubble tips
+    # +300 µm and troughs -500 µm about the axisymmetric tip at 5.5 ns. The total width of
+    # 15° was chosen on these numbers for the kernel sum. The map uses the same total width.
+    R = 2.875
+    zaim = Dict(:outer44 => 2.4, :outer50 => 3.2)
+    function on_wall(b)
+        b.group in keys(zaim) || return b
+        d, φ = Briareus.direction(b), port_angles(b)[2] + 180
+        p = Vec3(R * cosd(φ), R * sind(φ), sign(b.port[3]) * zaim[b.group])
+        return remake(b; aim = p - d * ((p[1] * d[1] + p[2] * d[2]) / (d[1]^2 + d[2]^2)))
+    end
+    quads = on_wall.(nif_quads())
+    ring(h) = sort([b for b in quads if b.group === :outer50 && h * b.port[3] > 0]; by = b -> port_angles(b)[2])
+    on = Set(b.name for b in [ring(1)[1:2:end]; ring(-1)[1:2:end]])
+    phased(b) = b.group === :outer50 ? (b.name in on ? 2.0 : 0.0) : 0.25
+    t = hohlraum(; length = 10.13, radius = R, leh_radius = 1.685, capsule_radius = 0.908, h = 0.4, capsule_h = 0.6)
+    bub = BubbleAbsorption(; radius = R, turn_on = 0.25, azimuthal_width = 15.0, reference = quads)
+    tip = linked_bubble(PicketLinkedBubble(bub, t, quads; power = phased), quads)
+    depth = bubble_fractions(tip, quads, 5.5).azimuthal[1]
+    x0 = bubble_depth(BubbleAbsorption(radius = R, turn_on = 0.25), 5.5)
+    @test 0.22 < maximum(depth) - x0 < 0.34
+    @test -0.55 < minimum(depth) - x0 < -0.40
 end
 
 @testset "Callahan P2 symmetry metric" begin

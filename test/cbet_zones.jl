@@ -454,6 +454,22 @@ end
     others = [rm.gain[j] for (j, b) in enumerate(q) if b.group === :inner23 && b.port[3] > 0 && j != i]
     @test minimum(others) > 1.05 && rm.gain[i] - 1 < 0.5 * (minimum(others) - 1)
     @test totals(rm.beams)[1] < totals(apply_lpi(vr, q, 0.0))[1]
+    # With a bundle missing and the quads beside it moved by 0.5 mm toward the gap, the ray
+    # bypass normalized at the full pointing is closer to the volume than the bypass
+    # normalized at the present pointing and the reduced exchange.
+    gone = [b for b in q if nif_bundle(b) == "11"]
+    azimuth(b) = atand(b.port[2], b.port[1])
+    kept = map([b for b in q if nif_bundle(b) != "11"]) do b
+        Δ = [rem(azimuth(g) - azimuth(b), 360, RoundNearest) for g in gone if g.port[3] * b.port[3] > 0]
+        near = isempty(Δ) ? 180.0 : argmin(abs, Δ)
+        abs(near) < 60 || return b
+        # The beam crosses the axis, so its spot is on the wall opposite to the port.
+        return remake(b; aim = b.aim .- 0.5 * sign(near) .* (-sind(azimuth(b)), cosd(azimuth(b)), 0.0))
+    end
+    ref_power = [b.power for b in volume_cbet(vr, kept, 0.0).beams]
+    off(m) = sqrt(sum(abs2, [b.power for b in apply_lpi(m, kept, 0.0)] ./ ref_power .- 1) / length(kept))
+    e_ref, e_group = off(ray_bypass(two, RayBypass(; reference = q, cell = 0.15))), off(ray_bypass(two, RayBypass(cell = 0.15)))
+    @test e_ref < 0.5 * e_group && e_ref < 0.5 * off(two)
     # A beam alone at its LEH passes unchanged.
     lone = [q[i]; [b for b in q if b.port[3] < 0]]
     rl = volume_cbet(vn, lone, 0.0)
