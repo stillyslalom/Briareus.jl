@@ -169,13 +169,15 @@ end
 
 The range of `shift` is *derived* in Briareus from the hot-spot ``P_2`` of six NIF gas-filled
 capsules relative to a seventh (Izumi et al., Phys. Plasmas 28, 022706 (2021)). For each shot,
-one value of `shift` reproduces the measurement. The range is the half-width of a uniform
-distribution with the rms of the six values.
+one value of `shift` reproduces the measurement. The half-width belongs to a uniform
+distribution with the rms of the six values. The recommended range is wider, because the aims
+of these shots are inferred from a published wall intensity. Outer aims 0.1 to 0.25 mm nearer
+to the entrance holes increase the two half-widths to 1.45 and 0.65.
 
-| Model | Rms shift | Range |
-|:--|--:|--:|
-| [`BubbleAbsorption`](@ref) | 0.83 | ±1.4 |
-| [`BubbleAbsorption`](@ref) and [`AblatorAbsorption`](@ref) | 0.37 | ±0.65 |
+| Model | Rms shift | Half-width | Range |
+|:--|--:|--:|--:|
+| [`BubbleAbsorption`](@ref) | 0.70 | 1.21 | ±1.4 |
+| [`BubbleAbsorption`](@ref) and [`AblatorAbsorption`](@ref) | 0.32 | 0.55 | ±0.65 |
 
 - **Changes from a reference.** The measurements are changes from a shot with a known shape.
   To predict such a change, evaluate the reference with a `shift` of zero.

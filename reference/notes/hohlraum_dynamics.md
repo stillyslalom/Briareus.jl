@@ -2969,16 +2969,96 @@ from the calibration platform, a bang time of 8.1 ns, and a P2 error of 4 µm. T
 | Lower picket | 0.4 | 2.9 | 3.1 | 7 estimated |
 | Outer beams 0.10 mm inward | 2.1 | 1.0 | 1.9 | 5 expected |
 
-**Outer pointing.** The response to the outer pointing is 2 to 5 times smaller than published
-values. The paper states 5 µm of P2 per 100 µm for both outer cones from earlier experiments.
-Its Fig. 5b does not show this slope, because the cone fraction changed in the same shots.
-Baker et al. (2023) report 7–12 µm per 100 µm for frustum hohlraums, and the view factors of
-Milovich et al. (2016) change by 6% of P0 per 200 µm. The Izumi base shot has 1.5 µm per
-100 µm with the bubble and 2.4 µm without absorption.
+**Outer pointing.** In this comparison, the response to the outer pointing is 2 to 5 times
+smaller than the 5 µm of P2 per 100 µm that the paper states from earlier experiments. Its
+Fig. 5b does not show this slope, because the cone fraction changed in the same shots. The next
+subsection finds that the assumed aims cause most of the difference.
 
-The geometry of the calculation does not cause the difference. The flux P2 changes by 0.55% of
-P0 per 100 µm on meshes of 0.4 and 0.25 mm, and by 0.71% with a wall albedo of 0.3 instead of
-0.8. The outer spots are centered at |z| of 2.8 and 3.15 mm, where the P2 of the flux from a
-wall ring approaches a constant value. The response is therefore larger for spots nearer to the
-waist, and the absolute aims are unpublished. The scenario has a fixed wall, and the motion of
-the emitting wall has not been examined (L).
+### Outer aims and the response to the outer pointing
+
+**Aims of the calibration platform.** The outer aims used above (5.68 mm for 44.5° and 5.55 mm
+for 50°) were chosen to place the bubble at 3.0 mm. Fig. 4b of Izumi et al. (2021) shows the
+calculated wall intensity of the platform at 0.5 ns, before the wall moves, and had not been
+used. A fit of the two aims and the two cone powers to the traced curve
+(`izumi2021_wall_intensity`) results in 5.56 and 5.30 mm, with spots centered at 2.65 and
+2.91 mm. The rms difference is 0.005 for a peak of 0.865 (10¹⁴ W/cm²), and it is 0.07 for
+aims 0.1 mm farther out and 0.24 for the example pointing of 5.20 and 5.01 mm (H for the
+curve, M for the aims). The good agreement also checks the phase-plate spots and the deposition
+against an independent calculation.
+
+`basecamp_picket_fluence` and `lpi_ensemble_check.jl` now use these aims. The mean picket
+fluence of the platform increases by 1.4%, which changes the bubble speed at a given picket by
+0.3%. The bubble calibration has a fixed footprint of 3.0 mm and does not change.
+`examples/izumi2018_trends.jl` still uses 5.20 and 5.01 mm, which the curve excludes.
+
+**Effect on the symcaps.** The fit uses no measured shape. It was made after the first
+comparison, so the corrected results are not predictions in the sense of the previous
+subsection. The table shows the rms error of the changes of core P2 (µm).
+
+| Series and aims | No absorption | Bubble | With ablator |
+|---|---|---|---|
+| Izumi (six shots), earlier aims | 18.3 | 14.0 | 8.6 |
+| Izumi (six shots), fitted aims | 18.4 | 14.1 | 7.9 |
+| 6.2 mm (four shots), earlier aims | 5.6 | 7.5 | 5.7 |
+| 6.2 mm (four shots), fitted aims | 4.6 | 5.5 | 3.5 |
+
+The half-widths of the loss error on the Izumi shots become 1.21 with the bubble and 0.55 with
+the ablator, instead of 1.45 and 0.65. The ranges remain ±1.4 and ±0.65, because the change
+shows how much the uncertainty of the aims contributes. On the 6.2 mm shots, the required shifts
+are −0.23, −0.03, 0.17, and 0.52 with the bubble and −0.10, −0.05, 0.06, and 0.28 with the
+ablator. The differences between the three models remain within the error of the shapes there.
+
+**Response in the 6.2 mm hohlraum.** The table shows the change of core P2 (µm) with a fixed
+wall. The aims of Zylstra et al. (2018, OSTI 1484649) are 5.523 and 5.775 mm in a hohlraum of
+6.72 mm diameter and 11.24 mm length. They are the only published aims found for this length.
+
+| Step | Aims | No absorption | Bubble | With ablator | Paper |
+|---|---|---|---|---|---|
+| Both outer cones, 0.10 mm | earlier | 2.1 | 1.0 | 1.9 | 5 |
+| | fitted, scaled | 2.9 | 2.4 | 3.4 | 5 |
+| | Zylstra | 5.1 | 6.6 | 7.9 | 5 |
+| 44° beams, 0.35 mm | earlier | 4.7 | 4.7 | 6.5 | 9 |
+| | fitted, scaled | 5.9 | 6.8 | 8.9 | 9 |
+| | Zylstra | 12.6 | 18.0 | 21.1 | 9 |
+
+The published values lie between the two sets of aims, so the unpublished aims are sufficient to
+explain the difference (M). From the fitted aims to the aims of Zylstra, the 44.5° spots move by
+0.7 mm and the 50° spots by 0.1 mm toward the waist, and the response increases by a factor of 2
+to 3. The cause is the P2 of the flux from a wall ring, which approaches a constant value at |z|
+above 3 mm. A calculation of a pointing change therefore requires the absolute aims.
+
+**Wall motion.** `examples/pointing_response.jl` moves the wall in as a cylinder with fixed
+aims. The spots then move toward the entrance holes, and the response decreases. The table shows
+core P2 (µm) per 100 µm without absorption, at 3.82 µm per % of P0 times the capsule-radius
+ratio.
+
+| Platform | Wall 0 mm | 0.225 mm | 0.45 mm | Published |
+|---|---|---|---|---|
+| 5.75 mm, fitted aims | 2.6 | 1.1 | −0.3 | |
+| 6.2 mm, fitted aims scaled | 1.9 | 0.5 | −0.6 | 5 |
+| 6.2 mm, aims of Zylstra | 3.7 | 2.1 | 0.6 | 5 |
+| 6.2 mm, Zylstra, 44.5° beams 0.35 mm inward | 4.7 | 3.3 | 1.7 | 5 |
+| 6.4 mm, mock HYBRID-E aims | 4.5 | 2.8 | 1.1 | |
+| Frustum, waist radius 4.63 mm | 12.9 | 10.3 | 6.0 | 7–12 |
+| Frustum, waist radius 4.88 mm | 13.5 | 13.1 | 10.7 | 7–12 |
+
+- **Cylinders.** A displacement of 0.45 mm, the saturation of `WallMotion`, results in at most
+  1.7 µm for every set of aims, against the published 5 µm. The plasma absorption increases the
+  response of a fixed wall by a factor of up to 1.5, which is not sufficient. The motion of a
+  smooth cylinder therefore makes the disagreement worse (M).
+- **Frustum.** Baker et al. (2023) plot the 50° aims (5.99–6.19 mm). All wall positions agree
+  approximately with the measured 7–12 µm, so these shots do not determine the wall motion.
+- **Consequence.** `moving_hohlraum` reduces the response of the mock HYBRID-E pointing by a
+  factor of 4 at its full displacement. The displacement is fitted to the hohlraum radius of
+  Young et al. (2020), which describes the drive and was not tested against pointing changes.
+- **Possible causes.** The bubble under the spots is not a cylinder, and its hot gold does not
+  radiate as a Lambertian surface. A ring quadrature of the direct flux at 2.425 mm radius with
+  isotropic emission changes P2 by −0.8% of the direct P0 per 100 µm, against +0.6% for
+  Lambertian emission with the earlier aims (*derived*). Neither effect is modeled (L).
+
+**View factors.** Milovich et al. (OSTI 1763929) computed +10% of P0 for a picket in a hohlraum
+0.7 mm longer with outer aims 0.35 mm farther out, and did not state the spot heights. Briareus
+results in +5.5 to +6.6% for the wall heights of the Rev5 pointing (2.45 and 2.75 mm in a
+5.44 × 10.01 mm hohlraum). It results in +9.8 to +11.9% with the same offset between the aims
+and the entrance holes as Rev5 in the 5.75 × 9.43 mm hohlraum. The comparison is consistent with correct
+view factors but does not test them, because the result depends on the heights (M).

@@ -90,6 +90,38 @@
     @test picket_ratio(bc, bc) == 1
 end
 
+# The wall intensity published for the calibration platform (Izumi et al. 2021, Fig. 4b) is an
+# independent calculation with the NIF phase plates. Two aims and two cone powers are fitted
+# to it, so the test checks the width and shape of the spots on the wall and the stored aims.
+@testset "wall intensity of the calibration platform" begin
+    d = izumi2021_wall_intensity()
+    @test length(d.z) == 40 && maximum(abs.(d.upper .- d.lower)) < 0.035
+    c = Briareus.Benchmarks._BASECAMP_PICKET
+    t = hohlraum(; c.length, radius = 2.875, c.leh_radius, capsule_radius = 0.908, h = 0.15, capsule_h = 0.4)
+    quads = nif_quads()
+    op = DepositionOperator(t, quads)
+    wall = [e for e in eachindex(t.elem_area) if hypot(t.elem_centroid[e][1], t.elem_centroid[e][2]) > 2.7]
+    height = [round(abs(t.elem_centroid[e][3]); digits = 3) for e in wall]
+    levels = sort(unique(height))
+    rows = [wall[findall(==(l), height)] for l in levels]
+    k = findall(>=(1.8), d.z)
+    curve = (d.lower[k] .+ d.upper[k]) ./ 2
+    function misfit(shift)
+        g = GroupPointing(quads; fields = (:z, :r))
+        aims = Dict(:outer44 => (c.aim.outer44 + shift, 0.0), :outer50 => (c.aim.outer50 + shift, 0.0),
+                    :inner30 => (3.63, -0.60), :inner23 => (3.09, -1.09))
+        beams = apply(g, reduce(vcat, [[aims[q]...] for q in g.keys]))
+        A = reduce(hcat, map(((:outer44, :outer50), (:inner30, :inner23))) do cones
+            E = deposit(op, [remake(b; power = b.group in cones ? 1.0 : 0.0) for b in beams]).element
+            I = [sum(E[r]) / sum(t.elem_area[r]) for r in rows]
+            [Briareus._interp(levels, I, z) for z in d.z[k]]
+        end)
+        return sqrt(sum(abs2, A * (A \ curve) .- curve) / length(k))
+    end
+    @test misfit(0.0) < 0.012                       # of a peak of 0.865
+    @test misfit(0.1) > 0.05 && misfit(-0.1) > 0.05
+end
+
 # These tests check the picket-irradiance constraint and the predicted bubble that follows
 # the picket, including for a re-pointed design. References: `picket_fluence` (the map,
 # checked against closed forms above) for the values; central differences for the

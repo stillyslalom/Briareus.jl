@@ -12,7 +12,7 @@ using ..Briareus
 using ..Briareus: _BASECAMP, _data_table
 using LinearAlgebra
 
-export n221204_fig9, n220919_fig9, n210808_fig1, pre109_fig1, hybride_shots, n221204_fig10, n221204_pulse, zylstra2022_fig2, n221204_fig9_beams, n221204_cbet, hybride_cbet_iraum, young2020_radii, young2020_albedos, chen2020_leh, pre109_fig1a_wall, kritcher2024_capsule, kritcher2024_radius, izumi2021_bubble, izumi2021_absorption, izumi2021_pulses, izumi2021_symcaps, berzakhopkins2018_symcaps, berzakhopkins2018_pulses, young2020_green, young2020_kernel, young2020_pulses, young2020_dropped_quads, kemp2026_sbs, basecamp_picket_fluence, hybride_mock_pointing
+export n221204_fig9, n220919_fig9, n210808_fig1, pre109_fig1, hybride_shots, n221204_fig10, n221204_pulse, zylstra2022_fig2, n221204_fig9_beams, n221204_cbet, hybride_cbet_iraum, young2020_radii, young2020_albedos, chen2020_leh, pre109_fig1a_wall, kritcher2024_capsule, kritcher2024_radius, izumi2021_bubble, izumi2021_absorption, izumi2021_wall_intensity, izumi2021_pulses, izumi2021_symcaps, berzakhopkins2018_symcaps, berzakhopkins2018_pulses, young2020_green, young2020_kernel, young2020_pulses, young2020_dropped_quads, kemp2026_sbs, basecamp_picket_fluence, hybride_mock_pointing
 
 # ---- from cbet.jl
 
@@ -376,6 +376,22 @@ calibration target of the `opacity` of [`BubbleAbsorption`](@ref).
 izumi2021_absorption() = _data_table("izumi2021_fig10a.csv")
 
 """
+    izumi2021_wall_intensity() -> NamedTuple
+
+Calculated laser intensity on the wall of the basecamp SymCap of Izumi et al., PoP 28, 022706
+(2021), against the axial distance from the midplane. The values are averaged over the azimuth
+at 0.5 ns, before the wall moves. They are traced from the solid curve of Fig. 4b
+(`data/izumi2021_fig4b.csv`, reading error up to 0.03 on the slopes). The columns are `z` (mm)
+and the intensities `lower` and `upper` (10¹⁴ W/cm²) in the two halves of the hohlraum.
+
+The paper does not state the aims of the outer cones. With the NIF outer phase-plate spots,
+the curve determines them as 5.56 mm (44.5°) and 5.30 mm (50°) on the axis, and the calculated
+intensity then agrees with the curve within 0.005 rms above 1.8 mm. The spots are centered at
+2.65 and 2.91 mm on the wall.
+"""
+izumi2021_wall_intensity() = _data_table("izumi2021_fig4b.csv")
+
+"""
     izumi2021_pulses() -> NamedTuple
 
 Requested laser power of the basecamp SymCap of Izumi et al., PoP 28, 022706 (2021),
@@ -520,10 +536,10 @@ kemp2026_sbs() = _data_table("kemp2026_fig2.csv")
 # - the outer picket energy (kJ, all outer beams, first ns after the outer turn-on), read
 #   by eye from Izumi 2021 Fig. 3a (research notes, "The P2 swing: capsule radius,
 #   backscatter and the collision");
-# - the outer aims (mm on the axis, upper hemisphere), the proxy pointing of the package
-#   for a 5.75 mm hohlraum.
+# - the outer aims (mm on the axis, upper hemisphere), fitted to the wall intensity of
+#   Izumi 2021 Fig. 4b (`izumi2021_wall_intensity`).
 const _BASECAMP_PICKET = (length = 10.13, leh_radius = 1.685, energy = 26.0,
-                          aim = (outer44 = 5.20, outer50 = 5.01))
+                          aim = (outer44 = 5.56, outer50 = 5.30))
 
 """
     basecamp_picket_fluence(; energy = 26.0, h = 0.2, capsule_h = 0.4) -> PicketFluence
@@ -535,11 +551,11 @@ a 0.908 mm capsule. The mesh size is `h` (mm), and `capsule_h` is that of the ca
 The 128 outer beams ([`nif_beams`](@ref), with the NIF outer phase-plate spots) carry
 equal shares of `energy`, the outer picket energy in kJ over all outer beams. The value
 is about 26 kJ in the first ns after the outer turn-on, read by eye from Izumi 2021
-Fig. 3a (*L*). The quads are unsplit and aimed on the axis at z = ±5.20 mm (44.5°) and
-±5.01 mm (50°). This is the proxy pointing of the package for this hohlraum, the one
-with which the bubble opacity was calibrated; the basecamp pointing of the facility is
-unpublished (*L*). The result is the reference of [`picket_ratio`](@ref) for an absolute
-E, and the map of the design should be computed on the same `h`.
+Fig. 3a (*L*). The quads are unsplit and aimed on the axis at z = ±5.56 mm (44.5°) and
+±5.30 mm (50°). The facility pointing is unpublished, and these aims are fitted to the
+calculated wall intensity in Fig. 4b of the same paper ([`izumi2021_wall_intensity`](@ref)).
+The result is the reference of [`picket_ratio`](@ref) for an absolute E. Compute the map of
+the design on the same `h`.
 """
 function basecamp_picket_fluence(; energy::Real = _BASECAMP_PICKET.energy, h::Real = 0.2,
                                  capsule_h::Real = 0.4)

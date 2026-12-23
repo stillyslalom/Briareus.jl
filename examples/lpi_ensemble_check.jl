@@ -47,9 +47,10 @@ end
 
 # ---- Symcap models of the cases `izumi` and `midscale`
 
-# The hohlraum of the calibration platform, its aims (z and r, mm), and its base capsule
+# The hohlraum of the calibration platform, its aims (z and r, mm), and its base capsule. The
+# outer aims are fitted to the published wall intensity (`izumi2021_wall_intensity`).
 const BASECAMP = (length = 10.13, radius = 2.875, leh_radius = 1.685)
-const BASECAMP_AIMS = Dict(:outer50 => (5.55, 0.0), :outer44 => (5.68, 0.0), :inner30 => (3.63, -0.60), :inner23 => (3.09, -1.09))
+const BASECAMP_AIMS = Dict(:outer50 => (5.30, 0.0), :outer44 => (5.56, 0.0),:inner30 => (3.63, -0.60), :inner23 => (3.09, -1.09))
 const BASECAMP_CAPSULE = (radius = 0.908, thickness = 0.064, bang = 7.8)
 
 function pointed_quads(aims)
@@ -183,9 +184,12 @@ function izumi_check()
     end
 end
 
-# The choices below were fixed before the first comparison with the measured P2:
+# The choices below were fixed before the first comparison with the measured P2, except the
+# outer aims of the calibration platform, which were corrected afterward, and the last variant:
 # - The absolute pointing is unpublished. The aims of the calibration platform are scaled with
-#   the length in z and with the radius in r. The variant moves them with the entrance hole.
+#   the length in z and with the radius in r. One variant moves them with the entrance hole.
+#   Another uses the outer aims of Zylstra et al. (2018, OSTI 1484649) in a hohlraum of 6.72 mm
+#   diameter with nearly the same length (11.24 mm).
 # - The bang time is 8.1 ns for all shots, near the time of the symcap image in Fig. 2 of
 #   Le Pape et al. (LLNL-JRNL, OSTI 1570425) for the same target. The variants are 7.8 and 8.4 ns.
 # - The conversion from flux P2 to hot-spot P2 is the value of the calibration shot N170427
@@ -200,6 +204,7 @@ function midscale_check()
     u = 4.0
     scaled = Dict(k => (z * hohl.length / BASECAMP.length, r * hohl.radius / BASECAMP.radius) for (k, (z, r)) in BASECAMP_AIMS)
     moved = Dict(k => (z + (hohl.length - BASECAMP.length) / 2, r) for (k, (z, r)) in BASECAMP_AIMS)
+    published = merge(scaled, Dict(:outer44 => (5.523, 0.0), :outer50 => (5.775, 0.0)))
     shifted(aims, i) = merge(aims, Dict(k => (aims[k][1] - d, aims[k][2]) for (k, d) in ((:outer44, shots.shift44[i]), (:outer50, shots.shift50[i]))))
     pulses = [berzakhopkins2018_pulses(s) for s in shots.shot]
     total(P, t) = P.inner(t) + P.outer(t)
@@ -256,12 +261,14 @@ function midscale_check()
     # paper estimates the individual contributions of the last four steps from the shots and
     # from earlier experiments.
     long, reshaped = pulses[4], pulses[5]
-    outer(d44, d50) = pointed_quads(merge(scaled, Dict(k => (scaled[k][1] - d, scaled[k][2]) for (k, d) in ((:outer44, d44), (:outer50, d50)))))
+    outer(d44, d50; aims = scaled) = pointed_quads(merge(aims, Dict(k => (aims[k][1] - d, aims[k][2]) for (k, d) in ((:outer44, d44), (:outer50, d50)))))
     extended, repointed = design(outer(0.0, 0.0), long, 0.3), design(outer(0.35, 0.0), reshaped, 0.3)
+    nearer = [design(outer(d...; aims = published), P, 0.3) for (d, P) in (((0.0, 0.0), long), ((0.35, 0.0), long), ((0.35, 0.0), reshaped), ((0.45, 0.10), reshaped))]
     steps = (("cone fraction", 1, 3, "9.8 measured"), ("fill 0.45 mg/cc", 3, 2, "-3.1 measured"), ("longer pulse", 3, 6, "-4 estimated"),
-             ("44 deg beams by 0.35 mm", 6, 4, "9 expected"), ("lower picket", 4, 7, "7 estimated"), ("outer beams by 0.10 mm", 7, 5, "5 expected"))
+             ("44 deg beams by 0.35 mm", 6, 4, "9 expected"), ("  aims of Zylstra", 8, 9, "9 expected"), ("lower picket", 4, 7, "7 estimated"),
+             ("outer beams by 0.10 mm", 7, 5, "5 expected"), ("  aims of Zylstra", 10, 11, "5 expected"))
     println("\nchange of core P2 (µm)       no absorption   bubble   with ablator   paper")
-    all_models = [models; extended; repointed]
+    all_models = [models; extended; repointed; nearer]
     columns = map(((1e-9, 0.0), (nominal.opacity, 0.0), (nominal.opacity, 1.0))) do (opacity, ablator)
         θ = (; nominal..., opacity, ablator)
         ratio * p2_slope(base, θ) .* [flux_p2(m, θ) for m in all_models]
@@ -269,7 +276,8 @@ function midscale_check()
     for (name, i, j, paper) in steps
         @printf("  %-26s %12.1f %8.1f %14.1f   %s\n", name, (c[j] - c[i] for c in columns)..., paper)
     end
-    variants = (("bang time 7.8 ns", (; bang = 7.8)), ("bang time 8.4 ns", (; bang = 8.4)), ("aims move with the LEH", (; models = series(moved))))
+    variants = (("bang time 7.8 ns", (; bang = 7.8)), ("bang time 8.4 ns", (; bang = 8.4)), ("aims move with the LEH", (; models = series(moved))),
+                ("aims of Zylstra", (; models = series(published))))
     for (name, a, range) in (("bubble alone", 0.0, 1.4), ("with the ablator plasma", 1.0, 0.65))
         θ = (; nominal..., ablator = a)
         x = cores(θ)

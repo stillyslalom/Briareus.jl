@@ -1,0 +1,51 @@
+# Laser intensity on the hohlraum wall against the axial distance z from the midplane,
+# averaged over the azimuth, during the picket (0.5 ns) of the HDC SymCap "basecamp" with the
+# standard pointing (5.75 mm diameter, 10.13 mm Au hohlraum). The source is N. Izumi et al.,
+# Phys. Plasmas 28, 022706 (2021), Fig. 4b, solid curve. It is a calculation of the paper
+# from the pointing and phase plates of the shots and not a measurement.
+# Traced 2026-12-23 from the raster figure of the accepted manuscript (LLNL-JRNL-812268, p. 9)
+# at 600 dpi, with the axes from the tick marks at 0, +/-2, and +/-4 mm and at 0 and 1e14
+# W/cm2. `lower` and `upper` are the two halves of the curve (z < 0 and z > 0). Their
+# difference shows the reading error (up to 0.03 on the slopes).
+# z: |z| (mm); lower, upper: intensity (1e14 W/cm2)
+z,lower,upper
+0.0,0.179,0.179
+0.1,0.179,0.179
+0.2,0.174,0.172
+0.3,0.175,0.168
+0.4,0.164,0.160
+0.5,0.158,0.149
+0.6,0.144,0.139
+0.7,0.140,0.128
+0.8,0.124,0.119
+0.9,0.117,0.107
+1.0,0.100,0.096
+1.1,0.086,0.081
+1.2,0.076,0.074
+1.3,0.067,0.068
+1.4,0.066,0.060
+1.5,0.066,0.056
+1.6,0.070,0.065
+1.7,0.085,0.083
+1.8,0.111,0.109
+1.9,0.148,0.149
+2.0,0.192,0.191
+2.1,0.250,0.246
+2.2,0.333,0.332
+2.3,0.429,0.433
+2.4,0.546,0.539
+2.5,0.661,0.646
+2.6,0.755,0.733
+2.7,0.828,0.817
+2.8,0.869,0.860
+2.9,0.864,0.858
+3.0,0.802,0.800
+3.1,0.697,0.716
+3.2,0.557,0.588
+3.3,0.417,0.444
+3.4,0.282,0.300
+3.5,0.168,0.184
+3.6,0.075,0.087
+3.7,0.022,0.033
+3.8,0.000,0.007
+3.9,0.000,0.000
