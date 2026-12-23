@@ -452,14 +452,17 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     "Uncertainty of the laser–plasma models (2026-12-23)"). `AblatorAbsorption` adds the
     plasma ablated from the capsule, which accounts for most of the capsule-radius effect
     ("Ablator plasma and the capsule radius (2026-12-23)"). The check below is met only in
-    part. With the ablator plasma, the spread contains the P2 of four of the six varied
-    symcaps of Izumi et al. Without it, the spread contains the HYDRA P2 of N221204 at 4 of
-    11 times. Errors in the form of the models therefore exceed the parameter uncertainty.
+    part. With the ablator plasma and an impulse weight, the spread contains the P2 of none of
+    the six varied symcaps of Izumi et al. Without it, the spread contains the HYDRA P2 of
+    N221204 at 4 of 11 times. Errors in the form of the models therefore exceed the parameter
+    uncertainty.
     *Remains:*
-    - the conflict between the two checks: the ablator plasma reduces the symcap error from
-      12 to 7 µm and increases the N221204 difference from 4.4% to 8.1% of P0, so it is in no
-      default;
-    - the symcap N180917 (large capsule, low fill, split quads), 15 µm too low with the
+    - the inner-power loss in the larger hohlraum of N221204, which is too large between 5.5
+      and 7 ns with the bubble and ablator plasma together. The CBET model, HYDRA's bubble
+      trajectory, and the picket ratio are excluded as causes ("N221204 with the inputs of
+      HYDRA"). The next candidate is a bubble that the ablator plasma slows or displaces, since
+      the models are independent and a bubble 1 ns later removes the difference;
+    - the symcap N180917 (large capsule, low fill, split quads), 13 µm too low with the
       ablator plasma;
     - the P2 of N221204 at 2–4.5 ns, before the bubble absorbs much inner power, and at
       8.5 ns;

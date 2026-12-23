@@ -91,26 +91,37 @@ model. Its parameters are not fitted to any implosion shape.
 
 Two published results test the model. The first is the hot-spot ``P_2`` of the seven NIF
 gas-filled capsules of Izumi et al., Phys. Plasmas 28, 022706 (2021), relative to the first
-shot. The table compares the measurements with both models.
+shot. The conversion from flux to hot-spot ``P_2`` averages the flux ``P_2`` over the main
+pulse with the weight ``P_0 (t_{bang} - t)``, which approximates the contribution of each time
+to the distance traveled by the shell. The table compares the measurements with both models.
 
 | Shot | Change from the first shot | Measured ``P_2`` (µm) | Bubble (µm) | Bubble and ablator (µm) |
 |---|---|---|---|---|
-| N171212 | 1.5 times the picket power | −16.0 ± 1.4 | −8.8 | −11.8 |
-| N180102 | 1.18 times the capsule radius | −16.9 ± 0.5 | 2.4 | −22.9 |
-| N180103 | half the gas fill | 17.8 ± 1.6 | 14.0 | 16.9 |
-| N180117 | split quads | 23.0 ± 1.2 | 20.6 | 22.3 |
-| N180705 | larger capsule, half the fill | −11.3 ± 1.0 | 8.7 | −14.2 |
-| N180917 | larger capsule, half the fill, split quads | 17.0 ± 3.6 | 22.2 | 1.8 |
+| N171212 | 1.5 times the picket power | −16.0 ± 1.4 | −0.8 | −3.7 |
+| N180102 | 1.18 times the capsule radius | −16.9 ± 0.5 | 5.0 | −11.4 |
+| N180103 | half the gas fill | 17.8 ± 1.6 | 11.6 | 14.2 |
+| N180117 | split quads | 23.0 ± 1.2 | 15.4 | 16.0 |
+| N180705 | larger capsule, half the fill | −11.3 ± 1.0 | 8.1 | −5.0 |
+| N180917 | larger capsule, half the fill, split quads | 17.0 ± 3.6 | 15.8 | 4.3 |
 
 The ablator plasma accounts for most of the capsule-radius effect and reduces the rms error
-from 12 to 7 µm. It overestimates the shift for N180102, and N180917 agrees better without
-it. One outer quad fired early on N180705 and one was missing on N180917, and the
-calculation includes neither fault.
+from 14 to 9 µm. The remaining errors exceed the spread over the parameter ranges for all six
+shots, and N180917 agrees better without the ablator plasma. One outer quad fired early on
+N180705 and one was missing on N180917, and the calculation includes neither fault. The
+improvement depends on the time average. With equal weights from 5.0 ns or later, which
+exclude the start of peak power, the ablator plasma increases the rms error.
 
-The second result is the simulated ``P_2`` history of N221204. There, the ablator plasma
-increases the rms difference from 4.4% to 8.1% of ``P_0`` over 4.5 to 8.5 ns. The cause is
-unresolved, so no default includes the model. Use it to compare capsule sizes, and evaluate
-an absolute ``P_2`` with and without it.
+The second result is the ``P_2`` of N221204, a larger hohlraum with a measured round hot
+spot. The Izumi shots determine the average flux ``P_2`` for a round core, and the average for
+N221204 should agree with it. With the bubble model, the two values are −4.0% and −2.4% of
+``P_0``. With the ablator plasma, they are −1.7% and 3.5%. The rms difference from the
+simulated history also increases, from 4.4% to 8.6% of ``P_0`` over 4.5 to 8.5 ns.
+
+The two models together therefore absorb too much inner power in the larger hohlraum. The
+error occurs mainly between 5.5 and 7 ns, and it remains with the simulated cone powers and
+bubble trajectory as inputs. No default includes the ablator plasma. Use it to compare capsule
+sizes in one hohlraum, and do not use it for an absolute ``P_2`` or to compare hohlraums of
+different sizes.
 
 [`picket_irradiance`](@ref) computes the outer-cone irradiance in a phase, and
 [`picket_ceiling`](@ref) bounds it in a constrained optimization. The irradiance summary
