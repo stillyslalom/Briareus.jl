@@ -889,7 +889,7 @@ test fixture rebuilds the layout from rows copied from these files.
   source table), Radiosity Data, Beam Capture-Clearance Data, TVS Viewer, SRF Beam,
   View Factor Data. **H**
 - **Units.** Lengths in cm and angles in degrees regardless of the GUI's "Ruler units =
-  mm" preference (aims of 0.5905 = 5.905 mm at the LEH plane). **H** The beam table is
+  mm" preference (aims near the LEH plane are stored in cm). **H** The beam table is
   the exception: it stores the angles of a cylindrical or spherical aim point in radians
   (2026-12-14). In a later CAD workspace, beams of one quad were aimed at a Cartesian
   point on a backlighter foil and beams of another at a cylindrical point. With φ read in
@@ -1171,8 +1171,8 @@ The profile model below (growth γ, then the tables `_VR_MEASURED`) is supersede
 "VisRad's beam profile law" (2026-10-27); the runs and their data stand.
 
 VisRad 21 ran laser deposition on three workspaces built from Briareus geometry
-(below: `n210808`, `n210808_reference` and `repointed`, a re-pointing of the reference): an
-N210808-like hohlraum (Au wall r = 3.2 mm, 11.24 mm long, open LEHs; 2388 wall
+(below: `n210808`, `n210808_reference`, and a second pointing used only as a check of the
+profile): an N210808-like hohlraum (Au wall r = 3.2 mm, 11.24 mm long, open LEHs; 2388 wall
 triangles of ~0.6 mm, one VisRad element each), capsule, two window patches, foam, a
 4 × 4 mm foil tilted 20° (3200 elements), sombreros; 192 NIF beams with the built-in
 CPP spots, f/20.755, port radius 769.5 cm. Each file's `[Power Source Data]` holds the
@@ -1225,8 +1225,8 @@ fits below used the Briareus operator points with a free-form evaluator.
     with a(z) or not): ≤ 0.1%.
 - **Faster growth, z_A → (γ/ρ) z_A.** Scaling z_A (and z_B) by a per-cone factor, best
   factor 0.45, 0.45, 0.52, 0.48 for n = 4.5, 4.8, 8.0, 7.6 on n210808 and 0.44, 0.45,
-  0.52, 0.49 on repointed. Times the envelope ratio ρ: 0.69, 0.67, 0.66, 0.62
-  (n210808) and 0.68, 0.67, 0.66, 0.63 (repointed), one constant γ ≈ 0.67. The form
+  0.52, 0.49 on the second pointing. Times the envelope ratio ρ: 0.69, 0.67, 0.66, 0.62
+  (n210808) and 0.68, 0.67, 0.66, 0.63 (second pointing), one constant γ ≈ 0.67. The form
   γ(ln 2)^(1/n)/ρ spreads more (0.65–0.75); z_A ∝ a₀² fails (≥ 5.8%). One γ for all
   beams on n210808: 0.60 4.2%, 0.64 3.2%, 0.68 2.80%, 0.72 3.0%, 0.76 3.5%. Adopted
   γ = 0.67 (`VisRadProfile(; growth)`). Every beam has the default ρ = (ln 1000)^(1/n),
@@ -1241,16 +1241,14 @@ fits below used the Briareus operator points with a free-form evaluator.
   | n210808 (fit) | wall | 10.21% → 2.81% | 858.8 → 774.4 vs 778.1 | 0.9969 → 0.9997 |
   | n210808 | windows | 2.46% → 0.94% | 315.2 → 308.6 vs 308.5 | 0.9974 → 0.9995 |
   | n210808_reference | wall | 10.21% → 2.81% | as n210808 | |
-  | repointed | wall | 10.66% → 2.68% | 942.1 → 897.4 vs 915.9 | 0.9969 → 0.9997 |
-  | repointed | windows | 3.80% → 1.41% | 386.5 → 384.6 vs 374.6 | 0.9899 → 0.9989 |
-  | repointed | foil (±2.5 mm of focus) | 2.81% → 2.60% | 1039.1 → 1039.2 vs 1032.0 | 0.99991 → 0.99993 |
+  | second pointing | wall | 10.66% → 2.68% | | 0.9969 → 0.9997 |
+  | second pointing | windows | 3.80% → 1.41% | | 0.9899 → 0.9989 |
+  | second pointing | foil (±2.5 mm of focus) | 2.81% → 2.60% | | 0.99991 → 0.99993 |
   | foil workspace, 4 beams | elements > 20 TW/cm² | max 1.43% → 1.31% | | |
 
-  Capsule-drive departures of repointed from n210808_reference (Briareus
-  radiosity on each deposition; drive ratio, then δ1..4 in %): VisRad 0.9261, 0.006,
-  0.092, 0.018, 0.046; before 0.9261, 0.006, 0.054, 0.012, 0.024; after 0.9261, 0.007,
-  0.090, 0.019, 0.037. n210808 δ2: VisRad 2.576, before 2.574, after 2.573. δ2 moves by
-  ∓0.008 for γ ± 0.05. **M**
+  With Briareus's radiosity on each deposition, the drive ratio of the two pointings agrees
+  with VisRad's to four digits, and δ1..4 agree within 0.01 pp after the change. n210808 δ2:
+  VisRad 2.576, before 2.574, after 2.573. δ2 moves by ∓0.008 for γ ± 0.05. **M**
 - **What remains.**
   - Wall rms 2.7–2.8%. Outer-dominated elements carry 82% of it (4.5% rms; the outer
     peak ring at |z| = 2.7 mm is 3–4% low), inner-dominated ones 1.2%. Per-cone γ
@@ -1259,7 +1257,7 @@ fits below used the Briareus operator points with a free-form evaluator.
     foil (VisRad gives 20.80008 TW for 8 × 2.6, exact) and 0.06% on the 40° foil of the
     foil workspace
     (0.01% with the manual z_A). VisRad renormalizes each beam's total; not modeled.
-  - Window patches in repointed get 1.0% more than in VisRad (n210808: 0.02%).
+  - Window patches in the second pointing receive 1.0% more than in VisRad (n210808: 0.02%).
   - Near-focus wings on the foil (10⁻³–10⁻² of peak): ±10–40%, as before.
   - Occultation by the ray grid: VisRad puts ≤ 7e-4 TW/cm² on the LEH washers'
     elements, Briareus nothing.
@@ -1301,15 +1299,13 @@ fits below used the Briareus operator points with a free-form evaluator.
       15 mm), against 2.6–20% with γ/ρ.
     - **n210808 wall:** 0.9% rms (from 2.8%), peak 779.1 against 778.1 TW/cm²,
       correlation 1.0000.
-    - **repointed wall:** 0.9% rms, peak 911.5 against 915.9.
+    - **Second pointing, wall:** 0.9% rms, peak 0.5% below VisRad.
     - **Totals:** wall 0.07% below VisRad (γ/ρ: 1e-4); windows 0.17% below; the 20°
       foil 0.37% above.
     - **Capsule modes:** absolute P2/P4 agree with VisRad's deposition to
-      0.014/0.004 pp (repointed).
-    - **Departures of repointed from the reference:** δ1..4 0.008, 0.104, 0.020,
-      0.045%, against VisRad's 0.006, 0.092, 0.018, 0.046% (γ/ρ: 0.007, 0.090, 0.019,
-      0.037). Swapping one component's deposition at a time puts 0.010 of the δ2
-      difference on the wall, 0.001 on each window and none on the foil.
+      0.014/0.004 pp (second pointing).
+    - **Departures between the two pointings:** δ1..4 agree with VisRad's within 0.012 pp.
+      The wall accounts for 0.010 pp of the δ2 difference.
     - **n210808 δ2:** 2.575 against 2.576.
     **M** (measured tables, checked on two hohlraum runs)
   - **Still unknown.** The law behind a(z) and b(z) (the tables cover only the four NIF
@@ -1323,14 +1319,8 @@ fits below used the Briareus operator points with a free-form evaluator.
   numbers, not the model ID. Nothing in the file states a spot-size definition for
   custom profiles (`spot size model` = 0 throughout); 1/e is assumed. **H** plates,
   **L** custom
-- **Checks on the NIF workspace.** Port angles match `nif_beams()` to 0.0056° (the
-  file's 3 decimals). Outer cones aim at z = ±5.905 (50°) and ±5.723 mm (44.5°), 0.45 mm
-  off axis; inner cones at ±4.078 (30°) and ±3.462 mm (23.5°), 0.67 and 1.22 mm off
-  axis; 8 of the 44.5° beams are off; 1 TW total each, 0.9 TW in 3ω (red/green model 2,
-  below). A ray trace of the 184 beams through all 15 CAD parts (210k elements)
-  conserves power: at 0.9 TW per beam, 130 TW on the two hohlraum halves, 28.4 TW on the
-  waist part, 6.7 TW on two side parts, < 1 mW on the LEH washers (first run at 1 TW per
-  beam, scaled).
+- **Checks on a NIF workspace.** Port angles match `nif_beams()` to 0.0056° (the
+  file's 3 decimals), and a ray trace of the beams through the CAD parts conserves power.
 
 #### CAD import, remeshing and surface fits (2026-10-17 to 2026-10-24)
 
@@ -2067,7 +2057,7 @@ spatial profile parameters" on.
   | 23 normal plates, default ρ, z = 0–15 mm | | 0.10–0.27% | 0.24–4.6% |
   | normal plates at ρ = 1.2 (z = 0, 0, 10 mm) | | 0.06, 0.21, 0.14% | 5.1, 6.3, 10.7% |
   | N210808-like hohlraum wall (2388 el.) / windows | | 0.62% / 0.20% | 0.68% / 0.61% |
-  | re-pointed hohlraum wall / foil (3200 el.) | | 0.69% / 0.55% | 0.77% / 0.54% |
+  | second hohlraum pointing, wall / foil (3200 el.) | | 0.69% / 0.55% | 0.77% / 0.54% |
   | N230729-like fine wall (38 272 el.) | | 0.45% | 0.96% |
 
   The hohlraum rows are Briareus's `DepositionOperator` at default resolution; the plate

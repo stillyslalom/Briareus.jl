@@ -326,10 +326,6 @@ targets.
 - **GUI presets.** capsule_h 0.3 / 0.16 / 0.09 mm (320 / 980 / 2,880 capsule elements):
   P2 needs ~2,500 capsule elements for 0.02 pp on any capsule mesh (≈ 50/N pp), so the
   fine preset is not 0.12 as first proposed.
-- **Effect on a design.** A closed NIF hohlraum with tuned beams (h 0.45 /
-  capsule_h 0.15) moved by ≤ 0.01 pp in every departure and
-  drive between the two capsule meshes; a design optimized on the lat-long capsule
-  evaluates at δ2 = 0.015% on the compact one.
 
 ## Large radiation models (2026-10-24) *derived*
 

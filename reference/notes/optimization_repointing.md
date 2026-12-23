@@ -408,15 +408,14 @@ on a feasible, active start, kept as dated history):
 | method | drive (× 48-quad) | departure / gate, l = 1–4 | peak / limit | evaluations |
 |---|---|---|---|---|
 | augmented Lagrangian (one call) | 0.96259–0.96261 | 1.000 1.000 1.000 1.000 | 0.9996–1.0025 | 488–765 (converged, `:box`) |
-| penalty, final gates, one call (the form of the stalled runs: 100 × squared excess over each gate², 0.01 × each ratio², 100 × squared ceiling excess) | 0.95921 | 0.002 0.120 0.005 0.066 | 1.0088–1.0095 | 1,071–1,081 (1,000 iterations) |
+| penalty, final gates, one call (100 × squared excess over each gate², 0.01 × each ratio², 100 × squared ceiling excess) | 0.95921 | 0.002 0.120 0.005 0.066 | 1.0088–1.0095 | 1,071–1,081 (1,000 iterations) |
 | the same, staged by hand (gates × 4, 2, 1.4, 1; 250 iterations each) | 0.95921 | 0.002 0.120 0.005 0.066 | 1.0084–1.0095 | 1,234–1,437 |
 | penalty without the 0.01 term, one call | 0.95747–0.96153 | gates met | 1.0012–1.0199 | 2,000 (budget: 67–672 iterations, line searches stall on the stiff hinge) |
 | penalty-weight continuation (½ w Σ max(0, g)², w = 1, 10, …), inner runs as in the penalty rows | 0.96261 | 1.000 (violation 2.4–3.0e-4) | 1.0008–1.0026 | 2,000 (budget; the first stage crept) |
 | the same continuation, inner runs with the augmented Lagrangian's value tolerance | 0.96258–0.96260 | ≤ 1.000 (violation ≤ 2.4e-4) | 1.0003–1.0072 | 725–1,262 (2–4 stages) |
 
-All methods reach the gates here: the public case does not reproduce the stall at the
-bounds seen on a larger re-pointing problem. What it shows is the cost of penalties: with
-the symmetry reward the
+All methods reach the gates here, and none stalls at its bounds. The table shows the cost
+of penalties: with the symmetry reward the
 optimum sits deep inside the gates at 0.35% less drive, staging changes nothing but
 the evaluations, and without the reward the stiff hinges stall the line search. The
 augmented Lagrangian reaches the constrained optimum (every gate active) from every
@@ -428,7 +427,7 @@ Continuation in the weights, given the same inner tolerance, reaches the same de
 in 1.0–1.7 times the augmented Lagrangian's evaluations on the same start (838, 725,
 1,262 against 765, 698, 488), with no multiplier estimates and a schedule to choose;
 continuation in the gates is the hand staging above. Chosen: the augmented Lagrangian.
-Confidence: one public case, three starts; the stall seen on the larger problem was not reproduced.
+Confidence: one public case, three starts.
 
 **Checks.** An equality-active quadratic program (48 quad powers fitted to 1.1 × the
 drive's coefficients through l = 2, regularized, under a total-power ceiling): the run
@@ -535,8 +534,7 @@ before the convergence fix and that section).
 
 ### The exact peak, restarts and the box (2026-11-18, item 36 continued) *measured*
 
-A trial on a larger staged re-pointing problem still lacked several features after the
-constrained run had met every gate and the ceiling in one call. It lacked the exact
+The first constrained optimizer lacked several features. It lacked the exact
 peak (the ceiling bounds the 64-norm, so the peak ended a fraction of a percent over),
 a restart that keeps the multipliers, and a wall-clock budget with a separate outcome.
 It also lacked the box cost, drive, and departures in the summary line, and a check
@@ -619,36 +617,25 @@ ratio of `mean_flux` to 1e-10) and the departure per degree.
 
 **Laser–plasma model of the reference.** A ceiling whose reference was evaluated
 without the scenario's CBET model bounds another quantity (its peak and the norm's scale
-come from the reference); on the larger problem it read far above its limit at the start, with no
-warning. The ceiling now records the reference scenario's `lpi` and time and throws an
+come from the reference), and it gave no warning. The ceiling now records the reference scenario's `lpi` and time and throws an
 `ArgumentError` on an evaluation with another model (compared field by field, so an
 identical rebuild passes) or the same model at another time. An error, not a warning: the
 mismatch has no use, and a warning inside an optimization repeats per evaluation or is
 lost after the first. `mode_gate` takes coefficient vectors, which record no model: the
 same trap there is open.
 
-**On a larger problem** (numbers not recorded here): one call with
-`exact = true` from its start, under a time limit, converged with every gate
-active and the exact peak at (just below) the reference's, two parameters held by the
-box, within the wall time its earlier norm-only run had been cut at plus 40%. Its
-bound sensitivities failed their check there: restarts with `from` in the same box and
-in a box widened at the two bound parameters both left the bounds, and the widened
-box gained over an order of magnitude less than the first-order prediction. A
-degenerate case: five active constraints and two bounds on a flat family of designs
-(the same restart in the same box moved to another design of nearly equal drive), where
-the multipliers are not unique, so the Lagrangian's derivative is not the optimum's.
+**Limit of the bound sensitivities.** On a flat family of designs with several active
+constraints and bounds, the multipliers are not unique, so the Lagrangian's derivative is
+not the optimum's.
 The sensitivities hold where the active set pins the design (the quadratic program);
 on a drive objective under several gates, a restart in the wider box is the measure.
 
 ### A verdict on conflicting constraints (2026-11-18, item 36 continued) *measured*
 
-On variants of a larger staged re-pointing problem, constrained
-runs whose constraints were incompatible ran to their time limit instead of
+A constrained run whose constraints are incompatible can run to its time limit instead of
 ending `:infeasible`: the augmented Lagrangian declares infeasibility only once its
-penalty has grown 10⁸-fold without progress, and on that problem its first inner run
-alone did not finish within the limit. The designer then needs which constraints
-conflict and by how much, in each constraint's units; without a verdict those were found by
-hand, several runs each. Three forms compared:
+penalty has grown 10⁸-fold without progress. The designer then needs which constraints
+conflict and by how much, in each constraint's units. Three forms compared:
 
 - (a) **phase 1** (`optimize_pointing(...; phase1 = true)`): before the main run,
   minimize the infeasibility ψ = ½ Σ max(0, gᵢ)² over every component's normalized
@@ -697,10 +684,9 @@ seeds the main run):
 
 Reading. The verdict of the augmented Lagrangian itself is cheap where the box
 immediately stops its inner runs (the box case). It is slow where the inner runs creep:
-the ceiling case, and the larger problem, where the first inner run alone outlasted the
-limit; (c) only shortens
-the outer iterations' share, so it cannot help the larger problem, whose single inner run
-took the time. The elastic form needs γ above the multipliers (γ = 1 gave up a floor that
+the ceiling case. (c) only shortens
+the outer iterations' share, so it cannot help where one inner run
+takes the time. The elastic form needs γ above the multipliers (γ = 1 gave up a floor that
 γ = 10 kept), cannot tell "infeasible" from "γ too small", and on the feasible cases
 ended with violations of 1e-5 to 2e-2 where the augmented Lagrangian meets them. Phase
 1 reaches the verdict first on every infeasible case, from the infeasibility alone,
@@ -748,22 +734,6 @@ identical to those of the base commit. Confidence: two public infeasible cases a
 closed form; the stall rule's 1% per 100 evaluations is an engineering default
 measured on one creeping case.
 
-**On a larger problem** (numbers not recorded here; one call each with a
-time limit, `VisRadProfile(; taper = 1)`, 8 threads). On one variant, with
-the entrance-hole keep-out as a `clearance_floor`, phase 1 gave the verdict in under a
-minute, where the run without it had gone to its time limit; the gates relaxed alone
-matched the largest gate multiple found by hand (runs minimizing it) within 2%, the
-keep-out relaxed alone fell inside the bracket the hand-found feasibility runs had set
-(that relaxation stopped by the time limit, the other constraints within a few percent),
-and the ceiling relaxed alone was reported as not enough: the conflict the hand-found
-runs had named. On a variant with only the outer quads re-pointed (the keep-out as a
-floor), the verdict came in seconds and the whole call, relaxations included, in under
-two minutes: the gates relaxed alone matched the hand-found multiple within 1%, and
-the ceiling and the keep-out relaxed alone were each reported as not enough. The last
-was new: the hand-found runs had named the ceiling as the gates' conflict, while the
-keep-out, held by a penalty there, conflicts with the gates as well, so that only the
-gates' relaxation resolves the case.
-
 **`mode_gate` from an evaluation.** `mode_gate(reference::Evaluation, gates)` takes
 the shape from the reference's `flux_ylm` and records its scenario's `lpi` and time,
 as `irradiance_ceiling` does (§ "The exact peak, restarts and the box"): an evaluation
@@ -772,8 +742,8 @@ is now shared by the ceiling, the gate and the drive floor). The reference may b
 another target (for example a hohlraum without the windows of the design), since the
 gate compares shapes, not elements. The coefficient-vector method stays unchecked.
 
-**Drive floor.** On the larger problem, an absolute ceiling with a power scale per cone (≤ 1) was met
-by cutting power, at a large loss of drive. `drive_floor(reference; fraction)` holds
+**Drive floor.** An absolute ceiling with a power scale per cone (≤ 1) can be met
+by cutting power, at a loss of drive. `drive_floor(reference; fraction)` holds
 `mean_flux` at or above `fraction` times the reference's (scaled by the limit; the model
 check is as for the gate). Test: on the closed form, the least total power that keeps 0.9 of
 the start's drive, the floor active with a positive multiplier, against the fill of the
@@ -794,9 +764,8 @@ current tolerance with every constraint met and complementary. The first inner
 tolerance is 1e-3 on the projected gradient and the first multipliers are zero, so a
 start that already meets the limits (a restart from a previous result, or a quad
 result handed to per-beam shifts by `parameters(p, beams)`) passed immediately wherever the
-objective's gradient is below 1e-3, as a drive objective's is per beam. Found on a
-larger staged re-pointing problem, whose per-beam polish from a
-converged quad result ended after a few evaluations. Fixed by declaring convergence
+objective's gradient is below 1e-3, as a drive objective's is per beam. A per-beam polish
+from a converged quad result then ends after a few evaluations. Fixed by declaring convergence
 only once the inner tolerance has reached `g_tol`. Measured on the public cases (the
 distance is relative, to the closed-form KKT solution):
 
@@ -984,11 +953,10 @@ not made: user decision). **Superseded**: made, "Defaults changed (2026-11-19)" 
 
 ## One pointing over several phases of a pulse (2026-11-18) *measured*
 
-**What the workarounds were.** A multi-phase re-pointing holds the capsule's drive
+**What the workarounds were.** A design over several phases controls the capsule's drive
 shape at several times of one pulse (phases such as the picket, trough, steps, and
 peak, each with the wall of that time) with one set of aims and a power scale
-per quad and phase. On the API of the day a hand-built version needed four
-constructions by hand:
+per quad and phase. Without a phased scenario, it needs four constructions:
 1. a copy of every beam per scaled phase under the same name, so that a per-beam
    `GroupPointing` gives the copies one aim;
 2. a `PowerScales` whose `by` counted its calls (it does not receive an index) to key a
@@ -1057,30 +1025,16 @@ pulses at 2.5 ns at 0.8, and a peak at 2 TW fixed at 0.85).
 **Cost per evaluation** against the duplicate-beam construction on the mock-up (192
 parameters, one thread, the same per-phase scenarios): an evaluation 0.054 s against
 0.067 s (median of 20; the main scenario's deposition of the copies, 0.011 s, is the
-difference), a gradient 1.47 s against 1.82 s (−19%). On a rebuild of a larger
-hand-built problem (about 550 parameters, six phases, its per-phase scenarios shared by
-both constructions, at its saved per-beam stage): every phase's flux coefficients equal to
-1.4e-16 and its deposition to 6.2e-16 relative (the copies' quad azimuths sum each port
-four times, a different rounding), the objective equal to all printed digits, the gradient to
-6e-14, and the box on the scales identical; an evaluation 0.055 s against 0.089 s and a
-gradient 2.8 s against 6.2 s at 16 threads (−54%: the copies' coarse deposition in
-dual numbers and the cache's lock are gone; another run may have shared the
-machine). A constrained run on the phased API from that stage, its limits
-written as `in_phase` constraints, ran under a 180 s limit: 51 evaluations, the
-objective down by 0.12%, the limits' rows reported per phase.
+difference), a gradient 1.47 s against 1.82 s (−19%).
 
 Existing paths are unchanged (the optimizer's internal functions take the
 abstract scenario type and an untyped evaluation; no arithmetic moved).
 
 ## Re-pointing tools: inner budget, smallest shift, and pulse-shape budget (2026-11-18) *measured*
 
-Prompted by a large multi-phase re-pointing (items 34 and 36).
-
 **The inner budget** (item 36). In `optimize_pointing(...; constraints)` each inner
 L-BFGS-B run is capped at `iterations` (default 200), and the multipliers change only
-between inner runs. On a large multi-phase re-pointing (276 parameters, six phases,
-about forty constraint rows) a cap of 1,000 completed one outer iteration in an hour
-and a cap of 100 six in 40 minutes. Since 320335b a run converges only after an inner
+between inner runs, so a high cap leaves them unchanged for most of a run. Since 320335b a run converges only after an inner
 run at the final tolerance `g_tol` has converged, so a cap cannot simply stay small.
 Candidates, for constrained runs only (measured with an internal switch, not kept):
 
@@ -1092,7 +1046,7 @@ Candidates, for constrained runs only (measured with an internal switch, not kep
 - *grow10, μ held*: the same, with the penalty not raised after an outer iteration
   whose inner run stopped at a cap below `iterations` (ALGENCAN's tenfold rise assumes
   an inner problem solved to its tolerance);
-- *np3*: a cap of max(20, n/3) for n parameters (near the 100 that served at n = 276);
+- *np3*: a cap of max(20, n/3) for n parameters;
 - *vs20*, *vs50*: an inner run also ends once V at its evaluations has fallen by less
   than 10% over the last 20 (50) evaluations while above `feasibility` (the inexact
   augmented-Lagrangian practice of stopping an inner run when the violation stalls; V
@@ -1127,31 +1081,20 @@ first inner runs short but then creeps for hundreds of iterations once feasible 
 multipliers are then right and V does not stall); ls100 ends at the feasibility edge
 with less drive.
 
-The quad stage of that problem (276 parameters), three runs in parallel
-at 8 threads under one 15-minute acquisition, each with the same remaining time after
-its setup: about 550 s and 45–47 evaluations each (about 12 s per evaluation with three
-runs sharing the machine). A cap of 1,000 takes the same path as a cap of 100 until the
-hundredth inner iteration, which none reached, so the two are one row: fixed completed
-no outer iteration (one under way), grow10 two (a third under way), vs20 one; the worst
-normalized violation at the time limit was within 3% of the same value for all three,
-every run far from its limits. The comparison that problem needs (its hour-long run
-under a rule) did not fit an acquisition.
-
 *Decision:* the default stays (every inner run capped at `iterations`; constrained and
 unconstrained results are unchanged). No candidate was better on every case:
 grow10, the best on evaluations, cost drive on the stage with power scales and broke a
 budget-capped polish. Documented instead (`optimize_pointing`): the cap sets how long a
 run works with each set of multipliers; on problems with hundreds of parameters, slow
-evaluations and a start far from the limits, a cap of about 100 works better (the
-finding on the 276-parameter problem).
+evaluations and a start far from the limits, a cap of about 100 works better (confidence
+low: seen on one problem outside this repository).
 A rule that scales the first caps with progress and keeps the penalty schedule sound
-on capped runs, measured on that problem converged, is left open.
+on capped runs, measured on a large public problem, is left open.
 
 **The smallest re-pointing** (item 34). `shift_objective` is the weighted mean squared
 aim shift from reference beams matched by name, `Σ w_b |Δaim_b|² / Σ w_b` (mm²), by
 default from the scenario's start; with gates as constraints, `optimize_pointing` then
-finds the least re-pointing that meets them (a per-entrance-hole re-pointing by hand
-used `mean(sum(abs2, b.aim - ref.aim))`, the unit-weight case). The weights are read once
+finds the least re-pointing that meets them. The weights are read once
 from the reference beams (a per-beam or per-cone
 `weight` function), so the objective contains no callable on the hot path; it is generic
 in the number type and inferred and JET-clean on Float64 and the optimizer's duals. Its
@@ -1166,14 +1109,13 @@ objective within 1e-4 relative of the closed form.
 
 **A pulse-shape budget** (item 34). Each distinct pulse shape needs facility
 validation, so per-quad, per-phase power multipliers are grouped into a few shapes.
-`pulse_shape_groups` does it as a multi-phase re-pointing had done by hand: k-means on the
+`pulse_shape_groups` uses k-means on the
 natural log of the multipliers (a key is a point with one coordinate per phase), so a
 shape's multiplier per phase is the geometric mean of its members' and the fit is least
 squares in the relative error; per class (the inner and the outer cones follow
 different base pulses, so they never share a shape), with the number of shapes split
 between the classes by the smallest total squared error over every admissible split.
-The reported rms is `√(SSE / (n_keys · n_phases))` in log multiplier, the measure of
-that hand grouping. Method, chosen for determinism and exactness where the sizes allow:
+The reported rms is `√(SSE / (n_keys · n_phases))` in log multiplier. Method, chosen for determinism and exactness where the sizes allow:
 
 - exhaustive enumeration of the partitions of a class into k groups when there are at
   most `exact_limit` = 10⁶ of them (the Stirling number S(n, k): S(10, 3) = 9,330,
@@ -1206,12 +1148,6 @@ multiplier linearly from the last phase's value to 1 between the last phase time
 sample the pulse at their times only), not a fitted quantity. The result goes to
 `write_pulse_table` (ten significant digits) and, through `assignment`, to
 `PowerScales(p; by = b -> g.assignment[b.quad])` for the tied re-optimization.
-
-On the per-quad multipliers of a multi-phase re-pointing (46 quads, four phases), six
-shapes come out as a hand-written k-means had them (200 Lloyd restarts): the same split
-between the cones, the same members and the
-same multipliers to the digits it printed, for each of seeds 1 to 4, in 4 s with
-compilation.
 
 - `picket_irradiance`'s `:mean` and `:average` read as synonyms; renaming `:mean` to
   `:weighted` is a break of the public API (user decision, recommended).

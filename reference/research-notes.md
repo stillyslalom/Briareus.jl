@@ -210,7 +210,7 @@ Optimizer internals, defaults and cost.
 - [Evaluation cost, measured (2026-11-19) *measured*](notes/optimization_defaults.md#evaluation-cost-measured-2026-11-19-measured)
 - [The aperture keep-out's exact interval minima (2026-11-20) *measured*](notes/optimization_defaults.md#the-aperture-keep-outs-exact-interval-minima-2026-11-20-measured)
 - [The dropped-bundle tutorial's long runs under rounding (2026-11-20) *measured*](notes/optimization_defaults.md#the-dropped-bundle-tutorials-long-runs-under-rounding-2026-11-20-measured)
-- [Design-ladder pieces as API (2026-11-20) *derived*](notes/optimization_defaults.md#design-ladder-pieces-as-api-2026-11-20-derived)
+- [Gate floors, scale regularization, and summary counts as API (2026-11-20) *derived*](notes/optimization_defaults.md#gate-floors-scale-regularization-and-summary-counts-as-api-2026-11-20-derived)
 - [Least violation, capped inner runs and phase 1's budget (2026-11-20) *measured*](notes/optimization_defaults.md#least-violation-capped-inner-runs-and-phase-1s-budget-2026-11-20-measured)
 - [The ellipse distance of the keep-outs (2026-11-25) *measured*](notes/optimization_defaults.md#the-ellipse-distance-of-the-keep-outs-2026-11-25-measured)
 - [Beam rules of engagement (2026-11-25) *engineering default*](notes/optimization_defaults.md#beam-rules-of-engagement-2026-11-25-engineering-default)
