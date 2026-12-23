@@ -179,8 +179,10 @@ distribution with the rms of the six values.
 
 - **Changes from a reference.** The measurements are changes from a shot with a known shape.
   To predict such a change, evaluate the reference with a `shift` of zero.
-- **Other hohlraums.** The range with the ablator plasma applies only to changes within one
-  hohlraum size. It does not contain the time-averaged ``P_2`` of NIF shot N221204, which has
+- **Other hohlraums.** Both ranges contain the changes among five gas-filled capsules in a
+  6.2 mm hohlraum (Berzak Hopkins, LLNL-CONF-753728, 2018), which are not part of the
+  calibration. The range with the ablator plasma applies only to changes within one hohlraum
+  size. It does not contain the time-averaged ``P_2`` of NIF shot N221204, which has
   a larger hohlraum, and the range of the bubble model does.
 - **Times with little loss.** The error is small when the inner beams lose little or almost
   all of their power. It does not represent errors in the foot of the pulse or errors of the

@@ -2915,3 +2915,70 @@ a new design without a tuning shot, and it is not a consequence of the parameter
 
 **Use.** For the change from a reference with a measured shape, the reference has no shift. A
 common shift in both designs cancels most of the error and would understate it.
+
+### Test on the symcaps in a 6.2 mm hohlraum
+
+**Data** (`berzakhopkins2018_symcaps`, `berzakhopkins2018_pulses`). Five HDC symcaps of Berzak
+Hopkins (LLNL-CONF-753728, OSTI 1762874, H) differ in fill, cone fraction, pulse length,
+picket, and outer pointing. The powers are digitized from the raster Fig. 6. Their energies of
+1.49 and 1.60 MJ have no published value for comparison. N170827, a later layered shot with the
+same target, has 1.80 MJ in the request of Young et al. (2020) at a higher peak power (455
+against 410 TW).
+
+**Method** (`examples/lpi_ensemble_check.jl midscale 12`). The predictions are changes from the
+first shot, N170206. The bubble defaults, the ranges of the loss error, the bang time, the
+aims, and the conversion from flux to core P2 were fixed before the first run. The measured
+values were known, so the test is blind only in this sense. The conversion is the value of the
+Izumi base shot times the capsule-radius ratio. Three inputs are assumptions (L): aims scaled
+from the calibration platform, a bang time of 8.1 ns, and a P2 error of 4 µm. The two rows
+"no absorption" and the table of single changes were added after the first comparison.
+
+| Core P2 (µm) | N170206 | N170417 | N170702 | N170731 | N170926 | rms |
+|---|---|---|---|---|---|---|
+| Measured | −7.4 | −0.7 | 2.4 | 7.6 | 19.2 | |
+| No change | ref. | −7.4 | −7.4 | −7.4 | −7.4 | 16.4 |
+| Fit of Callahan et al. (2018) | ref. | 16.7 | −0.1 | −12.5 | −7.4 | 18.8 |
+| No absorption | ref. | 1.9 | 1.9 | 6.0 | 8.5 | 5.6 |
+| Bubble alone | ref. | 4.8 | 2.8 | 2.4 | 6.3 | 7.5 |
+| With ablator | ref. | 3.0 | 3.6 | 4.0 | 9.0 | 5.7 |
+| Required shift, bubble alone | | −0.33 | −0.02 | 0.30 | 0.83 | 0.47 |
+| Required shift, with ablator | | −0.15 | −0.05 | 0.16 | 0.49 | 0.27 |
+
+- **Range of the loss error.** Both ranges contain all four shots, and the required shifts are
+  smaller than on the calibration shots (0.83 and 0.37 rms). The ranges therefore remain valid
+  for changes within a second hohlraum size. They were not narrowed, because this series is a
+  check and not a calibration (H for the comparison).
+- **Absorption models.** The series does not test them. A calculation without absorption is as
+  accurate, because most of the change follows from the cone fraction and the pointing. An
+  error of 4 µm per shot alone causes an rms of 5.7 µm, so the differences between the three
+  models are not significant. On the Izumi symcaps, where the capsule, fill, and picket vary,
+  the rms is 18.3 µm without absorption, 14.0 µm with the bubble, and 8.6 µm with the ablator.
+- **Assumptions.** Bang times of 7.8 and 8.4 ns, aims that move with the entrance hole, and a
+  conversion computed at 6.2 mm change the rms to 6.7–8.1 µm (bubble) and 5.0–6.5 µm (ablator).
+- **Change of the hohlraum size.** Predictions from the 5.75 mm shot N170427 are too prolate
+  for the first shot, by 9.1 µm with the bubble and 5.9 µm with the ablator. Kritcher et al.
+  (2018, OSTI 1463835) also needed a larger correction of the cone fraction in HYDRA for this
+  platform than for the 5.75 mm platform (H).
+
+| Change of core P2 (µm) | No absorption | Bubble | With ablator | Paper |
+|---|---|---|---|---|
+| Cone fraction of N170702 | 9.3 | 10.2 | 11.0 | 9.8 measured |
+| Fill 0.45 mg/cm³ | 0.0 | 2.1 | −0.6 | −3.1 measured |
+| Longer pulse | −0.6 | −5.1 | −6.2 | −4 estimated |
+| 44° beams 0.35 mm inward | 4.7 | 4.7 | 6.5 | 9 expected |
+| Lower picket | 0.4 | 2.9 | 3.1 | 7 estimated |
+| Outer beams 0.10 mm inward | 2.1 | 1.0 | 1.9 | 5 expected |
+
+**Outer pointing.** The response to the outer pointing is 2 to 5 times smaller than published
+values. The paper states 5 µm of P2 per 100 µm for both outer cones from earlier experiments.
+Its Fig. 5b does not show this slope, because the cone fraction changed in the same shots.
+Baker et al. (2023) report 7–12 µm per 100 µm for frustum hohlraums, and the view factors of
+Milovich et al. (2016) change by 6% of P0 per 200 µm. The Izumi base shot has 1.5 µm per
+100 µm with the bubble and 2.4 µm without absorption.
+
+The geometry of the calculation does not cause the difference. The flux P2 changes by 0.55% of
+P0 per 100 µm on meshes of 0.4 and 0.25 mm, and by 0.71% with a wall albedo of 0.3 instead of
+0.8. The outer spots are centered at |z| of 2.8 and 3.15 mm, where the P2 of the flux from a
+wall ring approaches a constant value. The response is therefore larger for spots nearer to the
+waist, and the absolute aims are unpublished. The scenario has a fixed wall, and the motion of
+the emitting wall has not been examined (L).

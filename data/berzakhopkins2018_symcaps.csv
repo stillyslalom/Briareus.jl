@@ -1,0 +1,18 @@
+# Hot-spot P2 of the five HDC SymCaps in 6.2 mm hohlraums of L. F. Berzak Hopkins, 45th EPS
+# Conference on Plasma Physics (2018), Sec. 3 and Fig. 6 (LLNL-CONF-753728, OSTI 1762874). The
+# capsules have an inner radius of 0.910 mm and a thickness of 0.070 mm, and the hohlraums are
+# unlined depleted uranium. The cones have no wavelength separation.
+# - fill: helium density (mg/cc)
+# - power, cf: columns of `berzakhopkins2018_fig6.csv` with the power and the cone fraction
+# - shift44, shift50: aim shifts of the outer cones toward the capsule waist (mm) relative to
+#   N170206. The text states 0.35 mm for the 44 deg beams of N170731, and 0.10 mm on both outer
+#   cones of N170926. The second shift is assumed to add to the first.
+# - p2: core P2 (um), printed in Fig. 6. The paper has no errors.
+# Zylstra et al., Phys. Plasmas 26 (2019) use the number N170702 for a layered beryllium shot.
+# The number of the third SymCap may therefore be a misprint.
+shot,fill,power,cf,shift44,shift50,p2
+N170206,0.30,power_a,cf_a,0.0,0.0,-7.4
+N170417,0.45,power_a,cf_b,0.0,0.0,-0.7
+N170702,0.30,power_a,cf_b,0.0,0.0,2.4
+N170731,0.30,power_b,cf_c,0.35,0.0,7.6
+N170926,0.30,power_c,cf_c,0.45,0.10,19.2

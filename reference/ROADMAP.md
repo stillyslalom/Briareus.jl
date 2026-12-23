@@ -475,7 +475,14 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     - the P2 of N221204 at 2–4.5 ns, before the bubble absorbs much inner power, and at 8.0 and
       8.5 ns. The loss error does not cover these times;
     - further shots with a measured shape and a published pulse, which would narrow the range
-      of the loss error or show that it depends on the platform.
+      of the loss error or show that it depends on the platform. A review found about 24
+      (`reference/litreview/symmetry_shots.md`). The range contains the changes among five HDC
+      symcaps in a 6.2 mm hohlraum ("Test on the symcaps in a 6.2 mm hohlraum"), but a
+      calculation without absorption is as accurate there. HYBRID-B is the next test, because its
+      capsule radius and fill vary at a nearly constant cone fraction;
+    - the response of P2 to the outer pointing, which is 2 to 5 times smaller than published
+      values. The mesh and view factors are excluded as causes. The motion of the emitting wall
+      and the unpublished absolute aims are the candidates.
 
     *Check:* the ensemble spread on N221204 and the Izumi cases contains the measurements
     that were not used in a calibration. *Data:* 3D bubble or inner-spot images with

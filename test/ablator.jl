@@ -170,4 +170,15 @@ end
     d = izumi2021_symcaps()
     @test length(d.shot) == 7 && count(>(1), d.capsule) == 3
     @test P.inner(5.4) / (P.inner(5.4) + P.outer(5.4)) ≈ 0.33 atol = 0.01
+    # The picket powers of 56 and 44 TW and the peak cone fractions are stated in the paper or
+    # its figure. The two shots of one curve have equal pulses.
+    s = berzakhopkins2018_symcaps()
+    Q = Dict(n => berzakhopkins2018_pulses(n) for n in s.shot)
+    total(n, t) = Q[n].inner(t) + Q[n].outer(t)
+    @test length(s.shot) == 5 && s.fill[2] == 0.45 && s.p2[1] == -7.4
+    @test maximum(t -> total("N170206", t), 0.3:0.1:1.5) ≈ 56 atol = 2
+    @test maximum(t -> total("N170926", t), 0.3:0.1:1.5) ≈ 44 atol = 2
+    @test Q["N170417"] == Q["N170702"]
+    @test Q["N170731"].inner(5.0) / total("N170731", 5.0) ≈ 0.364 rtol = 1e-12
+    @test_throws ArgumentError berzakhopkins2018_pulses("N170427")
 end

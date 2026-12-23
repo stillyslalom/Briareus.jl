@@ -12,7 +12,7 @@ using ..Briareus
 using ..Briareus: _BASECAMP, _data_table
 using LinearAlgebra
 
-export n221204_fig9, n220919_fig9, n210808_fig1, pre109_fig1, hybride_shots, n221204_fig10, n221204_pulse, zylstra2022_fig2, n221204_fig9_beams, n221204_cbet, hybride_cbet_iraum, young2020_radii, young2020_albedos, chen2020_leh, pre109_fig1a_wall, kritcher2024_capsule, kritcher2024_radius, izumi2021_bubble, izumi2021_absorption, izumi2021_pulses, izumi2021_symcaps,young2020_green, young2020_kernel, young2020_pulses, young2020_dropped_quads, kemp2026_sbs, basecamp_picket_fluence, hybride_mock_pointing
+export n221204_fig9, n220919_fig9, n210808_fig1, pre109_fig1, hybride_shots, n221204_fig10, n221204_pulse, zylstra2022_fig2, n221204_fig9_beams, n221204_cbet, hybride_cbet_iraum, young2020_radii, young2020_albedos, chen2020_leh, pre109_fig1a_wall, kritcher2024_capsule, kritcher2024_radius, izumi2021_bubble, izumi2021_absorption, izumi2021_pulses, izumi2021_symcaps, berzakhopkins2018_symcaps, berzakhopkins2018_pulses, young2020_green, young2020_kernel, young2020_pulses, young2020_dropped_quads, kemp2026_sbs, basecamp_picket_fluence, hybride_mock_pointing
 
 # ---- from cbet.jl
 
@@ -400,6 +400,35 @@ to the basecamp), `p2` and `u_p2` (µm), and the inner-beam signals `gated` (at 
 `integrated` in arbitrary units. No model of the package is fitted to these results.
 """
 izumi2021_symcaps() = _data_table("izumi2021_symcaps.csv")
+
+"""
+    berzakhopkins2018_symcaps() -> NamedTuple
+
+Hot-spot P2 of the five HDC SymCaps in 6.2 mm hohlraums of Berzak Hopkins, 45th EPS
+Conference on Plasma Physics (2018), LLNL-CONF-753728, with their design changes
+(`data/berzakhopkins2018_symcaps.csv`, sources in its header). The columns are `shot`, `fill`
+(mg/cc), `power` and `cf` (the curves of [`berzakhopkins2018_pulses`](@ref)), `shift44` and
+`shift50` (aim shifts of the outer cones toward the waist, mm), and `p2` (µm). The paper
+reports no errors. No model of the package is fitted to these results.
+"""
+berzakhopkins2018_symcaps() = _data_table("berzakhopkins2018_symcaps.csv")
+
+"""
+    berzakhopkins2018_pulses(shot) -> NamedTuple
+
+Laser power of a SymCap of [`berzakhopkins2018_symcaps`](@ref), such as `"N170206"`,
+digitized from Fig. 6 of the same paper (`data/berzakhopkins2018_fig6.csv`). The reading
+errors are about 5 TW, 20 TW on the rise and fall, and 0.01 in cone fraction. The result is
+`(; inner, outer)` with one [`PulseShape`](@ref) per cone, in TW summed over the beams of
+the cone.
+"""
+function berzakhopkins2018_pulses(shot::AbstractString)
+    s, d = berzakhopkins2018_symcaps(), _data_table("berzakhopkins2018_fig6.csv")
+    i = findfirst(==(shot), s.shot)
+    i === nothing && throw(ArgumentError("shot must be one of $(join(s.shot, ", ")), got \"$shot\""))
+    p, cf = d[Symbol(s.power[i])], d[Symbol(s.cf[i])]
+    return (; inner = PulseShape(d.t, p .* cf), outer = PulseShape(d.t, p .* (1 .- cf)))
+end
 
 # ---- from implosion.jl
 
