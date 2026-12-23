@@ -461,7 +461,6 @@ _evaluation(s, beams, eff, dep::Deposition{T}, split) where {T} =
 # `deposit` deposits them. This holds when no model deposits light off the operator
 # (`_deposits`).
 _plain_deposit(m) = !_deposits(m)
-_plain_deposit(ms::Union{Tuple,AbstractVector}) = !any(_deposits, ms)
 
 # Computes `A * x` for a Float64 matrix and a vector of duals through BLAS. The values and
 # each partial are the columns of one matrix product; a generic dual mat-vec runs about

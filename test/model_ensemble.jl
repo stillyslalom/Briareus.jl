@@ -64,6 +64,63 @@ end
     @test [b.power for b in apply_lpi(remake(z), quads, 5.0)] == [b.power for b in apply_lpi(z, quads, 5.0)]
 end
 
+@testset "error of the inner-beam loss" begin
+    t = hohlraum(; length = 10.1, radius = 2.875, leh_radius = 1.55, capsule_radius = 0.9, h = 0.6, capsule_h = 0.5)
+    quads = [remake(b; aim = (0.0, 0.0, sign(b.port[3]) * (b.group in (:inner23, :inner30) ? 3.4 : 5.1)))
+             for b in nif_quads(power = 8.0)]
+    # Unequal hemispheres, so that a transfer between them would be visible
+    quads = [remake(b; power = b.power * (b.port[3] > 0 ? 1.0 : 0.6)) for b in quads]
+    bubble = BubbleAbsorption(; radius = 2.875, turn_on = 0.3)
+    inner = [b.group in (:inner23, :inner30) for b in quads]
+    P(bs) = [b.power for b in bs]
+    hemisphere(p, s) = sum(p[[sign(b.port[3]) == s for b in quads]])
+    odds(p) = [log(x / (b.power - x)) for (x, b) in zip(p[inner], quads[inner])]
+    τ = 5.0
+    p0 = P(apply_lpi(bubble, quads, τ))
+    @test P(apply_lpi(InnerLossError(bubble, 0.0), quads, τ)) == p0
+    # The log-odds of each transmission change by the shift. The bubble transfers its light
+    # within a hemisphere, so the power of each hemisphere is conserved.
+    for s in (-1.4, 0.65)
+        p = P(apply_lpi(InnerLossError(bubble, s), quads, τ))
+        @test odds(p) ≈ odds(p0) .+ s rtol = 1e-10
+        @test hemisphere(p, 1) ≈ hemisphere(P(quads), 1) rtol = 1e-12
+        @test hemisphere(p, -1) ≈ hemisphere(P(quads), -1) rtol = 1e-12
+    end
+    far = P(apply_lpi(InnerLossError(bubble, 60.0), quads, τ))
+    @test far ≈ P(quads) rtol = 1e-12
+    # The derivative of the transmission at zero shift is T(1 − T).
+    T = p0[inner] ./ P(quads)[inner]
+    dT = ForwardDiff.derivative(s -> P(apply_lpi(InnerLossError(bubble, s), quads, τ)), 0.0)[inner] ./ P(quads)[inner]
+    @test dT ≈ T .* (1 .- T) rtol = 1e-10
+    # An absorption without a transfer changes only the inner beams, and the shift applies to
+    # the combined loss of several models.
+    loss = Backscatter(:inner23 => 0.2, :inner30 => 0.1)
+    p = P(apply_lpi(InnerLossError(loss, 1.0), quads, τ))
+    @test p[.!inner] == P(quads)[.!inner]
+    both = (bubble, loss)
+    @test odds(P(apply_lpi(InnerLossError(both, 1.0), quads, τ))) ≈ odds(P(apply_lpi(both, quads, τ))) .+ 1.0 rtol = 1e-10
+    @test_throws ArgumentError apply_lpi(InnerLossError(CalibratedTransfer([:outer50], [:inner23], (Δ, t) -> 0.1), 0.5), quads, τ)
+
+    # The ridge stop at late time and the resolved picket fluence are those of the enclosed
+    # model, also inside a tuple.
+    s = Scenario(t, quads; observe = :capsule, time = 7.5, albedo = :reference)
+    @test ridge_fraction(bubble, 7.5) > 0
+    P2(lpi) = flux_moments(evaluate(remake(s; lpi), quads); lmax = 2)
+    linked = PicketLinkedBubble(remake(bubble; reference = quads), t, quads; power = b -> 2.0)
+    @test P2((InnerLossError(both, 0.0),)) ≈ P2(both) rtol = 1e-12
+    @test P2(InnerLossError(linked, 0.8)) ≈ P2(InnerLossError(linked_bubble(linked, quads), 0.8)) rtol = 1e-12
+    @test P2(InnerLossError(bubble, 0.8)) != P2(bubble)
+    op, e = s.deposition, InnerLossError(both, 0.8)
+    eff = apply_lpi(e, quads, 7.5)
+    whole = lpi_deposit(e, op, eff, 7.5)
+    split = Briareus._add_off_operator(e, op, eff, 7.5, deposit(op, Briareus._operator_beams(e, eff, 7.5)))
+    @test split.element ≈ whole.element rtol = 1e-12
+    @test sum(whole.per_beam) ≈ sum(deposit(op, eff).per_beam) rtol = 1e-2
+    m = remake(e; shift = 0.1)
+    @test m.shift == 0.1 && m.model === e.model && m.inner == e.inner
+    @test startswith(sprint(show, e), "InnerLossError(")
+end
+
 @testset "spread over an ensemble of models" begin
     # On a linear function the changes are the coefficients times the range, and the
     # standard deviation of independent uniform parameters is √Σ(cᵢ wᵢ)²/12.

@@ -2555,7 +2555,8 @@ reading error of the curve or smaller (1.0 and 0.8), and the others are larger. 
 - The curve is a simulation. It is also not independent of the CBET calibration, which is
   fitted to Fig. 9b of the same run.
 
-The spread is therefore a lower bound on the uncertainty of an absolute P2 history. For a
+The spread is therefore a lower bound on the uncertainty of an absolute P2 history. The
+subsection "Error in the form of the models" below adds the missing part. For a
 difference between two pointings, the only data are the split-quad and picket shifts above,
 which the spread contains.
 
@@ -2709,14 +2710,208 @@ opacity 0.07–0.158, and a 0.3 ns later bubble change the difference with the a
 a gas-filled and a cryogenic layered capsule (L), and this error is not known.
 
 **Conclusion.** The bubble and ablator plasma together remove too much inner power on
-HYBRID-E (M). The measured shape supports this result, and not only the simulation. The best
-candidate is the independence of the two models. The bubble moves through helium, not
-against the ablator plasma, and a slower bubble gives the correct history. A delay of 1 ns puts
-the tip at 1.6 mm at 6 ns, against 1.85 ± 0.1 mm for N210808 (PRE 109 Fig. 1a), so a delay
-is not the complete explanation. The value is not adopted, because Fig. 10 is a check and not
+HYBRID-E (M). The measured shape supports this result, and not only the simulation. The
+independence of the two models was the first candidate, because the bubble moves through
+helium, not against the ablator plasma, and a slower bubble gives the correct history. The
+next subsection excludes it. A delay of 1 ns also puts the tip at 1.6 mm at 6 ns, against
+1.85 ± 0.1 mm for N210808 (PRE 109 Fig. 1a). The value is not adopted, because Fig. 10 is a check and not
 a fit target. The tip positions of the large-capsule symcap N180102 agree with those of the
 base shot to 0.05 mm, which is evidence against a strong slowing on the basecamp.
 
 **Decision.** The bubble models and every default remain without the ablator plasma. It is
 suitable for the change of P2 with capsule size in one hohlraum. It is not suitable for an
 absolute P2 or for a comparison of hohlraums with different sizes.
+
+### Coupling of the bubble to the ablator plasma
+
+One-off runs added one interaction at a time (*derived*). None is adopted, because no
+interaction improves both platforms. The columns are the N221204 rms difference from Fig. 10
+over 4.5–8.5 ns, the impulse-weighted flux P2 of N221204 (Fig. 10 has −3.8%), and the rms
+difference of the six varied symcaps.
+
+| Run | N221204 rms (%) | N221204 weighted P2 (%) | Symcaps (µm) |
+|---|---|---|---|
+| bubble alone | 4.4 | −2.4 | 14.0 |
+| with ablator | 8.6 | 3.5 | 8.6 |
+| with ablator, no ridge stop | 7.4 | 2.6 | 10.2 |
+| no ridge stop, plasma removed from the volume of the bubble | 7.1 | 2.2 | not run |
+| outer beams also heat the plasma | 8.6 | 3.4 | 8.7 |
+| plasma confined by the bubble surface | 10.3 | 5.3 | 9.7 |
+| plasma confined, no ridge stop | 9.2 | 4.3 | 10.0 |
+| plasma confined, tip slowed by the ram pressure | 10.2 | 5.0 | not run |
+| conduction to a cold wall | 19.1 | 12.6 | 24.0 |
+| conduction to a cold wall, conducted power added to the inner beams | 6.9 | 1.2 | 12.3 |
+
+- **Momentum.** The plasma presses on the tip with p + ρ(u + v_b)², where u is the computed
+  flow speed along the hohlraum radius. The gold has a density of 0.036 n_c at the wall, a
+  thickness of 0.9 mm, and radial convergence. The flow reaches the tip between 5.5 and 6 ns.
+  The tip lag of N221204 is 0.006, 0.029, 0.072, and 0.134 mm at 6.0, 6.5, 7.0, and 7.5 ns.
+  A bubble 0.6–1.0 ns later, which removes the difference, corresponds to a lag of
+  0.2–0.3 mm. The mass of the gold (L) would have to be wrong by more than a factor of 10 to
+  give this lag at 6 ns.
+- **Check of the momentum estimate.** For the basecamp, the lag at 6 ns is 0.007 mm with the
+  0.908 mm capsule and 0.041 mm with the 1.068 mm capsule. Izumi 2021 measure a difference
+  of 10 ± 30 µm between the tips of the two capsule sizes and attribute it to the geometric
+  isolation of the tips. The estimate agrees with this value.
+- **Confinement.** Sectors that meet the bubble end at a parabolic dome with a half-width of
+  0.9 mm instead of the wall. The boundary speed was limited to 1.5 mm/ns where the dome first
+  cuts a sector, which pushes all of the helium inward. The result is therefore an upper bound.
+  Confinement increases the density and the absorption, so its sign is wrong for N221204.
+- **Energy.** Conduction to a wall at the radiation temperature is an upper bound, because the
+  gold corona is hotter. At 5 ns it lowers the temperature at the waist and 2.0 mm from 1.9 to
+  1.3 keV, against 2.7 ± 0.4 keV measured (L). It also lowers the basecamp transmission from
+  59 to 16%, against about 50% in the simulation of Meezan et al.
+- **Ridge stop.** The ridge stop and the stagnated ablator plasma partly represent the same
+  layer. Removing the ridge stop improves N221204 and makes the symcaps worse, so the data do
+  not decide between the two.
+
+**Conclusion.** The interaction of the bubble with the ablator plasma does not explain the
+excess loss on N221204 (M). The remaining difference is in the absorption of the bubble or of
+the ablator plasma, and the next subsection tests the bubble.
+
+### Scaling of the bubble optical depth
+
+The opacity is calibrated only to the simulated absorption of the basecamp bubble (Izumi 2021
+Fig. 10a). One-off runs tested whether its scaling to N221204 explains the excess loss
+(*derived*). It does not, and the model is unchanged.
+
+**Required change.** The bubble transmissions listed above are averages over all inner light.
+The unclipped fraction follows from the model, and the remainder gives the optical depth τ of
+the clipped light with the ablator plasma and no ridge stop.
+
+| t (ns) | Tip depth (mm) | Clipped fraction | Model τ | Required τ | Ratio | Factor in Te |
+|---|---|---|---|---|---|---|
+| 5.0 | 1.60 | 0.37 | 0.56 | 0.18 | 3.2 | 2.2 |
+| 5.5 | 1.78 | 0.53 | 0.75 | 0.23 | 3.2 | 2.2 |
+| 6.0 | 1.96 | 0.70 | 1.03 | 0.22 | 4.6 | 2.8 |
+| 6.5 | 2.15 | 0.82 | 1.51 | 0.20 | 7.5 | 3.8 |
+| 7.0 | 2.33 | 0.92 | 2.29 | 0.65 | 3.5 | 2.3 |
+
+- **Depth and convergence are excluded.** At 6 ns the tip depth is 1.96 mm on both platforms,
+  within the calibrated range. The model already has a lower τ on N221204 (1.03 against 1.54)
+  because the convergence is smaller. The basecamp simulation absorbs 55% of the inner power
+  at this depth, and N221204 would have to absorb 14%.
+- **Temperature would have to increase 2 to 4 times.** The basecamp gold is at 4–5 keV
+  (Izumi 2021, and LASNEX in Meezan et al., OSTI 1738889, Figs. 11 and 12), so the required
+  value is about 10 keV or more. No published value is this high.
+
+**Temperature law.** Three loss terms balance the inverse bremsstrahlung heating Z n² I/Te^1.5
+of a thin bubble. Free-free emission gives τ ∝ I^−0.75, and a radiative loss independent of Te
+gives I^−1. Flux-limited conduction gives I^−0.5 with a dependence on the density. The
+simulated Te of Meezan et al. Fig. 12 (read by eye, ±0.1 keV, L) is the same for fills of 0.15
+and 0.3 mg/cm³, which agrees with the radiative terms. Between 3.5 and 5.9 ns it increases as
+the total power to the 0.85–0.95, or as the inner power to the 0.7–0.8. The two powers rise
+together, so this history does not distinguish them. The temperature map of Fig. 11 does. The
+bubble and the helium are nearly isothermal (4.2–4.7 keV), although the outer beams heat
+only the base of the bubble. Conduction therefore distributes the heat, and the total power is
+the better variable (M). The total power of N221204 is not higher than that of the basecamp
+(380–390 against 396 TW), and its inner power is up to 1.9 times higher.
+
+| Opacity law | N221204 rms, bubble / with ablator (%) | Symcaps rms, bubble / with ablator (µm) | Fig. 10a rms |
+|---|---|---|---|
+| constant (model) | 4.4 / 8.6 | 14.0 / 8.6 | 0.016 |
+| inner power^−0.75 | 4.0 / 7.4 | 14.3 / 9.0 | 0.028 |
+| inner power^−1 | 4.2 / 7.1 | 14.4 / 9.1 | 0.033 |
+| total power^−1 | 4.6 / 9.0 | not run | not run |
+| total power^−1.4 | 4.7 / 9.2 | not run | not run |
+
+The inner power improves N221204 and not the calibration data, and it contradicts the
+isothermal map. It is not adopted, because the improvement on Fig. 10 would be the only
+reason. The total power has the better basis and changes little.
+
+**Ablator temperature.** The map of Fig. 11 also shows 3–3.5 keV in the ablator plasma near
+the waist at 5 ns, next to gold at 3.5–4 keV. `ablator_plasma` has no heat flux from the gold
+and gives 1.2–2.2 keV between 1.8 and 2.2 mm. With a gold boundary at the temperature of
+Fig. 12, scaled with the total power to the 0.9, it gives 2.6–3.6 keV. The value at 2.0 mm is
+3.3 keV, against 2.7 ± 0.4 keV measured (L). The basecamp transmission at 5 ns increases from
+0.59 to 0.65, away from the 0.50 of the simulation. The rms of N221204 changes from 8.6 to
+8.1%, and the rms of the symcaps from 8.6 to 9.0 µm. The model is colder than the simulation,
+but this error does not cause the excess loss, because the inner beams heat the plasma to
+about 3 keV on N221204 after 6 ns. The boundary is not adopted.
+
+**Total transmission.** Without the ablator plasma and the ridge stop, the transmission that
+Fig. 10 requires is the total of all inner losses, whatever their cause.
+
+| t (ns) | 5.0 | 5.5 | 6.0 | 6.5 | 7.0 | 7.5 |
+|---|---|---|---|---|---|---|
+| Required total | 0.77 | 0.73 | 0.66 | 0.52 | 0.23 | 0.01 |
+| Bubble model alone | 0.84 | 0.72 | 0.55 | 0.36 | 0.17 | 0.08 |
+| Bubble and ablator models | 0.64 | 0.54 | 0.36 | 0.19 | 0.07 | |
+
+The bubble alone is within 0.16 of the required total at every time, and it already absorbs too
+much at 6.0 and 6.5 ns. The simulation therefore leaves almost no loss for the ablator plasma on
+N221204, although the basecamp symcaps with large capsules need one.
+
+**Conclusion.** Neither the bubble scaling nor the ablator temperature explains N221204. The
+remaining candidates are the treatment of the power absorbed in the ablator plasma, which the
+model removes from the drive, and an offset of the flux P2 that has another cause than the inner
+loss. Returning conducted power to the inner beams improved N221204 (6.9%) and made the symcaps
+worse (12.3 µm). The public data do not separate these candidates. The difference between the
+models with and without the ablator plasma is therefore a measure of the error in the form of
+the models.
+
+### Error in the form of the models
+
+`InnerLossError(model, shift)` adds `shift` to the log-odds of each inner transmission T, so
+log(T/(1 − T)) increases by `shift`. The bubble transfer to the outer beams scales with the
+total inner loss of the hemisphere, and power is conserved. The log-odds keep T between 0 and
+1 and make the error small where the loss is almost none or almost complete. An error of P2
+itself, in % of P0, would apply equally to the foot and to the peak and would not change the
+drive or the wall. A shift of zero reproduces the enclosed model to the last bit.
+
+**Calibration** (`examples/lpi_ensemble_check.jl izumi`). For each symcap except the base shot,
+bisection finds the shift that reproduces the measured core P2. The base shot has a shift of
+zero, so the values are errors of a change from a known design (*derived*, M).
+
+| Shot | Bubble alone | With ablator |
+|---|---|---|
+| N171212 | −0.88 | −0.54 |
+| N180102 | −1.05 | −0.19 |
+| N180103 | 0.59 | 0.19 |
+| N180117 | 1.00 | 0.38 |
+| N180705 | −0.97 | −0.23 |
+| N180917 | 0.10 | 0.52 |
+| rms | 0.83 | 0.37 |
+| range, ±√3 rms | ±1.45, used as ±1.4 | ±0.65 |
+
+- The range is the half-width of the uniform distribution that `ModelEnsemble` samples. Each
+  shot is within the range of the other five, but a uniform range from an rms contains
+  almost any similar set of values. This is a weak check.
+- Six values determine the rms to about 30%. The rms includes the parameter uncertainty and
+  the reading errors, which were not subtracted. The measurement errors (0.5 to 3.6 µm) are
+  small against the 14 µm rms residual of the bubble.
+- With the bubble alone, the core P2 of the six symcaps changes by −20 to −38 µm at a shift of
+  −1.45 and by +10 to +18 µm at +1.45. With the ablator, it changes by −14 to −20 µm at −0.65
+  and by +11 to +17 µm at +0.65. The error of the bubble is asymmetric because most light
+  passes the bubble, so the loss can increase more than it can decrease.
+
+**Check on N221204** (`examples/lpi_ensemble_check.jl n221204 22`, 40 members without the
+ablator plasma, P2/P0 in %). The range and the form of the error were fixed before this run,
+and no N221204 result is part of them.
+
+| t (ns) | 2.0 | 4.0 | 4.5 | 5.0 | 5.5 | 6.0 | 6.5 | 7.0 | 7.5 | 8.0 | 8.5 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Shift −1.4 | 0.0 | 1.2 | 4.6 | 10.6 | 15.8 | 13.6 | 7.6 | 3.4 | 1.4 | 0.7 | 0.6 |
+| Shift +1.4 | 0.0 | −0.3 | −1.4 | −4.1 | −8.2 | −10.6 | −9.6 | −7.3 | −4.0 | −2.3 | −1.9 |
+| Lowest | −2.0 | 0.9 | −6.9 | −19.0 | −25.6 | −19.8 | −7.5 | −2.4 | 2.2 | 2.7 | 0.2 |
+| Highest | −1.3 | 2.9 | 2.9 | −3.1 | 0.5 | 9.3 | 12.1 | 12.2 | 10.7 | 8.8 | 5.5 |
+| Fig. 10 | −0.1 | −1.8 | −9.2 | −10.0 | −16.9 | −11.9 | −4.5 | 4.6 | 10.5 | 9.5 | 10.9 |
+| Contained | no | no | no | yes | yes | yes | yes | yes | yes | no | no |
+
+The first two rows are changes from the nominal member. The spread contains Fig. 10 at all six
+times from 5.0 to 7.5 ns, against four of these six without the error. The other five times
+have little loss or almost complete loss, so their differences have another cause.
+
+| Impulse-weighted flux P2 of N221204 (%) | Low shift | Nominal | High shift | Fig. 10 | Round core, basecamp |
+|---|---|---|---|---|---|
+| Bubble alone, ±1.4 | 5.0 | −2.4 | −8.5 | −3.8 | −4.0 |
+| With ablator, ±0.65 | 6.8 | 3.5 | 0.4 | −3.8 | −1.7 |
+
+The range of the bubble contains both references, and the range with the ablator contains
+neither. The second range is valid only for changes within the hohlraum of the symcaps, as
+the decision on the ablator plasma above states. The weighted mean of the bubble has a
+half-range of about 7% of P0. This is the accuracy that the public data support for the P2 of
+a new design without a tuning shot, and it is not a consequence of the parameter values.
+
+**Use.** For the change from a reference with a measured shape, the reference has no shift. A
+common shift in both designs cancels most of the error and would understate it.

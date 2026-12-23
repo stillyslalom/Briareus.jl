@@ -17,6 +17,10 @@
 #   package. The CBET model is fitted to Fig. 9b of the same simulation. The ensemble has no
 #   ablator plasma, and the last table shows the nominal model with it.
 #
+# The `izumi` case also calibrates the range of `InnerLossError`, the error in the form of the
+# models. The symcaps are therefore no check of this range, except with each shot left out in
+# turn, and the `n221204` case is a check.
+#
 # Both cases print the impulse-weighted flux P2. The measured hot spot of N221204 is round
 # (0.3 µm), so its flux should agree with the flux for a round core that `izumi` prints. This
 # comparison uses no simulation.
@@ -79,8 +83,8 @@ function izumi_check()
     # The impulse-weighted flux P2/P0 (%) with `extra` added to the inner cone fraction
     function p2(θ, i; extra = 0.0)
         c, s = capsules[1+large[i]], scenarios[1+large[i]]
-        bubble = bubble_for(i; Base.structdiff(θ, (; ablator = nothing))...)
-        lpi = θ.ablator > 0 ? (bubble, AblatorAbsorption(plasmas[i]; multiplier = θ.ablator)) : bubble
+        bubble = bubble_for(i; Base.structdiff(θ, (; ablator = nothing, loss_shift = nothing))...)
+        lpi = InnerLossError(θ.ablator > 0 ? (bubble, AblatorAbsorption(plasmas[i]; multiplier = θ.ablator)) : bubble, θ.loss_shift)
         e = map(times) do τ
             pin, pout = P.inner(τ), P.outer(τ)
             Δ = extra * (pin + pout)
@@ -89,19 +93,46 @@ function izumi_check()
         return impulse_p2(times, first.(e), getindex.(e, 3), c.bang)
     end
     slope(θ) = 2.7 / (p2(θ, 1; extra = 0.01) - p2(θ, 1))        # µm per % of flux P2
-    # Core P2 (µm) of the seven shots. The first shot is the reference, with its measured P2.
+    # Core P2 (µm) of the seven shots. The first shot is the reference, with its measured P2
+    # and without an error of the inner loss. The error is therefore the error of a change.
+    core(θ, i, base, k) = capsules[1+large[i]].scale * (k * (p2(θ, i) - base) + shots.p2[1])
     function cores(θ)
-        base, k = p2(θ, 1), slope(θ)
-        return [capsules[1+large[i]].scale * (k * (p2(θ, i) - base) + shots.p2[1]) for i in eachindex(shots.shot)]
+        θ0 = (; θ..., loss_shift = 0.0)
+        base, k = p2(θ0, 1), slope(θ0)
+        return [core(i == 1 ? θ0 : θ, i, base, k) for i in eachindex(shots.shot)]
     end
     ranges = Base.structdiff(bubble_parameter_ranges(), (; azimuthal_width = nothing))
-    nominal = map(v -> v[2], ranges)
+    nominal = (; map(v -> v[2], ranges)..., loss_shift = 0.0)
+    # The error of the inner loss (log-odds) that gives each shot its measured P2, by
+    # bisection, and the half-width of a uniform distribution with the rms of the six errors
+    function loss_shifts(ablator)
+        θ0 = (; nominal..., ablator)
+        base, k = p2(θ0, 1), slope(θ0)
+        return map(2:length(shots.shot)) do i
+            lo, hi = -6.0, 6.0
+            for _ in 1:10
+                mid = (lo + hi) / 2
+                # The core becomes more prolate as the transmitted inner power increases.
+                core((; θ0..., loss_shift = mid), i, base, k) > shots.p2[i] ? (hi = mid) : (lo = mid)
+            end
+            abs(lo + hi) / 2 < 5.9 || error("no loss error reproduces the measured P2 of $(shots.shot[i])")
+            (lo + hi) / 2
+        end
+    end
+    halfwidth(x) = sqrt(3 * sum(abs2, x) / length(x))
+    for (name, a) in (("bubble alone", 0.0), ("with the ablator plasma", 1.0))
+        x = loss_shifts(a)
+        println("loss error (log-odds) of the six other shots, ", name, ": ", join([@sprintf("%.2f", v) for v in x], " "))
+        left_out = [abs(x[i]) <= halfwidth(x[1:6 .!= i]) for i in 1:6]
+        @printf("  rms %.2f, half-width %.2f; %d of 6 shots within the half-width of the other five\n",
+                halfwidth(x) / sqrt(3), halfwidth(x), count(left_out))
+    end
     for (name, a) in (("bubble alone", 0.0), ("with the ablator plasma", 1.0))
         θ = (; nominal..., ablator = a)
         @printf("flux P2 for a round core, %s: %.1f%%\n", name, p2(θ, 1) - shots.p2[1] / slope(θ))
     end
     alone = cores((; nominal..., ablator = 0.0))
-    r = ensemble_spread(cores, ModelEnsemble(identity, (; ranges..., ablator = (0.7, 1.0, 1.4)); samples = NSAMPLES))
+    r = ensemble_spread(cores, ModelEnsemble(θ -> (; θ..., loss_shift = 0.0), (; ranges..., ablator = (0.7, 1.0, 1.4)); samples = NSAMPLES))
     println("core P2 (µm)                                      bubble    with the ablator plasma")
     println("shot      capsule  fill  fluence  measured         alone   nominal    std   lower   upper   overlap")
     for i in eachindex(shots.shot)
@@ -139,11 +170,14 @@ function _n221204_spread()
         c = models[θ.cbet]
         c = remake(c; outside = (; clamp = scaled(c.outside.clamp, θ.clamp)), inside = (; clamp = scaled(c.inside.clamp, θ.clamp)))
         b = remake(M.bubble; θ.speed, θ.speed_exponent, θ.opacity, θ.collision_exponent, θ.stagnation, θ.picket_ratio)
-        return M.with_pre(c, b; p = M.lpi_pre("uniform"))   # the uniform cut of the HYDRA run
+        # The uniform cut of the HYDRA run precedes the models.
+        return M.with_pre(c, InnerLossError(b, θ.loss_shift); p = M.lpi_pre("uniform"))
     end
     ranges = Base.structdiff(bubble_parameter_ranges(; radius = M.R0), (; azimuthal_width = nothing))
     # The picket fluence of HYBRID-E relative to the calibration platform is known to 0.8–1.5.
-    parameters = (; ranges..., picket_ratio = (0.8, 1.1, 1.5), clamp = (0.92, 1.0, 1.08), cbet = ["iraum", "n221204"])
+    # The range of the loss error is from the `izumi` case and not from this shot.
+    parameters = (; ranges..., picket_ratio = (0.8, 1.1, 1.5), clamp = (0.92, 1.0, 1.08), cbet = ["iraum", "n221204"],
+                  loss_shift = (-1.4, 0.0, 1.4))
     t0 = time()
     function p2(lpi)
         h = drive_history(kl, M.beams_at, times; lpi, lmax = 2)
@@ -159,6 +193,9 @@ function _n221204_spread()
         @printf("%6.1f  %7.1f %6.1f %7.1f %7.1f   %7.1f   %s\n", τ, r.nominal[i], r.std[i], r.lower[i], r.upper[i], ref(τ),
                 contains(r.lower[i], ref(τ), r.upper[i]))
     end
+    E = r.effects.loss_shift
+    println("change of P2 (% of P0) for a loss shift of -1.4: ", join((@sprintf("%+.1f", x) for x in E[:, 1]), " "))
+    println("change of P2 (% of P0) for a loss shift of +1.4: ", join((@sprintf("%+.1f", x) for x in E[:, 2]), " "))
     println("largest change (% of P0) of each parameter over the times:")
     for (name, E) in pairs(r.effects)
         k = argmax(abs.(E))
@@ -166,7 +203,8 @@ function _n221204_spread()
     end
     # The nominal model with the ablator plasma, whose drive is the solution without it. The
     # times resolve the foot, because the ablated mass depends on its temperature.
-    nominal = build((; map(v -> v[2], ranges)..., picket_ratio = 1.1, clamp = 1.0, cbet = "iraum"))
+    θ = (; map(v -> v[2], ranges)..., picket_ratio = 1.1, clamp = 1.0, cbet = "iraum", loss_shift = 0.0)
+    nominal = build(θ)
     fine = [0.8, 1.4, 2.0, 2.75, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5]
     kf = Keyframes(moving_hohlraum(M.motion; radius = M.R0, M.geometry..., leh_closure = M.lip, M.shrink...), fine, M.beams;
                    keep = length(fine))
@@ -176,10 +214,14 @@ function _n221204_spread()
     drive = [_interp([M.turn_on; fine], [100.0; without.Tr], t) for t in ts]
     plasma = ablator_plasma(ts, drive, M.beams_at; radius = M.capsule_radius, thickness = M.capsule_radius - 1.05,
                             fuel_mass = 0.22, wall_radius = M.R0, lpi = nominal)
-    with = solved((nominal..., AblatorAbsorption(plasma)))
+    # The loss error applies to the bubble and the ablator plasma together. Its range with
+    # the ablator plasma is also from the `izumi` case.
+    ablated(shift) = solved((nominal[1:end-1]..., InnerLossError((last(nominal).model, AblatorAbsorption(plasma)), shift)))
+    with, low, high = ablated(0.0), ablated(-0.65), ablated(0.65)
     ratio(h) = 100 .* h.moments[3, :] ./ h.moments[1, :]
-    println(" t (ns)  nominal   with the ablator plasma   Fig. 10")
-    foreach((τ, a, b) -> @printf("%6.2f  %7.1f %12.1f %20.1f\n", τ, a, b, ref(τ)), fine, ratio(without), ratio(with))
+    println(" t (ns)  nominal   with the ablator plasma, and a loss shift of -0.65 and 0.65   Fig. 10")
+    foreach((τ, a, b, c, d) -> @printf("%6.2f  %7.1f %12.1f %20.1f %8.1f %18.1f\n", τ, a, b, c, d, ref(τ)), fine, ratio(without), ratio(with),
+            ratio(low), ratio(high))
     peak = findall(>=(4.5), fine)
     rms(h) = sqrt(sum(abs2, ratio(h)[peak] .- ref.(fine[peak])) / length(peak))
     # The bang time of the shot is 9.53 ns.
@@ -188,6 +230,9 @@ function _n221204_spread()
     @printf("rms difference from 4.5 ns: %.1f%%, and %.1f%% with the ablator plasma\n", rms(without), rms(with))
     @printf("impulse-weighted flux P2: Fig. 10 %.1f%%, nominal %.1f%%, with the ablator plasma %.1f%%\n",
             weighted(without, without.moments[1, main] .* ref.(fine[main]) ./ 100), weighted(without), weighted(with))
+    @printf("  nominal with a loss shift of -1.4 and 1.4: %.1f%% and %.1f%%\n",
+            (weighted(solved(build((; θ..., loss_shift = s)))) for s in (-1.4, 1.4))...)
+    @printf("  with the ablator plasma and a loss shift of -0.65 and 0.65: %.1f%% and %.1f%%\n", weighted(low), weighted(high))
 end
 
 CASE == "izumi" ? izumi_check() : CASE == "n221204" ? n221204_check() : error("unknown case $CASE")

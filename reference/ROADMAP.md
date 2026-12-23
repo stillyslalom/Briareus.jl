@@ -451,22 +451,31 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     on four public configurations are in `examples/lpi_sensitivity.jl` (research notes,
     "Uncertainty of the laser–plasma models (2026-12-23)"). `AblatorAbsorption` adds the
     plasma ablated from the capsule, which accounts for most of the capsule-radius effect
-    ("Ablator plasma and the capsule radius (2026-12-23)"). The check below is met only in
-    part. With the ablator plasma and an impulse weight, the spread contains the P2 of none of
-    the six varied symcaps of Izumi et al. Without it, the spread contains the HYDRA P2 of
-    N221204 at 4 of 11 times. Errors in the form of the models therefore exceed the parameter
-    uncertainty.
+    ("Ablator plasma and the capsule radius (2026-12-23)"). Errors in the form of the models
+    exceed the parameter uncertainty, and `InnerLossError` represents them. The six varied
+    symcaps of Izumi et al. determine its range ("Error in the form of the models"). The check
+    below is met for the bubble model from 5.0 to 7.5 ns and for the time average of N221204.
+    It is not met before 5 ns, at 8.0 and 8.5 ns, or for the ablator plasma on N221204. The
+    time-averaged P2 of a new design without a tuning shot has a half-range of about 7% of P0.
     *Remains:*
     - the inner-power loss in the larger hohlraum of N221204, which is too large between 5.5
       and 7 ns with the bubble and ablator plasma together. The CBET model, HYDRA's bubble
       trajectory, and the picket ratio are excluded as causes ("N221204 with the inputs of
-      HYDRA"). The next candidate is a bubble that the ablator plasma slows or displaces, since
-      the models are independent and a bubble 1 ns later removes the difference;
+      HYDRA"). The interaction of the bubble with the ablator plasma is also excluded
+      ("Coupling of the bubble to the ablator plasma"): the ram pressure slows the tip by
+      0.01 mm at 6 ns, and confinement by the bubble increases the loss. The scaling of the bubble
+      optical depth is excluded as well ("Scaling of the bubble optical depth"), because the gold
+      would have to be 2 to 4 times hotter than on the basecamp. The bubble alone nearly
+      accounts for the total inner loss that HYDRA requires on N221204, which leaves almost none
+      for the ablator plasma. The remaining candidates are the re-emission of the power absorbed
+      in the ablator plasma and an offset of the flux P2 with another cause. The public data do
+      not separate them;
     - the symcap N180917 (large capsule, low fill, split quads), 13 µm too low with the
       ablator plasma;
-    - the P2 of N221204 at 2–4.5 ns, before the bubble absorbs much inner power, and at
-      8.5 ns;
-    - an allowance for the error in the form of the models, once these causes are known.
+    - the P2 of N221204 at 2–4.5 ns, before the bubble absorbs much inner power, and at 8.0 and
+      8.5 ns. The loss error does not cover these times;
+    - further shots with a measured shape and a published pulse, which would narrow the range
+      of the loss error or show that it depends on the platform.
 
     *Check:* the ensemble spread on N221204 and the Izumi cases contains the measurements
     that were not used in a calibration. *Data:* 3D bubble or inner-spot images with

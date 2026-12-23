@@ -324,6 +324,7 @@ callout in the section states which).
 | `WallMotion` | 0.185 mm/ns from 0.8 ns, stopping 0.45 mm in | Hohlraum dynamics calibrated to published data |
 | `BubbleAbsorption` | speed 0.36 mm/ns, delay 0.25 ns, q 1.8, opacity 0.111 | Hohlraum dynamics calibrated to published data |
 | `ablator_plasma`, `AblatorAbsorption` | flux limit 0.15, wall speed 0.13 mm/ns, zones (360, 90), multiplier 1 (range 0.7–1.4); in no default | Ablator plasma and the capsule radius |
+| `InnerLossError` shift | range ±1.4 with the bubble, ±0.65 with the ablator plasma; in no default | Ablator plasma and the capsule radius, "Error in the form of the models" |
 | `plume_bubble` | opacity 0.219 mm⁻¹, `dome_width` 0.9 mm, 24 slices | Gold bubble validation, shaped walls, and alternate models |
 | `LipClosure` | 0.022 mm/ns at 100 eV, depth 0.24 mm, hold 0.4 ns | Computed LEH closure |
 | `VisRadProfile` | growth 0.67, measured plates | VisRad deposition parity: hohlraum runs (2026-10-21) |

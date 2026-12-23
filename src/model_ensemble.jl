@@ -137,6 +137,107 @@ Base.@nospecializeinfer function ensemble_spread(@nospecialize(f), e::ModelEnsem
 end
 
 """
+    InnerLossError(model, shift; inner = (:inner23, :inner30)) -> InnerLossError
+
+A [`LaserPlasmaModel`](@ref) that applies `model` with an error in the computed inner-beam
+loss. `model` is an absorption model or a tuple of absorption models, such as
+[`BubbleAbsorption`](@ref) or `(bubble, AblatorAbsorption(plasma))`. The error represents
+physics that the form of the model omits and that the parameter ranges of a
+[`ModelEnsemble`](@ref) do not cover.
+
+For each beam of the `inner` groups with the transmission ``T`` under `model`, the
+transmission becomes ``T'``, with
+
+    log(T' / (1 − T')) = log(T / (1 − T)) + shift.
+
+A positive `shift` therefore reduces the loss. The transmission always remains between 0 and
+1, and a beam that loses no power is unchanged. The changes that `model` makes to the power
+of the other beams scale with the total inner loss of their hemisphere. Light that a bubble
+transfers to the outer beams is therefore conserved, and light that the ablator plasma
+absorbs is not. The aims of the beams and the ridge stop of the bubble are those of `model`.
+
+Place cross-beam transfer before this model and not inside it, because an inner beam that
+gains power has no loss:
+
+```julia
+ranges = (; bubble_parameter_ranges(; radius = 3.2)..., loss_shift = (-1.4, 0.0, 1.4))
+ensemble = ModelEnsemble(ranges; samples = 32) do θ
+    linked = remake(bubble; Base.structdiff(θ, (; loss_shift = nothing))...)
+    (cbet, InnerLossError(linked, θ.loss_shift))
+end
+```
+
+The range of `shift` is *derived* in Briareus from the hot-spot ``P_2`` of six NIF gas-filled
+capsules relative to a seventh (Izumi et al., Phys. Plasmas 28, 022706 (2021)). For each shot,
+one value of `shift` reproduces the measurement. The range is the half-width of a uniform
+distribution with the rms of the six values.
+
+| Model | Rms shift | Range |
+|:--|--:|--:|
+| [`BubbleAbsorption`](@ref) | 0.83 | ±1.4 |
+| [`BubbleAbsorption`](@ref) and [`AblatorAbsorption`](@ref) | 0.37 | ±0.65 |
+
+- **Changes from a reference.** The measurements are changes from a shot with a known shape.
+  To predict such a change, evaluate the reference with a `shift` of zero.
+- **Other hohlraums.** The range with the ablator plasma applies only to changes within one
+  hohlraum size. It does not contain the time-averaged ``P_2`` of NIF shot N221204, which has
+  a larger hohlraum, and the range of the bubble model does.
+- **Times with little loss.** The error is small when the inner beams lose little or almost
+  all of their power. It does not represent errors in the foot of the pulse or errors of the
+  wall and cross-beam transfer models.
+- **Accuracy.** Six values determine an rms to about 30%. The six shifts also include the
+  parameter uncertainty, so an ensemble that varies both overstates the spread slightly.
+
+`shift` and the beams accept ForwardDiff dual numbers, and [`remake`](@ref) replaces `model`,
+`shift`, or `inner`.
+"""
+struct InnerLossError{M,S<:Real} <: LaserPlasmaModel
+    model::M
+    shift::S
+    inner::Vector{Symbol}
+end
+InnerLossError(model, shift::Real; inner = (:inner23, :inner30)) =
+    InnerLossError(model, float(shift), collect(Symbol, _symbols(inner)))
+
+remake(m::InnerLossError; model = m.model, shift = m.shift, inner = m.inner) = InnerLossError(model, shift; inner)
+
+Base.show(io::IO, m::InnerLossError) =
+    print(io, "InnerLossError(", m.model, ", ", ForwardDiff.value(m.shift), ")")
+
+function apply_lpi(m::InnerLossError, beams::AbstractVector{<:Beam}, time = 0.0)
+    out = apply_lpi(m.model, beams, time)
+    odds = expm1(m.shift)
+    T = promote_type(typeof(odds), typeof(zero(first(beams).power) + first(out).power))
+    more = zeros(T, length(beams))                           # increase of each transmitted power
+    lost, less = zeros(T, 2), zeros(T, 2)                    # inner loss and its decrease by hemisphere
+    for (i, (b, o)) in enumerate(zip(beams, out))
+        b.group in m.inner && ForwardDiff.value(b.power) > 0 || continue
+        loss = 1 - o.power / b.power
+        ForwardDiff.value(loss) > -1e-9 ||
+            throw(ArgumentError("InnerLossError requires absorption models, but beam $(b.name) gains power"))
+        more[i] = o.power * loss * odds / (1 + odds * (o.power / b.power))
+        h = _hemisphere(b) == 1 ? 1 : 2
+        lost[h] += b.power * loss
+        less[h] += more[i]
+    end
+    for (i, (b, o)) in enumerate(zip(beams, out))
+        h = _hemisphere(b) == 1 ? 1 : 2
+        b.group in m.inner || ForwardDiff.value(lost[h]) <= 0 ||
+            (more[i] = -(o.power - b.power) * less[h] / lost[h])
+    end
+    return [remake(o; power = o.power + Δ) for (o, Δ) in zip(out, more)]
+end
+
+# The ridge stop and the other parts of the protocol belong to the enclosed model.
+_deposits(m::InnerLossError) = _deposits(m.model)
+_lpi_deposit(m::InnerLossError, op, beams, time, split) = _lpi_deposit(m.model, op, beams, time, split)
+_operator_beams(m::InnerLossError, beams, time) = _operator_beams(m.model, beams, time)
+_add_off_operator(m::InnerLossError, op, beams, time, dep) = _add_off_operator(m.model, op, beams, time, dep)
+_resolve_lpi(m::InnerLossError, beams) = InnerLossError(_resolve_lpi(m.model, beams), m.shift, m.inner)
+_cone_averaged(m::InnerLossError) = _cone_averaged(m.model)
+_ridge_split(m::InnerLossError, op, b, time) = _ridge_split(m.model, op, b, time)
+
+"""
     bubble_parameter_ranges(; radius = 2.875) -> NamedTuple
 
 Uncertainty ranges `(low, nominal, high)` of the parameters of [`BubbleAbsorption`](@ref)
@@ -172,7 +273,8 @@ the ranges.
   Remove the entry for an axisymmetric bubble, for example with `Base.structdiff`.
 
 The ranges describe the model on the calibration platform. They exclude the picket fluence
-ratio of a design and the terms that the model omits.
+ratio of a design and the terms that the model omits, which [`InnerLossError`](@ref)
+represents.
 """
 function bubble_parameter_ranges(; radius::Real = _BASECAMP.radius)
     radius > 0 || throw(ArgumentError("radius must be positive"))

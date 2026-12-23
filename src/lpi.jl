@@ -44,6 +44,7 @@ function _lpi_deposit(ms::Union{Tuple,AbstractVector}, op, beams, time, split)
     return isempty(ds) ? _deposit(op, beams, split) : _lpi_deposit(only(ds), op, beams, time, split)
 end
 _deposits(m) = false
+_deposits(ms::Union{Tuple,AbstractVector}) = any(_deposits, ms)
 
 # Returns the beams that the deposition operator deposits under the model `m`, when the
 # deposition of the model is `deposit` of these beams plus the light it adds off the

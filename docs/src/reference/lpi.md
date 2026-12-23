@@ -79,10 +79,21 @@ the form of the CBET overlap and the speed and collision exponents dominate inst
 Therefore, evaluate the ensemble on the quantity that a design constrains, such as the
 departure from a reference design under the same model.
 
-The spread excludes errors in the form of the models. For NIF shot N221204, the spread over
-40 members contains the simulated capsule-flux ``P_2`` history of Kritcher et al., Phys.
-Rev. E 109, 025204 (2024), at 4 of 11 times. Therefore, interpret the spread as a lower
-bound on the uncertainty of an absolute ``P_2``.
+The parameter ranges exclude errors in the form of the models, which are larger. For example,
+the parameter spread with the ablator plasma contains none of the six hot-spot shapes in the
+table below.
+[`InnerLossError`](@ref) adds such an error to the computed inner-beam loss, and the residuals
+of the six shots determine its range. The error increases or decreases the loss of all inner
+beams together, so include it in every ensemble that predicts a ``P_2``. To predict the change
+from a design with a measured shape, evaluate the measured design without the error.
+
+NIF shot N221204 tests this range, because it has a larger hohlraum and no part in the
+calibration. The simulated capsule-flux ``P_2`` history of Kritcher et al., Phys. Rev. E 109,
+025204 (2024), is within the spread over 40 members at all six times from 5.0 to 7.5 ns. The
+parameter spread contains it at four of these times. Neither spread contains the history
+before 5 ns or after 7.5 ns, when the inner beams lose little power or almost all of it. The
+time average of the simulated history is −3.8% of ``P_0``. The nominal model has −2.4%, and
+the limits of the loss error change this value to −8.5% and 5.0%.
 
 The plasma ablated from the capsule also absorbs and refracts the inner beams, and the
 effect increases with the capsule radius. [`ablator_plasma`](@ref) computes this plasma for a
@@ -119,7 +130,8 @@ simulated history also increases, from 4.4% to 8.6% of ``P_0`` over 4.5 to 8.5 n
 
 The two models together therefore absorb too much inner power in the larger hohlraum. The
 error occurs mainly between 5.5 and 7 ns, and it remains with the simulated cone powers and
-bubble trajectory as inputs. No default includes the ablator plasma. Use it to compare capsule
+bubble trajectory as inputs. The loss error calibrated with the ablator plasma does not cover
+the difference, because it changes the average of N221204 only to 0.4–6.8%. No default includes the ablator plasma. Use it to compare capsule
 sizes in one hohlraum, and do not use it for an absolute ``P_2`` or to compare hohlraums of
 different sizes.
 

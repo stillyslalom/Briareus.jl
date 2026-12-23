@@ -65,7 +65,7 @@ export PicketFluence, picket_fluence, picket_ratio, callahan_p2_metric
 export picket_irradiance, picket_ceiling, PicketLinkedBubble, linked_bubble, beam_resolved_lpi
 export picket_hot_elements
 export AblatorPlasma, ablator_plasma, AblatorAbsorption, ablator_fractions
-export ModelEnsemble, ensemble_spread, bubble_parameter_ranges
+export ModelEnsemble, ensemble_spread, bubble_parameter_ranges, InnerLossError
 export CBET, TwoZoneCBET, RayBypass, ray_bypass, VolumeCBET, volume_cbet, fix_factors, GaussianOverlap, with_overlap, cbet_overlap, pulse_rise, cbet_clamp_schedule, cbet_null, CH_IONS, ion_wave_amplitude, receiver_ratio, calibrate_cbet, cbet_gain, cbet_coupling, cbet_plasma, plasma_dispersion, langdon_order
 export UnconvertedColor, nif_unconverted, omega1_contour, UnconvertedRow, UnconvertedReport, unconverted_light_check,
        unconverted_deposition, IrradianceHistory, unconverted_history, irradiance_history,
