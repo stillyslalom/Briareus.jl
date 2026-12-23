@@ -8,14 +8,31 @@ those under "Correctness" were read in the code, the rest are leads to confirm f
 
 Items are grouped by theme, and an item keeps its number for as long as it is open: code
 comments, data headers and the literature reviews cite items by number. A closed item
-leaves a gap (1, 3, 5 and 38 are closed), and a new item takes the next free number wherever
-its theme puts it (34–36 under "Re-pointing studies", 37 under "Correctness").
+leaves a gap (1, 3, 5, 25, and 38 are closed), and a new item takes the next free number wherever
+its theme puts it (34–36 and 39 under "Re-pointing studies", 37 under "Correctness"). The
+next free number is 40.
 
-**Priorities** (user review, 2026-11-18). First, the hohlraum physics against shot data:
-the gold bubble (item 10), CBET (item 11), then the energetics and the wall and spectral
-closures (items 12, 4, 13, 17). Second, re-pointing studies: the public API they need
-(item 34), capture and clearance rules inside the optimization (item 35) and the
-constrained runs that stall at their bounds and force staged tolerances (item 36).
+Two other documents track related work: [userbase-roadmap.md](userbase-roadmap.md) covers
+shot review, outages, the command line, and releases, and
+[tauri-gui-roadmap.md](tauri-gui-roadmap.md) covers the browser frontend and the desktop
+window.
+
+**Goal** (user, December 2026). The reduced-order models should capture the hohlraum's
+behavior under significant re-pointing, such as restoring symmetry after a bundle is
+dropped.
+
+**Priorities** (proposed 2026-12-23, not yet reviewed by the user; they replace the review
+of 2026-11-18).
+
+1. The sensitivity of a re-symmetrized design to the bubble and CBET assumptions (item 39),
+   with the open physics of the gold bubble (item 10) and CBET (item 11). No published
+   measurement with missing or re-pointed quads is known, so the uncertainty of the models
+   has to be measured by varying them.
+2. The convergence of large constrained re-pointing runs (item 36), with the remaining API
+   and clearance rules (items 34 and 35).
+3. The energetics and the wall and spectral closures (items 12, 4, 13, and 17). They limit
+   the prediction of a shot more than the comparison of two pointings.
+4. The release, CAD, and GUI items.
 
 ## Release
 
@@ -52,20 +69,12 @@ constrained runs that stall at their bounds and force staged tolerances (item 36
    construction, naming `history_state`; `albedo = :reference` marks the reference
    temperature as intended ("Inner-run options, a wall-loss scenario warning and laser
    delivery figures").
-37. **`drive_history` radiosity convergence.** A quasi-static
-    history of a hohlraum with two thin-foil windows (`BurnthroughAlbedo`, a
-    `WallLossAlbedo` wall, `wall_history` on, `transition = 0.05`) stopped at 0.1 ns steps
-    with "iterative radiosity solve (radiosity) did not converge in 400 iterations" for
-    190 beams; the same run at 0.2 ns steps, and at 0.1 ns with all 192 beams, converged.
-    The cause was that the `transition` planner ended a step 8e-6 ns short of a goal
-    time and took the remainder as a separate step. On a cooling wall the implicit part
-    of the release scales as Δ^(b−1), which put the albedo of the wall elements near
-    −27, and GMRES does not solve that system at any iteration cap. The planner now runs a
-    step to the goal when less than `min_step` would be left; a public mock-up test
-    checks it, and the failing run now completes. *Remains:* steps much shorter than
-    `min_step` given by the caller on a cooling wall still stiffen the release
-    (documented); a bound on the short-step factor in the wall-release kernel would be
-    a physics change (user).
+37. **Very short steps of `drive_history` on a cooling wall.** The planner no longer creates
+    such steps ("Drive histories: sliver steps and the albedo of a phase"). *Remains:* a
+    caller can still pass steps much shorter than `min_step`. The implicit part of the
+    wall's release scales as Δ^(b−1), so these steps stiffen the radiosity system until
+    GMRES does not converge (documented). A bound on the short-step factor in the
+    wall-release kernel would be a physics change (user).
 
 ## VisRad parity and facility practice
 
@@ -112,13 +121,15 @@ notes describe them generically. Check them before listing a run as missing.
      workspace, and the application holds one ratio per color, so differing fractions
      become their power-weighted mean; time-dependent powers
      (power mode ≠ 0; VisRad's time unit is seconds), energy-normalized beams, named
-     pulse shapes; DPR beams; pointing method 1 and target-mount or diagnostic-port
-     frames; objects placed by a key point other than the centroid; quad beams pointed
-     differently are averaged to one aim (warning only).
+     pulse shapes; DPR beams; pointing method 1; target-mount and custom diagnostic-port
+     frames (chamber-port frames are read); objects placed by a key point other than the
+     centroid or a cylinder's top or bottom; quad beams pointed differently are averaged
+     to one aim (warning only).
    - Objects: the `Time-Dependent …` tables, laser reflectivity, power self-emission;
-     wall thickness, partial spheres and the other primitives (cylinder, cone, disk, box,
-     polygon, halfraum, rugby and slotted hohlraums, surfaces of revolution,
-     multi-element objects); the element order of primitive spheres and hohlraums;
+     wall thickness, partial spheres and disks, and the primitives without a reader (cone,
+     box, polygon, halfraum, rugby and slotted hohlraums, surfaces of revolution, and
+     multi-element objects); the element order of primitive spheres, cylinders, disks, and
+     hohlraums (no VisRad element table was compared for the cylinder and disk grids);
      `remesh`/`coarsen` do not reach primitive objects (they stay on VisRad's grid).
    - Workspace details to check on one small workspace with a rotated cylinder and a
      rotated CAD part: the Rotation/Spin mapping (tested on a 90° tilt only), primitive
@@ -258,8 +269,17 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       carry it and the cones exchange less (13% less on the tests' uncalibrated smooth
       clamp). Against `VolumeCBET` on the same plasma its response to five re-pointing
       moves agrees within 2–20%, and `GaussianOverlap` is 20–37% low on the cone moves
-      (2026-12-18). *Remains:* the plasma of each cell (one state per zone, as in the
+      (2026-12-18). With a bundle missing and the other quads moved, the bypass is within
+      1.1–1.7% rms per quad and 4.8% at most ("Missing bundles with re-pointing"). These
+      are comparisons between models of one prescribed plasma, and no shot with missing
+      quads tests them. *Remains:* the plasma of each cell (one state per zone, as in the
       reduced model), and a check against CBET ray-traced through a simulated plasma.
+    - `VolumeCBET` with a graded flow (`throat > 0`). With opposed flows in the two zones
+      and a wide throat, no factors reproduce the zone exchange, and the model throws an
+      error ("Reference factors with a throat"). The check excludes pairs that the reduced
+      zone does not exchange, and the volume then transfers up to 0.64 TW between the outer
+      cones without a target. A graded-flow study needs a normalization that does not
+      match each pair in each region, such as one factor per region.
     - A Langdon order per cell in `VolumeCBET` from the local overlapped intensity.
     - Plasma-state tables as inputs, an inner-quad SBS proxy and the 23.5°/30° split
       remain. No resolved model moves the inner split toward HYDRA's (2026-12-18).
@@ -422,14 +442,36 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
 Items 34–36 address re-pointing a set of quads to hold the drive shape of a reference
 pointing under limits on peak irradiance, clearance and power, possibly over several
 phases of a pulse (the public example is the pointing-design tutorial,
-`docs/literate/pointing_design.jl`).
+`docs/literate/pointing_design.jl`). Item 39 addresses the uncertainty of the physics
+behind such a design.
+
+39. **Sensitivity of a re-symmetrized design to the bubble and CBET assumptions.** *State:*
+    `repointing_lpi` combines the linked, azimuthally local bubble with the ray bypass
+    normalized at the full design. Correcting the local bubble changed the capsule-flux
+    modes l = 1 and 2 by 0.15–0.84% of the mean with a bundle missing and no re-pointing
+    ("The local gold bubble with missing or moved quads"), against usual gates of about
+    0.5%. The azimuthal width (15°) rests on one published experiment (Izumi et al., Phys.
+    Plasmas 30, 032706 (2023)), and the speed law fluence^0.2 is extrapolated to zero in a
+    gap. *Remains:*
+    - a second literature search for bubble, inner-spot, or symmetry data with asymmetric
+      or missing outer beams;
+    - a design with a dropped bundle, optimized on a public mock-up at several values of
+      the azimuthal width, speed exponent, bubble opacity, and CBET model and clamp (the
+      exponent 0.2 is a constant in `bubble.jl` and has to become a parameter);
+    - the spread of the aims and powers over these optima, and the modes of each optimum
+      evaluated under the other assumptions;
+    - a list of the assumptions that a design study should carry as an ensemble, and of
+      those that do not affect the design.
+
+    *Check:* the spread against the gates of the design. *Data:* 3D bubble or inner-spot
+    images with missing or re-pointed outer quads.
 
 34. **Re-pointing studies on the public API.** *State:* the public API has `subset`,
     `GroupPointing` (`relative = true` for a rigid shift per quad),
     `asymmetry_objective(; reference)`, `ApertureKeepOut` and `mode_uncertainty`. Since
     0594191 it also has held parameters and power scales per group (`HeldParameters`,
     `PowerScales`), `remake(::Scenario)`, NIF beams on VisRad's plates in the quad frame
-    (`visrad_nif_spot`, `spot_frame = :quad`), quads to beams and back (`nif_beams(quads)`,
+    (`visrad_spot`, `spot_frame = :quad`), quads to beams and back (`nif_beams(quads)`,
     `nif_quads(beams)`, an SST table through `read_visrad_sst(; template)`) and
     `pointing_summary` ("Re-pointing studies on the public API"). The gated objective and
     the penalty terms belong to items 36 and 35 (`drive_objective` with `mode_gate`;
@@ -522,45 +564,15 @@ phases of a pulse (the public example is the pointing-design tutorial,
     - The smallest re-pointing that meets given gates: `shift_objective`,
       the weighted mean squared aim shift from reference beams, and
       `PointingSummary.shift_rms`.
-    - Evaluation cost across versions ("Evaluation cost, measured (2026-11-19)").
-      VisRad's profile law (5.6× per deposition) and the refined, then smoothed,
-      aperture keep-out (about 10× v0.1.0's gradient) had made an evaluation of a
-      large multi-phase scenario 5× that of the 2026-10-22 tree on one
-      thread (2.7–2.9× at 8 threads) and 1.2× that of v0.1.0 (1.3–1.6×). The constraints
-      of a multi-phase re-pointing cost as much as its objective. The fixes, in order:
-      - The keep-out is computed once for phases whose beams have the same aims and
-        spots, its dual search runs on values, and `deposit` skips zero-power beams and
-        points beyond VisRad's cut, with identical results (an evaluation at 0.52–0.62
-        of 0.3.0's, 0.7–0.8 of v0.1.0's).
-      - The keep-out takes exact interval minima with chain-rule partials ("The aperture
-        keep-out's exact interval minima (2026-11-20)"). Its gradient costs 0.1 of
-        before and 0.53 of v0.1.0's, with clearances within 1.2e-7 µm.
-      - The far screen is inlined, twice as fast again per deposition at a 1.2e-13
-        relative change of Float64 VisRad depositions (an evaluation at 0.37–0.43 of
-        0.3.0's).
-      - Inside a constrained run, the picket ceilings take the powers of the beams from
-        the deposition of the evaluation, and the group sets they read are kept in the
-        same pass.
-      - VisRad's screens are tightened (a bound on the weighted sum of the law, runs of
-        points by bounding ball, no value screen on duals), and the coordinates of a dual
-        beam share their partials. A VisRad deposition then costs 0.5 of that with the
-        inlined screen.
-      - The moment and Y_lm products of an evaluation are formed once. With every fix, an
-        evaluation of that size costs 0.18–0.21 of 0.3.0's.
-      - The phases of a phased scenario on one mesh are deposited in one pass, with the
-        profile evaluated once per mesh and scaled by the powers of each phase. The
-        gradients of a multi-phase re-pointing take 0.37–0.47 of the time before on one
-        and 8 threads, with results at rounding.
-      - The same coordinate reuse applies to the f-cone model (case A's gradient −14%,
-        results at rounding). Since "The dropped-bundle tutorial's long runs under
-        rounding (2026-11-20)", the dropped-bundle tutorial quotes the ranges of its long
-        runs.
-
-      *Left:* the rim search of the keep-out on values, repeated in every chunk of a
-      gradient, is now its whole cost (1.8 ms for 46 quads on one thread). A cache across
-      chunks would cut that to about a fifth, at the price of state in the keep-out. The
-      envelope-radius test behind fix 1 costs about 3 ms a dual pass on 184 beams over
-      five phases.
+    - Evaluation cost. An evaluation of a large multi-phase scenario costs 0.18–0.21 of
+      its cost in version 0.3.0, and the single deposition pass over the phases then
+      reduced the gradients of a multi-phase re-pointing to 0.37–0.47 of their earlier
+      time ("Evaluation cost, measured (2026-11-19)"; "The aperture keep-out's exact
+      interval minima (2026-11-20)"). *Left:* the rim search of the keep-out on values,
+      repeated in every chunk of a gradient, is now its whole cost (1.8 ms for 46 quads on
+      one thread). A cache across chunks would reduce that to about a fifth, but it would
+      add state to the keep-out. The envelope-radius test costs about 3 ms per dual pass on
+      184 beams over five phases.
 
     The tutorial's section "A pointing design, end to end" uses only exported names for
     these steps (a96792f): quads held, per-cone power scales, gates, the ceiling, a
@@ -644,9 +656,6 @@ phases of a pulse (the public example is the pointing-design tutorial,
         2026-11-19 `optimize_pointing` optimizes a hard-cut `VisRadProfile` scenario
         on the tapered profile and reports under the hard cut (`smooth_cut`;
         `tapered_value`; "Defaults changed (2026-11-19)");
-      - the entrance-hole keep-out's penalty is not smooth at such a design (the
-        objective's derivative is off by 2–5% against differences while the drive,
-        ceiling and gates agree to 1e-6); this is being diagnosed;
       - a verdict on conflicting constraints: since 83c1f55 `phase1 = true` ends an
         infeasible run with `:infeasible` from a first phase that minimizes only the
         violations (on two infeasible variants in 15–34 s instead of
@@ -761,8 +770,8 @@ phases of a pulse (the public example is the pointing-design tutorial,
       the multipliers unchanged for most of a run. On a 276-parameter multi-phase re-pointing,
       `iterations = 1000` completed one outer iteration in an hour (the peak 18% over its
       ceiling at the time limit); `iterations = 100` completed six in 40 min and met every
-      limit but one, within 1%. The measurements ("Re-pointing tools: the inner budget, the
-      smallest shift, a pulse-shape budget") show that a cap that starts at 10 and doubles
+      limit but one, within 1%. The measurements ("Re-pointing tools: inner budget, smallest
+      shift, and pulse-shape budget") show that a cap that starts at 10 and doubles
       per outer iteration saves 18–56% of the evaluations on three public cases but costs
       0.16% of drive and 20% more evaluations on the tutorial's first stage and breaks its
       capped polish; a cap proportional to the parameters and a stop on a stalled violation
@@ -842,8 +851,9 @@ phases of a pulse (the public example is the pointing-design tutorial,
     0.089 rad against the 0.063 rad of the f/7.9 cone; the 16 directions resolve a
     defocused quad within 5% only to 12 mm; and the window has no aperture control.
     `RayBypass` and `VolumeCBET` use the same f-cone sum on the crossing plane. The
-    optimizer is local L-BFGS-B with penalties (no multistart, no robust optimization
-    under pointing error);
+    optimizer is a local L-BFGS-B method with penalties or an augmented Lagrangian, without
+    multistart. The `uncertainty` keyword of the mode objectives adds pointing and power
+    errors to linear order, and no other objective or constraint includes them;
     `placement_sweep` is 1-D translation only.
 
 ## Targets, CAD and the GUI
@@ -864,7 +874,7 @@ phases of a pulse (the public example is the pointing-design tutorial,
       normal); per-cavity albedo and energy series; a Dante field centered on a part from
       the GUI; VisRad primitive pieces have no frames.
     - Triad: several selected parts.
-    - Tree: drag-and-drop into assemblies, duplicate, expanded nodes saved.
+    - Tree: duplicate, expanded nodes saved.
     - Removing a part keeps the survivors' places when their remaining placement steps
       are relations; one left with relative steps (Offset, Rotate) keeps its placement
       fields and may move (`Controllers.remove_parts!`).
@@ -903,22 +913,14 @@ phases of a pulse (the public example is the pointing-design tutorial,
     structured entries (`BriareusGUI/frontend/src/help/topics.ts`), never page paragraphs)*.
     - Controls outside the survey's list still without tooltips: Target, Component,
       Frames and placement-step properties, the model tree's dialogs, Look from port.
-26. **GUI responsiveness** *(survey; measured 2026-11-03 through the window's shell
-    offscreen, on the default design, 5.2k elements, and a CAD mock-up of 40 solids, 10.8k
-    elements)*. *Done:* `record!` and `can_undo` answer from a count of the session's
-    observable changes between edits. Before, a snapshot took 0.3–0.6 ms and its comparison
-    0.25–0.5 ms at every event, and twice per refresh with no undo step; a refresh took
-    1.8–2.0 ms then and takes 0.4–0.9 ms now. An undo step whose target section is the
-    design's keeps the target, and restoring the view no longer makes a sector cut a plane
-    cut on the way (two redraws of the 3D view each time); on the mock-up a view undo took
-    88 ms and now takes 6 ms, a beam undo 126 ms and now 25 ms, and a part undo 188 ms and
-    now 82 ms, each with its refresh. *Left:* the model tree and every panel are rebuilt
-    each refresh (the tree in 0.1–0.3 ms and the panels together in under 0.3 ms, not worth
-    caching yet); a `restore!` of an unchanged CAD design (a session reopened) still takes
-    13 ms in `_try_build!` (each part's cache key reads its file's time stamp) and 17 ms in
-    `set_beams!` (the beams redrawn); a part undo rebuilds the target (CAD designs depend on
-    the 6-entry target cache); targets under 30k triangles build on the GUI thread (~30 ms);
-    each sweep step rebuilds the target (a background job).
+26. **GUI responsiveness** *(survey)*. The measurements of 2026-11-03 used the Qt window,
+    which the browser frontend replaced on 2026-12-08. *Remains:*
+    - a repeat of the refresh, undo, and session-restore timings through the session server
+      and the browser frontend;
+    - a part undo, which rebuilds the target (CAD designs depend on the target cache), and
+      a sweep, which rebuilds it at every step in a background job;
+    - targets under 30k triangles, which build in the command instead of a background job
+      (about 30 ms on the Qt window's thread).
 27. **Backlighter geometry (optional).** The shield's mounting sector (the sheet runs past
     9.2 mm there); backlighter beams aimed off the foil center, or foils off the equator
     (both expressible with `backlighter_foil(los)` and `FramePointing`; neither explored).
@@ -955,23 +957,22 @@ phases of a pulse (the public example is the pointing-design tutorial,
       loss through the window starts when the gold burns through, about 2 ns before the
       flux emerges, so both calibrations to the edge start the loss that much too late.
       No backing option was added (the albedo does not depend on the backing). The
-      docstring now carries the caution for ignition-scale drives, and
-      `DiffusionTransmission` is an opt-in transmitted fraction (steady diffusion through
+      docstring now carries the caution for ignition-scale drives. `DiffusionTransmission`
+      is the default transmitted fraction since 2026-12-22 (steady diffusion through
       a foil whose opacity falls as T^−1.5 across it; no fitted parameter; Lester's eq. 2
       at a constant opacity). It gives 0.17–0.175 for 2.5 µm, against the Letter's
-      extracted 0.18 (not fitted) and the default's 0.235. On a public mock-up the
-      peak loss of the windows falls from 10.4 to 7.0 TW and their peak δ₂ from 2.17 to
-      1.45%. The default is unchanged (user, 2026-11-18). An intact foil whose `before` is
+      extracted 0.18 (not fitted) and 0.235 for the earlier constant default. On a public
+      mock-up the peak loss of the windows is 7.0 TW instead of 10.4 TW, and their peak δ₂
+      is 1.45% instead of 2.17%. An intact foil whose `before` is
       a `WallLossAlbedo` now follows the wall history of its element under
       `wall_history`, since an intact window has no reason to be brighter than the wall
       (user, 2026-11-19). Before burnthrough it equals the wall around it (the δ₂ of the
       windows there was up to 0.96% on a mock-up, now zero), the transition blends from
       the albedo of the history, and the stored energy that a burned-through foil
       re-emits is scaled as its albedo is (a choice left to the user). *Remains:* the
-      onset under an ignition-scale drive (the 1-D foil lags the front by 0.6 ns and
-      passes 0.49–0.54 of the default's energy over 4–9 ns, 0.76–0.79 of the
-      option's; but an onset that follows the 1-D foil is 0.1–0.3 ns late on Nova's
-      measured times, so the Nova-calibrated `width` stays); what the backing
+      onset under an ignition-scale drive (the 1-D foil starts transmitting later than the
+      default law and transmits more later in the peak, so its energy over 4–9 ns is
+      1.04–1.11 of the law's energy; the Nova-calibrated `width` is unchanged); what the backing
       absorbs against what leaves, in `drive_history`'s accounts. *Data:* emergence
       through the same gold with another backing (Be emerges 0.9–1.0 ns after epoxy),
       then another gold thickness; the Letter's window flux with its solid angle
@@ -1021,7 +1022,9 @@ phases of a pulse (the public example is the pointing-design tutorial,
     - Cost: laser deposition on sliver CAD in `any_hit` (~5 s per beam on the 157k-element
       NIF CAD target); `fit_surfaces` on a variable-radius fillet is quadratic (16–50k
       facets: 16–107 s) and takes 1278 s on the 133k-facet mount.
-    - Input: STL only (no STEP, OBJ or PLY; STEP needs a CAD kernel).
+    - Input: STL, and STEP with exact surfaces through `read_step` when Gmsh is loaded
+      ("STEP import"). The application does not open STEP files, because it cannot load
+      Gmsh on demand. OBJ and PLY have no reader.
     - Fitted apertures ("Fitted apertures on CAD cavities"). `fit_apertures` finds
       openings only along rims of the selected surfaces. When a selection continues past
       an entrance hole onto outer faces, the cut therefore closes the larger pocket beyond
@@ -1079,20 +1082,18 @@ phases of a pulse (the public example is the pointing-design tutorial,
     records nothing yet). `TabulatedCurve` interpolates as v₁ + w (v₂ − v₁), not through
     `_interp`: switching changes its values at the last bit, so it waits for a change that
     remeasures the Dante responses. Left open by the cleanup of 2026-11-25:
-    - **Include order.** 31 pairs of files still refer forward (45 before `pulses.jl`
-      left `history.jl`, `lpi.jl` moved ahead of its users and five small helpers moved
-      to earlier files), counted by name over `src/`. They are functions only, except
+    - **Include order.** On 2026-11-25, 31 pairs of files referred forward, counted by
+      name over `src/`. They are functions only, except
       `DanteResponse` and `PlacementReport`. What remains is mutual by design: the
       constraints and the keep-outs, the optimizer and the constrained solver, the
       workspace and JSON readers of VisRad, `dante.jl` and `dante_response.jl`,
       `frames.jl` and `placement.jl`. Removing those means merging or re-cutting files.
-    - **Export surface** (owner's decision). `Briareus` exports 520 names after the 27
-      of `Briareus.Benchmarks` left and the 6 reduced-order model names (`RocketModel`,
-      `RocketRadius`, `rocket_implosion`, `asymmetry_cliff`, `mode_rke_fraction`,
-      `callahan_p2_metric`) were added. New reduced-order model families follow a shared
+    - **Export surface** (owner's decision). `Briareus` exports 601 names (2026-12-23,
+      after the removals of 2026-12-22), against 520 when this item was written. New
+      reduced-order model families follow a shared
       3-part convention (calibration struct with `source` and `remake`, Symbol presets on
       constructors to avoid extra exported preset functions, and results subtyping existing
-      interfaces such as `RadiusSchedule`). Submodules for the 29 VisRad names, the 33
+      interfaces such as `RadiusSchedule`). Submodules for the VisRad names, the
       diagnostic names, and standalone implosion scalings (mirroring `Briareus.Benchmarks`)
       would keep interface types at root while trimming the export list during a full API
       triage.
