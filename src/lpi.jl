@@ -93,8 +93,8 @@ function _warn_broken_cone(m, beams, keep)
     kept = Set(keep)
     gone = Set(key(b) for (i, b) in enumerate(beams) if !(i in kept))
     any(i -> key(beams[i]) in gone, keep) || return
-    @warn "The laser–plasma model does not resolve the missing beams of an incomplete cone. " *
-          "Use repointing_lpi for a design with missing or individually moved beams." parts maxlog = 1
+    @warn "The laser–plasma model averages over each cone and does not resolve an incomplete cone. " *
+          "Use beam_resolved_lpi for beams that differ within a cone." parts maxlog = 1
     return
 end
 _resolve_lpi(ms::AbstractVector, beams) = [_resolve_lpi(m, beams) for m in ms]

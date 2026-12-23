@@ -62,7 +62,7 @@ export enclosed_radius, envelope_radius, focal_profile, enclosed_fraction, with_
 export LaserPlasmaModel, apply_lpi, Backscatter, CalibratedTransfer, lpi_summary, BubbleAbsorption, plume_bubble, bubble_speed, bubble_depth,
        bubble_transmission, bubble_fractions, iris_fraction, ridge_fraction, lpi_deposit
 export PicketFluence, picket_fluence, picket_ratio, callahan_p2_metric
-export picket_irradiance, picket_ceiling, PicketLinkedBubble, linked_bubble, repointing_lpi
+export picket_irradiance, picket_ceiling, PicketLinkedBubble, linked_bubble, beam_resolved_lpi
 export picket_hot_elements
 export CBET, TwoZoneCBET, RayBypass, ray_bypass, VolumeCBET, volume_cbet, fix_factors, GaussianOverlap, with_overlap, cbet_overlap, pulse_rise, cbet_clamp_schedule, cbet_null, CH_IONS, ion_wave_amplitude, receiver_ratio, calibrate_cbet, cbet_gain, cbet_coupling, cbet_plasma, plasma_dispersion, langdon_order
 export UnconvertedColor, nif_unconverted, omega1_contour, UnconvertedRow, UnconvertedReport, unconverted_light_check,

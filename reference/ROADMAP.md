@@ -235,7 +235,7 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     from x-ray ablation in a gap changes the capsule modes by at most 0.05% and is not
     needed. `PicketLinkedBubble` with a finite width uses the local fluence of the wall
     deposition map (0.1–0.3% in l = 1 and 2 against the picket power per beam), and
-    `repointing_lpi` builds it together with the ray bypass normalized at the full design.
+    `beam_resolved_lpi` builds it together with the ray bypass normalized at the full design.
     *Open:* the lag of the wall behind a missing quad (up to 0.3%) and an azimuthal dome
     model. *Data:* 3D bubble or inner-spot images with missing or repointed outer quads.
 11. **Shot-data calibration (CBET and effective parameters).** *State:* `n221204_cbet()`
@@ -476,12 +476,7 @@ The public examples are the pointing tutorials in `docs/literate/`.
     subsets of the beams, several phases of one pulse (`PhasedScenario`), gates and
     ceilings, pulse shapes, and summaries. The research notes describe it ("Re-pointing
     studies on the public API"; "One pointing over several phases of a pulse"; "Multi-phase
-    re-pointing pieces as API"; "Design-ladder pieces as API"). *Remains:*
-    - **Application-neutral names** (owner's decision, since the changes break the API).
-      `repointing_lpi` builds laser–plasma models that resolve each beam, which any
-      nonuniform pointing or power balance needs. A name for the physics would describe it
-      better, and the message of `subset` that recommends it assumes missing beams. Review
-      the other exports for names and defaults that assume one kind of study.
+    re-pointing pieces as API"; "Gate floors, scale regularization, and summary counts as API"). *Remains:*
     - **Geometry queries.** Overlap and reach estimates need `closest_hit` as a method on the
       target (it takes the internal `BVH`), and the beam section at a plane as a
       `beam_section(beam, point, normal)` (`_beam_at_plane` is shaped for CBET).
@@ -742,10 +737,8 @@ The public examples are the pointing tutorials in `docs/literate/`.
       through the same gold with another backing (Be emerges 0.9–1.0 ns after epoxy),
       then another gold thickness; the Letter's window flux with its solid angle
       calibrated.
-    - The burned-through windows' symmetry against Lester et al.'s estimate. On a NIF
-      pointing, two 2 mm windows of 2 µm gold burned through change the capsule drive
-      by δ2 = 2.5% (c₂₀/c₀₀ +0.58%, c₂,±₂/c₀₀ +0.84 and −0.49%) and δ4 = 0.7%, against
-      their eq. 3 estimate of a −0.9% drive P2 for 2.5 µm. Reconciled
+    - The burned-through windows' symmetry against Lester et al.'s eq. 3 estimate of a −0.9%
+      drive P2 for 2.5 µm of gold. Reconciled
       ("Backed windows"): eq. 3 is the magnitude of the axial P2 of the windows' flux deficit;
       about the hohlraum axis the drive's P2 is positive, and a public mock-up of that
       scale gives √5 c₂₀/c₀₀ of +0.92 to +1.04% for wall albedos of 0.80–0.88 against

@@ -179,7 +179,7 @@ Objective for three-dimensional drive symmetry. For each `l => w` in `modes` it 
 `w × relative_mode_power(c, l)` — the rotation-invariant power of all `2l+1` real
 harmonics of degree `l` over the mean (`(aₗ/a₀)²/(2l+1)` for an axisymmetric field) — and
 for each `(l, m) => w` in `components` adds `w × (c_lm/c_00)²`, so a particular
-azimuthal mode (e.g. the `l = 1, m = ±1` drift of a dropped bundle) can be weighted
+azimuthal mode (e.g. the sideways `l = 1, m = ±1` drift) can be weighted
 separately. Penalties for clipping, missing and direct capsule illumination and the
 `drive` target and `keepout` are as in `symmetry_objective`, with `drive` compared to
 the mean flux `c_00/√(4π)`.

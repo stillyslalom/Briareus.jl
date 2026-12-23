@@ -1,5 +1,5 @@
 # This file retunes a drive. A retune computes per-group power histories that hold a
-# drive quantity through time under power limits, for example after a bundle is dropped.
+# drive quantity through time under power limits, for example after a beam fault.
 # The quantity is the spherical-harmonic shape and level of the drive on a capsule, the
 # x-ray flux on a face, or the laser irradiance on a foil. It is held at the value of a
 # reference shot, or uniform at a prescribed level. The file also reads and writes the
@@ -89,7 +89,7 @@ spherical-harmonic coefficients `c_lm` of the incident x-ray flux on `observe` i
 radiation model `model` (`ylm_weights` about the center of the observed elements, in
 `mode_index` order), with level `c_00`. The shape terms weight each degree `l => w` of
 `modes` over its `2l + 1` coefficients, and each `(l, m) => w` of `components`
-separately, for example the `l = 1, m = ±1` drift of a dropped bundle. The reference is
+separately, for example the sideways `l = 1, m = ±1` drift. The reference is
 a [`drive_history`](@ref) run with `ylm = true` (through the highest degree weighted) and
 `keep_albedo = true`.
 """
@@ -266,7 +266,7 @@ end
                  unconverted_kw = (;)) -> NamedTuple
 
 Power histories for `beams` that hold a drive `quantity` through the times of
-`reference`, for example after a bundle is dropped. Beams are grouped `by` `:group`,
+`reference`, for example after a change in the pointing or the available beams. Beams are grouped `by` `:group`,
 `:quad`, `:beam` or a function `beam -> key`, with one power per beam of a group at each
 time. The quantity is the modes of a capsule ([`CapsuleModes`](@ref)), the x-ray flux on
 a face ([`FaceFlux`](@ref)) or the laser irradiance on a foil
@@ -303,7 +303,7 @@ first sum is then the square of the RMS departure from `ŝ`. The powers lie with
 bounds `limits` (TW per beam), which are `nothing` (from 0, unbounded above), a `Dict`
 key => `(lo, hi)` (with `(0, Inf)` for missing keys), or a function
 `(key, t) -> (lo, hi)`. Examples are the power capability of a quad, or `(0, 0)` for a
-dropped quad. `smooth` ties the powers of each step to those of the previous step, and
+disabled quad. `smooth` ties the powers of each step to those of the previous step, and
 `stay` ties them to `nominal` powers, such as those of the reference shot. `nominal` is
 a `Dict` key => `PulseShape` or a function `(key, t) -> P`. Among the many power sets
 that restore the drive, `stay` selects the one closest to the nominal powers, instead of

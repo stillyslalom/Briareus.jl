@@ -531,7 +531,7 @@ Box bounds around `x0`: `±z`, `±r`, `±phi`, `±split`, `±defocus` mm, relati
 fractions, `±dlambda` Å, and `±theta_s`, `±dphi_s`, `±split_theta`, `±split_phi`
 degrees (engineering defaults that are not facility limits). Power bounds are further
 clipped to the absolute limits `power_min ≤ P ≤ power_max` (TW per beam, e.g. the per-quad
-capability of a facility). A group at zero power in `x0` (a dropped quad) gets `±power` of
+capability of a facility). A group at zero power in `x0` gets `±power` of
 the mean of the groups' nonzero powers, `[0, power · P̄]` before the clipping, so that it
 can come back; with every group at zero the upper bound is `power_max`, which must then be
 finite.

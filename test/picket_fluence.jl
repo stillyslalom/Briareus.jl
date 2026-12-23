@@ -464,16 +464,16 @@ end
         # The model of a re-pointed design is the two models built by hand, and a subset
         # warns only when the model does not resolve a missing part of a cone.
         cb = hybride_cbet_iraum()
-        full = repointing_lpi(bubble, t, quads; cbet = cb, kw...)
+        full = beam_resolved_lpi(bubble, t, quads; cbet = cb, kw...)
         @test full[1].outside.bypass == RayBypass(reference = quads) == full[1].inside.bypass
         @test linked_bubble(full[2], quads[keep]).fluence == ek
-        @test repointing_lpi(bubble, t, quads; cbet = full[1], overlap = :gaussian, kw...)[1].inside.overlap ==
+        @test beam_resolved_lpi(bubble, t, quads; cbet = full[1], overlap = :gaussian, kw...)[1].inside.overlap ==
               GaussianOverlap(reference = quads)
-        @test length(repointing_lpi(bubble, t, quads; kw...)) == 1
-        @test_throws ArgumentError repointing_lpi(bubble, t, quads; cbet = cb, overlap = :none, kw...)
-        @test_throws ArgumentError repointing_lpi(bubble, t, quads; azimuthal_width = Inf, kw...)
+        @test length(beam_resolved_lpi(bubble, t, quads; kw...)) == 1
+        @test_throws ArgumentError beam_resolved_lpi(bubble, t, quads; cbet = cb, overlap = :none, kw...)
+        @test_throws ArgumentError beam_resolved_lpi(bubble, t, quads; azimuthal_width = Inf, kw...)
         for lpi in (bubble, linked, (cb, laz))
-            @test_logs (:warn, r"repointing_lpi") subset(remake(s; lpi), keep)
+            @test_logs (:warn, r"beam_resolved_lpi") subset(remake(s; lpi), keep)
         end
         @test_logs subset(remake(s; lpi = full), keep)
         @test_logs subset(remake(s; lpi = bubble), findall(b -> b.group !== :inner23, quads))

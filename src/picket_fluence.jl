@@ -691,8 +691,8 @@ The picket map is computed on `target`. It is the hohlraum on a mesh fine enough
 drive history is usually too coarse. A deposition operator is built on
 it for the `reference` beams in `groups` (with `deposition_kw`). The beams that the
 model is applied to are matched to those beams by name, and they must enter through the
-same ports. A beam of `groups` not among them is an error, and a missing one, as in a
-dropped bundle, deposits nothing. The picket powers are those of
+same ports. A beam of `groups` not among them is an error, and a missing one deposits
+nothing. The picket powers are those of
 [`picket_irradiance`](@ref): `pulses` over a `window`, for example the mean power over
 the first ns after the outer turn-on, or `power`, a function of the beam. One of the two
 is required. It must not use the `power` of the beam, which at the `time` of the model
@@ -887,13 +887,14 @@ _deposits(::PicketLinkedBubble) = true
 _cone_averaged(m::PicketLinkedBubble) = _cone_averaged(m.bubble)
 
 """
-    repointing_lpi(bubble, target, reference; cbet = nothing, overlap = :ray,
-                   azimuthal_width = 15.0, kwargs...) -> Tuple
+    beam_resolved_lpi(bubble, target, reference; cbet = nothing, overlap = :ray,
+                      azimuthal_width = 15.0, kwargs...) -> Tuple
 
-The laser–plasma models of a design whose beams are missing or moved individually, for the
-`lpi` of a [`Scenario`](@ref) or [`drive_history`](@ref). `reference` contains the beams of
-the full design before any beam is removed or moved, at the pointing to which `bubble` and
-`cbet` apply. The tuple contains, in order:
+Laser–plasma models that resolve the individual beams instead of averaging over each cone,
+for the `lpi` of a [`Scenario`](@ref) or [`drive_history`](@ref). They apply when the beams
+of a cone differ in pointing or power, or when a cone is incomplete. `reference` contains
+the beams of the complete cones at the pointing to which `bubble` and `cbet` apply. The
+tuple contains, in order:
 
 - `cbet` (a [`CBET`](@ref) or [`TwoZoneCBET`](@ref)) with the overlap of each pair of beams
   resolved on the crossing plane and normalized at the aims of `reference`. `overlap = :ray`
@@ -904,10 +905,9 @@ the full design before any beam is removed or moved, at the pointing to which `b
   such as `pulses`, `window`, and `power`, are those of [`PicketLinkedBubble`](@ref).
 
 ```julia
-lpi = repointing_lpi(bubble, fine_target, design; cbet = hybride_cbet_iraum(),
-                     pulses, window = (0.5, 1.5))
+lpi = beam_resolved_lpi(bubble, fine_target, reference; cbet = hybride_cbet_iraum(),
+                        pulses, window = (0.5, 1.5))
 scenario = Scenario(target, pointing; model, time = 6.0, lpi)
-dropped = subset(scenario, findall(b -> nif_bundle(b) != "31", design))
 ```
 
 *Derived* (confidence low for the bubble, medium for the exchange). Against
@@ -917,8 +917,8 @@ at most 6% with `:gaussian`, and by up to 31% with the reduced exchange. The azi
 was chosen on the azimuthal beam-phasing data of Izumi et al., Phys. Plasmas 30, 032706
 (2023). No published measurement tests the bubble with missing or re-pointed quads.
 """
-function repointing_lpi(bubble::BubbleAbsorption, target::Target, reference::AbstractVector{<:Beam};
-                        cbet = nothing, overlap::_Name = :ray, azimuthal_width::Real = 15.0, kwargs...)
+function beam_resolved_lpi(bubble::BubbleAbsorption, target::Target, reference::AbstractVector{<:Beam};
+                           cbet = nothing, overlap::_Name = :ray, azimuthal_width::Real = 15.0, kwargs...)
     isfinite(azimuthal_width) || throw(ArgumentError("azimuthal_width must be finite"))
     local_bubble = remake(bubble; azimuthal_width, reference)
     linked = PicketLinkedBubble(local_bubble, target, reference; kwargs...)

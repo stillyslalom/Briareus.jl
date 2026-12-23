@@ -137,7 +137,7 @@ these beams do not matter, because the factors are solved at the reference point
 The factors then no longer depend on the beams of a call. This removes most of the cost
 of a call in an optimization over the aims, where the powers at each time are fixed.
 Derivatives in the powers, Δλ, or plasma omit the change of the factors, and a call with
-fewer beams than `beams`, as for a missing bundle, uses the factors of the full set. A
+fewer beams than `beams` uses the factors of the full set. A
 call at a time without factors, or with a beam group without factors, throws an
 `ArgumentError`. Concurrent calls can share the returned model.
 

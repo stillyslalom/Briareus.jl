@@ -35,8 +35,9 @@ pointing, `RayBypass(reference = beams)`, which is the pointing of the calibrati
 On a mock-up of the NIF N221204 peak with one bundle missing and the remaining quads moved
 by up to 0.56 mm toward or away from the gap, the quad powers of `RayBypass` differ from
 `VolumeCBET` by 1–2% rms and at most 5%.
-[`repointing_lpi`](@ref) builds this exchange together with a gold bubble that depends on
-the local picket fluence, and it is the recommended model for such designs.
+[`beam_resolved_lpi`](@ref) builds this exchange together with a gold bubble that depends on
+the local picket fluence. It is the recommended model when the beams of a cone differ in
+pointing or power.
 
 [`VolumeCBET`](@ref) ([`volume_cbet`](@ref)) marches the exchange through the volume of
 each LEH region in layers, with each beam carrying its amplification along the beam

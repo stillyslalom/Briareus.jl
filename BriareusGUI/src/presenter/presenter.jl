@@ -607,7 +607,7 @@ _beam_text(field::Symbol, v::Real) = field === :power ? _num(v) : _fix(v)
 const _SPREAD_TOLERANCE = 0.005
 
 # Return the tooltip of a grouped field whose units show different values, such as
-# "3 values from 0.000 to 5.905 mm among 8 quads". The text is "" when every unit shows
+# "3 values from 0.000 to 5.500 mm among 8 quads". The text is "" when every unit shows
 # the same value, so the field shows that value. Lengths within `_SPREAD_TOLERANCE` count
 # as one value, and the field then shows their mean.
 function _spread_tip(field::Symbol, vals::AbstractVector, unit::Symbol)

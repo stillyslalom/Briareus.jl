@@ -107,13 +107,11 @@ convergence at designs up to 23% from the optimum, in relative distance. Caps of
 ended 5.6e-3 and 5.3e-4 from it, and caps of 10 and more reached the design of the
 default run.
 
-The public cases of up to about a hundred parameters converge with a large cap in about
-a thousand evaluations; the dropped-bundle tutorial passes 1,000. Small early caps were
-measured as an alternative: they saved evaluations on some of these cases and cost drive
-on others. A problem with hundreds of parameters, whose evaluations take seconds and
-whose start is far from the limits, gains from a cap of about 100, which updates the
-multipliers sooner. On a re-pointing with a few hundred parameters, a cap of 100
-completed several outer iterations in less time than a cap of 1000 needed for one.
+Pointing designs with up to about a hundred parameters converge with a cap of 1,000 in
+about a thousand evaluations. Small early caps saved evaluations on some of these cases
+and cost drive on others. A problem with hundreds of parameters, whose evaluations take
+seconds and whose start is far from the limits, gains from a cap of about 100, which
+updates the multipliers sooner.
 
 The cap on iterations does not bound the evaluations of an inner run, which line
 searches consume. An inner run can spend hundreds of them on 1e-4 of the objective
@@ -122,9 +120,9 @@ each inner run. An inner run that reaches it ends at its best design, as a run e
 `iterations` does, and the outer loop updates the multipliers and penalty from there.
 Phase 1 is not capped; the runs of the relaxations are. A capped inner run never counts
 as converged, so the run still ends only after an inner run converges within
-the cap at the final tolerance, and a small cap needs a larger `outer`. A coarse version
-of the run within limits in the dropped-bundle tutorial has 92 parameters, and its
-default run spent 795 of its 1,044 evaluations in one inner run. With a cap of 100, it
+the cap at the final tolerance, and a small cap needs a larger `outer`. For example, the
+default run of a coarse NIF pointing design with 92 parameters
+spent 795 of its 1,044 evaluations in one inner run. With a cap of 100, it
 converged in 10 outer iterations and 766 evaluations at 0.06% less drive. With a cap of
 30, it ended at `outer = 30` unconverged.
 
@@ -132,7 +130,7 @@ converged in 10 outer iterations and 766 evaluations at 0.06% less drive. With a
 inner runs above, also used by phase 1. The default ends the inner runs of a drive
 objective where the objective is flat along the limits, short of stationarity; the
 distance is recorded in the `stationarity` of the result. A tighter tolerance costs
-evaluations. On the run within limits in the dropped-bundle tutorial, a tolerance of 1e-12
+evaluations. On a NIF pointing design with 92 parameters, a tolerance of 1e-12
 gives a stationarity of 1.9e-5 against 1.2e-3 for 2.1 times the evaluations, with the drive
 the same within the 1e-4 spread of the flat family. When the multipliers or bound sensitivities of a result matter,
 continue it tighter through `from` with a smaller `inner_reltol`.
@@ -174,7 +172,7 @@ convergence, its stall rule, the `evaluations` of the run, the time limit or the
 callback. A stop before a verdict is named in the result (`phase1.reason`) and its
 display.
 
-On the dropped-bundle test case made infeasible, phase 1 reached the verdict in 577
+On an infeasible NIF pointing design, phase 1 reached the verdict in 577
 evaluations, where the augmented Lagrangian had none after 2,195. On feasible starts,
 phase 1 cost 8% fewer to 29% more evaluations. On the constrained cases of the test suite that start
 outside their limits, it cost −23% to +54%, with drive designs 3e-4 apart on a flat
@@ -216,8 +214,8 @@ Compared with penalty terms at fixed weights, the weights of the constraints are
 by the multipliers from one inner run to the next. The limits are met without stiff weights,
 which stall the line search, and without stages of loosened limits set by hand. The
 design also ends at its limits. With penalty terms, it ends where the terms balance the
-objective. On the dropped-bundle tutorial, this gave 0.35% more drive in a comparable
-number of evaluations, 997 against 1,072 for the penalty form.
+objective. On a NIF pointing design with 92 parameters, the constrained form gave 0.35%
+more drive in a comparable number of evaluations, 997 against 1,072 for the penalty form.
 """
 Base.@nospecializeinfer function optimize_pointing(
                            s::_AbstractScenario, @nospecialize(objective);
@@ -578,7 +576,7 @@ constraints or when phase 1 ended the run. Near zero, the design is a
 Karush–Kuhn–Tucker point with these multipliers. A drive run whose inner runs ended on
 their value tolerance can end with a stationarity that is a sizable fraction of the
 objective gradient. The multipliers and bound sensitivities are then estimates at a
-design short of stationarity. On the case of the dropped-bundle tutorial, the
+design short of stationarity. On a NIF pointing design with 92 parameters, the
 stationarity is 1.2e-3, against 3.0e-3 per mm for the largest derivative of the drive
 objective.
 

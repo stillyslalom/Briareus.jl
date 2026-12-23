@@ -1,5 +1,5 @@
 # A synthetic VisRad workspace for the tests (core and GUI): object blocks and beam rows
-# in the layout VisRad 20/21 writes, copied from real workspaces with made-up names.
+# in the layout VisRad 20/21 writes, with made-up names, dimensions, and aim points.
 #
 #   synthetic_workspace(; meshes = (), beams = nothing, defaults = true) -> String (the file's text)
 #   cad_object(name, mesh) -> the `meshes` entry of a CAD object with the facets of `mesh` (mm)
@@ -12,9 +12,8 @@ const TETRA_FACES = [(0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3)]
 
 function synthetic_workspace(; meshes = (), beams = nothing, defaults::Bool = true)
     # A workspace in the layout VisRad 20/21 writes (Workspace Format ID 11), with
-    # object blocks and beam rows copied from real workspaces: the primitive hohlraum
-    # + foil of a VisRad 21.0.0 file, a CAD mesh placed through a reference cone, and
-    # NIF beam rows. Lengths are cm in the file. `meshes`: further CAD objects after
+    # a primitive hohlraum and foil, a CAD mesh placed through a reference cone, and
+    # NIF beam rows with made-up aim points. Lengths are cm in the file. `meshes`: further CAD objects after
     # these, `(name, nodes, faces, position)` (cm; nodes relative to the position,
     # 0-based faces), placed in the chamber frame. `defaults = false` leaves out the
     # objects above, so the file contains the `meshes` only.
@@ -127,7 +126,7 @@ function synthetic_workspace(; meshes = (), beams = nothing, defaults::Bool = tr
     # The beam rows: the three rows below, or rows built from `beams` by column name on the
     # template of the first row.
     rows = if beams === nothing
-        [("B113", "Ring_050", row(1, 52.382, 37.056, 2, (-0.024500, 0.037750, 0.590500), "-0.010000", 1, 52, "620.00000", "360.00000", "4.50000"), "Target Chamber"),
+        [("B113", "Ring_050", row(1, 52.382, 37.056, 2, (-0.020000, 0.030000, 0.550000), "-0.010000", 1, 52, "620.00000", "360.00000", "4.50000"), "Target Chamber"),
          ("B111", "Ring_050", row(2, 52.382, 42.284, 2, (0.0, 0.0, 0.0), "0.000000", 1, 0, "300.00000", "300.00000", "2.00000"; rotid = "R1", rg = 0), "CAD_0"),
          ("B121", "Ring_045", row(5, 46.888, 59.624, 0, (0.1, 0.2, 0.3), "0.000000", 0, 51, "640.00000", "370.00000", "4.80000"), "Target Chamber")]
     else

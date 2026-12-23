@@ -150,7 +150,7 @@ named parts or components. The irradiance of an element is its power over its ar
 moves to another element. It is the reported quantity of [`irradiance_ceiling`](@ref), whose
 optimizer works on the smooth [`irradiance_norm`](@ref). The element average resolves a peak
 only as finely as the mesh: a coarser mesh averages the hottest spot over more area and
-reports a lower peak (on the dropped-bundle hohlraum, 8% lower at 0.45 mm than at 0.2 mm).
+reports a lower peak (on a NIF hohlraum, 8% lower at 0.45 mm than at 0.2 mm).
 
 `weight`, a function of a beam, counts the deposition of each beam times `weight(beam)`
 instead of counting every beam with weight 1: `0` leaves a beam out, so
@@ -222,9 +222,8 @@ components. The [`Constraint`](@ref) is named `:irradiance`, and by default it b
 [`peak_irradiance`](@ref) by `limit` (see `exact` below). Its function is the smooth
 stand-in the optimizer works on, the [`irradiance_norm`](@ref) scaled to equal the peak at
 the `reference` evaluation, `‖I‖ₚ × peak_ref/‖I‖ₚ,ref`. With the default `limit`, the peak
-of the reference, the irradiance is held at that of the reference design, for example the
-pointing before a bundle was dropped; a
-number in TW/mm² sets another, measured on the same scale. The reference evaluation must be
+of the reference, the irradiance is held at that of the reference design. A
+number in TW/mm² sets another limit, measured on the same scale. The reference evaluation must be
 on the same target as the optimized scenario (a `subset` of it shares the target), with the
 same laser–plasma model (`lpi`, compared on every field, so that an identically built
 model passes) at the same time; otherwise evaluating the ceiling throws an
@@ -260,8 +259,8 @@ limit.
 `exact = false` bounds only the norm, and the norm is the reported value. At the limit the
 hot spots of the field are as hot, in the `p`-norm mean, as those of the reference, but
 the peak over the elements may exceed the limit by a margin that depends on where the run
-ends. On the tutorial mesh the margin is 0.1% at `p = 64` and 3% at `p = 16`. On the
-dropped-bundle test case (0.45 mm wall elements) it is 3% at `p = 64` for one of two
+ends. In one NIF pointing design the margin is 0.1% at `p = 64` and 3% at `p = 16`. In
+another, with 0.45 mm wall elements, it is 3% at `p = 64` for one of two
 designs that meet the same gates, under another floating-point rounding of the same run.
 
 Across meshes the ceiling is a ratio to the reference on the same mesh, which changes
@@ -559,7 +558,7 @@ change of `aₗ/a₀` about the polar axis of the coefficients. `m = :nonzero` s
 orders, so that `δₗ² = δₗ(:zero)² + δₗ(:nonzero)²`, as in the split of
 [`mode_rms`](@ref)'s `m`. A gate per degree bounds `δₗ`, and the split shows whether the
 departure in a degree is axisymmetric. For example, `l = 1` with `m = ±1` is a sideways
-shift of the drive from a dropped bundle.
+shift of the drive from an azimuthal power imbalance.
 """
 mode_departure(c::AbstractVector, reference::AbstractVector; lmax::Integer = 4, m::_Name = :all) =
     _mode_departure(c, reference, lmax, _sym(m))
@@ -614,15 +613,14 @@ physical units, chosen for the design, is therefore the usual gate. At
 the pointing floor the gates can cost re-pointing and drive that a tolerance within
 that shot-to-shot spread does not.
 The share of laser delivery can be included in the floor through `mode_uncertainty`'s
-`power`, an rms fraction per pointing unit. On the case of the dropped-bundle tutorial,
+`power`, an rms fraction per pointing unit. On a NIF hohlraum pointed by quad,
 3% per quad raises the floor by 40% at `l = 1` and 21% at `l = 2`, and 5% raises it by 92%
 and 51%. NIF's published beam-to-beam energy balance is better than 5% for full-system
 shots (NIF User Guide, § 4.8, "Laser Performance Operations Model").
 With [`drive_objective`](@ref) the optimizer finds the largest drive within the gates;
 with [`shift_objective`](@ref) it finds the least re-pointing that meets them.
 
-With a reference [`Evaluation`](@ref) (e.g. the pointing before a bundle was dropped, in a
-scenario that observes the capsule), the shape is its [`flux_ylm`](@ref) coefficients, and
+With a reference [`Evaluation`](@ref) in a scenario that observes the capsule, the shape is its [`flux_ylm`](@ref) coefficients, and
 the gate records the laser–plasma model (`lpi`) and time of the reference scenario:
 evaluating the gate on a scenario with another model, or the same model at another time,
 throws an `ArgumentError`, as for [`irradiance_ceiling`](@ref) (the shape of a drive without

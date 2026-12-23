@@ -335,7 +335,7 @@ Any other parameterization needs an explicit `parameterization`.
 The laser–plasma model of the scenario is retained. A warning is issued when the subset
 contains part of a cone in one hemisphere and the model treats that cone as a whole, as the
 reduced [`CBET`](@ref) and the axisymmetric [`BubbleAbsorption`](@ref) do.
-[`repointing_lpi`](@ref) builds a model that resolves the missing beams.
+[`beam_resolved_lpi`](@ref) builds a model that resolves the individual beams.
 """
 function subset(s::Scenario, keep::AbstractVector{<:Integer}; parameterization = nothing)
     _warn_broken_cone(s.lpi, _scenario_beams(s.param), keep)

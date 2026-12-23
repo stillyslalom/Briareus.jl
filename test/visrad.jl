@@ -374,7 +374,7 @@ end
     @test [b.name for b in ws.beams] == ["B113", "B111", "B121"]
     @test b1.group === :Ring_050 && b3.group === :Ring_045 && b1.fnumber == 20.755
     @test port_angles(b1)[1] ≈ 52.382 && port_angles(b1)[2] ≈ 37.056
-    @test b1.aim ≈ Vec3(-0.245, 0.3775, 5.905) && b1.defocus ≈ -0.1
+    @test b1.aim ≈ Vec3(-0.2, 0.3, 5.5) && b1.defocus ≈ -0.1
     # The power column is 1 TW under the "Fraction of Total Beam Power" red/green model
     # with f_G = f_R = 0.05 and green off, so the blue cone carries 0.9 TW. Under "None"
     # the blue cone carries all of it.

@@ -92,8 +92,8 @@ names the groups whose power is the cone fraction, as for
 
 `drive_reference` adds the capsule drive against a reference design, as the drive ratio
 and the departure per degree, the quantities of [`drive_objective`](@ref) and
-[`mode_gate`](@ref). It is an [`Evaluation`](@ref) of the reference design (e.g. the
-pointing before a bundle was dropped, in the full scenario) or its [`flux_ylm`](@ref)
+[`mode_gate`](@ref). It is an [`Evaluation`](@ref) of the reference design or its
+[`flux_ylm`](@ref)
 coefficients through `l = lmax`. It needs a scenario that observes the capsule.
 
 `gates` adds the departure against gates per degree. It is a vector of gates (in the

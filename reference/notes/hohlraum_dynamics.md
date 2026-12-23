@@ -1093,8 +1093,8 @@ Izumi 2023, Ralph 2021; **H** unless noted):
   outer picket fluence on the wall under the outer footprint, with a weak exponent
   (0.2–0.5): a 20% rise in local picket fluence is a ~4% faster tip, ~−0.15 ns in the
   crossing with the collision following E as in the model (scaled from the E = 1.23
-  run, −0.09 ns for +12%). Two options, the user's: put
-  `BubbleAbsorption` in the re-pointing's laser–plasma chain (it already moves the bubble's
+  run, −0.09 ns for +12%). Two options: put
+  `BubbleAbsorption` in the laser–plasma models of the scenario (it already moves the bubble's
   effect with the pointing) and add a picket-fluence ceiling on the outer footprint, or
   keep a peak-irradiance ceiling as an engineering limit labeled as such (LPI and
   damage thresholds scale with peak intensity; the bubble does not on the published
@@ -1232,9 +1232,8 @@ hand-set 1.1 (`bubble_energy`); adopting the link, absolute or relative, is the 
 decision.
 
 **The picket ceiling, the linked bubble and the prediction** (later on 2026-11-18;
-`test/picket_fluence.jl`). The user's decision on item 36's quantity: a re-pointing's
-ceiling holds the *maximum laser irradiance at the picket* (not at peak power),
-and the model chain should predict what a re-pointing does to the bubble. Three opt-in
+`test/picket_fluence.jl`). For item 36, a ceiling can hold the *maximum laser irradiance
+at the picket* (not at peak power), and the bubble model depends on the pointing. Three opt-in
 pieces, *derived* (no default, exponent or calibrated constant changed; nothing fitted):
 - `picket_irradiance(ev, names...; pulses, window | power, groups, measure)` and
   `picket_ceiling(reference, names...; ...)`: the irradiance during the picket, each
@@ -1489,8 +1488,7 @@ S₂ w": the product that reproduces Briareus's a₂.) The Letter's −0.9% impl
 +1.04% against 0.9% (2–16% apart, α 0.80–0.88).** A sphere's S₂ overstates the
 cylinder's by 13–14% (eq. 3 with the sphere's S₂ and Briareus's w is 1.07–1.20%); an
 open hole (f = 1) gives the same ratios (the response is linear in f; a₂ 3.99–4.52%).
-Scaled to 2 µm (f = 0.286) the mock-up's δ₂ is 2.5%, the roadmap's figure on a NIF
-pointing.
+Scaled to 2 µm (f = 0.286) the mock-up's δ₂ is 2.5%.
 
 The core-shape comparison is no check of this size. Haines et al. (Phys. Plasmas 33,
 112712 (2026), Fig. 9; section "Drive asymmetry inferred from post-shot capsule
@@ -1510,11 +1508,11 @@ about eq. 3.
 
 ## The published picket fluence, the trough and the inner-beam corridor (2026-11-18) *derived*
 
-ROADMAP items 36 (constrained re-pointing) and 10 (the bubble). A multi-phase re-pointing
-can hold the outer cones' picket fluence as the published bubble scalings define it, an
+ROADMAP items 36 (constrained re-pointing) and 10 (the bubble). A constraint can hold the
+outer cones' picket fluence as the published bubble scalings define it, an
 energy over a fixed spot area; holding the energy-weighted F̄ = ∫F² dA/∫F dA of "The
-swing and the bubble without new data" §5 instead was found to penalize uneven per-quad
-picket powers and cost picket drive. This
+swing and the bubble without new data" §5 instead penalizes uneven per-quad
+picket powers and costs picket drive (§ 4 below). This
 section records the definitions from the papers, the quantities added for them, what
 the two summaries do on public cases, and what the bubble link would give if it read the
 published one. No default, exponent or calibrated constant changed; nothing was fitted;
@@ -1589,9 +1587,8 @@ and 2023 reread today from OSTI 1773252 and 1971298), **L** ours.
   bubble of ablated mass (Sec. II); on the 4-shock CH design the picket-launched bubble
   stalls in a 1 TW trough and is relaunched near 6 ns (Sec. III B, Fig. 9b); ballistic
   growth from the picket holds for < 15× foot-to-peak contrast. So the drive that grows
-  the bubble includes the trough and the next step when they differ between designs;
-  a re-pointing holds the published quantity in the picket, the trough and the second
-  step (user's decision). `picket_irradiance`/`picket_ceiling` take any phase's powers.
+  the bubble includes the trough and the next step when they differ between designs.
+  `picket_irradiance`/`picket_ceiling` take any phase's powers.
 - **Spikes in line with the 23.5° beams.** With azimuthal beam phasing (half the 50°
   quads on early, at 4× power) the 50° bubble's 8-fold pattern became 4-fold, its tips
   within 5.6° of the 23.5° beams (Sec. III C, Fig. 10c); the spike regions advanced 300 µm
@@ -1611,8 +1608,7 @@ and 2023 reread today from OSTI 1773252 and 1971298), **L** ours.
   union over inner beams (with power) of a quintic smoothstep in the 3-D distance from the
   element centroid to the beam's centerline (aim, direction): 1 within `corridor − edge/2`,
   0 beyond `corridor + edge/2`. Chosen over membership fixed at the reference because the
-  inner beams move with the design (by a sizable fraction of the radius in a re-pointing)
-  and the quantity is meant to follow them; the smooth edge keeps it C² in their aims (a
+  inner beams move with the design, and the quantity is meant to follow them; the smooth edge keeps it C² in their aims (a
   hard 1.3 mm membership jumps as centroids cross it). Elements beyond every edge are
   skipped exactly (the step is flat there). Defaults: `corridor = 1.3` mm, the user's
   choice (an engineering default, not published: Izumi 2021's 1.3 mm is the distance from
@@ -1649,9 +1645,7 @@ map. "Uneven": per-quad log-normal picket scales of the outer quads (seed 1), me
 - **Uneven powers part the two most.** At the same outer energy, per-quad scales of rms
   0.1/0.2/0.3/0.5 (log) raise F̄ by 1.2/5.0/11.9/36% on N221204 and 6.6/46% (rms
   0.2/0.5) on the tutorial: holding F̄ at the reference with uniform outer powers would
-  cost 1.1/4.8/10.6/27% of the outer picket energy (6.2/32% in the tutorial). Picket
-  drive lost under an F̄ ceiling with per-bundle picket scales, found on a larger
-  re-pointing, is of this kind. Dropping a bundle and restoring its outer energy on the
+  cost 1.1/4.8/10.6/27% of the outer picket energy (6.2/32% in the tutorial). Dropping a bundle and restoring its outer energy on the
   others raises F̄ 3.7% (N221204) and 5.3% (tutorial) at the same published value.
 - **Spot crowding** (splits, unsplit quads, one cone on the other's ring) moves F̄ by
   −5 to +19% and the published quantity by < 0.6%: only F̄ responds to overlap, which is the
@@ -1693,7 +1687,7 @@ table: unsplit 6.19 ns against the linked 6.00, s 0.225 6.19 against 6.15.
 - **Recommendation (user decision; no default changed):** keep `PicketLinkedBubble` on
   F̄ (its only published re-pointing-like test is the split shot, which F̄ reproduces
   and the fixed area cannot), and use the published `:average` as a re-pointing's
-  ceiling in each early phase, as decided, with the `:corridor` reported or held where the
+  ceiling in each early phase, with the `:corridor` reported or held where the
   outer light approaches the inner paths. A link on a different summary would be a new
   model choice to test against a bubble-tip datum at fixed energy, which no paper gives
   ("The swing and the bubble without new data" §5, What remains).
@@ -2319,7 +2313,7 @@ departure from nominal, as rms amplitudes of `l = 1, 2, 3, 4` in % of the mean.
 | Bundle 11 missing | 0.46, 1.19, 0.74, 0.07 | 0.18, 1.04, 0.59, 0.06 | 0.28, 0.21, 0.16, 0.03 | 0.56–1.03 |
 | The same, re-pointed | 1.64, 2.28, 1.12, 0.25 | 1.45, 2.29, 1.11, 0.27 | 0.19, 0.02, 0.11, 0.08 | 0.81–1.03 |
 
-`repointing_lpi` builds this bubble together with the CBET overlap normalized at the full
+`beam_resolved_lpi` builds this bubble together with the CBET overlap normalized at the full
 design ("Missing bundles with re-pointing" in `lpi_cbet.md`). `subset` warns when it removes
 part of a cone from a model that does not resolve the missing beams.
 
