@@ -5,17 +5,19 @@
 #   julia --project=. -t auto examples/lpi_ensemble_check.jl izumi [samples]
 #   julia --project=. -t auto examples/lpi_ensemble_check.jl n221204 [samples]
 #
-# - `izumi`: the changes of the hot-spot P2 between the symcaps of Izumi et al., Rev. Sci.
-#   Instrum. 89, 10K111 (2018), and Phys. Plasmas 28, 022706 (2021), when the picket energy,
-#   gas fill, picket fluence (split quads), or capsule radius changes. The bubble is fitted
-#   to the tip positions of these shots and to a simulated absorption, and not to the
-#   hot-spot shape. The flux P2 is converted to hot-spot P2 with the 2.7 µm per 1% cone
-#   fraction of Callahan et al., Phys. Plasmas 25, 056305 (2018), as in
-#   `examples/izumi2018_trends.jl`.
+# - `izumi`: the hot-spot P2 of the seven symcaps of Izumi et al., Phys. Plasmas 28, 022706
+#   (2021), with the bubble alone and with the plasma ablated from the capsule. The bubble is
+#   fitted to the tip positions of these shots and to a simulated absorption, and not to the
+#   hot-spot shape. The ablator plasma has no parameter fitted to these shapes. The
+#   conversion from flux P2 to hot-spot P2 uses the 2.7 µm per 1% cone fraction of Callahan
+#   et al., Phys. Plasmas 25, 056305 (2018), and the scaling and time weight of the 2021
+#   paper (research notes, "Ablator plasma and the capsule radius").
 # - `n221204`: the capsule-flux P2/P0 of N221204 against time from the HYDRA simulation of
 #   Kritcher et al., PRE 109, 025204 (2024), Fig. 10, which is a blind check of the
-#   package. The CBET model is fitted to Fig. 9b of the same simulation.
+#   package. The CBET model is fitted to Fig. 9b of the same simulation. The ensemble has no
+#   ablator plasma, and the last table shows the nominal model with it.
 using Briareus, Briareus.Benchmarks, Printf, Random
+using Briareus: _interp
 
 const CASE = get(ARGS, 1, "izumi")
 const NSAMPLES = parse(Int, get(ARGS, 2, "24"))
@@ -23,51 +25,71 @@ const NSAMPLES = parse(Int, get(ARGS, 2, "24"))
 contains(lo, x, hi) = lo <= x <= hi ? "yes" : "no"
 
 function izumi_check()
-    P = young2020_pulses()
-    side(b) = startswith(String(b.group), "inner") ? :inner : :outer
+    P = izumi2021_pulses()
+    shots = izumi2021_symcaps()
+    large = shots.capsule .> 1
+    isinner(b) = b.group in (:inner23, :inner30)
     aims = Dict(:outer50 => (5.55, 0.0), :outer44 => (5.68, 0.0), :inner30 => (3.63, -0.60), :inner23 => (3.09, -1.09))
-    p = GroupPointing(nif_quads(power = 8.0); fields = (:z, :r))
-    quads = apply(p, reduce(vcat, [[aims[k]...] for k in p.keys]))
-    times = 4.5:0.5:6.5
+    p = GroupPointing(nif_quads(); fields = (:z, :r))
+    pointed = apply(p, reduce(vcat, [[aims[k]...] for k in p.keys]))
+    # 16 inner and 32 outer quads with the total power (TW) of each cone
+    powered(pin, pout) = [remake(b; power = isinner(b) ? pin / 16 : pout / 32) for b in pointed]
+    # The measured capsules, their bang times, and the hot-spot scaling with the distance traveled
+    capsules = ((radius = 0.908, thickness = 0.064, bang = 7.8, scale = 1.0),
+                (radius = 1.068, thickness = 0.068, bang = 8.5, scale = 1.068 / 0.908))
+    peak, brighter = powered(133.2, 266.8), powered(137.2, 262.8)      # cone fraction 0.333 and 0.343
     # The albedos are constant, so a scenario at each time equals a step of a drive history.
-    scenarios = map((0.908, 1.064)) do rcap
-        t = hohlraum(; length = 10.13, radius = 2.875, leh_radius = 1.685, capsule_radius = rcap,
-                     wall = gold(albedo = 0.8, conversion = 0.9), h = 0.45, capsule_h = 0.15)
-        s = Scenario(t, quads; observe = :capsule, radiation = true, time = 5.5)
-        rcap => s
-    end |> Dict
-    beams(f) = [with_pulses(quads, (; inner = PulseShape(P.inner.t, 4f .* P.inner.p),
-                                    outer = PulseShape(P.outer.t, 4 .* P.outer.p)), τ; by = side) for τ in times]
-    b1, b2 = beams(1.0), beams(1.05)
-    fraction(bs) = (i = sum(b.power for v in bs for b in v if side(b) === :inner);
-                    i / sum(b.power for v in bs for b in v))
-    dCF = 100 * (fraction(b2) - fraction(b1))
-    # The mean flux P2/P0 (%) over the peak
-    function p2(θ; bs = b1, rcap = 0.908, fill = 0.3, energy = 1.0)
-        m = BubbleAbsorption(; radius = 2.875, turn_on = 0.25, fill, picket_ratio = energy, capsule_radius = rcap, θ...)
-        s = scenarios[rcap]
-        return 100 * sum(zip(times, bs)) do (τ, b)
-            # The response does not depend on the time, so only the bubble moves with it.
-            e = _at(s, m, b, τ)
-            e[3] / e[1]
-        end / length(times)
+    scenarios = map(capsules) do c
+        t = hohlraum(; length = 10.13, radius = 2.875, leh_radius = 1.685, capsule_radius = c.radius,
+                     wall = gold(albedo = 0.8, conversion = 0.9), h = 0.4, capsule_h = 0.15)
+        Scenario(t, peak; observe = :capsule, radiation = true, time = 5.5)
     end
-    _at(s, m, b, τ) = (eff = apply_lpi(m, b, τ);
-                       s.moment_response * lpi_deposit(m, s.deposition, eff, τ).element)
-    function shifts(θ)
-        base = p2(θ)
-        k = 2.7 / ((p2(θ; bs = b2) - base) / dCF)           # µm per % of flux P2
-        return k .* ([p2(θ; energy = 1.5), p2(θ; fill = 0.15), p2(θ; energy = 0.73), p2(θ; rcap = 1.064)] .- base)
+    # Radiation temperature (eV) for the ablation rate, from the balance of the converted
+    # power and the losses to the 217 mm² wall, the 17.8 mm² holes, and the capsule. The wall
+    # albedo against time is an engineering estimate.
+    function temperature(t, c)
+        α = _interp([0.0, 1.0, 2.5, 4.0, 5.0, 6.5, 9.0], [0.3, 0.55, 0.7, 0.8, 0.85, 0.89, 0.9], t)
+        flux = 0.9 * (P.inner(t) + P.outer(t)) / ((1 - α) * 217 + 17.8 + 0.49 * 4π * c.radius^2)
+        return (max(flux, 1e-4) * 1e14 / 1.0285e5)^0.25
+    end
+    ts = 0.25:0.05:6.2
+    plasmas = map(eachindex(shots.shot)) do i
+        c = capsules[1+large[i]]
+        Tr = [temperature(t, c) * (t < 1.6 ? shots.power[i]^0.25 : 1.0) for t in ts]
+        ablator_plasma(ts, Tr, t -> powered(P.inner(t), P.outer(t)); c.radius, c.thickness, wall_radius = 2.875, fill = shots.fill[i])
+    end
+    times = 4.5:0.25:6.0
+    # The mean flux P2/P0 (%) with a weight that decreases linearly to zero at bang time
+    function p2(θ, i; beams = peak)
+        c, s = capsules[1+large[i]], scenarios[1+large[i]]
+        bubble = BubbleAbsorption(; radius = 2.875, turn_on = 0.25, fill = shots.fill[i], picket_ratio = shots.fluence[i],
+                                  capsule_radius = c.radius, Base.structdiff(θ, (; ablator = nothing))...)
+        lpi = θ.ablator > 0 ? (bubble, AblatorAbsorption(plasmas[i]; multiplier = θ.ablator)) : bubble
+        w = [(c.bang - τ) / (c.bang - 4.5) for τ in times]
+        return sum(zip(w, times)) do (wτ, τ)
+            e = s.moment_response * lpi_deposit(lpi, s.deposition, apply_lpi(lpi, beams, τ), τ).element
+            100 * wτ * e[3] / e[1]
+        end / sum(w)
+    end
+    # Core P2 (µm) of the seven shots. The first shot is the reference, with its measured P2.
+    function cores(θ)
+        base = p2(θ, 1)
+        k = 2.7 / (p2(θ, 1; beams = brighter) - base)           # µm per % of flux P2
+        return [capsules[1+large[i]].scale * (k * (p2(θ, i) - base) + shots.p2[1]) for i in eachindex(shots.shot)]
     end
     ranges = Base.structdiff(bubble_parameter_ranges(), (; azimuthal_width = nothing))
-    r = ensemble_spread(shifts, ModelEnsemble(identity, ranges; samples = NSAMPLES))
-    measured = ((-24, -21), (10, 15), (10, 16), (-24, -21))
-    println("change                        nominal    std   lower   upper   measured (µm)   within the spread")
-    for (i, name) in enumerate(("1.5x picket energy", "0.15 mg/cm³ fill", "0.73x fluence, split", "1.18x capsule"))
-        lo, hi = measured[i]
-        overlap = r.lower[i] <= hi && r.upper[i] >= lo ? "yes" : "no"
-        @printf("%-28s %7.1f %6.1f %7.1f %7.1f   %4d to %4d    %s\n", name, r.nominal[i], r.std[i], r.lower[i], r.upper[i], lo, hi, overlap)
+    alone = cores((; map(v -> v[2], ranges)..., ablator = 0.0))
+    r = ensemble_spread(cores, ModelEnsemble(identity, (; ranges..., ablator = (0.7, 1.0, 1.4)); samples = NSAMPLES))
+    println("core P2 (µm)                                      bubble    with the ablator plasma")
+    println("shot      capsule  fill  fluence  measured         alone   nominal    std   lower   upper   overlap")
+    for i in eachindex(shots.shot)
+        m, u = shots.p2[i], shots.u_p2[i]
+        @printf("%-9s %7.2f %5.2f %8.2f %7.1f ± %.1f %11.1f %9.1f %6.1f %7.1f %7.1f   %s\n", shots.shot[i], shots.capsule[i], shots.fill[i],
+                shots.fluence[i], m, u, alone[i], r.nominal[i], r.std[i], r.lower[i], r.upper[i],
+                i == 1 ? "reference" : r.lower[i] <= m + u && r.upper[i] >= m - u ? "yes" : "no")
     end
+    rms(x) = sqrt(sum(abs2, (x.-shots.p2)[2:end]) / 6)
+    @printf("rms difference of the six other shots: %.1f µm with the bubble alone, %.1f µm with the ablator plasma\n", rms(alone), rms(r.nominal))
     for (name, E) in pairs(r.effects)
         @printf("  %-20s low %s   high %s\n", name, join((@sprintf("%+6.1f", x) for x in E[:, 1])), join((@sprintf("%+6.1f", x) for x in E[:, 2])))
     end
@@ -120,6 +142,16 @@ function _n221204_spread()
         k = argmax(abs.(E))
         @printf("  %-20s %+6.1f at %.1f ns\n", name, E[k], times[k[1]])
     end
+    # The nominal model with the ablator plasma, whose drive is the solution without it
+    nominal = build((; map(v -> v[2], ranges)..., picket_ratio = 1.1, clamp = 1.0, cbet = "iraum"))
+    Tr = drive_history(kl, M.beams_at, times; lpi = nominal, lmax = 2).Tr
+    ts = collect(M.turn_on:0.05:8.6)
+    drive = [_interp([M.turn_on; 0.8; times], [100.0; Tr[1]; Tr], t) for t in ts]
+    plasma = ablator_plasma(ts, drive, M.beams_at; radius = M.capsule_radius, thickness = M.capsule_radius - 1.05,
+                            fuel_mass = 0.22, wall_radius = M.R0, lpi = nominal)
+    with = p2((nominal..., AblatorAbsorption(plasma)))
+    println(" t (ns)  nominal   with the ablator plasma   Fig. 10")
+    foreach((τ, a, b) -> @printf("%6.1f  %7.1f %12.1f %20.1f\n", τ, a, b, ref(τ)), times, r.nominal, with)
 end
 
 CASE == "izumi" ? izumi_check() : CASE == "n221204" ? n221204_check() : error("unknown case $CASE")

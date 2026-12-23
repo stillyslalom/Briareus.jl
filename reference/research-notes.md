@@ -102,6 +102,7 @@ Hohlraum geometry in time: wall motion, bubbles, LEH closure and windows.
 - [The local gold bubble with missing or moved quads (2026-12-22) *derived*](notes/hohlraum_dynamics.md#the-local-gold-bubble-with-missing-or-moved-quads-2026-12-22-derived)
 - [Model survey and removals (2026-12-22) *derived*](notes/hohlraum_dynamics.md#model-survey-and-removals-2026-12-22-derived)
 - [Uncertainty of the laser–plasma models (2026-12-23) *derived*](notes/hohlraum_dynamics.md#uncertainty-of-the-laserplasma-models-2026-12-23-derived)
+- [Ablator plasma and the capsule radius (2026-12-23) *derived*](notes/hohlraum_dynamics.md#ablator-plasma-and-the-capsule-radius-2026-12-23-derived)
 
 ### [notes/energetics_n221204.md](notes/energetics_n221204.md)
 
@@ -322,6 +323,7 @@ callout in the section states which).
 | `CapsuleAlbedo` | α_c 0.2, `outside_absorptance` 0 | Wall material, conversion and capsule energetics §3 (0.2); Capsule absorption, conversion and the ablating-wall release (`outside`) |
 | `WallMotion` | 0.185 mm/ns from 0.8 ns, stopping 0.45 mm in | Hohlraum dynamics calibrated to published data |
 | `BubbleAbsorption` | speed 0.36 mm/ns, delay 0.25 ns, q 1.8, opacity 0.111 | Hohlraum dynamics calibrated to published data |
+| `ablator_plasma`, `AblatorAbsorption` | flux limit 0.15, wall speed 0.13 mm/ns, zones (360, 90), multiplier 1 (range 0.7–1.4); in no default | Ablator plasma and the capsule radius |
 | `plume_bubble` | opacity 0.219 mm⁻¹, `dome_width` 0.9 mm, 24 slices | Gold bubble validation, shaped walls, and alternate models |
 | `LipClosure` | 0.022 mm/ns at 100 eV, depth 0.24 mm, hold 0.4 ns | Computed LEH closure |
 | `VisRadProfile` | growth 0.67, measured plates | VisRad deposition parity: hohlraum runs (2026-10-21) |

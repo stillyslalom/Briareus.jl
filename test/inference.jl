@@ -164,6 +164,9 @@ end
     bubble_shaped_az = remake(bubble_shaped; azimuthal_width = 15.0, reference = quads)
     bubble_pl = plume_bubble(radius = 2.875)
     bubble_rf = plume_bubble(radius = 2.875, ne_tip = 0.036)
+    heated = ablator_plasma([4.0, 6.4], [280.0, 290.0], t -> quads; radius = 1.1, thickness = 0.1, wall_radius = 2.875,
+                            save = 0.6, zones = (10, 10))
+    ablated = AblatorAbsorption(heated; inner = unique(b.group for b in quads))
     linked = PicketLinkedBubble(bubble, t, apply(p, xo); pkw...)
     linked_shaped = PicketLinkedBubble(bubble_shaped, t, apply(p, xo); pkw...)
     linked_az = PicketLinkedBubble(bubble_az, t, apply(p, xo); pkw...)
@@ -259,6 +262,14 @@ end
         roe(ev -> 2 * mean_flux(ev), b -> b.group, name -> nothing)
         roe(ev -> 3 * mean_flux(ev), b -> :drive, :opposite)
         @test _inf_body_instances(Briareus._roe_scan) == n
+
+        # The beam schedule and laser–plasma models of the ablator plasma
+        plasma_with(f; kw...) = ablator_plasma([4.0, 4.4], [280.0, 290.0], f; radius = 1.1, thickness = 0.1,
+                                               wall_radius = 2.875, zones = (10, 10), kw...)
+        plasma_with(t -> quads)
+        n, np = _inf_instances(Briareus._ablator_plasma), _inf_instances(Briareus._ablator_heating!)
+        plasma_with(t -> quads[1:4]; lpi = BubbleAbsorption(radius = 2.875))
+        @test _inf_instances(Briareus._ablator_plasma) == n && _inf_instances(Briareus._ablator_heating!) == np
 
         optimize_pointing(s, objectives[1]; x0, iterations = 1, evaluations = 2)
         n = _inf_body_instances(optimize_pointing)
@@ -463,7 +474,7 @@ end
             # the ridge stop.
             @test all(m -> (@inferred apply_lpi(m, bs, 6.0)) isa Vector{Beam{T}},
                       (bubble, bubble_shaped, bubble_az, bubble_shaped_az, bubble_pl, bubble_rf, linked, linked_shaped,
-                       linked_az, linked_shaped_az))
+                       linked_az, linked_shaped_az, ablated))
             @test all(m -> (@inferred lpi_deposit(m, s.deposition, bs, 6.0)).element isa Vector{T},
                       (bubble, bubble_rf, linked))
         end
@@ -620,6 +631,9 @@ end
                 # The clipping of the bubble has no dispatch on either version.
                 @test all(m -> _inf_jet_clean(JET.report_opt, (q, b) -> apply_lpi(q, b, 6.0), m, bs),
                           (bubble, bubble_shaped, bubble_az, bubble_shaped_az, bubble_pl, bubble_rf))
+                @test _inf_jet_clean(JET.report_call, (q, b) -> apply_lpi(q, b, 6.0), ablated, bs)
+                @test _inf_jet_clean(JET.report_opt, Briareus._ablator_rays, ablated,
+                                     Briareus._ablator_slice(heated, 6.0)..., bs[1], typeof(bs[1].power))
                 @test _inf_jet_clean(JET.report_call, pceil.f, ev) && _inf_jet_clean(JET.report_call, pmean.f, ev)
                 @test _inf_jet_clean(JET.report_call, pavg.f, ev) && _inf_jet_clean(JET.report_call, pcor.f, ev)
                 @test _inf_jet_clean(JET.report_call, pcross.f, evaluate(sw, x))

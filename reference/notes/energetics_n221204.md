@@ -2623,7 +2623,7 @@ the initial area, eV:
 > limiter four times too strict and a zone-dependent corona deposition. "The ablating wall:
 > flux limiter, corona, and release" repeats the N221204 histories. `AblatingWall` and
 > `dev/hohlraum/ablating.jl` were removed later that day ("Model survey and removals"), so
-> commit 4fe80664 is the last one that can repeat these histories.
+> commit e9d551b5 is the last one that can repeat these histories.
 
 `drive_history(...; ablating = AblatingWall(fill))` replaces the wall closure with the
 one-dimensional gold wall of `examples/late_time_wall.jl` on bands of wall elements, as
@@ -3065,7 +3065,7 @@ A blow-off stopped at 0.45–0.86 mm absorbs 0.30–0.42 of the free loss within
 
 ### N221204 histories before and after
 
-`dev/hohlraum/ablating.jl n221204` was run at the commit before the correction (b4d4a6f6)
+`dev/hohlraum/ablating.jl n221204` was run at the commit before the correction (c40f9b03)
 and after it, on the same benchmark (fill 0.3 mg/cm³, coarse mesh, dt 0.25 ns). The older
 tables above are not comparable, because the benchmark changed on 2026-12-18 (CBET clamp
 per quad pair and both outer cones in the bubble footprint). That change raised the closure

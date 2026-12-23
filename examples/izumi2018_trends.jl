@@ -2,7 +2,9 @@
 # with the Briareus flux P2 under `BubbleAbsorption`. The flux P2 is turned into hot-spot P2
 # with the 2.7 µm per 1% cone fraction of Callahan et al. 2018 over the Briareus
 # d(flux P2/P0)/dCF. The check is of trends and is not blind, since the bubble model was
-# fitted to the data of Izumi (research notes, "Young 2020 validation").
+# fitted to the data of Izumi (research notes, "Young 2020 validation"). The conversion is the
+# one of `examples/n221204.jl` and does not depend on the capsule size. For the comparison
+# with the capsule-size scaling and the ablator plasma, run `examples/lpi_ensemble_check.jl`.
 #
 #     julia --project=. -t auto examples/izumi2018_trends.jl     # ~5 min on 4 threads
 using Briareus, LinearAlgebra, Printf

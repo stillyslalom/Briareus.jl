@@ -1,0 +1,20 @@
+# Hot-spot P2 and equatorial thin-wall signals of the seven HDC SymCaps of N. Izumi et al.,
+# Phys. Plasmas 28, 022706 (2021) (accepted manuscript LLNL-JRNL-812268). The capsules have an
+# inner radius of 0.844 mm and a thickness of 0.064 mm (capsule = 1.0), or 1.000 mm and
+# 0.068 mm (capsule = 1.18), with bang times of 7.8 and 8.5 ns.
+# - fill: helium density (mg/cc); fluence: outer-cone picket fluence on the wall over that of
+#   N170427; power: picket power over that of N170427
+# - p2, u_p2: core P2 and error (um), extracted 2026-12-23 from the vector graphics of Fig. 5a
+# - gated: thin-wall signal of the inner beams at 5.35 ns, framing camera (arbitrary units)
+# - integrated: time-integrated thin-wall signal, image plate (arbitrary units)
+# Two shots had beam faults (Sec. II): one top outer quad fired 1 ns early on N180705, and one
+# top outer quad was missing on N180917. The authors weight N180705 less in their fits and do
+# not correct N180917.
+shot,capsule,fill,fluence,power,p2,u_p2,gated,integrated
+N170427,1.0,0.30,1.0,1.0,9.4,2.3,1505,18.5
+N171212,1.0,0.30,1.5,1.5,-16.0,1.4,827,14.4
+N180102,1.18,0.30,1.0,1.0,-16.9,0.5,604,8.3
+N180103,1.0,0.15,1.0,1.0,17.8,1.6,2833,28.2
+N180117,1.0,0.30,0.73,1.0,23.0,1.2,1839,29.6
+N180705,1.18,0.15,1.0,1.0,-11.3,1.0,2359,46.8
+N180917,1.18,0.15,0.73,1.0,17.0,3.6,1950,30.7

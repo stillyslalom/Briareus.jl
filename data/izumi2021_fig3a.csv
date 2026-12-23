@@ -1,0 +1,42 @@
+# Requested laser power (TW, all beams of the cones) of the HDC SymCap "basecamp" of N. Izumi
+# et al., Phys. Plasmas 28, 022706 (2021), Fig. 3a (accepted manuscript LLNL-JRNL-812268),
+# for the inner (23.5 and 30 deg) and outer (44.5 and 50 deg) cones. Read 2026-12-23 from the
+# rendered figure at the corners of the piecewise-linear curves. Reading error about 5 TW and
+# 0.05 ns. The peak cone fraction of 0.33 agrees with the value in the text.
+cone,t,p
+inner,0,0
+inner,0.1,8
+inner,0.8,7
+inner,1.6,4
+inner,2.35,4
+inner,2.9,19
+inner,3.5,17
+inner,4.0,67
+inner,4.5,114
+inner,4.9,128
+inner,5.4,131
+inner,5.8,133
+inner,5.95,128
+inner,6.05,90
+inner,6.15,0
+outer,0,0
+outer,0.25,2
+outer,0.4,34
+outer,1.0,25
+outer,1.6,20
+outer,2.1,15
+outer,2.3,16
+outer,2.8,60
+outer,3.1,57
+outer,3.5,57
+outer,3.75,125
+outer,4.0,158
+outer,4.3,245
+outer,4.5,280
+outer,4.6,283
+outer,4.9,271
+outer,5.4,266
+outer,5.8,263
+outer,5.95,253
+outer,6.05,180
+outer,6.15,0

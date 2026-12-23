@@ -12,7 +12,7 @@ using ..Briareus
 using ..Briareus: _BASECAMP, _data_table
 using LinearAlgebra
 
-export n221204_fig9, n220919_fig9, n210808_fig1, pre109_fig1, hybride_shots, n221204_fig10, n221204_pulse, zylstra2022_fig2, n221204_fig9_beams, n221204_cbet, hybride_cbet_iraum, young2020_radii, young2020_albedos, chen2020_leh, pre109_fig1a_wall, kritcher2024_capsule, kritcher2024_radius, izumi2021_bubble, izumi2021_absorption, young2020_green, young2020_kernel, young2020_pulses, young2020_dropped_quads, kemp2026_sbs, basecamp_picket_fluence, hybride_mock_pointing
+export n221204_fig9, n220919_fig9, n210808_fig1, pre109_fig1, hybride_shots, n221204_fig10, n221204_pulse, zylstra2022_fig2, n221204_fig9_beams, n221204_cbet, hybride_cbet_iraum, young2020_radii, young2020_albedos, chen2020_leh, pre109_fig1a_wall, kritcher2024_capsule, kritcher2024_radius, izumi2021_bubble, izumi2021_absorption, izumi2021_pulses, izumi2021_symcaps,young2020_green, young2020_kernel, young2020_pulses, young2020_dropped_quads, kemp2026_sbs, basecamp_picket_fluence, hybride_mock_pointing
 
 # ---- from cbet.jl
 
@@ -374,6 +374,32 @@ Eq. 6 of the paper (every 0.1 ns), `t` (ns), `absorbed` and `u`. The table is th
 calibration target of the `opacity` of [`BubbleAbsorption`](@ref).
 """
 izumi2021_absorption() = _data_table("izumi2021_fig10a.csv")
+
+"""
+    izumi2021_pulses() -> NamedTuple
+
+Requested laser power of the basecamp SymCap of Izumi et al., PoP 28, 022706 (2021),
+Fig. 3a, read from the figure (`data/izumi2021_fig3a.csv`, reading error about 5 TW). The
+result is `(; inner, outer)` with one [`PulseShape`](@ref) per cone, in TW summed over the
+beams of the cone.
+"""
+function izumi2021_pulses()
+    d = _data_table("izumi2021_fig3a.csv")
+    pulse(cone) = (i = findall(==(cone), d.cone); PulseShape(Float64.(d.t[i]), Float64.(d.p[i])))
+    return (; inner = pulse("inner"), outer = pulse("outer"))
+end
+
+"""
+    izumi2021_symcaps() -> NamedTuple
+
+Hot-spot P2 and equatorial thin-wall signals of the seven SymCaps of Izumi et al., PoP 28,
+022706 (2021), with their design changes (`data/izumi2021_symcaps.csv`, sources in its
+header). The columns are `shot`, `capsule` (radius relative to the basecamp capsule), `fill`
+(mg/cc), `fluence` and `power` (outer picket fluence on the wall and picket power, relative
+to the basecamp), `p2` and `u_p2` (µm), and the inner-beam signals `gated` (at 5.35 ns) and
+`integrated` in arbitrary units. No model of the package is fitted to these results.
+"""
+izumi2021_symcaps() = _data_table("izumi2021_symcaps.csv")
 
 # ---- from implosion.jl
 

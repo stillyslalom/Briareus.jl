@@ -104,7 +104,17 @@ indexes, the OSTI catalog, and arXiv.
   wall-brightness variations that are larger in the data than in HYDRA. Only search
   extracts of these abstracts were read (M, no numbers).
 - N180917 of Izumi 2021 was fired with one outer quad missing, but only its tip position on
-  one axis is published (H).
+  one axis is published (H). The authors expect a mode 1 and no change of the core P2 along
+  their line of sight.
+
+**Absorption in the ablator plasma.** Pak et al. (LLNL-JRNL-718397, OSTI 1378553) conclude
+from time-integrated wall images of high-foot shots that the ablator plasma, and not the gold,
+absorbs the inner beams at peak power (M, qualitative). Ralph et al. (OSTI 1469454) mention it
+as a probable part of their fitted absorption. Meezan et al. (OSTI 1738889) state that about
+50% of the inner power reaches the waist at 5 ns in a 2D simulation with 0.3 mg/cm³ helium
+(H). Jones (LLNL-TR-675048) reports that HYDRA overestimates the density where the ablator meets
+the gold in near-vacuum hohlraums, and suspects interpenetration (M). No source with separate
+fractions for the ablator and gold was found.
 
 **Speed exponent.** Izumi 2021 fit 0.2 ± 0.03 over seven shots that change the picket
 power, the spot area, and the capsule together. Pairs from Fig. 8a separate the causes

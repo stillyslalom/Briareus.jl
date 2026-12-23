@@ -2074,7 +2074,8 @@ blind comparison of alternate spatial, radiative, and dynamic bubble models on N
   and cones axially (`±0.15` to `±0.20` mm) lowers `picket_fluence.mean` to `0.780–0.794`
   of unsplit quads (`0.73` relative to coincident cones), matching N180117's `-27%` drop.
   The remaining `1.18×` capsule deficit reflects dynamic ablator expansion and inner-beam
-  refraction near the larger shell, which static-radius radiosity omits.
+  refraction near the larger shell, which static-radius radiosity omits ("Ablator plasma and
+  the capsule radius (2026-12-23)").
 - **Izumi et al., Phys. Plasmas 30, 032706 (2023), 4-fold azimuthal beam phasing.** On the
   `R = 2.875` mm basecamp wall, four of eight upper `50°` quads strike at `φ = [84.4°,
   174.4°, 264.4°, 354.4°]`, each `5.6°` from the four `23.5°` crossing azimuths (`[78.8°,
@@ -2429,7 +2430,7 @@ use. The effect of the gas and corona on the response was not measured with a th
 **A trap in `zones`.** The zones grow by 4% from a fixed surface mass, so `zones` also sets
 the thickness of the slab: 220 zones are 145 µm of gold, 160 are 14 µm, and 120 are 2.8 µm.
 A run with 120 zones burned through and gave 334 eV at 8 ns instead of 298 eV, and an l = 1
-change of 0.81%. The model did not warn about it. Commit 4fe80664 is the last one that
+change of 0.81%. The model did not warn about it. Commit e9d551b5 is the last one that
 contains the model.
 
 **`TrajectoryRadius`.** Between 3 and 9 ns its largest error in R/R0 against Kritcher 2024
@@ -2464,7 +2465,7 @@ ROADMAP item 39. The scaling exponents of the bubble are now fields (`speed_expo
 `fill_exponent`, `collision_exponent`), `remake` also copies linked and CBET models with
 other parameters, and `ModelEnsemble` with `ensemble_spread` evaluates any result over a set
 of models. Results at the default values are identical to the last bit (18 power sets of six
-models and two gradients against `dcd15204`).
+models and two gradients against `f307ce69`).
 
 **Ranges** (`bubble_parameter_ranges`). The evidence is in
 `reference/litreview/bubble_drivers.md` §5.
@@ -2513,7 +2514,10 @@ from the unsplit pointing under the same model.
 - The collision exponent acts only during the ±0.2 ns of the ridge stop around `collision`.
 
 **Check against results outside the calibrations** (`examples/lpi_ensemble_check.jl`, 24
-random members). The spread contains some of these results and misses others.
+random members). The spread contains some of these results and misses others. The table of
+symcap shifts below used the N170827 pulse and one conversion for both capsule sizes. The
+section "Ablator plasma and the capsule radius" replaces it, and the script now computes the
+new table.
 
 | Izumi 2018 and 2021, hot-spot P2 shift (µm) | Nominal | Spread | Measured | Contained |
 |---|---|---|---|---|
@@ -2554,3 +2558,96 @@ reading error of the curve or smaller (1.0 and 0.8), and the others are larger. 
 The spread is therefore a lower bound on the uncertainty of an absolute P2 history. For a
 difference between two pointings, the only data are the split-quad and picket shifts above,
 which the spread contains.
+
+## Ablator plasma and the capsule radius (2026-12-23) *derived*
+
+ROADMAP item 39. The bubble alone gives a hot-spot P2 shift of −7 µm for the 1.18× capsule
+of Izumi et al. (2018, 2021), and the measured shift is −26 µm. `ablator_plasma` and
+`AblatorAbsorption` (`src/ablator.jl`) add the plasma ablated from the capsule. They give
+−32 µm. The model is opt-in, and results without it are unchanged.
+
+**Data** (`izumi2021_symcaps`, `izumi2021_pulses`). The core P2 values are the vector
+graphics of Izumi 2021 Fig. 5a (H). The pulse is read from the rendered Fig. 3a (about 5 TW,
+M). The outer capsule radii are 0.908 and 1.068 mm, and the thicknesses are 64 and 68 µm.
+Izumi 2018 Fig. 6 gives +5.6 µm instead of 9.4 µm for the base shot.
+
+**Conversion.** Izumi 2021 scale the core P2 with the distance traveled, and weight the flux
+asymmetry linearly to zero at bang time (7.8 and 8.5 ns). The conversion is therefore
+M (k (F − F₀) + 9.4 µm), where M is the ratio of the capsule radii, F is the weighted flux
+P2 (%), and k follows from 2.7 µm per 1% cone fraction. The earlier tables omitted M and the
+weight.
+
+**Model.** The rocket model (`RocketModel()`) supplies the ablated mass and the front. Five
+independent radial sectors have 1D Lagrangian hydrodynamics with flux-limited conduction and
+heating by the traced inner beams. Each sector ends at the cylindrical wall plasma. Two
+simpler versions failed. Straight rays overestimate the absorption (72% against 46% at an
+impact parameter of 1.8 mm), and a single sphere applies the stagnation at the waist to all
+directions.
+
+| Parameter | Value | Basis | Confidence |
+|---|---|---|---|
+| flux limit | 0.15 | Izumi 2021 for the ablator plasma. Meezan et al. (LLNL-JRNL-810684, OSTI 1738889) exclude 0.03 in the carbon, because the inner spots are then too bright | M |
+| wall speed (mm/ns) | 0.13 | chosen near the contact radius of Izumi 2021 at 5.4 ns: 2.15 and 2.19 mm computed, 2.1 and 2.19 mm published | L |
+| ablation rate | `RocketModel()` | Weber et al., fitted to N240210 | M |
+| radiation temperature | flux balance | assumed wall albedo history (0.3 to 0.9) | L |
+| optical-depth multiplier | 0.7–1.4 | engineering estimate of all errors, including the Langdon reduction (10–18%) | L |
+
+No parameter was adjusted to a measured hot-spot shape. The computed electron temperature at
+the waist and 2.0 mm is 2.0–2.1 keV at 5–5.4 ns. The published dot measurement between the
+capsule and wall is 2.7 ± 0.4 keV (APS DPP 2018 GP11.98, read only as a search excerpt, L).
+
+**Checks.** The traced rays agree with the radial quadrature of the corona module to 1e-3,
+and the strong shock ahead of a piston has the exact density, speed, and temperature within
+2%. The shock test exposed a 3.4% error from the viscous heating at the old velocities, which
+is corrected. The absorption changes by up to 0.01 between 360 and 480 zones up to 5.8 ns. At
+120 zones the error reaches 0.06 at that time. With interpolated nodal gradients, the
+derivative to the aim agrees with central differences (−0.22190 against −0.22196 mm⁻¹).
+Piecewise constant gradients gave jumps with the aim.
+
+A 2D design-code simulation with the 0.3 mg/cm³ fill transmits about 50% of the inner power
+to the waist at 5 ns (Meezan et al., text of Sec. I, H; the caption of their Fig. 1 states
+LASNEX, and the text states HYDRA). The bubble alone transmits 77%, and the bubble with the ablator
+transmits 61%. The rest includes the helium and window plasma, which the package omits.
+
+**Seven symcaps** (`examples/lpi_ensemble_check.jl izumi`, 24 members with the bubble ranges
+above and the multiplier).
+
+| Shot | Change | Measured (µm) | Bubble alone | With ablator | Spread | Contained |
+|---|---|---|---|---|---|---|
+| N170427 | base | 9.4 ± 2.3 | reference | reference | | |
+| N171212 | picket 1.5× | −16.0 ± 1.4 | −8.8 | −11.8 | −19.8 to −4.1 | yes |
+| N180102 | capsule 1.18× | −16.9 ± 0.5 | 2.4 | −22.9 | −27.6 to −18.1 | no |
+| N180103 | fill 0.15 mg/cm³ | 17.8 ± 1.6 | 14.0 | 16.9 | 14.3 to 21.1 | yes |
+| N180117 | split quads | 23.0 ± 1.2 | 20.6 | 22.3 | 16.4 to 28.4 | yes |
+| N180705 | capsule, fill | −11.3 ± 1.0 | 8.7 | −14.2 | −19.0 to −9.8 | yes |
+| N180917 | capsule, fill, split | 17.0 ± 3.6 | 22.2 | 1.8 | −8.1 to 10.4 | no |
+
+- The rms difference of the six shots falls from 12.1 to 7.0 µm. The two shots with a larger
+  capsule and unsplit quads improve by 13 and 17 µm, and N180917 becomes worse by 10 µm.
+- N180102 misses the spread by 0.7 µm beyond its error. The multiplier 0.7 gives −19.1 µm.
+- N180917 lacked one top outer quad. Its higher cone fraction would add about 2 µm, which
+  does not explain the 15 µm. On N180705 one outer quad fired 1 ns early. The large effect
+  of splitting in the measured pair (28 µm) is larger than the 16 µm of the model.
+- The thin-wall signal at 5.35 ns falls to 0.40 of the base for N180102. An earlier run with
+  120 zones and the I³ response of the paper gave 0.38, and the bubble alone gave 1.10.
+  The signals of N180705 (1.57) and N171212 (0.55) are not reproduced (0.51 and 0.31).
+
+**N221204 becomes worse.** P2/P0 (%) with the uniform cut and the coarse mesh:
+
+| t (ns) | 2.0 | 4.0 | 4.5 | 5.0 | 5.5 | 6.0 | 6.5 | 7.0 | 7.5 | 8.0 | 8.5 | rms, 4.5–8.5 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Fig. 10 | −0.1 | −1.8 | −9.2 | −10.0 | −16.9 | −11.9 | −4.5 | 4.6 | 10.5 | 9.5 | 10.9 | |
+| Without ablator | −2.0 | 1.3 | −5.3 | −14.5 | −17.5 | −7.4 | 3.4 | 8.1 | 8.8 | 7.7 | 4.7 | 4.4 |
+| With ablator | −0.5 | 4.4 | −0.3 | −7.8 | −11.1 | 0.2 | 11.1 | 12.0 | 10.7 | 8.8 | 5.6 | 8.1 |
+
+The model improves the values at 2.0, 5.0, and 7.5–8.5 ns and degrades the others. The
+crossing moves earlier, to about 6 ns against 6.8 ns in Fig. 10. The multiplier 0.7 (7.4),
+no shift (7.0), no ridge stop (6.8), opacity 0.07 (6.7), and picket ratio 0.8 (6.3) reduce
+the rms and do not remove the difference. A wall speed of 0.07 mm/ns has no effect (8.1).
+HYDRA includes the ablator plasma, so the bubble of the benchmark may already contain part of
+its effect through the hand-set picket ratio, or the crossed-beam transfer may be too low.
+Neither was tested independently (L).
+
+**Decision.** The bubble models and every default remain without the ablator plasma. It is
+suitable for the change of P2 with capsule size, and an absolute P2 history should be
+evaluated with and without it.

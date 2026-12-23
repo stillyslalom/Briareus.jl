@@ -449,11 +449,18 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     `ensemble_spread` evaluate any result over a set of bubble and CBET models, with sourced
     ranges in `bubble_parameter_ranges` and a field for each scaling exponent. Sensitivities
     on four public configurations are in `examples/lpi_sensitivity.jl` (research notes,
-    "Uncertainty of the laser–plasma models (2026-12-23)"). The check below is met only in
-    part. The spread contains three of the four symcap P2 shifts of Izumi et al. and the
-    HYDRA P2 of N221204 at 4 of 11 times, so errors in the form of the models exceed the
-    parameter uncertainty there. *Remains:*
-    - the response of P2 to the capsule radius (−10 µm in the model against −21 to −24 µm);
+    "Uncertainty of the laser–plasma models (2026-12-23)"). `AblatorAbsorption` adds the
+    plasma ablated from the capsule, which accounts for most of the capsule-radius effect
+    ("Ablator plasma and the capsule radius (2026-12-23)"). The check below is met only in
+    part. With the ablator plasma, the spread contains the P2 of four of the six varied
+    symcaps of Izumi et al. Without it, the spread contains the HYDRA P2 of N221204 at 4 of
+    11 times. Errors in the form of the models therefore exceed the parameter uncertainty.
+    *Remains:*
+    - the conflict between the two checks: the ablator plasma reduces the symcap error from
+      12 to 7 µm and increases the N221204 difference from 4.4% to 8.1% of P0, so it is in no
+      default;
+    - the symcap N180917 (large capsule, low fill, split quads), 15 µm too low with the
+      ablator plasma;
     - the P2 of N221204 at 2–4.5 ns, before the bubble absorbs much inner power, and at
       8.5 ns;
     - an allowance for the error in the form of the models, once these causes are known.

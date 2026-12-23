@@ -21,6 +21,8 @@ in order. The package provides the following models:
 - [`BubbleAbsorption`](@ref), inner-beam absorption in the gold wall bubble on cylindrical
   or profiled walls, with thin-plane, azimuthal, and 3D parabolic-dome
   ([`plume_bubble`](@ref)) modes.
+- [`AblatorAbsorption`](@ref), absorption and refraction of the inner beams in the plasma
+  ablated from the capsule, computed by [`ablator_plasma`](@ref).
 
 The CBET model assumes a uniform LEH plasma, and by default full pairwise beam overlap,
 so that re-pointing at fixed powers barely changes the transfer.
@@ -77,13 +79,38 @@ the form of the CBET overlap and the speed and collision exponents dominate inst
 Therefore, evaluate the ensemble on the quantity that a design constrains, such as the
 departure from a reference design under the same model.
 
-The spread excludes errors in the form of the models. Published results test this limit. In
-the NIF gas-filled capsule experiments of Izumi et al., Rev. Sci. Instrum. 89, 10K111
-(2018), the spread contains the measured ``P_2`` shifts for a change of the picket energy,
-gas fill, and quad splitting. For a larger capsule, the spread extends only to −13 µm, and
-the measured shift is −21 to −24 µm. For NIF shot N221204, the spread over 40 members contains the simulated capsule-flux
-``P_2`` history of Kritcher et al., Phys. Rev. E 109, 025204 (2024), at 4 of 11 times.
-Therefore, interpret the spread as a lower bound on the uncertainty of an absolute ``P_2``.
+The spread excludes errors in the form of the models. For NIF shot N221204, the spread over
+40 members contains the simulated capsule-flux ``P_2`` history of Kritcher et al., Phys.
+Rev. E 109, 025204 (2024), at 4 of 11 times. Therefore, interpret the spread as a lower
+bound on the uncertainty of an absolute ``P_2``.
+
+The plasma ablated from the capsule also absorbs and refracts the inner beams, and the
+effect increases with the capsule radius. [`ablator_plasma`](@ref) computes this plasma for a
+given drive and set of beams, and [`AblatorAbsorption`](@ref) applies it after the bubble
+model. Its parameters are not fitted to any implosion shape.
+
+Two published results test the model. The first is the hot-spot ``P_2`` of the seven NIF
+gas-filled capsules of Izumi et al., Phys. Plasmas 28, 022706 (2021), relative to the first
+shot. The table compares the measurements with both models.
+
+| Shot | Change from the first shot | Measured ``P_2`` (µm) | Bubble (µm) | Bubble and ablator (µm) |
+|---|---|---|---|---|
+| N171212 | 1.5 times the picket power | −16.0 ± 1.4 | −8.8 | −11.8 |
+| N180102 | 1.18 times the capsule radius | −16.9 ± 0.5 | 2.4 | −22.9 |
+| N180103 | half the gas fill | 17.8 ± 1.6 | 14.0 | 16.9 |
+| N180117 | split quads | 23.0 ± 1.2 | 20.6 | 22.3 |
+| N180705 | larger capsule, half the fill | −11.3 ± 1.0 | 8.7 | −14.2 |
+| N180917 | larger capsule, half the fill, split quads | 17.0 ± 3.6 | 22.2 | 1.8 |
+
+The ablator plasma accounts for most of the capsule-radius effect and reduces the rms error
+from 12 to 7 µm. It overestimates the shift for N180102, and N180917 agrees better without
+it. One outer quad fired early on N180705 and one was missing on N180917, and the
+calculation includes neither fault.
+
+The second result is the simulated ``P_2`` history of N221204. There, the ablator plasma
+increases the rms difference from 4.4% to 8.1% of ``P_0`` over 4.5 to 8.5 ns. The cause is
+unresolved, so no default includes the model. Use it to compare capsule sizes, and evaluate
+an absolute ``P_2`` with and without it.
 
 [`picket_irradiance`](@ref) computes the outer-cone irradiance in a phase, and
 [`picket_ceiling`](@ref) bounds it in a constrained optimization. The irradiance summary
@@ -95,6 +122,6 @@ scalings, or mean near the inner-beam centerlines.
 
 ```@autodocs
 Modules = [Briareus]
-Pages = ["src/lpi.jl", "src/bubble.jl", "src/picket_fluence.jl", "src/model_ensemble.jl", "src/cbet.jl", "src/cbet_volume.jl"]
+Pages = ["src/lpi.jl", "src/bubble.jl", "src/picket_fluence.jl", "src/ablator.jl", "src/model_ensemble.jl", "src/cbet.jl", "src/cbet_volume.jl"]
 Private = false
 ```
