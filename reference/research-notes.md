@@ -101,6 +101,7 @@ Hohlraum geometry in time: wall motion, bubbles, LEH closure and windows.
 - [Gold bubble validation, shaped walls, and alternate models (2026-12-19) *derived*](notes/hohlraum_dynamics.md#gold-bubble-validation-shaped-walls-and-alternate-models-2026-12-19-derived)
 - [The local gold bubble with missing or moved quads (2026-12-22) *derived*](notes/hohlraum_dynamics.md#the-local-gold-bubble-with-missing-or-moved-quads-2026-12-22-derived)
 - [Model survey and removals (2026-12-22) *derived*](notes/hohlraum_dynamics.md#model-survey-and-removals-2026-12-22-derived)
+- [Uncertainty of the laser–plasma models (2026-12-23) *derived*](notes/hohlraum_dynamics.md#uncertainty-of-the-laserplasma-models-2026-12-23-derived)
 
 ### [notes/energetics_n221204.md](notes/energetics_n221204.md)
 

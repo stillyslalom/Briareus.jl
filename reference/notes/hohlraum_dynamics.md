@@ -2457,3 +2457,100 @@ albedos are against time (Young 2020). The two transfer functions are one-line c
 `CalibratedTransfer` that only the tests use. `bubble_prediction` runs `linked_bubble` for
 two pointings and reports the difference. One search found no published measurement of a
 bubble after re-pointing, so its output has no test.
+
+## Uncertainty of the laser–plasma models (2026-12-23) *derived*
+
+ROADMAP item 39. The scaling exponents of the bubble are now fields (`speed_exponent`,
+`fill_exponent`, `collision_exponent`), `remake` also copies linked and CBET models with
+other parameters, and `ModelEnsemble` with `ensemble_spread` evaluates any result over a set
+of models. Results at the default values are identical to the last bit (18 power sets of six
+models and two gradients against `dcd15204`).
+
+**Ranges** (`bubble_parameter_ranges`). The evidence is in
+`reference/litreview/bubble_drivers.md` §5.
+
+| Parameter | Low, nominal, high | Basis | Confidence |
+|---|---|---|---|
+| speed (mm/ns) | 0.347, 0.36, 0.372 | statistical error of the fit to Izumi 2021 Fig. 8a | H |
+| speed exponent | 0.15, 0.2, 0.30 | shot pairs of Izumi 2021 | M |
+| opacity (mm⁻¹) | 0.07, 0.111, 0.158 | measured bubble temperature (low); plane and launch time (high) | M |
+| azimuthal width (°) | 11, 15, 18 | phasing of Izumi 2023, one experiment | L |
+| collision exponent | −0.26, −0.16, −0.07 | one shot pair of Izumi 2018 | L |
+| stagnation (R) | 0.75, 0.80, 0.88 | engineering; Chen 2020 Fig. 15 (high) | L |
+
+The phasing experiment constrains the width and the speed exponent together. The width that
+reproduces its 800 µm peak-to-valley modulation is 13.3° at an exponent of 0.2, 17.9° at 0.3,
+and 19.5° at 0.36. At 0.12, no width of 10° or more reproduces it. The default pair (0.2,
+15°) gives 711 µm.
+
+**Sensitivities** (`examples/lpi_sensitivity.jl`, 0.4 mm mesh, reference albedo, HYDRA cone
+powers of N221204 at each time, 24 random members). The table shows changes of the capsule-flux
+P2 in % of P0. For the split quads (±0.5 mm), it also shows changes of the l = 2 departure
+from the unsplit pointing under the same model.
+
+| Case, time (ns) | P2 | opacity | speed | speed exp. | collision exp. | stagnation | clamp ±8% | CBET model | std |
+|---|---|---|---|---|---|---|---|---|---|
+| Cylinder, 5.6 | −13.3 | −3.0, +2.6 | ∓1.5 | −0.2, +0.4 | 0 | 0 | ±0.6 | −0.3 to +0.4 | 2.0 |
+| Cylinder, 6.1 | −6.7 | −3.3, +2.5 | ∓1.6 | −0.2, +0.5 | ±0.5 | 0 | ±0.4 | −0.2 to +0.6 | 2.1 |
+| Cylinder, 7.5 | +2.4 | −1.6, +0.5 | −0.4, +0.2 | ±0.1 | 0 | −1.1, +0.4 | 0 | 0 to +0.2 | 0.9 |
+| Frustraum, 5.6 | −9.7 | −1.2, +1.1 | ±0.5 | 0 to +0.1 | 0 | 0 | ±0.3 | −0.3 to 0 | 0.8 |
+| Frustraum, 7.5 | −3.4 | −1.4, +0.8 | −0.6, +0.5 | 0 to +0.1 | 0 | −0.1, 0 | 0 | 0 to +0.1 | 0.7 |
+| Split, 5.6 | −13.1 | −2.5, +2.2 | ±1.2 | +0.1, −0.2 | 0 | 0 | ±0.6 | −2.0 to +2.1 | 2.1 |
+| Split, departure, 5.6 | 0.23 | +0.6, 0.0 | ±0.3 | +0.3, +0.2 | 0 | 0 | 0.0 | +0.7 to +1.2 | 0.6 |
+| Split, departure, 6.1 | 1.83 | −0.1, −0.1 | 0.0 | −0.4, +0.8 | ±0.7 | 0 | ±0.1 | −0.4 to +1.2 | 0.7 |
+
+- The azimuthal width changes P2 by at most 0.1% of P0 in every case, and it changes the
+  departures by at most 0.05%. This includes the case with one 50° quad missing, whose
+  departures are 0.9–1.1% (l = 1) and 0.4–0.5% (l = 2) with a standard deviation of
+  0.01–0.09%. For one missing quad, the speed exponent matters more (+0.13% at l = 1).
+- Moving the clamp over its ±29% error along the correlation of the calibration, with the
+  inside multiplier in inverse proportion, changes P2 by less than 0.1%. The product of the
+  two is what the transfer depends on here.
+- The form of the overlap matters only when the pointing leaves that of the calibration. It
+  is the largest term for the split quads and is small for the pointings without a split.
+- The cone-averaged CBET model remains in the comparison to show this effect. It ignores the
+  pointing, so its deviation is not an uncertainty of `GaussianOverlap`.
+- The collision exponent acts only during the ±0.2 ns of the ridge stop around `collision`.
+
+**Check against results outside the calibrations** (`examples/lpi_ensemble_check.jl`, 24
+random members). The spread contains some of these results and misses others.
+
+| Izumi 2018 and 2021, hot-spot P2 shift (µm) | Nominal | Spread | Measured | Contained |
+|---|---|---|---|---|
+| 1.5× picket energy | −23.2 | −34.2 to −14.6 | −24 to −21 | yes |
+| 0.15 mg/cm³ fill | +12.6 | −2.2 to +23.3 | +10 to +15 | yes |
+| Split quads (0.73× fluence) | +17.8 | +10.5 to +25.8 | +10 to +16 | yes |
+| 1.18× capsule radius | −9.7 | −12.9 to −6.0 | −24 to −21 | no |
+
+The tip speed and the absorption are fitted to these shots, and their hot-spot shapes are
+not. The outer aims of the comparison were chosen earlier to put the bubble plane at the
+3.0 mm of the platform, so the check is only partly independent. The bubble hardly responds
+to the capsule radius before the collision, and no parameter of the ensemble moves that
+shift by more than 2.7 µm. The missing part is therefore in the form of the model.
+
+N221204, P2/P0 (%) against the HYDRA curve of PRE 109 Fig. 10, with the uniform backscatter
+cut, a coarse mesh, `picket_ratio` 0.8–1.5, clamp ±8%, and two CBET calibrations:
+
+| t (ns) | 2.0 | 4.0 | 4.5 | 5.0 | 5.5 | 6.0 | 6.5 | 7.0 | 7.5 | 8.0 | 8.5 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Nominal | −2.0 | 1.3 | −5.2 | −14.3 | −17.4 | −7.4 | 3.4 | 8.0 | 8.8 | 7.6 | 4.6 |
+| Lowest | −2.0 | 1.0 | −6.6 | −18.1 | −21.9 | −15.8 | −3.4 | 0.5 | 3.8 | 5.8 | 2.7 |
+| Highest | −1.3 | 1.9 | −0.2 | −10.6 | −8.8 | 5.3 | 10.2 | 11.8 | 10.5 | 8.7 | 5.4 |
+| Fig. 10 | −0.1 | −1.8 | −9.2 | −10.0 | −16.9 | −11.9 | −4.5 | 4.6 | 10.5 | 9.5 | 10.9 |
+| Contained | no | no | no | no | yes | yes | no | yes | yes | no | no |
+
+The spread contains 4 of 11 times. The misses at 5.0 and 8.0 ns are about equal to the
+reading error of the curve or smaller (1.0 and 0.8), and the others are larger. Three observations follow:
+
+- At 2–4.5 ns the bubble is thin and the spread is narrow, so the difference of 1–4% comes
+  from terms outside the ensemble. The cone fraction in the foot, which is read from
+  a published figure, and the wall conditions are candidates (L).
+- The swing depends mostly on the picket fluence ratio (up to 9.3% of P0 at 6 ns), which is
+  an input of the design and not a constant of the model. The opacity (4.4%), the CBET
+  calibration (3.5%), and the speed (2.7%) come next.
+- The curve is a simulation. It is also not independent of the CBET calibration, which is
+  fitted to Fig. 9b of the same run.
+
+The spread is therefore a lower bound on the uncertainty of an absolute P2 history. For a
+difference between two pointings, the only data are the split-quad and picket shifts above,
+which the spread contains.

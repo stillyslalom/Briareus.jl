@@ -445,26 +445,24 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       materials. Since 2026-11-19 the default efficiency of `Conversion()` is 0.9, as for
       `gold()` ("Defaults changed (2026-11-19)").
 
-39. **Uncertainty of the laser–plasma models.** *State:* `mode_uncertainty` propagates
-    pointing and power errors to the capsule modes, but no tool propagates the uncertain
-    parameters of the bubble and CBET models. Several of these parameters rest on little
-    data. The azimuthal width of the bubble (15°) was chosen on one published experiment
-    (Izumi et al., Phys. Plasmas 30, 032706 (2023)), and the tip speed is extrapolated as
-    fluence^0.2 to the azimuthal gaps between spots. *Remains:*
-    - a second literature search for bubble, inner-spot, or symmetry data with azimuthally
-      nonuniform outer beams;
-    - a model field for each uncertain constant (the exponent 0.2 is written into
-      `bubble.jl`);
-    - capsule-mode sensitivities to the azimuthal width, speed exponent, opacity, and CBET
-      model and clamp, on public cases with different beam configurations (a symmetric
-      cylinder, a frustraum, a split-quad pointing, and a nonuniform set of beams);
-    - evaluation of any objective or summary over an ensemble of laser–plasma models, so that
-      a design package can choose the ensemble and the acceptance criteria;
-    - documented ranges for the parameters that matter, with their sources.
+39. **Uncertainty of the laser–plasma models.** *State:* `ModelEnsemble` and
+    `ensemble_spread` evaluate any result over a set of bubble and CBET models, with sourced
+    ranges in `bubble_parameter_ranges` and a field for each scaling exponent. Sensitivities
+    on four public configurations are in `examples/lpi_sensitivity.jl` (research notes,
+    "Uncertainty of the laser–plasma models (2026-12-23)"). The check below is met only in
+    part. The spread contains three of the four symcap P2 shifts of Izumi et al. and the
+    HYDRA P2 of N221204 at 4 of 11 times, so errors in the form of the models exceed the
+    parameter uncertainty there. *Remains:*
+    - the response of P2 to the capsule radius (−10 µm in the model against −21 to −24 µm);
+    - the P2 of N221204 at 2–4.5 ns, before the bubble absorbs much inner power, and at
+      8.5 ns;
+    - an allowance for the error in the form of the models, once these causes are known.
 
     *Check:* the ensemble spread on N221204 and the Izumi cases contains the measurements
     that were not used in a calibration. *Data:* 3D bubble or inner-spot images with
-    nonuniform outer beams.
+    nonuniform outer beams. Two literature searches found none, so the bubble in an
+    azimuthal gap between spots rests on the phasing experiment of Izumi et al., Phys.
+    Plasmas 30, 032706 (2023).
 
 ## Pointing design and optimization
 

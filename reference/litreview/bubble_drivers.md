@@ -85,3 +85,57 @@ inference. Cite-only papers: numbers with citations, no text or figures reproduc
   2026-11-18, as 2026-10-25).
 - Whether the peak's irradiance matters in a gently rising pulse beyond the I^1/3 of
   laser ablation is not separated from the picket in any published data.
+
+## 5. Azimuthal data and parameter ranges (second search, 2026-12-23)
+
+ROADMAP item 39 asked for bubble, inner-spot, or symmetry data with azimuthally nonuniform
+outer beams, and for ranges of the uncertain bubble parameters. The search covered web
+indexes, the OSTI catalog, and arXiv.
+
+**No published 3D measurement was found.** The nearest results are the following:
+
+- Beam phasing with evenly spaced outer beams (Izumi et al., PoP 30, 032706 (2023); H)
+  remains the only published measurement of an azimuthal bubble modulation.
+- Published simulations are 2D and axisymmetric, and they omit azimuthal differences.
+  Higginson et al. (2022), OSTI 1877962, use two outer quads for a backlighter and neglect
+  the resulting gap (H).
+- Schneider et al., APS DPP 2013 CO7.9 and 2015 UO7.5, report an eightfold bubble and a 50°
+  bubble that expands faster than the 44.5° bubble. APS DPP 2013 CO7.7 reports azimuthal
+  wall-brightness variations that are larger in the data than in HYDRA. Only search
+  extracts of these abstracts were read (M, no numbers).
+- N180917 of Izumi 2021 was fired with one outer quad missing, but only its tip position on
+  one axis is published (H).
+
+**Speed exponent.** Izumi 2021 fit 0.2 ± 0.03 over seven shots that change the picket
+power, the spot area, and the capsule together. Pairs from Fig. 8a separate the causes
+(derived from `data/izumi2021_fig8.csv`, mean speed since 0.3 ns, L):
+
+| Pair | Change | Exponent | Error, independent (correlated) |
+|---|---|---|---|
+| N171212 / N171010 | picket power 1.5× | 0.219 | 0.04 (0.08) |
+| N180117 / N171010 | split quads, fixed power | 0.269 | 0.05 (0.10) |
+| N180117 / N180102 | split quads, fixed power | 0.307 | — |
+| N180917 / N180705 | split quads, same capsule | 0.154 | 0.05 (0.10) |
+
+The value 0.2 holds within the errors for power and for spreading. The HYDRA points of
+Fig. 8b give 0.23–0.29. Ralph et al. (2018) use 0.36.
+
+**Fill exponent.** Hilsabeck et al., arXiv:2608.11664, measure copper expanding into helium
+on OMEGA EP at 0.611 mm/ns for 0.3 mg/cm³ and 0.514 mm/ns for 0.6 mg/cm³ (H). The ratio
+corresponds to an exponent of −0.25 (L), close to the −0.2 of the model. Codes overpredict
+this expansion by 26–55%.
+
+**Opacity.** Swadling et al., arXiv:2501.10350, measure an electron temperature of
+3.6–3.95 keV in the gold bubble, against about 2.7 keV in the simulations (H). With
+inverse bremsstrahlung ∝ Te^−1.5, the opacity is 0.62 of the value fitted to simulated
+absorption. The low limit 0.07 mm⁻¹ of the range is that value (L).
+
+**Stagnation.** Chen et al., PoP 27, 022702 (2020), OSTI 1632379, Fig. 15, show a bubble
+height near the LEH that is nearly constant at 2.41–2.53 mm in a hohlraum of 2.875 mm
+radius over 4.9–7.4 ns (H). Moving the outer beams 0.4 mm toward the equator changes it by
+less than 0.1 mm. This height is larger than the tip position of Izumi at the same time, so
+it may describe another feature. It supports an upper limit of 0.88 R for the stagnation
+radius (L).
+
+**Collision exponent.** The −0.16 rests on one shot pair of Izumi 2018 (5.80 against
+5.45 ns, with frames 0.15 ns apart), which gives about ±0.09 (L).
