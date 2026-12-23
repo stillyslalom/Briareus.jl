@@ -62,6 +62,29 @@ that ratio on every evaluation, so the bubble tracks a re-pointed design. With a
 `azimuthal_width`, the linked bubble tracks the local fluence at each azimuth, which
 includes the gap of a missing quad and the overlap of moved spots.
 
+The bubble and CBET parameters are uncertain, and several of them rest on one or two
+published shots. [`ModelEnsemble`](@ref) builds a set of models over given parameter ranges
+and alternative models, and [`ensemble_spread`](@ref) evaluates any scalar or vector result
+on every member. The result contains the change caused by each parameter separately and the
+spread over random members. [`bubble_parameter_ranges`](@ref) provides sourced ranges for
+the bubble. The parameters of a calibrated CBET model are strongly correlated, so use
+complete calibrated models as alternatives instead of varying each parameter independently.
+
+The largest uncertainties depend on the result under study. For the capsule-flux ``P_2`` on
+a cylinder with the HYBRID-E dimensions, the opacity dominates, with a change of about 3% of
+``P_0`` at 5.6 ns over its range. For the change of ``P_2`` when each outer quad is split,
+the form of the CBET overlap and the speed and collision exponents dominate instead.
+Therefore, evaluate the ensemble on the quantity that a design constrains, such as the
+departure from a reference design under the same model.
+
+The spread excludes errors in the form of the models. Published results test this limit. In
+the NIF gas-filled capsule experiments of Izumi et al., Rev. Sci. Instrum. 89, 10K111
+(2018), the spread contains the measured ``P_2`` shifts for a change of the picket energy,
+gas fill, and quad splitting. For a larger capsule, the spread extends only to −13 µm, and
+the measured shift is −21 to −24 µm. For NIF shot N221204, the spread over 40 members contains the simulated capsule-flux
+``P_2`` history of Kritcher et al., Phys. Rev. E 109, 025204 (2024), at 4 of 11 times.
+Therefore, interpret the spread as a lower bound on the uncertainty of an absolute ``P_2``.
+
 [`picket_irradiance`](@ref) computes the outer-cone irradiance in a phase, and
 [`picket_ceiling`](@ref) bounds it in a constrained optimization. The irradiance summary
 is the peak, energy-weighted mean, spatially averaged value used by the published bubble
@@ -72,6 +95,6 @@ scalings, or mean near the inner-beam centerlines.
 
 ```@autodocs
 Modules = [Briareus]
-Pages = ["src/lpi.jl", "src/bubble.jl", "src/picket_fluence.jl", "src/cbet.jl", "src/cbet_volume.jl"]
+Pages = ["src/lpi.jl", "src/bubble.jl", "src/picket_fluence.jl", "src/model_ensemble.jl", "src/cbet.jl", "src/cbet_volume.jl"]
 Private = false
 ```

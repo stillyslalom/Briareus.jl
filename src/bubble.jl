@@ -18,6 +18,9 @@ const _BUBBLE_SPEED = 0.36      # mm/ns at 0.3 mg/cc and the basecamp picket (0.
 const _BUBBLE_DELAY = 0.25      # ns after the outer turn-on (0.07–0.42)
 const _BUBBLE_OPACITY = 0.111   # τ_b (0.100–0.124 statistical; 0.085–0.158 with the plane and launch)
 const _BUBBLE_Q = 1.8           # ρ_bub² ∝ (S ρ₀)², S ∝ ρ₀^-0.1 (Izumi 2021 Eq. 7)
+const _BUBBLE_SPEED_EXPONENT = 0.2         # v_b ∝ E^n (0.15–0.30, Izumi 2021 Fig. 8a by shot pair)
+const _BUBBLE_FILL_EXPONENT = -0.2         # v_b ∝ ρ₀^n (Izumi 2021)
+const _BUBBLE_COLLISION_EXPONENT = -0.16   # t_c − turn_on ∝ E^n (−0.26 to −0.07, one shot pair of Izumi 2018)
 const _PLUME_OPACITY = 0.219    # mm^-1 at dome_width = 0.9 mm on Izumi 2021 Fig. 10a (rms 0.012)
 const _PLUME_WIDTH = 0.9        # mm, axial half-width of each outer-cone parabolic dome
 const _PLUME_NE_TIP = 0.036     # Kruer n_e/n_c at 0.3 mg/cc, T_e ≈ 3 keV, Z ≈ 50 matching _PLUME_OPACITY
@@ -83,9 +86,10 @@ the outer cones launches a bubble of wall plasma inward from the wall under thei
 footprint. Its ballistic displacement is
 
     x_bal(t) = v_b · max(0, t − t_L),   t_L = turn_on + delay,
-    v_b = speed · E^0.2 · (fill / 0.3)^-0.2
+    v_b = speed · E^n · (fill / 0.3)^m
 
-measured inward from the initial wall radius `R` (mm, ns). `E = picket_ratio` is the outer
+measured inward from the initial wall radius `R` (mm, ns). The exponents are
+`n = speed_exponent` (0.2) and `m = fill_exponent` (−0.2). `E = picket_ratio` is the outer
 picket fluence relative to the HDC basecamp calibration platform of Izumi et al., Phys.
 Plasmas 28, 022706 (2021), and is dimensionless. `fill` is the gas-fill density in mg/cm³.
 `E` defaults to 1.0; [`picket_ratio`](@ref) computes it from [`picket_fluence`](@ref) for
@@ -144,7 +148,8 @@ beam carries a Gaussian azimuthal kernel of rms ``σ_φ`` centered at its wall h
 
 - Local picket fluence is ``E e(φ)``, where ``e(φ)`` is the picket-weighted kernel sum
   divided by the azimuthal mean of the same sum over the `reference` beams. The ballistic
-  displacement is ``v_b e(φ)^{0.2} \\max(0, t - t_L)`` before stagnation. A missing beam
+  displacement is ``v_b e(φ)^n \\max(0, t - t_L)`` before stagnation, with the same
+  exponent ``n`` as the dependence on `picket_ratio`. A missing beam
   therefore leaves a shallower bubble at its azimuth and does not change the bubble far
   from it.
 - The bubble lies at the local height ``z(φ)``, the kernel-weighted mean of the wall
@@ -185,7 +190,8 @@ The model composes with CBET as `lpi = (cbet, bubble)`.
   and `footprint_z` (`nothing`, fixes ``|z_b|`` in mm).
 - Calibration: `speed` (`0.36` mm/ns), `delay` (`0.25` ns), `opacity` (`0.111`
   dimensionless for thin planes, or ``\\mathrm{mm^{-1}}`` when `dome_width > 0`),
-  `density_exponent` (`1.8`), `depth_exponent` (`0.5`), and `x_ref` (`1.0` mm).
+  `density_exponent` (`1.8`), `depth_exponent` (`0.5`), `x_ref` (`1.0` mm),
+  `speed_exponent` (`0.2`), `fill_exponent` (`-0.2`), and `collision_exponent` (`-0.16`).
 - Stagnation and ridge: `stagnation` (`0.80 * radius`), `stagnation_width`
   (`0.08 * radius`), `collision` (derived from gap and picket scaling, or `Inf` to disable
   the ridge stop), `ridge` (`0.73`), `ridge_width` (`0.5` mm), `ridge_rise` (`0.2` ns), and
@@ -202,6 +208,11 @@ Calibrated and engineering defaults:
   from seven HDC SymCap shots in Izumi et al., Phys. Plasmas 28, 022706 (2021), Fig. 8a
   ([`izumi2021_bubble`](@ref Briareus.Benchmarks.izumi2021_bubble), ``χ^2/\\mathrm{dof} =
   0.89`` at ``±40\\,\\mu\\mathrm{m}``).
+- `speed_exponent = 0.2` and `fill_exponent = -0.2` are the scalings of Izumi et al. (2021)
+  for the same shots. The picket fluence varied through the picket power (1.5 times) and
+  through split quads at fixed power (0.73 times), and separate exponents for the two
+  changes agree within their errors. No measurement tests the exponent for a fluence that
+  varies around the azimuth of one wall.
 - `density_exponent = 1.8` and `depth_exponent = 0.5` follow Izumi et al. (2021), Eqs. 6–7
   (inverse bremsstrahlung ``∝ ρ_{bub}^2`` with shock compression ``S ∝ ρ_0^{-0.1}``).
 - `opacity = 0.111` is *fitted* to the 2D HYDRA basecamp absorbed fraction in Izumi et al.
@@ -210,10 +221,13 @@ Calibrated and engineering defaults:
 - `footprint = (:outer44, :outer50)`, `stagnation = 0.80 * radius`, and
   `stagnation_width = 0.08 * radius` are *engineering* defaults consistent with Callahan
   et al., Phys. Plasmas 25, 056305 (2018), and Izumi et al. (2021, 2023).
-- `collision` scales as `turn_on + 5.5 * (R - r_cap) / (2.875 - 0.908) * E^-0.16`,
+- `collision` scales as `turn_on + 5.5 * (R - r_cap) / (2.875 - 0.908) * E^collision_exponent`,
   *fitted* to inner-spot separation times in Izumi et al., Rev. Sci. Instrum. 89, 10K111
   (2018), with `ridge = 0.73` from Izumi et al. (2023) and *engineering* values
-  `ridge_width = 0.5` mm and `ridge_rise = 0.2` ns.
+  `ridge_width = 0.5` mm and `ridge_rise = 0.2` ns. The exponent rests on two shots.
+
+[`bubble_parameter_ranges`](@ref) returns the uncertainty ranges of these parameters for a
+[`ModelEnsemble`](@ref).
 """
 struct BubbleAbsorption{S<:Real} <: LaserPlasmaModel
     radius::Float64
@@ -226,6 +240,9 @@ struct BubbleAbsorption{S<:Real} <: LaserPlasmaModel
     picket_ratio::S
     density_exponent::Float64
     depth_exponent::Float64
+    speed_exponent::Float64
+    fill_exponent::Float64
+    collision_exponent::Float64
     x_ref::Float64
     stagnation::S
     stagnation_width::Float64
@@ -258,7 +275,8 @@ end
 function _with_fluence(m::BubbleAbsorption{S}, e::Matrix{T}, collision::Tc = m.collision) where {S,T<:Real,Tc<:Real}
     R = promote_type(S, T, Tc)
     return BubbleAbsorption{R}(m.radius, m.profile, m.turn_on, m.launch, R(m.speed), R(m.opacity), m.fill,
-                               R(m.picket_ratio), m.density_exponent, m.depth_exponent, m.x_ref,
+                               R(m.picket_ratio), m.density_exponent, m.depth_exponent,
+                               m.speed_exponent, m.fill_exponent, m.collision_exponent, m.x_ref,
                                R(m.stagnation), m.stagnation_width, R(collision), m.ridge, m.ridge_width,
                                m.ridge_rise, m.inner, m.footprint, m.ridge_components, m.wall,
                                m.footprint_z, m.edge, m.nr, m.nangle, m.ncone, m.azimuthal_width,
@@ -268,9 +286,9 @@ end
 
 # Returns the ablator–wall collision time (Izumi 2018), 5.5 ns after the outer turn-on for
 # the basecamp, scaled with the capsule–wall gap and the picket fluence ratio.
-_collision_time(turn_on, radius, capsule_radius, picket_ratio) =
+_collision_time(turn_on, radius, capsule_radius, picket_ratio, exponent) =
     turn_on + _BASECAMP.collision * (radius - capsule_radius) /
-              (_BASECAMP.radius - _BASECAMP.capsule) * picket_ratio^-0.16
+              (_BASECAMP.radius - _BASECAMP.capsule) * picket_ratio^exponent
 
 # Evaluates the wall radius R(z) of a HohlraumProfile at height z, carrying duals in z.
 # At a radial step (z0 == z1, such as the rim of a recessed pocket), takes the outer radius.
@@ -305,6 +323,9 @@ function BubbleAbsorption(; radius::Union{Nothing,Real} = nothing,
                           fill::Real = 0.3, picket_ratio::Real = 1.0,
                           density_exponent::Real = _BUBBLE_Q,
                           depth_exponent::Real = 0.5, x_ref::Real = 1.0,
+                          speed_exponent::Real = _BUBBLE_SPEED_EXPONENT,
+                          fill_exponent::Real = _BUBBLE_FILL_EXPONENT,
+                          collision_exponent::Real = _BUBBLE_COLLISION_EXPONENT,
                           stagnation::Union{Nothing,Real} = nothing,
                           stagnation_width::Union{Nothing,Real} = nothing,
                           capsule_radius::Real = _BASECAMP.capsule,
@@ -327,7 +348,8 @@ function BubbleAbsorption(; radius::Union{Nothing,Real} = nothing,
     end
     stag = stagnation === nothing ? 0.80 * R0 : stagnation
     stag_w = stagnation_width === nothing ? 0.08 * R0 : Float64(stagnation_width)
-    coll = collision === nothing ? _collision_time(turn_on, R0, capsule_radius, picket_ratio) : collision
+    coll = collision === nothing ?
+           _collision_time(turn_on, R0, capsule_radius, picket_ratio, Float64(collision_exponent)) : collision
     sh = spot_shift === nothing ? (ForwardDiff.value(ne_tip) > 0 ? _PLUME_SPOT_SHIFT : 0.0) : Float64(spot_shift)
     fill > 0 && ForwardDiff.value(picket_ratio) > 0 ||
         throw(ArgumentError("fill and picket_ratio must be positive"))
@@ -356,6 +378,7 @@ function BubbleAbsorption(; radius::Union{Nothing,Real} = nothing,
     s, τ, xs, tc, E, ne0 = promote(speed, opacity, stag, coll, picket_ratio, ne_tip)
     return BubbleAbsorption(R0, profile, Float64(turn_on), Float64(turn_on + delay), s, τ,
                             Float64(fill), E, Float64(density_exponent), Float64(depth_exponent),
+                            Float64(speed_exponent), Float64(fill_exponent), Float64(collision_exponent),
                             Float64(x_ref), xs, stag_w, tc, Float64(ridge),
                             Float64(ridge_width), Float64(ridge_rise), collect(Symbol, _symbols(inner)),
                             fp, collect(Symbol, _symbols(ridge_components)), wall,
@@ -419,14 +442,17 @@ _keep_bubble(val, _) = val
            azimuthal_width = m.azimuthal_width, picket = m.picket,
            dome_width = m.dome_width, dome_slices = m.dome_slices,
            ne_tip = m.ne_tip, spot_shift = m.spot_shift,
+           speed_exponent = m.speed_exponent, fill_exponent = m.fill_exponent,
+           collision_exponent = m.collision_exponent,
            profile = m.profile, reference, reference_picket)
 
 Returns a modified copy of `m` with updated calibration parameters, picket fluence ratio
-`picket_ratio`, azimuthal localization, dome and refraction parameters, or wall `profile`. Updating `picket_ratio` rescales `collision` by default via
-`turn_on + (m.collision - turn_on) * (E / m.picket_ratio)^-0.16`, preserving the stored
-value when `E` is unchanged and keeping `Inf` unchanged; passing an explicit `collision`
-sets it directly. Calibration arguments, `picket_ratio`, and `ne_tip` accept ForwardDiff
-dual numbers. The reference footprint of `m` is preserved unless `reference` or
+`picket_ratio`, scaling exponents, azimuthal localization, dome and refraction parameters,
+or wall `profile`. Updating `picket_ratio` or `collision_exponent` rescales the time from
+`turn_on` to `collision` by the ratio of the new and stored `E^collision_exponent`. The
+stored value is preserved when both are unchanged, and `Inf` is always preserved. Passing an
+explicit `collision` sets it directly. The calibration arguments, `picket_ratio`, and
+`ne_tip` accept ForwardDiff dual numbers, but the exponents must be plain numbers. The reference footprint of `m` is preserved unless `reference` or
 `reference_picket` is passed, and `reference_picket` applies to the stored reference beams
 when `reference` is omitted.
 
@@ -440,13 +466,15 @@ function remake(m::BubbleAbsorption; speed = _KeepBubble(), opacity = _KeepBubbl
                 picket = _KeepBubble(), dome_width = _KeepBubble(),
                 dome_slices = _KeepBubble(), ne_tip = _KeepBubble(),
                 spot_shift = _KeepBubble(), profile = _KeepBubble(),
-                reference = _KeepBubble(), reference_picket = _KeepBubble())
+                reference = _KeepBubble(), reference_picket = _KeepBubble(),
+                speed_exponent::Real = m.speed_exponent, fill_exponent::Real = m.fill_exponent,
+                collision_exponent::Real = m.collision_exponent)
     s_in = _keep_bubble(speed, m.speed)
     τ_in = _keep_bubble(opacity, m.opacity)
     xs_in = _keep_bubble(stagnation, m.stagnation)
     E_in = _keep_bubble(picket_ratio, m.picket_ratio)
     ne_in = _keep_bubble(ne_tip, m.ne_tip)
-    tc_in = collision isa _KeepBubble ? _rescaled_collision(m, E_in) : collision
+    tc_in = collision isa _KeepBubble ? _rescaled_collision(m, E_in, Float64(collision_exponent)) : collision
     aw = Float64(_keep_bubble(azimuthal_width, m.azimuthal_width))
     dw = Float64(_keep_bubble(dome_width, m.dome_width))
     ds = Int(_keep_bubble(dome_slices, m.dome_slices))
@@ -469,7 +497,8 @@ function remake(m::BubbleAbsorption; speed = _KeepBubble(), opacity = _KeepBubbl
     _check_reference(ref, aw, pk)
     s, τ, xs, tc, E, ne0 = promote(s_in, τ_in, xs_in, tc_in, E_in, ne_in)
     out = BubbleAbsorption(m.radius, prof, m.turn_on, m.launch, s, τ, m.fill, E,
-                           m.density_exponent, m.depth_exponent, m.x_ref, xs,
+                           m.density_exponent, m.depth_exponent, Float64(speed_exponent),
+                           Float64(fill_exponent), Float64(collision_exponent), m.x_ref, xs,
                            m.stagnation_width, tc, m.ridge, m.ridge_width, m.ridge_rise,
                            m.inner, m.footprint, m.ridge_components, m.wall, m.footprint_z,
                            m.edge, m.nr, m.nangle, m.ncone, aw,
@@ -495,12 +524,14 @@ function _remake_reference(m::BubbleAbsorption, reference, reference_picket)
 end
 
 # Returns the collision time at picket ratio E, scaled from the stored time
-# (t_c − turn_on ∝ E^-0.16). It is identical to the stored value when E is the stored
-# ratio or the ridge stop is off.
-function _rescaled_collision(m::BubbleAbsorption, E)
+# (t_c − turn_on ∝ E^n, with n the collision exponent). It is identical to the stored
+# value when E and n are the stored ones or the ridge stop is off.
+function _rescaled_collision(m::BubbleAbsorption, E, n::Float64 = m.collision_exponent)
     ForwardDiff.value(E) > 0 || throw(ArgumentError("picket_ratio must be positive"))
-    (E === m.picket_ratio || isinf(m.collision)) && return m.collision + zero(E)
-    return m.turn_on + (m.collision - m.turn_on) * (E / m.picket_ratio)^-0.16
+    same = n == m.collision_exponent
+    ((E === m.picket_ratio && same) || isinf(m.collision)) && return m.collision + zero(E)
+    tc = m.turn_on + (m.collision - m.turn_on) * (E / m.picket_ratio)^n
+    return same ? tc : m.turn_on + (tc - m.turn_on) * m.picket_ratio^(n - m.collision_exponent)
 end
 
 function Base.show(io::IO, m::BubbleAbsorption)
@@ -515,8 +546,8 @@ function Base.show(io::IO, m::BubbleAbsorption)
     m.fluence !== nothing && print(io, " [local fluence]")
 end
 
-"Bubble tip speed (mm/ns): `speed · picket_ratio^0.2 · (fill/0.3)^-0.2`."
-bubble_speed(m::BubbleAbsorption) = m.speed * m.picket_ratio^0.2 * (m.fill / 0.3)^-0.2
+"Bubble tip speed (mm/ns): `speed · picket_ratio^speed_exponent · (fill/0.3)^fill_exponent`."
+bubble_speed(m::BubbleAbsorption) = m.speed * m.picket_ratio^m.speed_exponent * (m.fill / 0.3)^m.fill_exponent
 
 # Stagnates ballistic depth `x_bal` at local wall radius `R_loc`, scaling the waist
 # `stagnation` and `stagnation_width` proportionally when `R_loc != m.radius`.
@@ -796,7 +827,7 @@ function _azimuthal_bubble(m::BubbleAbsorption, beams::AbstractVector{Beam{Sb}},
     for k in 1:n
         R_loc = _local_radius(m, zφ[k])
         ratio = Te(fl === nothing ? F[k] / Fm : fl[k, hi])
-        fac = ForwardDiff.value(ratio) > 0 ? ratio^0.2 : zero(ratio)
+        fac = ForwardDiff.value(ratio) > 0 ? ratio^m.speed_exponent : zero(ratio)
         xk = Te(_stagnate_at(m, v * fac, R_loc))
         x[k] = xk
         rho[k] = Te(R_loc - xk)

@@ -157,7 +157,7 @@ ratio of the energy-weighted mean picket fluences of the two designs (`mean`,
 [`picket_fluence`](@ref)), so that E follows the pointing (overlap, incidence, spot
 sizes) and the picket energy.
 
-**Relative to what.** The tip speed of the bubble (0.36 mm/ns, ∝ E^0.2, Izumi 2021) was
+**Relative to what.** The bubble tip speed (0.36 mm/ns, ∝ E^0.2 by default, Izumi 2021) was
 fitted at E = 1, on the HDC basecamp of Izumi et al., PoP 28, 022706 (2021). That
 platform is a 5.75 mm Au hohlraum with unsplit outer quads. With
 `reference =` [`basecamp_picket_fluence`](@ref Briareus.Benchmarks.basecamp_picket_fluence)`()` and `at = 1`, E is relative to that
@@ -168,13 +168,14 @@ design whose E is already set: `picket_ratio(new, old; at = E_old)` changes E th
 the pointing only. `E_old` is 1.1 in `examples/n221204.jl`, from the picket energy and
 the split quads. Both maps should be computed on the same mesh size.
 
-With `remake(bubble; picket_ratio = E)`, the design then enters the tip speed (∝ E^0.2)
-and the collision time (``t_c`` − `turn_on` ∝ E^-0.16). The link is opt-in, and no
-default uses it; the exponents and calibrated constants are those of the model. Generic
-in the number type. *Derived*; no facility criterion sets it. The exponents are
-published (Izumi 2021: 0.2 ± 0.03 on seven shots), but their application to a
-re-pointing at fixed energy is not. No re-pointing study is published, and the nearest
-test is the split-quad shot of Izumi 2021.
+With `remake(bubble; picket_ratio = E)`, the design then enters the tip speed
+(∝ E^`speed_exponent`) and the collision time (``t_c`` − `turn_on` ∝
+E^`collision_exponent`). The link is opt-in, and no default uses it. The exponents and
+calibrated constants are fields of the bubble. The function is generic in the number type.
+*Derived*; no facility criterion sets it. The default speed exponent is published (Izumi
+2021: 0.2 ± 0.03 on seven shots). The nearest test of a changed pointing at fixed energy is
+the pair of split-quad shots of Izumi 2021, which separately give 0.15 and 0.27 with an
+uncertainty of about 0.1 each.
 """
 picket_ratio(design::PicketFluence, reference::PicketFluence; at::Real = 1.0) =
     at * (design.mean / reference.mean)     # `at` itself, exactly, at the reference
@@ -507,7 +508,7 @@ another limit.
   against the limit ([`check_constraints`](@ref), `PointingResult.constraints`).
 - `measure = :weighted`: the energy-weighted mean irradiance, the quantity that
   [`picket_ratio`](@ref) carries into the tip speed of [`BubbleAbsorption`](@ref)
-  (∝ ratio^0.2). It is smooth and enforced directly.
+  (∝ ratio^`speed_exponent`). It is smooth and enforced directly.
 - `measure = :average`: the spatially averaged irradiance over a fixed area, the
   quantity of the published bubble scalings. Against the reference it is the absorbed
   power on the parts over that of the reference. It is linear in the powers and enforced
@@ -664,7 +665,8 @@ applied to. The model is an opt-in [`LaserPlasmaModel`](@ref). For beams `bs`,
 
 with F̄ the energy-weighted mean outer picket fluence on the `components` of `target`
 ([`picket_fluence`](@ref)). The bubble is `remake(bubble; picket_ratio = E(bs))`, with
-tip speed ∝ E^0.2 and collision time − `turn_on` ∝ E^-0.16. `bubble.picket_ratio` is
+tip speed ∝ E^`speed_exponent` and collision time − `turn_on` ∝ E^`collision_exponent`,
+which are 0.2 and −0.16 by default. `bubble.picket_ratio` is
 the E of the `reference` pointing, set by hand or from [`picket_ratio`](@ref) against
 the calibration platform. At the reference the model is therefore identical to
 `bubble`. A re-pointed design is given the bubble that its picket grows, inside
@@ -710,7 +712,11 @@ sensitivities of the uncertainty analysis ([`mode_sensitivity`](@ref),
 throw an `ArgumentError`. The resolved bubble [`linked_bubble`](@ref)`(model, beams)` is
 passed to them instead.
 
-*Derived* (confidence low). The exponents are published for picket energy and quad
+`remake(model; kwargs...)` returns a copy whose bubble is changed by the keywords of
+[`remake`](@ref)`(::BubbleAbsorption)`, on the same reference and deposition operator. The
+smoothing of the local fluence is computed again when `azimuthal_width` changes.
+
+*Derived* (confidence low). The default exponents are published for picket energy and quad
 splitting on one platform: E^0.2 from Izumi et al., PoP 28, 022706 (2021), on seven
 shots, and E^-0.16 from Izumi et al., RSI 89, 10K111 (2018). Their use for a fluence
 changed by re-pointing at fixed energy has no published test. F̄ counts the overlap of
@@ -738,19 +744,32 @@ function PicketLinkedBubble(bubble::BubbleAbsorption, target::Target, reference:
     gs = collect(Symbol, _symbols(groups))
     rb = Beam{Float64}[b for b in reference if b.group in gs]
     isempty(rb) && throw(ArgumentError("no reference beams in the groups $(Tuple(gs))"))
-    isfinite(bubble.azimuthal_width) && !(bubble.footprint ⊆ gs) &&
-        throw(ArgumentError("groups must contain the bubble footprint $(Tuple(bubble.footprint)) for a finite azimuthal width"))
     names = [b.name for b in rb]
     allunique(names) || throw(ArgumentError("the reference beams' names must be unique"))
     op = DepositionOperator(target, rb; deposition_kw...)
     es = _picket_elements(target, components)
     index = Dict(n => i for (i, n) in enumerate(names))
     ref = _linked_fluence(op, rb, index, pw, gs, es, reference)
-    m(width, norm) = PicketLinkedBubble(bubble, op, rb, index, pw, gs, es, ref, width, norm)
-    m0 = m(Inf, NaN)
-    isfinite(bubble.azimuthal_width) || return m0
-    width = _local_smoothing(m0, reference)
-    return m(width, _local_norm(m(width, NaN), reference))
+    return _localized(PicketLinkedBubble(bubble, op, rb, index, pw, gs, es, ref, Inf, NaN), bubble)
+end
+
+_with_bubble(m::PicketLinkedBubble, b, width, norm) =
+    PicketLinkedBubble(b, m.operator, m.beams, m.index, m.power, m.groups, m.elements, m.reference, width, norm)
+
+# Returns `m` with the bubble `b` and the smoothing and norm of its local fluence, from the
+# reference beams of `m`.
+function _localized(m::PicketLinkedBubble, b::BubbleAbsorption)
+    isfinite(b.azimuthal_width) || return _with_bubble(m, b, Inf, NaN)
+    b.footprint ⊆ m.groups ||
+        throw(ArgumentError("groups must contain the bubble footprint $(Tuple(b.footprint)) for a finite azimuthal width"))
+    width = _local_smoothing(_with_bubble(m, b, Inf, NaN), m.beams)
+    return _with_bubble(m, b, width, _local_norm(_with_bubble(m, b, width, NaN), m.beams))
+end
+
+function remake(m::PicketLinkedBubble; kwargs...)
+    b = remake(m.bubble; kwargs...)
+    b.azimuthal_width == m.bubble.azimuthal_width && return _with_bubble(m, b, m.local_width, m.local_norm)
+    return _localized(m, b)
 end
 
 function Base.show(io::IO, m::PicketLinkedBubble)

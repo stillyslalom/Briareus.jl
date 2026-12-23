@@ -787,6 +787,21 @@ apply_lpi(m::TwoZoneCBET, beams::AbstractVector{<:Beam}, time = 0.0) =
 _cone_averaged(m::TwoZoneCBET) = unique!([_cone_averaged(m.outside); _cone_averaged(m.inside)])
 
 """
+    remake(m::CBET; kwargs...) -> CBET
+    remake(m::TwoZoneCBET; outside = (;), inside = (;)) -> TwoZoneCBET
+
+Returns a copy of `m` with the given fields of [`CBET`](@ref) replaced, for example
+`remake(m; clamp = 0.004)`. For a two-zone model, `outside` and `inside` are named tuples
+with the fields to replace in each zone, as in
+`remake(hybride_cbet_iraum(); inside = (; multiplier = 1.3))`. The fitted parameters of a
+calibrated model are strongly correlated, so changing one of them moves the model away from
+its calibration data.
+"""
+remake(m::CBET; kwargs...) = _cbet_with(m, Dict{Symbol,Any}(kwargs))
+remake(m::TwoZoneCBET; outside::NamedTuple = (;), inside::NamedTuple = (;)) =
+    TwoZoneCBET(remake(m.outside; outside...), remake(m.inside; inside...))
+
+"""
     ray_bypass(m::CBET, bypass) -> CBET
     ray_bypass(m::TwoZoneCBET, bypass) -> TwoZoneCBET
 
