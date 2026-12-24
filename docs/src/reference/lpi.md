@@ -79,25 +79,49 @@ the form of the CBET overlap and the speed and collision exponents dominate inst
 Therefore, evaluate the ensemble on the quantity that a design constrains, such as the
 departure from a reference design under the same model.
 
-The radiating hohlraum wall is also uncertain, and it matters most for a pointing change.
-[`wall_parameter_ranges`](@ref) provides ranges for its inward displacement and for the angular
-distribution of its emission. For a 0.1 mm shift of the outer cones on two NIF gas-filled
-capsule platforms, the wall causes a standard deviation of 1.4–1.8 µm in the hot-spot ``P_2``
-change, whereas the plasma models cause at most 0.5 µm. The reason is that an error of the plasma
-models affects both pointings nearly equally. For a change of the target or pulse, the plasma
-models dominate instead, with about 10 µm.
+The radiating hohlraum wall is also uncertain. [`wall_parameter_ranges`](@ref) provides ranges
+for its inward displacement and for the angular distribution of its emission. For a 0.1 mm shift
+of the outer cones on two NIF gas-filled capsule platforms without cross-beam transfer, the wall
+causes a standard deviation of 1.4–1.8 µm in the hot-spot ``P_2`` change. On a cylinder with the
+HYBRID-E dimensions and cross-beam transfer, the wall contributes less than 0.1% of ``P_0``,
+because the transfer to the inner beams causes much of the response.
 
-This comparison covers a small shift of all outer beams only. Repeat it for a larger shift or a
-missing beam, because the bubble then changes between the two pointings. Neither range includes
-an error of the absolute aims, which can change the response by a factor of 3 or more.
+A change of the pointing also changes the inner-beam loss, and the models can compute this change
+incorrectly. The `change` keyword of [`InnerLossError`](@ref) represents such an error in
+proportion to the computed change. An error common to both pointings nearly cancels in their
+difference and does not represent it. The table shows the impulse-weighted capsule flux for five
+changes on the HYBRID-E cylinder with the N221204 cone powers, the bubble model, and a range of
+±4 for `change`. All values are in % of ``P_0``. The ± values are standard deviations over
+16 random members, which also vary the bubble, transfer, common loss error, and wall.
+
+| Change of the pointing | ``P_2`` | Drive | Mode 1 | Mode 1 deviation |
+|---|---|---|---|---|
+| Outer cones 0.1 mm toward the waist | −1.0 ± 1.0 | 0.8 ± 0.4 | 0 | 0 |
+| Outer cones 0.5 mm toward the waist | −5.1 ± 3.7 | 3.5 ± 1.4 | 0 | 0 |
+| One upper 50° quad missing | −0.2 ± 0.2 | −2.0 ± 0.1 | 0.62 | 0.22 |
+| The same, other seven quads at 8/7 power | 0.0 ± 0.2 | 0.0 ± 0.1 | 0.20 | 0.22 |
+| The same, and the seven quads respaced | 0.2 ± 0.3 | −0.1 ± 0.1 | 0.12 | 0.20 |
+
+The mode-1 columns show the root sum of squares of the three coefficients relative to the mean
+coefficient. The loss change causes most of the deviation in every row. The common loss
+error causes at most 0.2% of ``P_0`` in the ``P_2`` change, although it causes 2.7% in the
+``P_2`` of the reference. The deviation for the 0.5 mm shift exceeds the reference deviation of
+2.8%, so the models predict a large shift no better than an absolute shape. The mode 1 that
+remains after the two corrections of the missing quad is smaller than its deviation.
+
+The range of `change` is an extrapolation from shots that vary the target, pulse, and quad
+splitting. A measured response to a large shift would replace it. The table excludes an error of
+the absolute aims, which can change the ``P_2`` response by a factor of 3 or more.
 
 The parameter ranges exclude errors in the form of the models, which are larger. For example,
 the parameter spread with the ablator plasma contains only one of the six hot-spot shapes in the
 table below.
 [`InnerLossError`](@ref) adds such an error to the computed inner-beam loss, and the residuals
-of the six shots determine its range. The error increases or decreases the loss of all inner
-beams together, so include it in every ensemble that predicts a ``P_2``. To predict the change
-from a design with a measured shape, evaluate the measured design without the error.
+of the six shots determine the range of its `shift`. The error increases or decreases the loss of
+all inner beams together, so include it in every ensemble that predicts a ``P_2``. To predict the
+change to another target or pulse from a design with a measured shape, evaluate the measured
+design without the error. For a change of the pointing, apply the same `shift` to both pointings
+and vary `change`.
 
 NIF shot N221204 tests this range, because it has a larger hohlraum and no part in the
 calibration. The simulated capsule-flux ``P_2`` history of Kritcher et al., Phys. Rev. E 109,

@@ -168,6 +168,8 @@ end
                             save = 0.6, zones = (10, 10))
     ablated = AblatorAbsorption(heated; inner = unique(b.group for b in quads))
     uncertain = InnerLossError(bubble, 0.5; inner = bubble.inner)
+    # with the error in proportion to the change of the loss
+    changed = InnerLossError(bubble, 0.5; change = 1.0, reference = quads, inner = bubble.inner)
     linked = PicketLinkedBubble(bubble, t, apply(p, xo); pkw...)
     linked_shaped = PicketLinkedBubble(bubble_shaped, t, apply(p, xo); pkw...)
     linked_az = PicketLinkedBubble(bubble_az, t, apply(p, xo); pkw...)
@@ -475,7 +477,7 @@ end
             # the ridge stop.
             @test all(m -> (@inferred apply_lpi(m, bs, 6.0)) isa Vector{Beam{T}},
                       (bubble, bubble_shaped, bubble_az, bubble_shaped_az, bubble_pl, bubble_rf, linked, linked_shaped,
-                       linked_az, linked_shaped_az, ablated, uncertain))
+                       linked_az, linked_shaped_az, ablated, uncertain, changed))
             @test all(m -> (@inferred lpi_deposit(m, s.deposition, bs, 6.0)).element isa Vector{T},
                       (bubble, bubble_rf, linked, uncertain))
         end
@@ -632,7 +634,8 @@ end
                 # The clipping of the bubble has no dispatch on either version.
                 @test all(m -> _inf_jet_clean(JET.report_opt, (q, b) -> apply_lpi(q, b, 6.0), m, bs),
                           (bubble, bubble_shaped, bubble_az, bubble_shaped_az, bubble_pl, bubble_rf, uncertain))
-                @test all(m -> _inf_jet_clean(JET.report_call, (q, b) -> apply_lpi(q, b, 6.0), m, bs), (ablated, uncertain))
+                @test all(m -> _inf_jet_clean(JET.report_call, (q, b) -> apply_lpi(q, b, 6.0), m, bs),
+                          (ablated, uncertain, changed))
                 @test _inf_jet_clean(JET.report_opt, Briareus._ablator_rays, ablated,
                                      Briareus._ablator_slice(heated, 6.0)..., bs[1], typeof(bs[1].power))
                 @test _inf_jet_clean(JET.report_call, pceil.f, ev) && _inf_jet_clean(JET.report_call, pmean.f, ev)

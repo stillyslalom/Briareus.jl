@@ -487,9 +487,16 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       isotropic emission restores a third to two thirds of the loss. `wall_parameter_ranges`
       represents both in a `ModelEnsemble` ("The wall in the ensemble"). For 0.1 mm of the
       outer cones, the wall causes a standard deviation of 1.4 to 1.8 µm in the change of core
-      P2, and the plasma models cause at most 0.5 µm. The same comparison for larger changes
-      and for a missing beam is open. A measured angular distribution of the wall emission at
+      P2 of symcaps without cross-beam transfer, and less than 0.1% of P0 in the flux P2 of a
+      HYBRID-E cylinder with transfer. A measured angular distribution of the wall emission at
       peak power would reduce the spread;
+    - the error of the inner loss in a pointing change ("Small and large pointing changes",
+      `examples/pointing_change.jl`). `change` of `InnerLossError` represents it in proportion to
+      the computed change of the loss. It dominates the uncertainty of small and large shifts and
+      of a missing quad: 3.3% of P0 in P2 for 0.5 mm of the outer cones, against less than 1%
+      from all other sources together. Its range is extrapolated from ten symcaps that vary
+      the target, pulse, and quad splitting. A measured or simulated inner-beam loss for two
+      pointings that differ by several tenths of a millimeter would replace the extrapolation;
     - published absolute aims for the shots of the review, because the response changes by a
       factor of 2 to 3 within the range of plausible aims.
 

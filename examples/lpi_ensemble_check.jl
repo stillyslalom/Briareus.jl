@@ -5,6 +5,7 @@
 #   julia --project=. -t auto examples/lpi_ensemble_check.jl izumi [samples]
 #   julia --project=. -t auto examples/lpi_ensemble_check.jl midscale [samples]
 #   julia --project=. -t auto examples/lpi_ensemble_check.jl wall [samples] [bubble|ablator]
+#   julia --project=. -t auto examples/lpi_ensemble_check.jl change
 #   julia --project=. -t auto examples/lpi_ensemble_check.jl n221204 [samples]
 #
 # - `izumi`: the hot-spot P2 of the seven symcaps of Izumi et al., Phys. Plasmas 28, 022706
@@ -22,6 +23,8 @@
 #   before the comparison. The upper limit of the displacement is fitted to the radius of a
 #   simulation, and one published response to the pointing motivated the lower limit, so this
 #   response is no independent check of the wall ranges.
+# - `change`: the calibration of the error in proportion to the computed change of the inner loss
+#   (`change` of `InnerLossError`) on the shots of both series.
 # - `n221204`: the capsule-flux P2/P0 of N221204 against time from the HYDRA simulation of
 #   Kritcher et al., PRE 109, 025204 (2024), Fig. 10, which is a blind check of the
 #   package. The CBET model is fitted to Fig. 9b of the same simulation. The ensemble has no
@@ -366,6 +369,55 @@ function midscale_check()
     end
 end
 
+# The error in proportion to the computed change of the inner loss (`change` of `InnerLossError`)
+# with which the models reproduce the measured change of each shot in both series. A change of 0
+# is the model without an error.
+function change_check()
+    izumi, first_series = izumi_symcaps(symcap_scenario; step = 0.5)
+    m = midscale_symcaps(symcap_scenario; step = 0.5)
+    ratio = m.capsule.radius / BASECAMP_CAPSULE.radius
+    series = (("Izumi", izumi.shot, izumi.p2, first_series, [s.capsule.scale for s in first_series]),
+              ("6.2 mm", m.shots.shot, m.shots.p2, m.series(m.scaled), fill(ratio, m.n)))
+    for a in (0.0, 1.0)
+        θ = (; symcap_nominal()..., ablator = a)
+        k0 = p2_slope(first_series[1], θ)
+        plasma(s) = (b = s.bubble(; Base.structdiff(θ, (; ablator = nothing, loss_shift = nothing))...);
+                     a > 0 ? (b, AblatorAbsorption(s.plasma)) : b)
+        println("\n", a > 0 ? "bubble and ablator plasma" : "bubble", ": core P2 (µm) for a change error of 0, 1, and 2")
+        required = Float64[]
+        for (name, shot, p2, models, scale) in series
+            reference = models[1]
+            function flux(s, change)
+                lpi = InnerLossError(plasma(s), 0.0; change, reference = reference.beams, reference_model = plasma(reference))
+                e = map(τ -> p0_p2(s.scenario, lpi, powered(s.beams, s.pulses.inner(τ), s.pulses.outer(τ)), τ, θ), s.times)
+                return impulse_p2(s.times, first.(e), last.(e), s.capsule.bang)
+            end
+            base = flux(reference, 0.0)
+            # The Izumi changes scale with the capsule radius after the reference value is added.
+            core(i, change) = name == "Izumi" ? scale[i] * (k0 * (flux(models[i], change) - base) + p2[1]) :
+                              p2[1] + scale[i] * k0 * (flux(models[i], change) - base)
+            X = [core(i, c) for i in 2:length(models), c in (0.0, 1.0, 2.0)]
+            for i in 2:length(models)
+                lo, hi = -6.0, 6.0
+                flo, fhi = core(i, lo) - p2[i], core(i, hi) - p2[i]
+                x = NaN
+                if flo * fhi < 0
+                    for _ in 1:10
+                        x = (lo + hi) / 2
+                        (core(i, x) - p2[i]) * flo > 0 ? (lo = x) : (hi = x)
+                    end
+                    push!(required, x)
+                end
+                @printf("%-7s %s measured %6.1f %s   required %s\n", name, shot[i], p2[i], join((@sprintf("%7.1f", v) for v in X[i-1, :])),
+                        isnan(x) ? "none" : @sprintf("%5.2f", x))
+            end
+            println(name, " rms error ", join((@sprintf("%7.1f", sqrt(sum(abs2, x .- p2[2:end]) / length(x))) for x in eachcol(X))))
+        end
+        q = sqrt(sum(abs2, required) / length(required))
+        @printf("%d of 10 shots with a solution, rms %.2f, half-width %.2f\n", length(required), q, sqrt(3) * q)
+    end
+end
+
 # The changes of core P2 of both series and the response to both outer cones 0.1 mm toward the
 # waist, for an ensemble of the plasma and wall parameters. The reference is a fixed Lambertian
 # wall, as in the other cases. A third argument, `bubble` or `ablator`, selects one model.
@@ -514,4 +566,4 @@ function _n221204_spread()
     @printf("  with the ablator plasma and a loss shift of -0.65 and 0.65: %.1f%% and %.1f%%\n", weighted(low), weighted(high))
 end
 
-CASE == "izumi" ? izumi_check() : CASE == "midscale" ? midscale_check() : CASE == "wall" ? wall_check() : CASE == "n221204" ? n221204_check() : error("unknown case $CASE")
+CASE == "izumi" ? izumi_check() : CASE == "midscale" ? midscale_check() : CASE == "wall" ? wall_check() : CASE == "change" ? change_check() : CASE == "n221204" ? n221204_check() : error("unknown case $CASE")

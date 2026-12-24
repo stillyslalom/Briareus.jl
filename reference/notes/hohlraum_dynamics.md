@@ -3228,11 +3228,12 @@ values are in % of P0.
 | 0 | 1 | 5.6 | −5.6 |
 | 0 | 0.6 | 6.2 | −5.7 |
 
-- **The wall dominates the uncertainty of a pointing change, and the plasma dominates the
-  uncertainty of a shape.** An error of the plasma models affects both sides of a small pointing
-  change nearly equally, and at most 0.5 µm per 0.1 mm remains. The wall accounts for 1.4 to
-  1.8 µm. This applies to 0.1 mm of the outer cones and was not tested for larger changes or a
-  missing beam (M).
+- **The plasma dominates the uncertainty of a shape, and the wall exceeds the parameter
+  uncertainty of the plasma in a small pointing change without cross-beam transfer.** The wall
+  accounts for 1.4 to 1.8 µm per 0.1 mm, and the plasma accounts for at most 0.5 µm. The second
+  value applies the same error of the inner loss to both pointings, so the cancellation is
+  largely an assumption. "Small and large pointing changes" removes this assumption and reaches a
+  different conclusion (M).
 - **The range of the response contains the published 5 ± 1 µm in three of four cases.** The upper
   limit with the bubble and the scaled aims is 3.9 µm, just below the lower limit of the published
   value (L).
@@ -3251,3 +3252,82 @@ from −1.7 to −2.6% with the ablator plasma. With equal weights from 5.0 ns, 
 12.9 µm with the bubble and 14.7 µm with the ablator plasma, so the earlier conclusion remains. The
 parameter spread with the ablator plasma (24 samples) now contains one of the six shapes, N180103,
 instead of none.
+
+### Small and large pointing changes
+
+**The error of a change.** `shift` of `InnerLossError` is common to both pointings and nearly
+cancels in their difference. A `shift` in the changed design only gives a standard deviation of
+about 5% of P0 at 5.6 ns for every change, including a change of zero, so it is no model of a
+pointing error either. `change` is an error in proportion to the computed change of the log-odds
+of each inner beam's loss, with a smooth limit at a change of 3.
+
+**Calibration** (`examples/lpi_ensemble_check.jl change`, fixed Lambertian wall, time step 0.5 ns).
+The table shows the value of `change` that reproduces the measured change of core P2 from the first
+shot of each series. The 6.2 mm series uses the scaled aims.
+
+| Shot | Bubble | With ablator |
+|---|---|---|
+| N171212 (1.5 times the picket) | 1.49 | 1.25 |
+| N180102 (capsule) | none | 0.71 |
+| N180103 (half fill) | 1.70 | 0.39 |
+| N180117 (split quads) | 2.17 | 1.70 |
+| N180705 (capsule and fill) | −3.81 | 3.15 |
+| N180917 (capsule, fill, and split) | −0.04 | none |
+| N170417 | −3.46 | 0.95 |
+| N170702 | none | 0.04 |
+| N170731 | −0.93 | −0.76 |
+| N170926 | −2.78 | −2.85 |
+| Rms, half-width | 2.37, 4.10 | 1.65, 2.87 |
+
+| Rms error (µm) for a change error of | 0 | 1 | 2 |
+|---|---|---|---|
+| Bubble, Izumi | 14.8 | 14.6 | 16.0 |
+| Bubble, 6.2 mm | 6.2 | 9.8 | 14.4 |
+| With ablator, Izumi | 9.3 | 5.2 | 8.7 |
+| With ablator, 6.2 mm | 4.5 | 6.7 | 9.1 |
+
+A value of 1 improves the Izumi series with the ablator plasma and makes the independent 6.2 mm
+series worse. A correction is therefore not justified, and the ranges are ±4 with the bubble and
+±3 with the ablator plasma (L). The extrapolation from changes of the target and pulse to a change
+of the pointing is an assumption. Only the split quads change the pointing.
+
+**Study** (`examples/pointing_change.jl 16 0.45`). The configuration is the HYBRID-E cylinder with the
+published mock-up of the unsplit pointing, the cone powers of N221204, and the impulse weight from
+4.0 to 8.5 ns. The bubble is linked to the picket, and the cross-beam transfer has three
+alternatives. The ablator plasma is absent, because it absorbs too much at this hohlraum size. The
+values for each source are standard deviations of the change from its range, and the column
+"members" is the standard deviation of 16 random members. P2 and the drive are in % of P0.
+
+| Quantity | Change | Members | Bubble | Transfer | `shift` | `change` | Wall |
+|---|---|---|---|---|---|---|---|
+| P2, outer cones 0.1 mm | −1.04 | 0.98 | 0.07 | 0.30 | 0.09 | 0.82 | 0.07 |
+| P2, outer cones 0.5 mm | −5.14 | 3.69 | 0.22 | 0.69 | 0.16 | 3.34 | 0.44 |
+| Drive, outer cones 0.5 mm | 3.54 | 1.38 | 0.05 | 0.28 | 0.08 | 1.20 | 0.48 |
+| Mode 1, quad missing | 0.62 | 0.22 | 0.03 | 0.02 | 0.03 | 0.18 | 0.04 |
+| Mode 1, ring at 8/7 power | 0.20 | 0.22 | 0.02 | 0.03 | 0.01 | 0.18 | 0.02 |
+| Mode 1, ring respaced | 0.12 | 0.20 | 0.02 | 0.02 | 0.03 | 0.17 | 0.01 |
+| Mode 2, ring respaced | 0.11 | 0.16 | 0.02 | 0.02 | 0.03 | 0.13 | 0.01 |
+
+Modes 1 and 2 are the root sums of squares over m of the coefficients divided by the mean
+coefficient, in %. The P2 of the reference is −5.3%, with a standard deviation of 2.8%, of which
+`shift` causes 2.7%. Elements of 0.32 mm instead of 0.45 mm change no nominal value or source by
+more than 0.02%.
+
+- **The loss change dominates every pointing change.** Its range is also the weakest input, and the
+  deviations scale almost linearly with it. The other sources together cause 0.3% in P2 for
+  0.1 mm and 0.9% for 0.5 mm (M for these, L for the total).
+- **A large shift is no better known than an absolute shape.** The deviation for 0.5 mm is 3.7%,
+  against 2.8% for the reference. The sign of the P2 change is the same at one deviation, and its
+  size is uncertain by about 70% (L).
+- **The two corrections of the missing quad reduce mode 1 by a factor of 5,** from 0.62 to 0.12%.
+  The remainder is smaller than its deviation of 0.20%, so a finer optimization of the pointing
+  has no support in the models (L).
+- **The wall contributes little here.** Without a plasma model, the 0.1 mm response at 5.5 ns
+  decreases from −0.70 to −0.34% between no displacement and the full one. With cross-beam transfer
+  and the bubble it decreases from −1.08 to −0.89% (`response` option). The transfer depends on
+  the outer aims and causes much of the response before 6 ns. The symcaps have no transfer in the
+  calculation, which explains the larger share of the wall there (M).
+- **The direction of the azimuthal correction matters.** The beams cross the axis near the entrance
+  hole, so a spot is on the wall opposite its port. A first version moved the aims in the direction
+  of the gap in port azimuth, which widened the gap between the spots and nearly doubled mode 1
+  of the ring at 8/7 power (H).

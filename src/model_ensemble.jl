@@ -137,7 +137,8 @@ Base.@nospecializeinfer function ensemble_spread(@nospecialize(f), e::ModelEnsem
 end
 
 """
-    InnerLossError(model, shift; inner = (:inner23, :inner30)) -> InnerLossError
+    InnerLossError(model, shift; change = 0.0, reference = nothing, reference_model = model,
+                   inner = (:inner23, :inner30)) -> InnerLossError
 
 A [`LaserPlasmaModel`](@ref) that applies `model` with an error in the computed inner-beam
 loss. `model` is an absorption model or a tuple of absorption models, such as
@@ -150,20 +151,34 @@ transmission becomes ``T'``, with
 
     log(T' / (1 − T')) = log(T / (1 − T)) + shift.
 
-A positive `shift` therefore reduces the loss. The transmission always remains between 0 and
-1, and a beam that loses no power is unchanged. The changes that `model` makes to the power
-of the other beams scale with the total inner loss of their hemisphere. Light that a bubble
-transfers to the outer beams is therefore conserved, and light that the ablator plasma
-absorbs is not. The aims of the beams and the ridge stop of the bubble are those of `model`.
+A positive `shift` therefore reduces the loss. A `shift` is common to all designs, and most of
+its effect cancels in the difference between two pointings. `change` adds an error to that
+difference. With the loss ``L`` of a beam under `model`, and with the loss ``L_0`` of the beam of
+the same name in the `reference` beams under `reference_model`, it adds
+
+    -change * 3 * tanh((log(L / (1 − L)) − log(L₀ / (1 − L₀))) / 3)
+
+to `shift`. The added error is zero at the reference pointing. For small changes, a `change` of
+1 doubles the computed change of the log-odds, and −1 removes it. The hyperbolic tangent limits
+the error when a beam loses almost none or almost all of its power. A nonzero `change` requires
+`reference`. Set `reference_model` when the plasma of the reference differs from the plasma of
+the design, for example in a hohlraum with another gas fill.
+
+The transmission always remains between 0 and 1, and a beam that loses no power is unchanged.
+The changes that `model` makes to the power of the other beams scale with the total inner loss
+of their hemisphere. Light that a bubble transfers to the outer beams is therefore conserved,
+and light that the ablator plasma absorbs is not. The aims of the beams and the ridge stop of
+the bubble are those of `model`.
 
 Place cross-beam transfer before this model and not inside it, because an inner beam that
 gains power has no loss:
 
 ```julia
-ranges = (; bubble_parameter_ranges(; radius = 3.2)..., loss_shift = (-1.4, 0.0, 1.4))
+ranges = (; bubble_parameter_ranges(; radius = 3.2)..., loss_shift = (-1.4, 0.0, 1.4),
+          loss_change = (-4.0, 0.0, 4.0))
 ensemble = ModelEnsemble(ranges; samples = 32) do θ
-    linked = remake(bubble; Base.structdiff(θ, (; loss_shift = nothing))...)
-    (cbet, InnerLossError(linked, θ.loss_shift))
+    linked = remake(bubble; Base.structdiff(θ, (; loss_shift = nothing, loss_change = nothing))...)
+    (cbet, InnerLossError(linked, θ.loss_shift; change = θ.loss_change, reference))
 end
 ```
 
@@ -180,7 +195,10 @@ to the entrance holes increase the two half-widths to 1.45 and 0.65.
 | [`BubbleAbsorption`](@ref) and [`AblatorAbsorption`](@ref) | 0.32 | 0.55 | ±0.65 |
 
 - **Changes from a reference.** The measurements are changes from a shot with a known shape.
-  To predict such a change, evaluate the reference with a `shift` of zero.
+  To predict the change to another target or pulse, evaluate the reference with a `shift` of
+  zero. For a change of the pointing, that method assigns the full error even to a design
+  identical to the reference. Apply the same `shift` to both pointings instead, and vary
+  `change`.
 - **Other hohlraums.** Both ranges contain the changes among five gas-filled capsules in a
   6.2 mm hohlraum (Berzak Hopkins, LLNL-CONF-753728, 2018), which are not part of the
   calibration. The range with the ablator plasma applies only to changes within one hohlraum
@@ -192,26 +210,84 @@ to the entrance holes increase the two half-widths to 1.45 and 0.65.
 - **Accuracy.** Six values determine an rms to about 30%. The six shifts also include the
   parameter uncertainty, so an ensemble that varies both overstates the spread slightly.
 
-`shift` and the beams accept ForwardDiff dual numbers, and [`remake`](@ref) replaces `model`,
-`shift`, or `inner`.
+The range of `change` is an *engineering* extrapolation, because no suitable published
+experiment with a large change of the pointing was found. The estimate uses the ten changes of
+hot-spot ``P_2`` in the two series above, which vary the pulse, capsule, gas fill, and quad
+splitting. For each shot, one value of `change` reproduces the measurement, and the half-width
+belongs to a uniform distribution with the rms of these values. The mean of the values is
+within one standard error of zero, so the data support an uncertainty and not a correction. The
+half-widths exclude the shots that no value reproduces.
+
+| Model | Shots with a solution | Rms change | Half-width | Range |
+|:--|--:|--:|--:|--:|
+| [`BubbleAbsorption`](@ref) | 8 of 10 | 2.4 | 4.1 | ±4 |
+| [`BubbleAbsorption`](@ref) and [`AblatorAbsorption`](@ref) | 9 of 10 | 1.7 | 2.9 | ±3 |
+
+The two errors describe the same residuals in different ways. Vary `shift` for the shape of one
+design, and vary both for the change between two pointings.
+
+`shift`, `change`, and the beams accept ForwardDiff dual numbers. The `reference` beams are
+stored in Float64. [`remake`](@ref) replaces any argument. A new `model` also replaces
+`reference_model` unless that keyword is present.
 """
-struct InnerLossError{M,S<:Real} <: LaserPlasmaModel
+struct InnerLossError{M,S<:Real,R} <: LaserPlasmaModel
     model::M
     shift::S
+    change::S
     inner::Vector{Symbol}
+    reference::R                        # Nothing or _LossReference
 end
-InnerLossError(model, shift::Real; inner = (:inner23, :inner30)) =
-    InnerLossError(model, float(shift), collect(Symbol, _symbols(inner)))
 
-remake(m::InnerLossError; model = m.model, shift = m.shift, inner = m.inner) = InnerLossError(model, shift; inner)
+# The beams of the reference pointing and its model. Only the fractional losses are used, so a
+# beam without power has unit power here.
+struct _LossReference{M}
+    model::M
+    beams::Vector{Beam{Float64}}
+end
+
+function InnerLossError(model, shift::Real; change::Real = 0.0, reference = nothing, reference_model = model,
+                        inner = (:inner23, :inner30))
+    s, c = promote(float(shift), float(change))
+    gs = collect(Symbol, _symbols(inner))
+    if reference === nothing
+        ForwardDiff.value(c) == 0 || throw(ArgumentError("a nonzero change of the loss error requires the reference beams"))
+        return InnerLossError(model, s, c, gs, nothing)
+    end
+    beams = Beam{Float64}[b.power > 0 ? b : remake(b; power = 1.0) for b in reference]
+    allunique(b.name for b in beams) || throw(ArgumentError("the names of the reference beams must be unique"))
+    return InnerLossError(model, s, c, gs, _LossReference(_resolve_lpi(reference_model, beams), beams))
+end
+
+function remake(m::InnerLossError; model = m.model, shift = m.shift, change = m.change, inner = m.inner,
+                reference = m.reference === nothing ? nothing : m.reference.beams,
+                reference_model = model === m.model && m.reference !== nothing ? m.reference.model : model)
+    return InnerLossError(model, shift; change, reference, reference_model, inner)
+end
 
 Base.show(io::IO, m::InnerLossError) =
-    print(io, "InnerLossError(", m.model, ", ", ForwardDiff.value(m.shift), ")")
+    print(io, "InnerLossError(", m.model, ", ", ForwardDiff.value(m.shift),
+          m.reference === nothing ? "" : ", change = $(ForwardDiff.value(m.change))", ")")
+
+# Returns the loss of each reference beam by name.
+_reference_losses(::Nothing, time) = nothing
+_reference_losses(r::_LossReference, time) =
+    Dict(b.name => 1 - o.power / b.power for (b, o) in zip(r.beams, apply_lpi(r.model, r.beams, time)))
+
+# Returns the shift of the log-odds of the transmission for a beam with the computed `loss`.
+# The difference from the reference is limited smoothly, because the log-odds diverge when a
+# beam loses none or all of its power.
+_loss_shift(m::InnerLossError, ::Nothing, b::Beam, loss) = m.shift
+function _loss_shift(m::InnerLossError, losses::AbstractDict, b::Beam, loss)
+    x = get(losses, b.name, nothing)
+    x === nothing && throw(ArgumentError("beam $(b.name) is not among the reference beams of the loss error"))
+    (0 < ForwardDiff.value(loss) < 1 && 0 < ForwardDiff.value(x) < 1) || return m.shift + zero(m.change * loss)
+    return m.shift - m.change * 3 * tanh((log(loss / (1 - loss)) - log(x / (1 - x))) / 3)
+end
 
 function apply_lpi(m::InnerLossError, beams::AbstractVector{<:Beam}, time = 0.0)
     out = apply_lpi(m.model, beams, time)
-    odds = expm1(m.shift)
-    T = promote_type(typeof(odds), typeof(zero(first(beams).power) + first(out).power))
+    losses = _reference_losses(m.reference, time)
+    T = promote_type(typeof(m.shift), typeof(zero(first(beams).power) + first(out).power))
     more = zeros(T, length(beams))                           # increase of each transmitted power
     lost, less = zeros(T, 2), zeros(T, 2)                    # inner loss and its decrease by hemisphere
     for (i, (b, o)) in enumerate(zip(beams, out))
@@ -219,6 +295,7 @@ function apply_lpi(m::InnerLossError, beams::AbstractVector{<:Beam}, time = 0.0)
         loss = 1 - o.power / b.power
         ForwardDiff.value(loss) > -1e-9 ||
             throw(ArgumentError("InnerLossError requires absorption models, but beam $(b.name) gains power"))
+        odds = expm1(_loss_shift(m, losses, b, loss))
         more[i] = o.power * loss * odds / (1 + odds * (o.power / b.power))
         h = _hemisphere(b) == 1 ? 1 : 2
         lost[h] += b.power * loss
@@ -237,7 +314,8 @@ _deposits(m::InnerLossError) = _deposits(m.model)
 _lpi_deposit(m::InnerLossError, op, beams, time, split) = _lpi_deposit(m.model, op, beams, time, split)
 _operator_beams(m::InnerLossError, beams, time) = _operator_beams(m.model, beams, time)
 _add_off_operator(m::InnerLossError, op, beams, time, dep) = _add_off_operator(m.model, op, beams, time, dep)
-_resolve_lpi(m::InnerLossError, beams) = InnerLossError(_resolve_lpi(m.model, beams), m.shift, m.inner)
+_resolve_lpi(m::InnerLossError, beams) =
+    InnerLossError(_resolve_lpi(m.model, beams), m.shift, m.change, m.inner, m.reference)
 _cone_averaged(m::InnerLossError) = _cone_averaged(m.model)
 _ridge_split(m::InnerLossError, op, b, time) = _ridge_split(m.model, op, b, time)
 

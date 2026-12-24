@@ -119,6 +119,35 @@ end
     m = remake(e; shift = 0.1)
     @test m.shift == 0.1 && m.model === e.model && m.inner == e.inner
     @test startswith(sprint(show, e), "InnerLossError(")
+
+    # An error in proportion to the change of the loss from a reference. With losses of 0.2 and
+    # 0.1 the log-odds of the loss change by log(9/4), which the limit 3 tanh(x/3) reduces
+    # slightly.
+    light, heavy = (Backscatter(:inner23 => x, :inner30 => x) for x in (0.1, 0.2))
+    changed(k; kw...) = InnerLossError(heavy, 0.0; change = k, reference = quads, reference_model = light, kw...)
+    x = 3 * tanh(log(9 / 4) / 3)
+    @test all(k -> isapprox(odds(P(apply_lpi(changed(k), quads, τ))), fill(log(4) - k * x, count(inner)); rtol = 1e-10),
+              (-4.0, -1.0, 0.0, 2.0))
+    @test ForwardDiff.derivative(k -> P(apply_lpi(changed(k), quads, τ))[findfirst(inner)], 0.0) ≈
+          -quads[findfirst(inner)].power * 0.8 * 0.2 * x rtol = 1e-10
+    # The error is zero at the reference, and the two errors add.
+    @test P(apply_lpi(InnerLossError(bubble, 0.3; change = 4.0, reference = quads), quads, τ)) ==
+          P(apply_lpi(InnerLossError(bubble, 0.3), quads, τ))
+    @test odds(P(apply_lpi(remake(changed(2.0); shift = 0.3), quads, τ))) ≈ fill(log(4) - 2x + 0.3, count(inner)) rtol = 1e-10
+    # A missing beam and reference beams without power are valid. The error changes the inner
+    # loss of a moved design and conserves the power of each hemisphere.
+    zeroed = [remake(b; power = 0.0) for b in quads]
+    @test P(apply_lpi(changed(2.0; reference = zeroed), quads[2:end], τ)) ≈ P(apply_lpi(changed(2.0), quads, τ))[2:end] rtol = 1e-12
+    moved = [b.group in (:inner23, :inner30) ? b : remake(b; aim = b.aim .- (0, 0, 0.5 * sign(b.port[3]))) for b in quads]
+    far = P(apply_lpi(InnerLossError(linked, 0.0; change = 1.0, reference = quads), moved, τ))
+    @test hemisphere(far, 1) ≈ hemisphere(P(quads), 1) rtol = 1e-12
+    @test abs(sum(far[inner]) / sum(P(apply_lpi(linked, moved, τ))[inner]) - 1) > 1e-3
+    # `remake` retains the reference and its model.
+    m = remake(changed(2.0); change = 1.0)
+    @test m.change == 1.0 && P(apply_lpi(m, quads, τ)) == P(apply_lpi(changed(1.0), quads, τ))
+    @test_throws ArgumentError InnerLossError(bubble, 0.0; change = 1.0)
+    @test_throws ArgumentError InnerLossError(bubble, 0.0; change = 1.0, reference = [quads; quads[1]])
+    @test_throws ArgumentError apply_lpi(changed(1.0; reference = quads[.!inner]), quads, τ)
 end
 
 @testset "spread over an ensemble of models" begin
