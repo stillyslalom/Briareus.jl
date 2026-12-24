@@ -461,8 +461,12 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     ("Conversion from the flux P2 to the hot-spot P2"), and the six symcaps then agree within
     4.2 µm rms with the ablator plasma.
     *Remains:*
-    - the common offset of the absolute shape, about −29 µm for both symcap series with the ablator
-      plasma. It cancels in a change from a measured shot, and its cause is unknown;
+    - the conversion of the flux P2 to an absolute shape. `displacement_kernel` computes a shell that is
+      20 ± 7 µm more prolate than the hot spots for seven HYDRA flux histories ("BigFoot cone
+      fraction and the error of the P2 conversion"). This error and a partial wall motion are a
+      plausible cause of the offset of −29 µm of the symcaps, which cancels in a change from a
+      measured shot. A kernel from capsule-only hydrodynamic simulations is the next step, because
+      the published hot-spot kernel does not reduce the scatter and has an inconsistent amplitude;
     - the hot-spot P2 of N171212 (1.5 times the picket), which changes less than measured although
       its computed loss changes more than the thin-wall signals show;
     - the inner-power loss in the larger hohlraum of N221204, which is too large between 5.5
@@ -509,9 +513,13 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       ("Frustum: pointing, wavelength, cone fraction, and wall angle"). No public measurement or
       simulation of the loss was found for shifts of several tenths of a millimeter in one direction;
     - the response of the frustum to the wall angle, which is half of the measured 45 µm, and to the
-      cone fraction, which is 2.4 to 2.6 instead of 3.5 µm per 0.01. The second value indicates
-      that the bubble absorbs too much inner power. The same comparison for the cylinders, 2.7 µm
-      per 0.01, uses only published data and is the next step;
+      cone fraction, which is 2.4 to 2.6 instead of 3.5 µm per 0.01. The BigFoot cylinders have the
+      opposite error: 3.2 to 4.8 µm computed against 1.9 to 2.8 µm measured and 2.9 to 3.1 µm in
+      HYDRA. One multiplier of the absorption therefore cannot correct both platforms;
+    - the displacement of the inner spots. `WallMotion` displaces the whole cylinder uniformly, which
+      moves the inner spots toward the waist and increases the cylinder response to the cone fraction by
+      30 to 60%. The displacement measured at the outer spots may not apply to the waist
+      region. A displacement that depends on the axial position is a candidate;
     - published absolute aims for the shots of the review, because the response changes by a
       factor of 2 to 3 within the range of plausible aims.
 

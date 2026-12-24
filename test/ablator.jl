@@ -189,4 +189,12 @@ end
     @test baker2023_symmetry().low[1] == -12
     waist, pole = 4.63, 2.10
     @test 2π * (waist^2 - pole^2) / sind(23) ≈ 270 rtol = 0.02
+    # The two published analyses of the BigFoot shots agree within 8 µm, and P2 increases with the
+    # cone fraction for each combination of hohlraum and energy.
+    c = baker2018_cone_fraction()
+    @test length(c.p2) == 7 && maximum(abs, c.p2 .- c.p2_casey) < 8
+    @test all(((d, e),) -> issorted(c.p2[c.diameter .== d .&& c.energy .== e]), ((5.4, 1.0), (5.75, 0.85)))
+    h = haan2017_flux("N170109")
+    @test issorted(h.time) && maximum(h.Tr) == 292 && minimum(filter(!isnan, h.p2)) == -11
+    @test_throws ArgumentError haan2017_flux("N170110")
 end

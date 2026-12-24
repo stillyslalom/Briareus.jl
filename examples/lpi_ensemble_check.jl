@@ -8,6 +8,8 @@
 #   julia --project=. -t auto examples/lpi_ensemble_check.jl change
 #   julia --project=. -t auto examples/lpi_ensemble_check.jl signal
 #   julia --project=. -t auto examples/lpi_ensemble_check.jl n221204 [samples]
+#   julia --project=. -t auto examples/lpi_ensemble_check.jl bigfoot
+#   julia --project=. -t auto examples/lpi_ensemble_check.jl kernel
 #
 # - `izumi`: the hot-spot P2 of the seven symcaps of Izumi et al., Phys. Plasmas 28, 022706
 #   (2021), with the bubble alone and with the plasma ablated from the capsule. The bubble is
@@ -31,6 +33,10 @@
 #   Kritcher et al., PRE 109, 025204 (2024), Fig. 10, which is a blind check of the
 #   package. The CBET model is fitted to Fig. 9b of the same simulation. The ensemble has no
 #   ablator plasma, and the last table shows the nominal model with it.
+# - `bigfoot`: the hot-spot P2 against the cone fraction in hohlraums of 5.75 and 5.40 mm diameter,
+#   Baker et al., Phys. Rev. Lett. 121, 135001 (2018). No parameter is fitted to these shots.
+# - `kernel`: a test of `displacement_kernel` without a hohlraum model. The flux histories of
+#   published HYDRA simulations are converted to a shell P2 and compared with their hot spots.
 #
 # The `izumi` case also calibrates the range of `InnerLossError`, the error in the form of the
 # models. The symcaps are therefore no check of this range, except with each shot left out in
@@ -670,4 +676,105 @@ function _n221204_spread()
     @printf("  with the ablator plasma and a loss shift of ∓%.2f: %.1f%% and %.1f%%\n", SHIFT_RANGE.ablator, weighted(low), weighted(high))
 end
 
-CASE == "izumi" ? izumi_check() : CASE == "midscale" ? midscale_check() : CASE == "wall" ? wall_check() : CASE == "change" ? change_check() : CASE == "signal" ? signal_check() : CASE == "n221204" ? n221204_check() : error("unknown case $CASE")
+# ---- Cone-fraction scan of the BigFoot platform
+
+# Total power (TW) of the 0.85 MJ pulse in Fig. 1 of Baker et al. (2018). The times are 0.15 ns
+# earlier than in the figure, so that the picket starts at the time of the calibration platform.
+const BIGFOOT_TIME = [0.3, 0.41, 0.48, 0.56, 0.63, 0.7, 0.85, 1.0, 1.14, 1.32, 1.5, 1.65, 1.79, 1.94, 2.08, 2.44, 2.52, 2.59, 2.66,
+                      2.74, 2.88, 3.03, 3.17, 3.32, 3.46, 3.61, 3.75, 3.9, 4.04, 5.13, 5.2, 5.28, 5.35, 5.42, 5.49, 5.57, 5.64, 5.71,
+                      5.78, 5.86, 5.93] .- 0.15
+const BIGFOOT_POWER = [2, 6.1, 17.1, 33.3, 39.4, 40.7, 37.2, 29.7, 25.5, 19.4, 26.2, 38.1, 51.4, 59.2, 61.7, 62.4, 64.7, 70.5, 79.2,
+                       91.2, 119, 148.4, 175.9, 203.7, 232.1, 261.5, 282.2, 291.3, 294.5, 293.2, 291.3, 284.2, 268.6, 240.5, 197.2,
+                       150.3, 99.6, 60.2, 26.5, 9.7, 0.0]
+
+# The 5.40 mm shots had 1.0 MJ, with a peak of 320 TW and a pulse that is 0.55 ns longer (N161030,
+# Fig. 4 of Casey et al., Phys. Plasmas 25, 056308, 2018).
+function bigfoot_case(diameter)
+    small = diameter < 5.5
+    hohl = (length = 10.13, radius = diameter / 2, leh_radius = 1.725)
+    time = [t > 4.85 ? t + 0.55small : t for t in BIGFOOT_TIME]
+    power = BIGFOOT_POWER .* (small ? 320 / 294.5 : 1.0)
+    total(t) = first(time) <= t <= last(time) ? _interp(time, power, t) : 0.0
+    # The cone fraction is 0.16 in the foot and increases during the rise (N170109, Haan et al.,
+    # LLNL-TR-741418, Fig. 4.14).
+    function pulses(cf)
+        c(t) = _interp([2.45, 3.1], [0.16, cf], clamp(t, 2.45, 3.1))
+        return (inner = t -> c(t) * total(t), outer = t -> (1 - c(t)) * total(t))
+    end
+    # The outer aims are read from the rays in Fig. 1(b) of Berger et al., Phys. Plasmas 26, 012709
+    # (2019), and scaled from a target 1.125 times larger. The inner aims are assumed.
+    s = hohl.radius / BASECAMP.radius
+    inner(k) = (BASECAMP_AIMS[k][1], BASECAMP_AIMS[k][2] * s)
+    beams = pointed_quads(Dict(:outer50 => (5.46, 0.0), :outer44 => (4.88, 0.0), :inner30 => inner(:inner30), :inner23 => inner(:inner23)))
+    table = CapsuleTable(WallTable, hohl, BASECAMP_CAPSULE, beams)
+    # The relative picket fluence of 0.6 is an estimate between 0.5 and 0.9.
+    return cf -> symcap(hohl, BASECAMP_CAPSULE, beams, table, pulses(cf); fill = 0.3, fluence = 0.6, stop = last(time) - 0.02,
+                        times = 2.5:0.25:(last(time) - 0.1))
+end
+
+# Slope of `y` against the cone fraction `x` (µm per 0.01)
+cone_slope(x, y) = (dx = x .- sum(x) / length(x); 0.01 * sum(dx .* y) / sum(abs2, dx))
+
+function bigfoot_check()
+    data = baker2018_cone_fraction()
+    for (diameter, energy) in ((5.75, 0.85), (5.40, 1.0))
+        k = findall(i -> data.diameter[i] == diameter && data.energy[i] == energy, eachindex(data.p2))
+        x = data.cone_fraction[k]
+        shots = map(bigfoot_case(diameter), x)
+        s = first(shots)
+        @printf("\n%.2f mm, %.1f µm per %% of flux P2. P2 (µm) at cone fractions of %s, and slope (µm per 0.01)\n", diameter,
+                kernel_integral(s.kernel, s.times, ones(length(s.times)), fill(0.01, length(s.times))), join(x, ", "))
+        row(name, y) = println(rpad(name, 30), join((@sprintf("%7.1f", v) for v in y)), @sprintf("%8.2f", cone_slope(x, y)))
+        row("measured, Baker", data.p2[k])
+        row("measured, Casey", data.p2_casey[k])
+        row("HYDRA", data.p2_simulated[k])
+        for (name, plasma) in (("no plasma effects", (; opacity = 1e-9)), ("bubble", (;)), ("bubble and ablator", (; ablator = 1.0))),
+            wall in (0.0, 0.5, 1.0)
+
+            θ = (; symcap_nominal()..., ablator = 0.0, emission_exponent = 0.6, wall_fraction = wall, plasma...)
+            row("$name, wall $wall", [shell_p2(m, θ) for m in shots])
+        end
+    end
+end
+
+# ---- Flux P2 of HYDRA simulations and the hot-spot P2
+
+function kernel_check()
+    HDC, CH = 3.5, 1.05                                     # densities, g/cm³ = mg/mm³
+    layer(r, d, ρ) = 4π / 3 * (r^3 - (r - d)^3) * ρ
+    # The HYBRID-E hot spots are measured (Pak et al., PRE 109, 025203, 2024). The temperature is that
+    # of N221204, and its values before 3 ns and after 9 ns are estimates.
+    f = n221204_fig10()
+    hybride = ([0.3, 1.0, 2.2, 3.2, 3.9, 4.4, 5.0, 5.5, 6.0, 7.0, 8.3, 9.0, 9.6, 10.5, 14.0],
+               [60.0, 125, 115, 140, 170, 200, 245, 270, 285, 298, 312, 295, 240, 180, 90])
+    report(shot) = (h = haan2017_flux(shot); keep = findall(!isnan, h.p2); ((h.time, h.Tr), h.time[keep], h.p2[keep], h.hot_spot))
+    cases = [("N170109", report("N170109")..., 7.25, 0.908, layer(0.908, 0.064, HDC), layer(0.844, 0.040, 0.25)),
+             ("N161023", report("N161023")..., 7.74, 0.908, layer(0.908, 0.064, HDC), layer(0.844, 0.050, 0.25)),
+             ("N151020", report("N151020")..., 14.97, 1.105, layer(1.105, 0.177, CH), layer(0.928, 0.069, 0.25)),
+             ("N140520", report("N140520")..., 16.0, 1.125, layer(1.125, 0.177, CH), layer(0.948, 0.069, 0.25)),
+             ("N210808", hybride, f.t, 100 .* f.n210808, -2.3, 9.3, 1.135, layer(1.135, 0.080, HDC), 0.22),
+             ("N220919", hybride, f.t, 100 .* f.n220919, -10.8, 9.4, 1.135, layer(1.135, 0.085, HDC), 0.22),
+             ("N221204", hybride, f.t, 100 .* f.n221204, 0.3, 9.4, 1.135, layer(1.135, 0.085, HDC), 0.22)]
+    println("shot       scale of Tr   shell at bang time from the flux (µm)   hot spot (µm)")
+    offset = map(cases) do (shot, (time, Tr), t, p2, hot_spot, bang, radius, mass, fuel_mass)
+        # The temperature is scaled so that the shell reaches 0.2 of its radius at bang time.
+        kernels = map(0.8:0.01:1.25) do x
+            try
+                x => displacement_kernel([time; 30.0], x .* [Tr; 100.0]; radius, mass, fuel_mass)
+            catch err
+                err isa ArgumentError ? nothing : rethrow()
+            end
+        end
+        x, kernel = argmin(k -> abs(last(k[2].t) - bang), filter(!isnothing, kernels))
+        ts = max(0.5, first(t)):0.01:min(last(kernel.t), last(t))
+        shell = sum(kernel(τ) * _interp(t, p2, τ) for τ in ts) * step(ts)
+        @printf("%s %10.2f %24.1f %28.1f\n", shot, x, shell, hot_spot)
+        hot_spot - shell
+    end
+    mean = sum(offset) / length(offset)
+    @printf("hot spot minus shell: %.1f µm, standard deviation %.1f µm\n", mean, sqrt(sum(abs2, offset .- mean) / (length(offset) - 1)))
+end
+
+const CASES = Dict("izumi" => izumi_check, "midscale" => midscale_check, "wall" => wall_check, "change" => change_check,
+                   "signal" => signal_check, "n221204" => n221204_check, "bigfoot" => bigfoot_check, "kernel" => kernel_check)
+get(() -> error("case must be one of $(join(sort(collect(keys(CASES))), ", "))"), CASES, CASE)()

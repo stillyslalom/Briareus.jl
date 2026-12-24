@@ -82,9 +82,11 @@ Uncertainty ranges `(low, nominal, high)` of the radiating hohlraum wall for a
   P2 to 0.1 mm of the outer pointing by 6 to 7 µm. The response then agrees with the 5 µm of Berzak
   Hopkins et al. (LLNL-CONF-753728) only for one of two plausible sets of aims. The fixed wall
   agrees with the other set and is the opposite limit. The frustum shots of Baker et al., Phys.
-  Plasmas 30, 092708 (2023), agree better with a fraction of 1 than with a fixed wall, in the
-  absolute P2 and in the responses to the pointing and cone fraction. The range therefore
-  represents an error in the form of the model, and the nominal value is its center.
+  Plasmas 30, 092708 (2023), agree better with a fraction of 1 than with a fixed wall in the
+  responses to the pointing and cone fraction. In the cylinders of Baker et al., Phys. Rev. Lett.
+  121, 135001 (2018), the response to the cone fraction agrees best with a fixed wall, and the
+  absolute P2 requires a fraction between 0.5 and 1. The range therefore represents an error in
+  the form of the model, and the nominal value is its center.
 - **Emission exponent.** Planar gold is "neither isotropic nor Lambertian" at 351 nm (Shang et
   al., OSTI 1243037), and no published value was found for a hohlraum. Three NIF shots with
   measured heights of the outer spots (Pak et al., OSTI 1378553) agree best with a value near

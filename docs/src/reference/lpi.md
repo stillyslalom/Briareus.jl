@@ -167,8 +167,20 @@ peak power changes the computed ``P_2`` of the first shot by 3.0 µm, against 2.
 al., Phys. Plasmas 25, 056305 (2018)). The kernel integral of −10 µm per % and per mm of capsule
 radius corresponds to −8 µm per % for a capsule radius of 0.8 mm, against −8.5 µm per % in Pak
 et al. (OSTI 1378553). The absolute shape has a common error. The measured ``P_2`` of all seven
-shots is about 29 µm more negative than the computed value with the ablator plasma, so apply the
-conversion only to changes from a shot with a known shape.
+shots is about 29 µm more negative than the computed value with the ablator plasma and a fixed
+wall, so apply the conversion only to changes from a shot with a known shape.
+
+About half of this error is in the conversion. For the flux histories of two HYDRA simulations with
+the same capsule radius (Haan et al., LLNL-TR-741418 (2017)), the kernel computes a ``P_2`` that is
+12 to 15 µm more prolate than the simulated hot spot. The inward motion of the wall, which the table
+does not include, has the correct sign and magnitude for the remainder.
+
+The cone-fraction scan of Baker et al., Phys. Rev. Lett. 121, 135001 (2018), is a further test with
+no fitted parameter. The measured ``P_2`` increases by 1.9 to 2.8 µm per 0.01 of the cone fraction,
+and the HYDRA simulations of the paper compute 2.9 to 3.1 µm. With the bubble and ablator plasma,
+the computed values are 3.2 to 3.6 µm for a fixed wall and 4.5 to 4.8 µm for the full
+[`WallMotion`](@ref). Without plasma effects, they are 3.5 to 5.6 µm. The models therefore
+overestimate the response of a cylinder to the cone fraction.
 
 The second result is the ``P_2`` of N221204, a larger hohlraum with a measured round hot
 spot. The Izumi shots determine the mean flux ``P_2`` for a round core, and the mean for N221204

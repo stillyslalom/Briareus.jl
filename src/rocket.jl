@@ -599,10 +599,17 @@ The kernel is *derived* and has no parameter fitted to an implosion shape. It tr
 element of the shell as an independent rocket. Lateral mass flow, shock propagation, and the
 stagnation pressure are not included. Published hydrodynamic kernels for the hot-spot P2
 change sign early in the pulse (Masse et al., Phys. Plasmas 26, 2019), and the displacement
-kernel does not. It therefore applies to the rise and the peak of the drive, and changes
-between similar implosions are more reliable than an absolute hot-spot shape. Evaluate the
-flux at the radius of the converging capsule, because the smoothing of a mode increases as
-the capsule radius decreases.
+kernel does not. It therefore applies to the rise and the peak of the drive.
+
+Do not interpret the result as an absolute hot-spot shape. For the published flux histories of
+seven HYDRA simulations, the kernel computes a P2 that is more prolate than the simulated or
+measured hot spot by 20 µm on average, with a standard deviation of 7 µm. The difference is 12
+to 15 µm for capsules with an outer radius of 0.9 mm. The directly simulated shell P2 of two
+other implosions is 0.4 to 0.65 of the kernel result. Changes between similar implosions are more
+reliable, but the kernel can overestimate them by up to a factor of about 2.
+
+Evaluate the flux at the radius of the converging capsule, because the smoothing of a mode
+increases as the capsule radius decreases.
 """
 function displacement_kernel(times::AbstractVector{<:Real}, Tr::AbstractVector{<:Real};
                              radius::Real, mass::Real, end_radius::Real = 0.2 * radius,

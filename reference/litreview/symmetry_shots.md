@@ -100,7 +100,8 @@ so the expansion may dominate the opacity (L).
   Fig. 2a, drove one HDC capsule size in hohlraums of 5.75 and 5.40 mm. The approximate P2 at
   5.75 mm is −1, +18, and +36 µm at cone fractions of 0.185, 0.23, and 0.335. At 5.40 mm it is
   +7, +14, and +19 µm at 0.285, 0.30, and 0.335. These values are estimates from a small raster
-  figure (M). The shot numbers of the symcaps and the cone powers are missing.
+  figure (M). The shot numbers of the symcaps and the cone powers are missing. The digitized values
+  are in `data/baker2018_fig2.csv`, and `examples/lpi_ensemble_check.jl bigfoot` computes the scan.
 - **Extended pulse.** Hohenberger et al., Phys. Plasmas 26(11) (2019), doi:10.1063/1.5121435,
   OSTI 1597590, compare two shots at 6.0 mm. N170705 has +0.8 ± 0.9 µm at a cone fraction of
   33.4%, and N170717 has −0.7 ± 0.8 µm at 36.9% with a foot that is 600 ps longer (H). One beam
@@ -203,7 +204,9 @@ replace the extrapolated range of `change` in `InnerLossError`.
 
 - The full texts of Divol et al. (2017), Le Pape et al. (2016), and the I-Raum papers were not
   available. Divol et al. may contain the cone fraction of N160221 that Sec. 2.1 needs (L).
-- The supplement of Baker et al. (2018), which contains the BigFoot pointing, was not available.
+- The supplement of Baker et al. (2018), which contains the BigFoot pointing, was not available. The
+  outer aims can be read from the rays in Fig. 1(b) of Berger et al., Phys. Plasmas 26, 012709 (2019)
+  (OSTI 1545352), for a 6.0 mm hohlraum: 5.49 mm (44.5°) and 6.14 mm (50°) on the axis (M).
 - The archived data of Thomas et al. (OSTI 1886921) are on a server that was not accessible.
 - Theses and conference slides were barely searched, and double-shell, wetted-foam, and 2ω
   series were not searched.

@@ -3625,6 +3625,11 @@ The mesh error is below 0.3 µm (h = 0.3 against 0.5 mm, wall at 0.3 mm).
 - **The wrong waist caused most of the former disagreement in the pointing (H).** The response with
   4.88 mm was 21 to 29 µm. With 4.63 mm and the full wall motion, it is 9 to 16 µm. With transfer
   and bubble it is 1.1 to 1.4 times the upper limit of the measurement, depending on the 44.5° aims.
+> **Superseded in part (2026-12-24):** the comparison of the absolute P2 in the next item ignores the
+> error of the conversion to µm. With this error, wall fractions of 0.5 to 1 agree with the absolute
+> P2. The cylinders also do not support the statement that the bubble absorbs too much. See "BigFoot
+> cone fraction and the error of the P2 conversion".
+
 - **The full wall motion is preferred (M).** It improves the pointing and cone fraction for every
   model. The absolute P2 changes by 65 to 85 µm between a fixed and a fully displaced wall. The full
   displacement also agrees best with the absolute P2, except for transfer and bubble together, where
@@ -3651,3 +3656,85 @@ The mesh error is below 0.3 µm (h = 0.3 against 0.5 mm, wall at 0.3 mm).
   ensemble of 32 members varied the bubble, transfer, wall, and assumed aims. Apart from the choice of
   `n221204_cbet`, the wall fraction causes the largest range in the pointing (3 to 4 µm) and the
   absolute P2 (65 to 87 µm).
+
+### BigFoot cone fraction and the error of the P2 conversion
+
+The frustum section suggested that the bubble absorbs too much inner power. Baker et al., Phys. Rev.
+Lett. 121, 135001 (2018) (OSTI 1557930), varied the cone fraction in cylinders, which tests this
+suggestion (2026-12-24). No parameter is fitted to these shots.
+
+**Inputs** (`examples/lpi_ensemble_check.jl bigfoot`).
+
+- The hohlraums are 10.13 mm long with diameters of 5.75 and 5.40 mm, and the capsule equals that of
+  the first Izumi shot (H). The 0.85 MJ pulse is from Fig. 1 of the paper, and the 1.0 MJ pulse is
+  scaled to the peak and length of N161030 (Casey et al., OSTI 1468912) (M).
+- The outer aims are 5.46 mm (50°) and 4.88 mm (44.5°). They are read from the rays in Fig. 1(b) of
+  Berger et al. (OSTI 1545352) and scaled from a target 1.125 times larger. The separation of the
+  spots on the wall is 1.06 mm, against the published value of about 1 mm (M).
+- The inner aims and the relative picket fluence of 0.6 are assumed (L).
+
+**Cone fraction** in µm of hot-spot P2 per 0.01. The wall column is the fraction of `WallMotion`.
+
+| Model | Wall | 5.75 mm | 5.40 mm |
+|---|---|---|---|
+| Measured, two analyses | | 2.35, 2.79 | 2.21, 1.90 |
+| HYDRA (Baker et al.) | | 3.06 | 2.92 |
+| No plasma effects | 0, 0.5, 1 | 3.49, 4.63, 5.45 | 4.31, 5.21, 5.62 |
+| Bubble | 0, 0.5, 1 | 3.21, 4.36, 5.23 | 3.79, 4.73, 5.25 |
+| Bubble and ablator | 0, 0.5, 1 | 3.17, 4.12, 4.76 | 3.57, 4.27, 4.54 |
+
+- **The cylinders do not support a bubble that absorbs too much (M).** Every computed slope is too
+  large, and the absorption reduces it. The frustum has the opposite sign of the error, so one
+  multiplier of the bubble cannot correct both.
+- **The wall motion increases the slope (H for the model).** The best case, a fixed wall with the bubble
+  and ablator plasma, exceeds HYDRA by 4 to 22%. The full wall motion exceeds HYDRA by about 55% and
+  the measurement by a factor of about 2. The uniform cylinder may displace the inner spots too much.
+- **The flux history agrees with HYDRA in its trend (M).** For the 5.40 mm hohlraum at a cone fraction
+  of 0.31, the model with the ablator plasma and full wall motion computes −6% of P0 near 3.3 ns, zero
+  at 4.6 ns, and 11% at 6.2 ns. HYDRA computes −11%, zero at 5.1 ns, and 10.5% for N170109. Without the
+  wall motion and plasma, the model remains far too negative.
+
+**Conversion to µm** (`examples/lpi_ensemble_check.jl kernel`). This test uses no hohlraum model. The
+flux P2 of published HYDRA simulations is integrated with `displacement_kernel`. The temperature is
+scaled by 0.87 to 1.05 so that the shell reaches 0.2 of its radius at the bang time. The first four
+flux histories and simulated hot spots are from Haan et al. (OSTI 1410040). The last three histories
+are from Fig. 10 of Kritcher et al. (2024), and their hot spots are measured.
+
+| Shot | Outer radius (mm) | Shell from the flux (µm) | Hot spot (µm) |
+|---|---|---|---|
+| N170109 (BigFoot) | 0.908 | 7.0 | −8 |
+| N161023 (HDC) | 0.908 | 5.1 | −7 |
+| N151020 (CH) | 1.105 | 9.6 | −11.5 |
+| N140520 (CH) | 1.125 | 10.1 | −4 |
+| N210808 (HYBRID-E) | 1.135 | 28.7 | −2.3 |
+| N220919 (HYBRID-E) | 1.135 | 10.5 | −10.8 |
+| N221204 (HYBRID-E) | 1.135 | 28.7 | 0.3 |
+
+- **The kernel result is too prolate in every case (M).** The mean difference is −20.4 µm, with a
+  standard deviation of 7.3 µm. It is −12 to −15 µm for the two capsules with a radius of 0.908 mm. A
+  shift of the flux by 0.1 ns changes the shell by up to 6 µm. All seven shots are layered, and
+  BigFoot layered shots are 9 µm more oblate in x-rays than gas-filled ones, so a part of the
+  difference may not apply to symcaps (L).
+- **The kernel also overestimates changes (M).** From N220919 to N221204, it computes 18 µm, and the
+  measurement is 11 µm. Masse et al. (OSTI 1885111) show the simulated flux and shell P2 of N150105 and
+  N150607. The simulated shell P2 is 0.4 to 0.65 of the kernel result at shell radii of 155 to
+  270 µm.
+- **The published hot-spot kernel does not correct the error (M).** Its ratio to the ablation-front
+  kernel of the same paper was applied to `displacement_kernel` without the scaling of the temperature.
+  The mean difference decreases from −25 µm to −10 to −14 µm, but the standard deviation increases from
+  11 to 12–14 µm. Its amplitude is also unusable: Fig. 5
+  with the flux of Fig. 1(b) results in −3.2 µm at the ablation front, against −6.7 µm in Fig. 1(c).
+- **No correction was added.** An overall factor of 0.6 would correct the cylinder slopes and the
+  frustum pointing, but the wavelength and cone fraction of the frustum would then disagree more. The
+  symcap changes also agree within 4.2 µm without a factor.
+
+**Consequences for the absolute P2.**
+
+- **The offset of −29 µm of the symcaps has plausible causes (M).** That calculation has a fixed wall. The
+  conversion accounts for 12 to 15 µm, and a wall fraction of 0.2 to 0.25 would account for the
+  remainder, at the 36 µm per 0.5 of the 5.75 mm hohlraum.
+- **The absolute P2 of BigFoot requires a wall fraction between 0.5 and 1 (L).** With the ablator plasma
+  and 13.5 µm subtracted, the 5.40 mm values are 16, 23, and 37 µm for 0.5, and −27, −19, and −4 µm for
+  1. The measured values are 7, 14, and 19 µm.
+- **The frustum results are consistent with the same range (L).** A subtraction of about 24 µm, scaled
+  with the capsule radius, moves the preferred wall fraction from 1 to between 0.5 and 1.

@@ -1,0 +1,19 @@
+# Hot-spot P2 of gas-filled BigFoot implosions against the inner cone fraction at peak power, from
+# Fig. 2a of K. L. Baker et al., Phys. Rev. Lett. 121, 135001 (2018), doi:10.1103/PhysRevLett.121.135001
+# (OSTI 1557930). The simulated values are the open symbols of this figure.
+# D. T. Casey et al., Phys. Plasmas 25, 056308 (2018) (OSTI 1468912), Fig. 3a, show a second
+# analysis of the same shots (p2_casey).
+# - Targets: gold hohlraum of 10.13 mm length, entrance holes of 3.45 mm diameter, 0.3 mg/cc He,
+#   and an HDC capsule of 0.844 mm inner radius and 0.064 mm thickness.
+# - Doping: the shots at 0.227 and 0.334 in the 5.75 mm hohlraum had an undoped ablator. The other
+#   capsules had a tungsten-doped layer.
+# - Digitizing error: about 0.3 um for Baker and 0.7 um for Casey, and 0.001 in cone fraction.
+# Units: diameter mm, energy MJ, P2 um.
+diameter,energy,cone_fraction,p2,u_p2,p2_casey,p2_simulated
+5.75,0.85,0.184,-1.5,1.5,-2.1,-4.8
+5.75,0.85,0.227,18.3,1.8,16.8,11.7
+5.75,0.85,0.334,36.1,7.8,41.5,41.9
+5.75,1.0,0.205,-2.3,2.0,-9.8,-1.3
+5.40,1.0,0.284,7.4,4.7,4.1,2.1
+5.40,1.0,0.300,14.0,1.7,11.4,5.0
+5.40,1.0,0.334,19.1,3.6,14.5,16.3

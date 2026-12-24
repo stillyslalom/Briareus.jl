@@ -12,7 +12,7 @@ using ..Briareus
 using ..Briareus: _BASECAMP, _data_table
 using LinearAlgebra
 
-export n221204_fig9, n220919_fig9, n210808_fig1, pre109_fig1, hybride_shots, n221204_fig10, n221204_pulse, zylstra2022_fig2, n221204_fig9_beams, n221204_cbet, hybride_cbet_iraum, young2020_radii, young2020_albedos, chen2020_leh, pre109_fig1a_wall, kritcher2024_capsule, kritcher2024_radius, izumi2021_bubble, izumi2021_absorption, izumi2021_wall_intensity, izumi2021_pulses, izumi2021_symcaps, berzakhopkins2018_symcaps, berzakhopkins2018_pulses, baker2023_symmetry, baker2023_pulse, young2020_green, young2020_kernel, young2020_pulses, young2020_dropped_quads, kemp2026_sbs, basecamp_picket_fluence, hybride_mock_pointing
+export baker2018_cone_fraction, haan2017_flux, n221204_fig9,n220919_fig9, n210808_fig1, pre109_fig1, hybride_shots, n221204_fig10, n221204_pulse, zylstra2022_fig2, n221204_fig9_beams, n221204_cbet, hybride_cbet_iraum, young2020_radii, young2020_albedos, chen2020_leh, pre109_fig1a_wall, kritcher2024_capsule, kritcher2024_radius, izumi2021_bubble, izumi2021_absorption, izumi2021_wall_intensity, izumi2021_pulses, izumi2021_symcaps, berzakhopkins2018_symcaps, berzakhopkins2018_pulses, baker2023_symmetry, baker2023_pulse, young2020_green, young2020_kernel, young2020_pulses, young2020_dropped_quads, kemp2026_sbs, basecamp_picket_fluence, hybride_mock_pointing
 
 # ---- from cbet.jl
 
@@ -435,6 +435,43 @@ Conference on Plasma Physics (2018), LLNL-CONF-753728, with their design changes
 reports no errors. No model of the package is fitted to these results.
 """
 berzakhopkins2018_symcaps() = _data_table("berzakhopkins2018_symcaps.csv")
+
+"""
+    baker2018_cone_fraction() -> NamedTuple
+
+Hot-spot P2 against the inner cone fraction at peak power for seven gas-filled BigFoot capsules,
+digitized from Fig. 2a of Baker et al., Phys. Rev. Lett. 121, 135001 (2018)
+(`data/baker2018_fig2.csv`, sources in its header). The columns are:
+
+- `diameter`: hohlraum diameter (mm), 5.75 or 5.40;
+- `energy`: laser energy (MJ);
+- `cone_fraction`: inner cone fraction at peak power;
+- `p2` and `u_p2`: measured P2 and its error (µm);
+- `p2_casey`: P2 (µm) from the analysis of the same shots in Casey et al., Phys. Plasmas 25,
+  056308 (2018);
+- `p2_simulated`: P2 (µm) from the HYDRA simulations in Fig. 2a.
+
+No model of the package is fitted to these results.
+"""
+baker2018_cone_fraction() = _data_table("baker2018_fig2.csv")
+
+"""
+    haan2017_flux(shot) -> NamedTuple
+
+Simulated radiation temperature and capsule-flux P2 of one layered implosion, digitized from Haan
+et al., LLNL-TR-741418 (2017) (`data/haan2017_flux_p2.csv`, sources and errors in its header).
+The result is `(; time, Tr, p2, hot_spot)`. `Tr` (eV) and the flux P2 `p2` (% of P0) are
+tabulated at `time` (ns), and `p2` is `NaN` outside the plotted times. `hot_spot` is the hot-spot
+P2 (µm) of the same HYDRA simulation. The shots are `"N170109"` (BigFoot), `"N161023"` (HDC),
+`"N151020"` (CH), and `"N140520"` (high-foot CH).
+"""
+function haan2017_flux(shot::AbstractString)
+    d = _data_table("haan2017_flux_p2.csv")
+    k = findall(==(shot), d.shot)
+    isempty(k) && throw(ArgumentError("shot must be one of $(join(unique(d.shot), ", "))"))
+    hot_spot = Dict("N170109" => -8.0, "N161023" => -7.0, "N151020" => -11.5, "N140520" => -4.0)[shot]
+    return (; time = d.t[k], Tr = d.tr[k], p2 = d.p2[k], hot_spot)
+end
 
 """
     baker2023_symmetry() -> NamedTuple
