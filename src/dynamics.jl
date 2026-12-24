@@ -28,6 +28,15 @@ of the wall at the waist is 0.38 ± 0.04 mm in at 6 ns (PRE 109, 025204 Fig. 1a,
 as [`pre109_fig1a_wall`](@ref Briareus.Benchmarks.pre109_fig1a_wall)). The emission surface lies outside it, so this value is
 an upper bound on the `saturation` of that platform. Chen et al. 2020 (G-LEH) observed
 the emitting wall 0.5 mm in by 5.5 ns at 0.3 mg/cc and 0.4 mm in at 0.45 mg/cc.
+
+The defaults describe the drive, and they do not reproduce measured pointing changes. With
+fixed aims, the motion shifts the outer spots toward the entrance holes, where the P2 of
+their flux on the capsule depends little on their height. At the full displacement, moving
+the outer cones by 0.1 mm changes the hot-spot P2 by at most about 2 µm for the published
+aims of a 6.2 mm hohlraum, whereas Berzak Hopkins et al. (LLNL-CONF-753728) report about
+5 µm. Use a fixed wall as well when a result depends on the outer pointing, and treat the
+difference as the uncertainty of the wall. The `emission_exponent` of a [`Material`](@ref)
+recovers part of the response.
 """
 struct WallMotion
     speed::Float64

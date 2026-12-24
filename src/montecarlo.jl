@@ -9,7 +9,8 @@
 Element-averaged incident x-ray flux (TW/mm²) on the `receivers` by Monte Carlo
 transport, with no view factors, for checking `view_factors` and `solve` against
 independent ray tracing. Sources are those of `solve`, `ηPᵢ/Aᵢ` uniform over each
-element, from the absorbed laser power `laser_power` (per element).
+element, from the absorbed laser power `laser_power` (per element). They radiate with the
+`emission_exponent` of their [`Material`](@ref), evaluated at the exact angle of each path.
 
 Paths are traced backward from the receivers, by reciprocity of the Lambertian kernel.
 Each path starts at a uniform point on the facets of the receiver, in a cosine-weighted
@@ -48,6 +49,7 @@ function montecarlo_incident(t::Target, P::AbstractVector, receivers::AbstractVe
     length(P) == nelements(t) || throw(DimensionMismatch("one laser power per element"))
     S = conversions(t) .* P ./ t.elem_area
     α = collect(Float64, albedo)
+    law = Float64[element_material(t, e).emission_exponent for e in 1:nelements(t)]
     nt = ntriangles(t)
     bvh = _sah_bvh(BVH(t.tri_v0, t.tri_e1, t.tri_e2, Int32.(1:nt)))   # apertures included
     # Open apertures end a path, and a closing lip re-emits its albedo like a surface.
@@ -58,13 +60,13 @@ function montecarlo_incident(t::Target, P::AbstractVector, receivers::AbstractVe
     n = max(1, paths ÷ batches)
     out = zeros(batches, length(receivers))
     Threads.@threads for b in 1:batches
-        _mc_batch!(view(out, b, :), t, bvh, aper, cum, S, α, receivers, n, rs,
+        _mc_batch!(view(out, b, :), t, bvh, aper, cum, S, α, law, receivers, n, rs,
                    Random.Xoshiro(1_000_003 * seed + b))
     end
     return vec(sum(out; dims = 1)) ./ batches, out
 end
 
-function _mc_batch!(out, t, bvh, aper, cum, S, α, receivers, n, reemit, rng)
+function _mc_batch!(out, t, bvh, aper, cum, S, α, law, receivers, n, reemit, rng)
     eps = _ray_eps(t)
     for (r, e) in enumerate(receivers)
         acc = 0.0
@@ -78,7 +80,8 @@ function _mc_batch!(out, t, bvh, aper, cum, S, α, receivers, n, reemit, rng)
                 dn = dot(d, t.tri_normal[k])
                 e2 = dn < 0 ? t.tri_front[k] : t.tri_back[k]
                 e2 == 0 && break                              # back of a one-sided surface
-                acc += w * S[e2]
+                β = law[e2]
+                acc += β == 1 ? w * S[e2] : w * S[e2] * (β + 1) / 2 * abs(dn)^(β - 1)
                 w *= α[e2]
                 w == 0 && break                               # at a black element, or an open lip
                 if w < 0.05

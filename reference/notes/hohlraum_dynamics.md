@@ -3052,9 +3052,7 @@ ratio.
   factor of 4 at its full displacement. The displacement is fitted to the hohlraum radius of
   Young et al. (2020), which describes the drive and was not tested against pointing changes.
 - **Possible causes.** The bubble under the spots is not a cylinder, and its hot gold does not
-  radiate as a Lambertian surface. A ring quadrature of the direct flux at 2.425 mm radius with
-  isotropic emission changes P2 by −0.8% of the direct P0 per 100 µm, against +0.6% for
-  Lambertian emission with the earlier aims (*derived*). Neither effect is modeled (L).
+  radiate as a Lambertian surface. The next subsection tests both effects.
 
 **View factors.** Milovich et al. (OSTI 1763929) computed +10% of P0 for a picket in a hohlraum
 0.7 mm longer with outer aims 0.35 mm farther out, and did not state the spot heights. Briareus
@@ -3062,3 +3060,119 @@ results in +5.5 to +6.6% for the wall heights of the Rev5 pointing (2.45 and 2.7
 5.44 × 10.01 mm hohlraum). It results in +9.8 to +11.9% with the same offset between the aims
 and the entrance holes as Rev5 in the 5.75 × 9.43 mm hohlraum. The comparison is consistent with correct
 view factors but does not test them, because the result depends on the heights (M).
+
+### Wall motion, emission angles, and the outer pointing
+
+This subsection tests whether the hohlraum wall can move as measured without the loss of the
+pointing response found above. It considers the time dependence of the drive, the angular
+distribution of the converted x-rays, and a local bulge under the spots. All values are core P2
+in µm for both outer cones 0.1 mm toward the waist, unless a table states otherwise.
+
+**Angular distribution of the emission.** `Material` has an `emission_exponent` β. The converted
+x-rays leave the surface with a power per steradian ∝ cos^β θ, and `RadiationModel` applies this
+to the first flight on every surface. The re-emission remains Lambertian. Three checks are in
+`test/emission_law.jl`. The moments of the direct capsule flux from a ring agree with a
+quadrature within 0.6% relative to Lambertian emission for β = 0, 0.5, and 2. The radiosity
+solution conserves energy. A Monte Carlo that evaluates the distribution at the angle of each path
+results in a P2/P0 change of −0.0461 ± 0.0009 from β = 1 to 0.3, against −0.0468 in the model (H).
+Two approximations fail these checks. A redistribution of the capsule flux only overestimates this
+change by 45%, because the wall also receives a different distribution. The angle between centroids
+increases the capsule flux for β = 0 by 2 to 7%, because isotropic emission sends 5% of its power
+within 3° of the surface, where the neighbors on the curved wall are. The operator therefore
+averages the distribution over the points of both elements when they are close or near the horizon.
+
+**Published exponents.** No value was found for a hohlraum wall at peak power.
+
+- Shang et al. (OSTI 1243037) measured planar gold at 351 nm and 3 × 10¹⁴ W/cm² with five
+  detectors between 22.5° and 68.3°. The emission is "neither isotropic nor Lambertian". The
+  fitted power of the cosine is not stated (H for the statement).
+- Search results that were not read in full report distributions between isotropic and Lambertian,
+  such as a + b cos θ at 0.35 µm and a nearly isotropic M band (L).
+
+The default remains β = 1. The value 0.6 below is a sensitivity value and not a measurement (L).
+
+**Measured response at a known spot height.** Pak et al. (OSTI 1378553) compared three High Foot
+shots of one design whose outer spots differed in height. The points of Fig. 8, read from the
+figure, are (0, 0), (0.04 mm, −1.3 µm), and (0.11 mm, −3.9 µm), with errors of about 0.05 mm and
+0.7 µm. The slope is −3.6 µm per 0.1 mm away from the waist. The images show the emission at
+3.0–3.1 mm and at a radius of 2.33–2.38 mm. The table shows the slope of Briareus at a radius of
+2.325 mm with the values of the paper, which are an albedo of 0.8, a capsule radius of 0.8 mm, a
+cone fraction of 0.2, and −8.5 µm per % of P0.
+
+| Outer spot height (mm) | β = 1 | β = 0.6 | β = 0 |
+|---|---|---|---|
+| 2.8 | −3.4 | −5.1 | −7.0 |
+| 2.9 | −2.5 | −4.2 | −6.2 |
+| 3.0 | −1.7 | −3.4 | −5.5 |
+| 3.1 | −1.1 | −2.8 | −4.9 |
+
+- **Exponent.** β = 0.6 agrees with the slope at the measured height. β = 1 agrees at 2.8 mm,
+  which is 0.2 mm below the image. A cone fraction of 0.33 makes every value 1.6 to 2.2 µm weaker,
+  and β = 0 then agrees at 3.0 mm. The errors of the three points allow a slope between about −2
+  and −6 µm. The comparison therefore disfavors a Lambertian wall slightly and does not determine
+  β (L).
+- **Curvature.** The view-factor curve of the paper becomes steeper with height, whereas the
+  Briareus slope becomes weaker. The cause was not found. The change over ±0.2 mm agrees with the
+  1.3% of P0 of the paper only for spots near 2.87 mm and β = 1.
+- **Wall position.** These shots confirm that the outer emission is 0.5 mm inside the initial wall
+  while P2 still responds to the spot height.
+
+**Displaced cylinder.** The table is from `examples/pointing_response.jl` with constant albedos and
+without absorption. Each cell shows β = 1, 0.6, and 0.
+
+| Platform | Wall 0 mm | 0.225 mm | 0.45 mm | Published |
+|---|---|---|---|---|
+| 5.75 mm, fitted aims | 2.6, 3.0, 3.3 | 1.1, 1.7, 2.4 | −0.3, 0.5, 1.4 | |
+| 6.2 mm, fitted aims scaled | 1.9, 2.3, 2.8 | 0.5, 1.2, 1.9 | −0.6, 0.1, 1.1 | 5 |
+| 6.2 mm, aims of Zylstra | 3.7, 3.9, 3.9 | 2.1, 2.7, 3.1 | 0.6, 1.3, 2.2 | 5 |
+| 6.4 mm, mock HYBRID-E aims | 4.5, 4.7, 4.6 | 2.8, 3.3, 3.7 | 1.1, 1.8, 2.7 | |
+| Frustum, waist radius 4.63 mm | 12.9, 12.0, 10.5 | 10.3, 10.0, 9.3 | 6.0, 6.5, 6.8 | 7–12 |
+
+**Time-dependent wall.** The wall of the symcaps moves by the defaults of `WallMotion`, and the
+flux is weighted by the impulse up to bang time as before. The table shows the rms error of the
+core P2 changes (µm) and the pointing response with the ablator plasma, each for β = 1, 0.6,
+and 0.
+
+| Series, aims, and wall | No absorption | Bubble | With ablator | Response with ablator |
+|---|---|---|---|---|
+| Izumi (six shots), fixed | 18.5, 19.0, 19.6 | 14.7, 15.4, 16.5 | 9.2, 9.6, 10.2 | 3.6, 4.7, 6.5 |
+| Izumi (six shots), moving | 17.5, 17.7, 17.9 | 14.0, 14.3, 14.5 | 11.9, 11.7, 11.4 | −0.8, 0.1, 1.5 |
+| 6.2 mm, scaled aims, fixed | 5.1, 4.0, 2.7 | 5.3, 3.8, 2.2 | 3.4, 1.9, 2.3 | 3.6, 4.8, 6.7 |
+| 6.2 mm, scaled aims, moving | 10.2, 9.2, 7.6 | 12.5, 11.3, 9.5 | 11.1, 9.6, 7.5 | −1.1, −0.2, 1.3 |
+| 6.2 mm, aims of Zylstra, fixed | 2.8, 3.0, 3.7 | 4.3, 5.2, 6.7 | 6.5, 7.7, 9.5 | 11.4, 12.7, 14.8 |
+| 6.2 mm, aims of Zylstra, moving | 7.3, 6.3, 5.0 | 8.2, 7.0, 5.2 | 6.0, 4.6, 2.7 | 2.5, 3.6, 5.5 |
+
+A smaller capsule at late time and the albedos of Young et al. (2020) do not restore the response
+(at most 0.3 µm in either series).
+
+**N221204.** `examples/n221204.jl` on a coarse mesh (0.45 and 0.25 mm) with the uniform
+backscatter cut has an rms difference in P2/P0 from the HYDRA curve of PRE 109 Fig. 10 of 0.051
+for β = 1 and 0.052 for β = 0.6. The negative extreme changes from −0.159 to −0.143 (HYDRA
+−0.170), and the capsule absorbs 1.9% less energy. This shot does not determine β (M).
+
+**Local bulge.** A fixed 2.875 mm wall received a Gaussian bulge under the outer spots, 0.8 mm
+wide. The bulge either moved with the aims or remained in place.
+
+| Depth 0.45 mm | β = 1 | β = 0.6 | β = 0 |
+|---|---|---|---|
+| Displaced cylinder | −0.3 | 0.5 | 1.4 |
+| Bulge that moves with the aims | 1.2 | 1.8 | 2.8 |
+| Fixed bulge | 1.4 | 3.2 | 4.9 |
+
+**Conclusions.**
+
+- **A smooth moving cylinder is not suitable for changes of the outer pointing.** With the
+  scaled aims, it fits the 6.2 mm series worse than a fixed wall for every β and absorption
+  model. Isotropic emission restores half to two thirds of the lost response in the cylinders
+  without absorption, and a third to a half with the ablator plasma (M).
+- **The exponent alone cannot be determined from these series.** With the aims of Zylstra, a
+  moving wall, the ablator plasma, and β = 0, both the rms error (2.7 µm) and the response
+  (5.5 µm) agree with the measurements. A fixed wall with the scaled aims and β = 0.6 agrees
+  equally well (1.9 and 4.8 µm). The absolute aims distinguish these cases, and they are
+  unpublished (M).
+- **A local bulge is not added to the package.** It recovers 1.5 µm for β = 1, about half of the
+  loss. However, the HYDRA absorption edge of N221204 (`pre109_fig1a_wall`) is also 0.38 mm inside
+  the initial wall at the unlit waist, which does not support a wall that moves only under the
+  spots (M).
+- **Recommended use.** Calculate a pointing change with a fixed and a moving wall and with β
+  between 0 and 1, and treat the spread as the uncertainty of the wall.

@@ -428,8 +428,11 @@ function _observed_flux(s::Scenario, P)
     t = m.target
     α = s.albedo === nothing ? albedos(t, s.time) : s.albedo
     η = _constant_conversion(t) ? conversions(t) : conversions(t, s.time)
-    B = _iterative_radiosity(m, α, η .* P ./ t.elem_area, nothing)
-    return _mul(m.F, B)[s.observed]
+    S = η .* P ./ t.elem_area
+    law = _emission_law(m)
+    law === nothing && return _mul(m.F, _iterative_radiosity(m, α, S, nothing))[s.observed]
+    G = _redirected(law, S)
+    return (_mul(m.F, _iterative_radiosity(m, α, S .+ α .* G, nothing)) .+ G)[s.observed]
 end
 
 """

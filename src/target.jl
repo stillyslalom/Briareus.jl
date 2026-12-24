@@ -355,7 +355,7 @@ function element_quadrature(t::Target, e::Integer, level::Integer)
         return pts, ws, fill(t.elem_normal[e], length(pts))
     end
     if s isa DiskSurface
-        r0, r1, a, b = element_sector(t, e)
+        r0, r1, a, b = _sector(s, _patch_vertices(t.tri_v0, t.tri_e1, t.tri_e2, t.elem_tris[e]))
         nr, nφ = 2^level, 2^(level + 1)
         rs = sqrt.(range(r0^2, r1^2; length = nr + 1))        # equal-area rings
         φs = range(a, b; length = nφ + 1)

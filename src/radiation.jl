@@ -8,6 +8,9 @@
 #
 # where Pᵢ is absorbed laser power. Apertures have α = η = 0, so H on an aperture is
 # the flux escaping through it.
+#
+# With an `emission_exponent` other than 1, the converted source S = ηP/A does not radiate
+# as a Lambertian surface, and the incident flux is H = F B + D S (`_EmissionLaw`).
 
 "Stefan–Boltzmann constant in TW mm⁻² eV⁻⁴ (σT⁴ with T in eV gives TW/mm²)."
 const SIGMA_SB = 1.0283e-9
@@ -24,18 +27,94 @@ radiation_temperature(H) = (max(H, zero(H)) / SIGMA_SB)^(1 / 4)
 
 const _LUF = LU{Float64,Matrix{Float64},Vector{Int}}
 
+# The change D S of the incident flux when the converted source S of the elements `emitters`
+# leaves with a power per steradian ∝ cosᵝθ instead of the Lambertian cos θ. The flux on
+# element i from emitter e becomes κ[e] F[i,e] w[i,e] S[e], where w[i,e] is the mean of
+# (β+1)/2 cos(θ)^(β-1), the ratio of the two distributions, over the lines between the two
+# elements. The factor κ[e], close to 1, conserves the energy of the emitter. Therefore
+# D = F∘(κ w - 1), a dense matrix of size elements × emitters.
+struct _EmissionLaw
+    emitters::Vector{Int}
+    D::Matrix{Float64}
+end
+
+# Mean of (β+1)/2 c^(β-1) over the lines from the points `(pe, we, ne)` of the emitter to the
+# points `(pr, wr, nr)` of the receiver, weighted by their Lambertian exchange. `c` is the
+# cosine to the normal of the emitter.
+function _emission_weight(β, (pe, we, ne), (pr, wr, nr))
+    num = den = 0.0
+    for j in eachindex(pe), i in eachindex(pr)
+        d = pr[i] - pe[j]
+        r2 = sum(abs2, d)
+        r2 > 0 || continue
+        r = sqrt(r2)
+        c, cr = dot(d, ne[j]) / r, -dot(d, nr[i]) / r
+        c > 0 && cr > 0 || continue
+        k = we[j] * wr[i] * cr / r2
+        num += k * c^β
+        den += k * c
+    end
+    return den > 0 ? (β + 1) / 2 * num / den : 1.0
+end
+
+# A single line between the centroids is sufficient for elements that are small compared with
+# their distance and with their angle above the horizon of the emitter. Isotropic emission
+# sends 5% of its power within 3° of the horizon, where the neighbors on a curved wall are.
+function _EmissionLaw(t::Target, F::AbstractMatrix{Float64}, emitters::Vector{Int})
+    D = _row_scaled(F, ones(nelements(t)))[:, emitters]
+    A, x, n = t.elem_area, t.elem_centroid, t.elem_normal
+    points = [[element_quadrature(t, e, level) for e in eachindex(A)] for level in 0:2]
+    radius = sqrt.(A ./ π)
+    Threads.@threads for k in eachindex(emitters)
+        e = emitters[k]
+        β = element_material(t, e).emission_exponent
+        lambertian = shaped = 0.0          # powers that leave the emitter, times its area
+        w = ones(length(A))
+        for i in eachindex(A)
+            f = D[i, k] * A[i]
+            f == 0 && continue
+            d = x[i] - x[e]
+            r, δ = norm(d), radius[i] + radius[e]
+            c = dot(d, n[e]) / r
+            w[i] = r < 4δ ? _emission_weight(β, points[3][e], points[3][i]) :
+                   c < 8δ / r ? _emission_weight(β, points[1][e], points[2][i]) :
+                   (β + 1) / 2 * c^(β - 1)
+            lambertian += f
+            shaped += f * w[i]
+        end
+        κ = shaped > 0 ? lambertian / shaped : 1.0
+        for i in eachindex(A)
+            D[i, k] *= κ * w[i] - 1
+        end
+    end
+    return _EmissionLaw(emitters, D)
+end
+
+# D S for a source vector, or for a matrix with one source per column.
+_redirected(law::_EmissionLaw, S::AbstractVector) = _mul(law.D, S[law.emitters])
+_redirected(law::_EmissionLaw, S::AbstractMatrix) = law.D * S[law.emitters, :]
+
+# Dᵀ Y for a matrix with one column per output.
+function _redirected_transposed(law::_EmissionLaw, Y::Matrix{Float64})
+    X = zeros(size(Y))
+    X[law.emitters, :] .= transpose(law.D) * Y
+    return X
+end
+
 # LU factorizations of I - diag(α) F, most recently used first, keyed on α, and the
 # preconditioner of the iterative path of `solve`. The preconditioner is the
 # factorization of a nearby system, from an earlier albedo iterate or from another model
-# with the same elements, such as the previous time of a moving target.
+# with the same elements, such as the previous time of a moving target. `emission` is the
+# operator of the angular distribution of the source, once a solve has needed it.
 struct _FactorCache
     lock::ReentrantLock
     keys::Vector{Vector{Float64}}
     facts::Vector{_LUF}
     precond::Base.RefValue{Union{Nothing,_LUF}}
+    emission::Base.RefValue{Union{Nothing,_EmissionLaw}}
 end
 _FactorCache() = _FactorCache(ReentrantLock(), Vector{Float64}[], _LUF[],
-                              Ref{Union{Nothing,_LUF}}(nothing))
+                              Ref{Union{Nothing,_LUF}}(nothing), Ref{Union{Nothing,_EmissionLaw}}(nothing))
 
 "Number of radiosity factorizations a `RadiationModel` keeps (each is n² Float64)."
 const FACTOR_CACHE_SIZE = 2
@@ -719,8 +798,27 @@ function empty_cache!(m::RadiationModel)
         empty!(m.cache.keys)
         empty!(m.cache.facts)
         m.cache.precond[] = nothing
+        m.cache.emission[] = nothing
     end
     return m
+end
+
+# Returns the `_EmissionLaw` of the model, or `nothing` when every material is Lambertian. The
+# operator is dense, so it is refused above the size at which models are no longer factored.
+function _emission_law(m::RadiationModel)
+    t = m.target
+    all(c -> c.material.emission_exponent == 1, t.components) && return nothing
+    nelements(t) <= LARGE_MODEL[] ||
+        throw(ArgumentError("an emission_exponent other than 1 needs a target of at most $(LARGE_MODEL[]) elements, " *
+                            "got $(nelements(t))"))
+    lock(m.cache.lock) do
+        if m.cache.emission[] === nothing
+            emitters = [e for e in 1:nelements(t) if !is_aperture(t, e) &&
+                                                     element_material(t, e).emission_exponent != 1]
+            m.cache.emission[] = _EmissionLaw(t, m.F, emitters)
+        end
+        return m.cache.emission[]
+    end
 end
 
 """
@@ -988,6 +1086,10 @@ function solve(m::RadiationModel, P::AbstractVector; time = 0.0, albedo = nothin
     S0 = net(_leak_shares(t, intact, tr))
     S = S0
     E === nothing || (S = S0 .+ E)
+    # The flux redirected by the angular distribution of the converted source, H = F B + G.
+    # The albedo re-emits it, so it enters the system for B as the source αG.
+    law = _emission_law(m)
+    G = law === nothing ? nothing : _redirected(law, S0)
     B = H = nothing
     δ, δprev, ω, its, Δprev = 0.0, Inf, 1.0, 0, α
     if warm && nelements(guess.model.target) == nelements(t)
@@ -1001,16 +1103,18 @@ function solve(m::RadiationModel, P::AbstractVector; time = 0.0, albedo = nothin
     end
     for it in 1:(iterate ? maxiter : 1)
         its = it
+        Sα = G === nothing ? S : S .+ α .* G
         if it == 1 && !warm && m.iterative
-            B = _iterative_radiosity(m, α, S, nothing)
+            B = _iterative_radiosity(m, α, Sα, nothing)
         elseif it == 1 && !warm
             f = _radiosity_lu(m, α)
             iterate && lock(() -> m.cache.precond[] = f, m.cache.lock)
-            B = f \ S
+            B = f \ Sα
         else
-            B = _iterate_solve(m, α, S, it == 1 ? guess.B : B)
+            B = _iterate_solve(m, α, Sα, it == 1 ? guess.B : B)
         end
         H = m.F * B
+        G === nothing || (H .+= G)
         iterate || break
         αn, intactn, trn, En = _albedos(t, time, H, burnthrough)
         δ = maximum(abs.(αn .- α))
@@ -1035,6 +1139,7 @@ function solve(m::RadiationModel, P::AbstractVector; time = 0.0, albedo = nothin
         end
         S0 = net(_leak_shares(t, intact, tr))
         S = E === nothing ? S0 : S0 .+ E
+        law === nothing || (G = _redirected(law, S0))
     end
     converged = !iterate || δ < tol
     converged || @warn "albedo iteration did not converge" iterations = its δ tol
@@ -1177,6 +1282,15 @@ function flux_response(m::RadiationModel, observed::AbstractVector{<:Integer}; t
         Matrix(transpose(Wn * m.F))
     end
     X = m.iterative ? _iterative_transposed(m, α, rhs) : ldiv!(_radiosity_lu(m, α)', rhs)
+    law = _emission_law(m)
+    if law !== nothing
+        # With H = F B + D S and B = M⁻¹(S + αD S), the response to S gains (αX + W)ᵀ D. The
+        # columns of W are the outputs as weights on H.
+        W = zeros(size(X))
+        weights === nothing ? foreach(k -> W[observed[k], k] = 1.0, eachindex(observed)) :
+                              (W[observed, :] .= transpose(weights))
+        X .+= _redirected_transposed(law, α .* X .+ W)
+    end
     unconverted === nothing && return Matrix(transpose(X .* (η ./ t.elem_area)))
     R = Dict{Symbol,Matrix{Float64}}(:omega3 => Matrix(transpose(X .* (η ./ t.elem_area))))
     for c in colors

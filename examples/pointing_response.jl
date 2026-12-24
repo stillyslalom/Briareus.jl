@@ -21,25 +21,35 @@
 #   The 50° aims in Fig. 3(b) are 5.99, 6.09, and 6.19 mm. The 44.5° aims are unpublished.
 # - Ignition picket: 10% of P0 from view factors, for a hohlraum that is 0.7 mm longer with
 #   outer aims 0.35 mm farther out, Milovich et al., OSTI 1763929.
+# - Height of the outer spots: three shots of one design whose spots differ in height, Pak et
+#   al., OSTI 1378553, Fig. 8. This is the only comparison without assumed aims, because the
+#   height and the radius of the emission were measured.
+#
+# The converted x-rays of the wall leave it as cos(θ)^β per steradian (`emission_exponent`).
+# The tables compare β = 1 (Lambertian), 0.6, and 0 (isotropic).
 using Briareus, Briareus.Benchmarks, Printf
 
 function outer_scenario(; half, radius, move = 0.0, aims, capsule, leh, albedo = 0.8, waist = nothing, power = 400.0, cone_fraction = 1 / 3)
     g = GroupPointing(nif_quads(); fields = (:z, :r))
     beams = apply(g, reduce(vcat, [[aims[k]...] for k in g.keys]))
     beams = [remake(b; power = power * (b.group in (:inner23, :inner30) ? cone_fraction / 16 : (1 - cone_fraction) / 32)) for b in beams]
-    wall = gold(; albedo, conversion = 0.9)
     shape = waist === nothing ? (; length = 2half, radius = radius - move) :
             (; profile = frustraum_profile(length = 2half, waist_radius = waist - move, end_radius = waist - half * tand(23) - move))
-    t = hohlraum(; shape..., leh_radius = leh, capsule_radius = capsule, wall, h = 0.4, capsule_h = 0.15)
-    return beams, Scenario(t, beams; observe = :capsule, radiation = true, time = 5.5)
+    target(β) = hohlraum(; shape..., leh_radius = leh, capsule_radius = capsule, wall = gold(; albedo, conversion = 0.9, emission_exponent = β),
+                         h = 0.4, capsule_h = 0.15)
+    s = Scenario(target(1.0), beams; observe = :capsule, radiation = true, time = 5.5)
+    # Response of the flux moments for another exponent, with the same view factors
+    response(β) = β == 1 ? s.moment_response :
+                  flux_response(RadiationModel(target(β), s.model.F), s.observed; time = 5.5, weights = s.moment_weights)
+    return beams, s, response
 end
 
 isouter(b) = b.group in (:outer44, :outer50)
 "The outer aims move by `d` (mm) toward the waist."
 inward(beams, d) = [isouter(b) ? remake(b; aim = b.aim - Vec3(0.0, 0.0, sign(b.aim[3]) * d)) : b for b in beams]
 "Flux P2/P0 (%) on the capsule."
-function flux_p2(s, beams)
-    m = s.moment_response * deposit(s.deposition, beams).element
+function flux_p2(s, beams, response = s.moment_response)
+    m = response * deposit(s.deposition, beams).element
     return 100 * m[3] / m[1]
 end
 
@@ -86,15 +96,43 @@ function response_table()
              ("frustum, waist radius 4.63 mm", (; frustum..., waist = 4.63, aims = aims(6.35, 6.09, 6.12)), "7-12"),
              ("frustum, waist radius 4.88 mm", (; frustum..., waist = 4.88, aims = aims(6.35, 6.09, 6.12)), "7-12"),
              ("  and equal 44.5° and 50° aims", (; frustum..., waist = 4.88, aims = aims(6.09, 6.09, 6.12)), "7-12"))
-    println("\nChange for both outer cones 0.1 mm toward the waist: flux P2 (% of P0) and hot-spot P2 (µm)")
-    @printf("%-34s %16s %16s %16s   %s\n", "wall displacement (mm)", "0", "0.225", "0.45", "published (µm)")
+    println("\nChange of the hot-spot P2 (µm) for both outer cones 0.1 mm toward the waist, for β = 1, 0.6, 0")
+    @printf("%-34s %20s %20s %20s   %s\n", "wall displacement (mm)", "0", "0.225", "0.45", "published")
     for (name, kw, published) in cases
         cells = map((0.0, 0.225, 0.45)) do move
-            beams, s = outer_scenario(; kw..., move)
-            d = (flux_p2(s, inward(beams, 0.1)) - flux_p2(s, inward(beams, -0.1))) / 2
-            @sprintf("%+6.2f %+6.1f", d, -3.82 * kw.capsule / 0.908 * d)
+            beams, s, response = outer_scenario(; kw..., move)
+            d = map((1.0, 0.6, 0.0)) do β
+                M = response(β)
+                -3.82 * kw.capsule / 0.908 * (flux_p2(s, inward(beams, 0.1), M) - flux_p2(s, inward(beams, -0.1), M)) / 2
+            end
+            @sprintf("%+5.1f %+5.1f %+5.1f", d...)
         end
-        @printf("%-34s %16s %16s %16s   %s\n", name, cells..., published)
+        @printf("%-34s %20s %20s %20s   %s\n", name, cells..., published)
+    end
+end
+
+# ---- The measured height of the outer spots of Pak et al.
+
+# The hot-spot P2 (µm) of three shots against the change of the measured outer height (mm), read
+# from Fig. 8, with errors of about 0.05 mm and 0.7 µm. The view factors of the paper use a
+# wall radius of 2.325 mm, which the same images show, a capsule radius of 0.8 mm, an albedo of
+# 0.8, a cone fraction of 0.2, and -8.5 µm per % of P0. The image of a companion shot (Fig. 2b)
+# shows the outer emission at 3.0-3.1 mm (read from the figure, ±0.1 mm). The gradient of the
+# published curve at zero is about -2.7 µm per 0.1 mm.
+function spot_height_check()
+    height, core = [0.0, 0.04, 0.11], [0.0, -1.3, -3.9]
+    slope = 0.1 * sum((height .- sum(height) / 3) .* core) / sum(abs2, height .- sum(height) / 3)
+    @printf("\nChange of the hot-spot P2 (µm) for outer spots 0.1 mm farther from the waist (measured: %.1f)\n", slope)
+    R = 2.325
+    at(z) = Dict(:outer44 => (z - 0.15 + R / tand(44.5), 0.0), :outer50 => (z + 0.15 + R / tand(50), 0.0), :inner30 => (3.28, -0.60), :inner23 => (2.74, -1.09))
+    for cone_fraction in (0.2, 0.33)
+        beams, s, response = outer_scenario(; half = 4.715, radius = R, aims = at(3.0), capsule = 0.8, leh = 1.55, cone_fraction)
+        for β in (1.0, 0.6, 0.0)
+            M = response(β)
+            P(z) = flux_p2(s, inward(beams, 3.0 - z), M)
+            @printf("  cone fraction %.2f, β %.1f:  %s\n", cone_fraction, β,
+                    join((@sprintf("%.1f mm %+.1f", z, -8.5 * (P(z + 0.05) - P(z - 0.05))) for z in 2.8:0.1:3.2), "   "))
+        end
     end
 end
 
@@ -110,7 +148,7 @@ function picket_check()
         P = map(((0.0, 0.0), (0.35, 0.35))) do (stretch, out)
             a = Dict(:outer44 => (z44 + R / tand(44.5) + out, 0.0), :outer50 => (z50 + R / tand(50) + out, 0.0),
                      (k => (L / 2, (L / 2 - (z + R / tand(θ))) * tand(θ)) for (k, z, θ) in ((:inner30, -0.26, 30.0), (:inner23, -0.57, 23.5)))...)
-            beams, s = outer_scenario(; half = L / 2 + stretch, radius = R, capsule = 1.11, leh = 1.55, albedo, aims = a, cone_fraction = 0.2)
+            beams, s, _ = outer_scenario(; half = L / 2 + stretch, radius = R, capsule = 1.11, leh = 1.55, albedo, aims = a, cone_fraction = 0.2)
             flux_p2(s, beams)
         end
         @printf("  %-28s spots %.2f and %.2f mm, albedo %.1f: %+.1f\n", name, z44, z50, albedo, P[2] - P[1])
@@ -118,5 +156,6 @@ function picket_check()
 end
 
 wall_intensity_check()
+spot_height_check()
 response_table()
 picket_check()

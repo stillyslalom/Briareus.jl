@@ -450,11 +450,19 @@ function spectral_solve(sol::RadiationSolution; edges = [0.0, Inf], albedo = not
     hard = setdiff(1:G, soft)
     gray = G == 1 && isempty(hard) && all(iszero, SM)
     maxiter >= 1 || throw(ArgumentError("maxiter must be at least 1"))
+    # The angular distribution of the converted x-rays redirects the flux Dg = D (converted Sg)
+    # of each group, as in `solve`. The albedo of the group re-emits it.
+    law = _emission_law(m)
+    SL = clamp.(Float64[v(x) for x in sol.converted], SM, S)
     B = Sg = zeros(0, 0)                 # (set by the first iteration)
+    Dg = zeros(n, G)
     for it in 1:maxiter
         b = _planck_matrix(T, E)
         bc = Tc == T ? b : _planck_matrix(Tc, E)
         Sg = (SC .- SM) .* bc .+ (S .- SC) .* b .+ SM .* shares'
+        law === nothing || (Dg = _redirected(law, (SL .- SM) .* bc .+ SM .* shares'))
+        # the sources with the re-emission of the redirected flux
+        Sr = law === nothing ? Sg : Sg .+ A .* Dg
         if gray
             Sg = reshape(copy(S), n, 1)         # the gray system itself
             B = reshape(copy(Bgray), n, 1)
@@ -464,17 +472,18 @@ function spectral_solve(sol::RadiationSolution; edges = [0.0, Inf], albedo = not
             B = similar(Sg)
             R = zeros(n)
             if !isempty(hard)
-                X = thermalize ? _thermalized_groups(m.F, A[:, hard], b[:, hard], Sg[:, hard], α) :
-                    _group_radiosity(m, A[:, hard], Sg[:, hard], α)
+                R0 = law === nothing || !thermalize ? zeros(n) : vec(sum((α .- A[:, hard]) .* Dg[:, hard]; dims = 2))
+                X = thermalize ? _thermalized_groups(m.F, A[:, hard], b[:, hard], Sr[:, hard] .+ b[:, hard] .* R0, α) :
+                    _group_radiosity(m, A[:, hard], Sr[:, hard], α)
                 B[:, hard] .= X
-                thermalize && (R = vec(sum((α .- A[:, hard]) .* (m.F * X); dims = 2)))
+                thermalize && (R = vec(sum((α .- A[:, hard]) .* (m.F * X); dims = 2)) .+ R0)
             end
             if thermalize && length(soft) == 1 && !isempty(hard)
                 # When thermalized, the group sums are the gray radiosity, so the one group
                 # at the gray albedo is the rest, and its gray-type solve is skipped.
                 B[:, soft[1]] .= Bgray .- vec(sum(view(B, :, hard); dims = 2))
             elseif !isempty(soft)
-                B[:, soft] .= _group_radiosity(m, A[:, soft], Sg[:, soft] .+ b[:, soft] .* R, α)
+                B[:, soft] .= _group_radiosity(m, A[:, soft], Sr[:, soft] .+ b[:, soft] .* R, α)
             end
         end
         # When thermalized or at the gray albedo, the totals (and so T) are the gray ones.
@@ -483,13 +492,13 @@ function spectral_solve(sol::RadiationSolution; edges = [0.0, Inf], albedo = not
         (fixedT && fixedTc || isempty(hard) || thermalize) && break
         Btot = vec(sum(B; dims = 2))
         Tn = fixedT ? T : wallT(Btot)
-        Tcn = fixedTc ? Tc : sp === :radiation ? radiation_temperature.(m.F * Btot) : Tn
+        Tcn = fixedTc ? Tc : sp === :radiation ? radiation_temperature.(m.F * Btot .+ vec(sum(Dg; dims = 2))) : Tn
         rel(x, y) = maximum(abs.(x .- y) ./ max.(y, 1.0))
         max(rel(Tn, T), rel(Tcn, Tc)) < tol && break   # keep the T B was solved with
         it == maxiter && @warn "spectral temperature iteration did not converge"
         T, Tc = Tn, Tcn
     end
-    H = gray ? reshape(copy(Hgray), n, 1) : m.F * B
+    H = gray ? reshape(copy(Hgray), n, 1) : m.F * B .+ Dg
     return SpectralSolution(sol, E, Sg, B, H, A, T, Tc, SC, SM, shares, thermalize, sp)
 end
 
@@ -630,7 +639,10 @@ tail of the walls). Both parts are area-weighted over `elems`. Dewald et al., Po
 function mband_recirculation(s::SpectralSolution, elems::AbstractVector{<:Integer}; lo::Real = 1800.0)
     g = _band_groups(s.edges, lo, Inf)
     t = s.gray.model.target
-    direct = s.gray.model.F * (s.mband .* sum(s.mband_shares[g]))
+    m = s.gray.model
+    SM = s.mband .* sum(s.mband_shares[g])
+    law = _emission_law(m)
+    direct = law === nothing ? m.F * SM : m.F * SM .+ _redirected(law, SM)
     HM = band_flux(s, lo)
     w = t.elem_area[elems]
     d = sum(direct[elems] .* w)

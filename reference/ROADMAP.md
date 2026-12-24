@@ -480,13 +480,13 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       symcaps in a 6.2 mm hohlraum ("Test on the symcaps in a 6.2 mm hohlraum"), but a
       calculation without absorption is as accurate there. HYBRID-B is the next test, because its
       capsule radius and fill vary at a nearly constant cone fraction;
-    - the emitting wall in a pointing change ("Outer aims and the response to the outer
+    - the emitting wall in a pointing change ("Wall motion, emission angles, and the outer
       pointing"). With a fixed wall and plausible aims, the response of P2 to the outer pointing
       agrees with published values within the uncertainty of the aims. `moving_hohlraum` at its
-      full displacement reduces this response by a factor of about 4 in a cylinder, which the
-      published 5 µm per 100 µm contradicts. The next step is a wall that moves only near the
-      spots, with an angular distribution of its emission, and a test on shots that differ only
-      in the outer pointing;
+      full displacement reduces this response by a factor of about 4 in a cylinder, and
+      isotropic emission restores a third to two thirds of the loss. The next step is to include
+      the wall displacement and the exponent as members of a `ModelEnsemble`. A measured
+      angular distribution of the wall emission at peak power would reduce the spread;
     - published absolute aims for the shots of the review, because the response changes by a
       factor of 2 to 3 within the range of plausible aims.
 

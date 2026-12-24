@@ -118,7 +118,8 @@ concepts, units, and file formats of the two codes.
   occlusion, and a radiosity solve gives the incident flux on every element. Wall albedo
   can depend on time and on the local radiation temperature. Because the system is
   linear in the laser source, Briareus computes the capsule-flux response to deposition
-  once, and optimizers reuse it.
+  once, and optimizers reuse it. A material can also emit its converted x-rays with a
+  different angular distribution.
 - **Symmetry** is measured by Legendre and real spherical-harmonic moments, integrated
   exactly over the solid angle of each facet.
 - **Time dependence** is quasi-static. At each time, Briareus solves the radiosity for
