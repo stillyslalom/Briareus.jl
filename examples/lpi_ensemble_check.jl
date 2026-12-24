@@ -4,6 +4,7 @@
 #
 #   julia --project=. -t auto examples/lpi_ensemble_check.jl izumi [samples]
 #   julia --project=. -t auto examples/lpi_ensemble_check.jl midscale [samples]
+#   julia --project=. -t auto examples/lpi_ensemble_check.jl wall [samples] [bubble|ablator]
 #   julia --project=. -t auto examples/lpi_ensemble_check.jl n221204 [samples]
 #
 # - `izumi`: the hot-spot P2 of the seven symcaps of Izumi et al., Phys. Plasmas 28, 022706
@@ -16,6 +17,11 @@
 # - `midscale`: the hot-spot P2 of the five symcaps of Berzak Hopkins, 45th EPS Conference on
 #   Plasma Physics (2018), LLNL-CONF-753728, in a 6.2 mm hohlraum. The predictions are changes
 #   from the first shot. No parameter of the models and no range is fitted to these shots.
+# - `wall`: the two series above and the response of the hot-spot P2 to the outer pointing, with
+#   the uncertainty of the hohlraum wall (`wall_parameter_ranges`). The ranges were fixed
+#   before the comparison. The upper limit of the displacement is fitted to the radius of a
+#   simulation, and one published response to the pointing motivated the lower limit, so this
+#   response is no independent check of the wall ranges.
 # - `n221204`: the capsule-flux P2/P0 of N221204 against time from the HYDRA simulation of
 #   Kritcher et al., PRE 109, 025204 (2024), Fig. 10, which is a blind check of the
 #   package. The CBET model is fitted to Fig. 9b of the same simulation. The ensemble has no
@@ -67,6 +73,42 @@ function symcap_scenario(hohl, capsule, beams)
     return Scenario(t, powered(beams, 133.2, 266.8); observe = :capsule, radiation = true, time = 5.5)
 end
 
+p0_p2(s::Scenario, lpi, beams, τ, θ) = (m = s.moment_response * lpi_deposit(lpi, s.deposition, apply_lpi(lpi, beams, τ), τ).element; m[[1, 3]])
+
+# A scenario for each displacement of the wall and a flux response for each emission exponent.
+# The moments for other values are interpolated, linearly in the displacement and
+# quadratically in the exponent, so that a member of the ensemble needs no view factors.
+struct WallTable
+    displacement::Vector{Float64}
+    exponent::Vector{Float64}
+    scenarios::Vector{Scenario}
+    responses::Matrix{Matrix{Float64}}      # P0 and P2, displacement × exponent
+end
+const WALL_MOTION = WallMotion(start = 1.05)           # the turn-on of the outer beams plus 0.8 ns
+function WallTable(hohl, capsule, beams)
+    displacement, exponent = [0.0, 0.15, 0.3, 0.45], [0.0, 0.5, 1.0]
+    scenarios = map(d -> symcap_scenario((; hohl..., radius = hohl.radius - d), capsule, beams), displacement)
+    responses = map(Iterators.product(eachindex(displacement), exponent)) do (i, β)
+        s = scenarios[i]
+        t = hohlraum(; hohl..., radius = hohl.radius - displacement[i], capsule_radius = capsule.radius,
+                     wall = gold(albedo = 0.8, conversion = 0.9, emission_exponent = β), h = 0.4, capsule_h = 0.15)
+        flux_response(RadiationModel(t, s.model.F), s.observed; time = 5.5, weights = s.moment_weights[[1, 3], :])
+    end
+    return WallTable(displacement, exponent, scenarios, responses)
+end
+function p0_p2(w::WallTable, lpi, beams, τ, θ)
+    d, x, β = wall_displacement(remake(WALL_MOTION; fraction = θ.wall_fraction), τ), w.exponent, θ.emission_exponent
+    i = clamp(searchsortedlast(w.displacement, d), 1, length(w.displacement) - 1)
+    f = (d - w.displacement[i]) / (w.displacement[i+1] - w.displacement[i])
+    lagrange = [prod((β - x[k]) / (x[j] - x[k]) for k in 1:3 if k != j) for j in 1:3]
+    sources = apply_lpi(lpi, beams, τ)
+    return sum(((i, 1 - f), (i + 1, f))) do (k, u)
+        u == 0 && return zeros(2)
+        E = lpi_deposit(lpi, w.scenarios[k].deposition, sources, τ).element
+        u .* sum(lagrange[j] .* (w.responses[k, j] * E) for j in 1:3)
+    end
+end
+
 # A symcap with its bubble and its ablator plasma. `pulses` contains the cone powers (TW),
 # `fluence` and `picket` are the picket fluence and power relative to the calibration
 # platform, and `stop` is the end of the pulse (ns).
@@ -94,15 +136,17 @@ end
 # The impulse-weighted flux P2/P0 (%) of a symcap with the parameters `θ` and with `extra`
 # added to the inner cone fraction
 function flux_p2(s, θ; extra = 0.0, bang = s.capsule.bang)
-    bubble = s.bubble(; Base.structdiff(θ, (; ablator = nothing, loss_shift = nothing))...)
+    # The footprint of the bubble is on the moving wall.
+    wall = haskey(θ, :wall_fraction) ? (; wall = remake(WALL_MOTION; fraction = θ.wall_fraction)) : (;)
+    bubble = s.bubble(; Base.structdiff(θ, (; ablator = nothing, loss_shift = nothing, wall_fraction = nothing, emission_exponent = nothing))...,
+                      wall...)
     lpi = InnerLossError(θ.ablator > 0 ? (bubble, AblatorAbsorption(s.plasma; multiplier = θ.ablator)) : bubble, θ.loss_shift)
-    e = map(s.times) do τ
+    m = map(s.times) do τ
         pin, pout = s.pulses.inner(τ), s.pulses.outer(τ)
         Δ = extra * (pin + pout)
-        s.scenario.moment_response *
-        lpi_deposit(lpi, s.scenario.deposition, apply_lpi(lpi, powered(s.beams, pin + Δ, pout - Δ), τ), τ).element
+        p0_p2(s.scenario, lpi, powered(s.beams, pin + Δ, pout - Δ), τ, θ)
     end
-    return impulse_p2(s.times, first.(e), getindex.(e, 3), bang)
+    return impulse_p2(s.times, first.(m), last.(m), bang)
 end
 
 # Hot-spot P2 (µm) per % of flux P2, from 2.7 µm per 1% cone fraction
@@ -122,18 +166,25 @@ function loss_shift(core, measured; limit = 6.0)
     return (lo + hi) / 2
 end
 
-function izumi_check()
+# The seven shots with the scenarios that `make` constructs, `symcap_scenario` or `WallTable`,
+# and with the time step `step` (ns)
+function izumi_symcaps(make; step = 0.25)
     P = izumi2021_pulses()
     shots = izumi2021_symcaps()
     large = shots.capsule .> 1
     beams = pointed_quads(BASECAMP_AIMS)
     # The measured capsules, their bang times, and the hot-spot scaling with the distance traveled
     capsules = ((; BASECAMP_CAPSULE..., scale = 1.0), (radius = 1.068, thickness = 0.068, bang = 8.5, scale = 1.068 / 0.908))
-    scenarios = map(c -> symcap_scenario(BASECAMP, c, beams), capsules)
+    scenarios = map(c -> make(BASECAMP, c, beams), capsules)
     models = map(eachindex(shots.shot)) do i
         symcap(BASECAMP, capsules[1+large[i]], beams, scenarios[1+large[i]], P; fill = shots.fill[i], fluence = shots.fluence[i],
-               picket = shots.power[i], stop = 6.2, times = 2.75:0.25:6.0)       # the rise and the peak of the pulse
+               picket = shots.power[i], stop = 6.2, times = 2.75:step:6.0)       # the rise and the peak of the pulse
     end
+    return shots, models
+end
+
+function izumi_check()
+    shots, models = izumi_symcaps(symcap_scenario)
     # Core P2 (µm) of the seven shots. The first shot is the reference, with its measured P2
     # and without an error of the inner loss. The error is therefore the error of a change.
     core(θ, i, base, k) = models[i].capsule.scale * (k * (flux_p2(models[i], θ) - base) + shots.p2[1])
@@ -196,12 +247,13 @@ end
 #   times the ratio of the capsule radii. It uses no result of this series.
 # - The ranges of the loss error are ±1.4 with the bubble and ±0.65 with the ablator plasma.
 # - The unpublished error of each P2 is 4 µm, from the scatter of repeated shots.
-function midscale_check()
+#
+# `make` and `step` are the arguments of `izumi_symcaps`.
+function midscale_symcaps(make; step = 0.25)
     shots = berzakhopkins2018_symcaps()
     n = length(shots.shot)
     hohl = (length = 11.3, radius = 3.1, leh_radius = 1.825)
     capsule = (radius = 0.98, thickness = 0.07, bang = 8.1)
-    u = 4.0
     scaled = Dict(k => (z * hohl.length / BASECAMP.length, r * hohl.radius / BASECAMP.radius) for (k, (z, r)) in BASECAMP_AIMS)
     moved = Dict(k => (z + (hohl.length - BASECAMP.length) / 2, r) for (k, (z, r)) in BASECAMP_AIMS)
     published = merge(scaled, Dict(:outer44 => (5.523, 0.0), :outer50 => (5.775, 0.0)))
@@ -214,18 +266,24 @@ function midscale_check()
     base_beams = pointed_quads(BASECAMP_AIMS)
     base_pulses = izumi2021_pulses()
     base_fluence = picket_fluence(fluence_operator(BASECAMP, BASECAMP_CAPSULE, base_beams), powered(base_beams, 0.0, picket(base_pulses)))
-    base = symcap(BASECAMP, BASECAMP_CAPSULE, base_beams, symcap_scenario(BASECAMP, BASECAMP_CAPSULE, base_beams), base_pulses;
-                  fill = 0.3, fluence = 1.0, stop = 6.2, times = 2.75:0.25:6.0)
+    base = symcap(BASECAMP, BASECAMP_CAPSULE, base_beams, make(BASECAMP, BASECAMP_CAPSULE, base_beams), base_pulses;
+                  fill = 0.3, fluence = 1.0, stop = 6.2, times = 2.75:step:6.0)
     # The deposition operator serves every aim, so one scenario and one operator are sufficient.
     first_beams = pointed_quads(scaled)
-    scenario, operator = symcap_scenario(hohl, capsule, first_beams), fluence_operator(hohl, capsule, first_beams)
+    scenario, operator = make(hohl, capsule, first_beams), fluence_operator(hohl, capsule, first_beams)
     function design(beams, P, fill)
         f = picket_fluence(operator, powered(beams, 0.0, picket(P)))
-        times = filter(t -> total(P, t) > 50, 2.75:0.25:7.75)
+        times = filter(t -> total(P, t) > 50, 2.75:step:7.75)
         s = symcap(hohl, capsule, beams, scenario, P; fill, fluence = f.mean / base_fluence.mean, stop = last(times) + 0.05, times)
         return (; s..., fluence = f.mean / base_fluence.mean)
     end
     series(aims) = [design(pointed_quads(shifted(aims, i)), pulses[i], shots.fill[i]) for i in 1:n]
+    return (; shots, n, hohl, capsule, scaled, moved, published, shifted, pulses, total, picket, base, design, series)
+end
+
+function midscale_check()
+    (; shots, n, hohl, capsule, scaled, moved, published, pulses, total, picket, base, design, series) = midscale_symcaps(symcap_scenario)
+    u = 4.0
     models = series(scaled)
     ratio = capsule.radius / BASECAMP_CAPSULE.radius
     # Core P2 (µm) of the five shots as changes from the first one
@@ -305,6 +363,67 @@ function midscale_check()
         println("  ensemble, lowest      ", row(r.lower))
         println("  ensemble, highest     ", row(r.upper))
         println("  measured ± 4 µm within ", join((lpad(i == 1 ? "ref." : r.lower[i] <= shots.p2[i] + u && r.upper[i] >= shots.p2[i] - u ? "yes" : "no", 8) for i in 1:n)))
+    end
+end
+
+# The changes of core P2 of both series and the response to both outer cones 0.1 mm toward the
+# waist, for an ensemble of the plasma and wall parameters. The reference is a fixed Lambertian
+# wall, as in the other cases. A third argument, `bubble` or `ablator`, selects one model.
+function wall_check()
+    izumi, first_series = izumi_symcaps(WallTable; step = 0.5)
+    m = midscale_symcaps(WallTable; step = 0.5)
+    ratio = m.capsule.radius / BASECAMP_CAPSULE.radius
+    outer(aims, d) = merge(aims, Dict(k => (aims[k][1] - d, aims[k][2]) for k in (:outer44, :outer50)))
+    b = first_series[1]
+    near = (; b..., beams = pointed_quads(outer(BASECAMP_AIMS, 0.1)))
+    sets = [(name, m.series(aims), m.design(pointed_quads(outer(m.shifted(aims, 4), 0.1)), m.pulses[4], m.shots.fill[4]))
+            for (name, aims) in (("scaled aims", m.scaled), ("aims of Zylstra", m.published))]
+    labels = [["Izumi " .* izumi.shot[2:end]; "Izumi, response"];
+              reduce(vcat, [[name .* " " .* m.shots.shot[2:end]; name * ", response"] for (name, _, _) in sets])]
+    measured = [izumi.p2[2:end]; NaN; repeat([m.shots.p2[2:end]; 5.0], 2)]
+    # The unpublished error of the second series is 4 µm, as in the case `midscale`.
+    error = [izumi.u_p2[2:end]; NaN; repeat([fill(4.0, m.n - 1); 1.0], 2)]
+    scale = [izumi.capsule[i] > 1 ? 1.068 / 0.908 : 1.0 for i in eachindex(izumi.shot)]
+    function results(θ)
+        θ0 = (; θ..., loss_shift = 0.0)
+        k = p2_slope(b, θ0)
+        base = flux_p2(b, θ0)
+        x = [scale[i] * (k * (flux_p2(first_series[i], θ) - base) + izumi.p2[1]) for i in 2:length(izumi.shot)]
+        push!(x, k * (flux_p2(near, θ) - flux_p2(b, θ)))
+        for (_, models, moved) in sets
+            F = [flux_p2(models[i], θ) for i in 2:m.n]
+            append!(x, m.shots.p2[1] .+ ratio * k .* (F .- flux_p2(models[1], θ0)))
+            push!(x, ratio * k * (flux_p2(moved, θ) - F[3]))
+        end
+        return x
+    end
+    walls = wall_parameter_ranges()
+    for (name, a, range) in (("bubble", 0.0, 1.4), ("ablator", 1.0, 0.65))
+        get(ARGS, 3, name) == name || continue
+        plasma = (; symcap_ranges()..., loss_shift = (-range, 0.0, range))
+        plasma = a > 0 ? (; plasma..., ablator = (0.7, 1.0, 1.4)) : plasma
+        r = ensemble_spread(results, ModelEnsemble(θ -> (; ablator = a, θ...), (; plasma..., walls...); samples = NSAMPLES))
+        fixed = results((; ablator = a, map(v -> v[2], plasma)..., wall_fraction = 0.0, emission_exponent = 1.0))
+        # The standard deviation that the parameters `names` cause, from the change over the
+        # range of each parameter and a uniform distribution
+        deviation(names) = sqrt.(sum(abs2.(r.effects[k][:, 2] .- r.effects[k][:, 1]) ./ 12 for k in names))
+        println("\n", a > 0 ? "bubble and ablator plasma" : "bubble", ": core P2 and response to 0.1 mm (µm)")
+        println("                                    fixed      std from the       range of the ensemble")
+        println("                         measured    wall     plasma   wall     lower nominal   upper   contains")
+        for i in eachindex(labels)
+            inside = isnan(measured[i]) ? "" : r.lower[i] <= measured[i] + error[i] && r.upper[i] >= measured[i] - error[i] ? "yes" : "no"
+            @printf("%-24s %8.1f %8.1f %9.1f %6.1f %9.1f %7.1f %7.1f   %s\n", labels[i], measured[i], fixed[i], deviation(keys(plasma))[i],
+                    deviation(keys(walls))[i], r.lower[i], r.nominal[i], r.upper[i], inside)
+        end
+        groups = (1:6, 8:11, 13:16)
+        rms(x) = join((@sprintf("%5.1f", sqrt(sum(abs2, x[g] .- measured[g]) / length(g))) for g in groups), " ")
+        println("rms error of the changes (µm) for Izumi, scaled aims, and aims of Zylstra, and the three responses")
+        row(label, x) = println("  ", rpad(label, 28), rms(x), "    ", join((@sprintf("%5.1f", x[i]) for i in (7, 12, 17)), " "))
+        row("fixed Lambertian wall", fixed)
+        row("nominal", r.nominal)
+        for parameter in keys(walls), k in 1:2
+            row("$parameter = $(walls[parameter][2k-1])", r.nominal .+ r.effects[parameter][:, k])
+        end
     end
 end
 
@@ -395,4 +514,4 @@ function _n221204_spread()
     @printf("  with the ablator plasma and a loss shift of -0.65 and 0.65: %.1f%% and %.1f%%\n", weighted(low), weighted(high))
 end
 
-CASE == "izumi" ? izumi_check() : CASE == "midscale" ? midscale_check() : CASE == "n221204" ? n221204_check() : error("unknown case $CASE")
+CASE == "izumi" ? izumi_check() : CASE == "midscale" ? midscale_check() : CASE == "wall" ? wall_check() : CASE == "n221204" ? n221204_check() : error("unknown case $CASE")

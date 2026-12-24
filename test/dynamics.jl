@@ -12,6 +12,13 @@
     @test wall_displacement(d, 9.0) < d.saturation && wall_displacement(d, 9.0) > d.saturation - 1e-6
     @test wall_displacement(d, 0.5) == 0
     @test_throws ArgumentError WallMotion(speed = 0.1, saturation = 0.04)
+    # `fraction` scales the displacement at every time, also without a saturation, and 0 is a
+    # fixed wall.
+    ts = 0:0.25:9
+    @test all(u -> all(t -> wall_displacement(remake(u; fraction = 0.4), t) ≈ 0.4 * wall_displacement(u, t), ts), (w, d))
+    @test all(t -> wall_displacement(remake(d; fraction = 0), t) == 0, ts)
+    @test remake(d; start = 1.05) == WallMotion(start = 1.05) && remake(d) == d
+    @test_throws ArgumentError remake(d; fraction = -0.1)
     # the fitted defaults reproduce Young 2020's dynamic view-factor radius (N170827)
     y = young2020_radii()
     i = findall(t -> 0.5 <= t <= 6.75, y.t)

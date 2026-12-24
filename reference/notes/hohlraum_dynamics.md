@@ -3176,3 +3176,78 @@ wide. The bulge either moved with the aims or remained in place.
   spots (M).
 - **Recommended use.** Calculate a pointing change with a fixed and a moving wall and with β
   between 0 and 1, and treat the spread as the uncertainty of the wall.
+
+### The wall in the ensemble
+
+`wall_parameter_ranges` adds the wall to a `ModelEnsemble`. The fraction of the displacement of
+`WallMotion` is between 0 and 1 with a nominal value of 0.5, and β is between 0 and 1 with a
+nominal value of 0.6. Both ranges are engineering estimates (L), and they were fixed before the
+runs below. The upper limit of the displacement is fitted to Young et al. (2020), and the
+published pointing response motivated the lower limit. The response in the 6.2 mm series is
+therefore no independent check of the ranges.
+
+**Symcaps** (`examples/lpi_ensemble_check.jl wall 16`, time step 0.5 ns). The wall and the plasma
+parameters, including the error of the inner loss, vary together in one ensemble. Each standard
+deviation is from the changes over the range of each parameter. The first two columns are the mean
+over the changes from the first shot, and the others apply to both outer cones 0.1 mm toward the
+waist. All values are in µm.
+
+| Model, series, and aims | Change, plasma | Change, wall | Response, plasma | Response, wall | Response, range | Published |
+|---|---|---|---|---|---|---|
+| Bubble, Izumi | 10.1 | 1.1 | 0.5 | 1.4 | −0.7 to 3.9 | |
+| Bubble, 6.2 mm scaled | 12.4 | 1.8 | 0.3 | 1.4 | −1.2 to 3.9 | 5 |
+| Bubble, 6.2 mm Zylstra | 12.5 | 2.6 | 0.2 | 1.8 | 1.3 to 7.9 | 5 |
+| With ablator, Izumi | 8.6 | 2.1 | 0.2 | 1.5 | −0.6 to 5.0 | |
+| With ablator, 6.2 mm scaled | 8.1 | 2.0 | 0.2 | 1.5 | −0.8 to 4.9 | 5 |
+| With ablator, 6.2 mm Zylstra | 7.5 | 2.7 | 0.3 | 1.8 | 2.4 to 8.6 | 5 |
+
+The next table shows the rms error of the changes (µm) for one value of each wall parameter, with
+the other parameters at their nominal values.
+
+| Wall | Bubble: Izumi, scaled, Zylstra | With ablator: Izumi, scaled, Zylstra |
+|---|---|---|
+| Fixed, β = 1 | 14.8, 6.2, 3.1 | 9.3, 4.5, 5.3 |
+| Nominal | 14.5, 9.4, 3.9 | 9.6, 7.7, 2.0 |
+| Fraction 0 | 15.5, 4.6, 4.0 | 9.6, 2.7, 6.5 |
+| Fraction 1 | 14.2, 12.0, 8.0 | 11.6, 10.6, 5.6 |
+| β = 0 | 15.0, 7.3, 2.4 | 9.6, 5.2, 2.1 |
+| β = 1 | 14.1, 10.8, 5.0 | 9.7, 9.3, 2.9 |
+
+**N221204 in absolute terms.** The plasma models are nominal, and the wall motion has a saturation
+of 0.38 mm at a fraction of 1. The comparison with PRE 109 Fig. 10 uses no fit of the wall. The
+rms difference is for 4.5 to 8.5 ns, and the impulse-weighted P2 of Fig. 10 is −3.6 to −3.9%. All
+values are in % of P0.
+
+| Fraction | β | rms difference | Impulse-weighted P2 |
+|---|---|---|---|
+| 1 | 1 | 4.4 | −2.5 |
+| 1 | 0.6 | 4.5 | −2.4 |
+| 0.5 | 1 | 4.6 | −4.1 |
+| 0.5 | 0.6 | 4.9 | −4.1 |
+| 0.5 | 0 | 5.8 | −4.0 |
+| 0 | 1 | 5.6 | −5.6 |
+| 0 | 0.6 | 6.2 | −5.7 |
+
+- **The wall dominates the uncertainty of a pointing change, and the plasma dominates the
+  uncertainty of a shape.** An error of the plasma models affects both sides of a small pointing
+  change nearly equally, and at most 0.5 µm per 0.1 mm remains. The wall accounts for 1.4 to
+  1.8 µm. This applies to 0.1 mm of the outer cones and was not tested for larger changes or a
+  missing beam (M).
+- **The range of the response contains the published 5 ± 1 µm in three of four cases.** The upper
+  limit with the bubble and the scaled aims is 3.9 µm, just below the lower limit of the published
+  value (L).
+- **No member is excluded.** The history of N221204 agrees slightly better with a moving wall, and
+  the response and the 6.2 mm series with the scaled aims agree better with a fixed wall. One
+  displaced cylinder cannot satisfy both, which supports a range instead of a fitted value (M).
+- **The ensemble contains all changes of both series,** but its half-range is 12 to 24 µm, so this
+  is a weak test (M).
+- **The aims remain outside the ensemble.** The nominal response differs by 3.1 to 3.4 µm between
+  the two sets of aims, a factor of 3 to 6. This is comparable to the change of 4.3 to 5.9 µm from
+  a fixed wall to the full displacement.
+
+The published table of the Izumi shots in the documentation still had the earlier aims, and it now
+has the fitted ones. The flux P2 for a round core changes from −4.0 to −4.8% with the bubble and
+from −1.7 to −2.6% with the ablator plasma. With equal weights from 5.0 ns, the rms error is
+12.9 µm with the bubble and 14.7 µm with the ablator plasma, so the earlier conclusion remains. The
+parameter spread with the ablator plasma (24 samples) now contains one of the six shapes, N180103,
+instead of none.

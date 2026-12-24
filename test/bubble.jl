@@ -151,6 +151,8 @@
     # a moving wall moves the footprint plane toward the entrance hole
     mw = BubbleAbsorption(radius = 2.875, wall = WallMotion(speed = 0.1))
     @test bubble_fractions(mw, quads, 5.0).footprint_z[1] > fr.footprint_z[1]
+    rw = remake(m; wall = WallMotion(speed = 0.1))
+    @test rw.wall == WallMotion(speed = 0.1) && remake(rw; speed = 0.4).wall == rw.wall && remake(rw; wall = nothing).wall === nothing
 
     # differentiable in the calibration (speed, opacity) and in the pointing
     function moved(v, τ, dz)

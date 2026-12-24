@@ -79,8 +79,20 @@ the form of the CBET overlap and the speed and collision exponents dominate inst
 Therefore, evaluate the ensemble on the quantity that a design constrains, such as the
 departure from a reference design under the same model.
 
+The radiating hohlraum wall is also uncertain, and it matters most for a pointing change.
+[`wall_parameter_ranges`](@ref) provides ranges for its inward displacement and for the angular
+distribution of its emission. For a 0.1 mm shift of the outer cones on two NIF gas-filled
+capsule platforms, the wall causes a standard deviation of 1.4–1.8 µm in the hot-spot ``P_2``
+change, whereas the plasma models cause at most 0.5 µm. The reason is that an error of the plasma
+models affects both pointings nearly equally. For a change of the target or pulse, the plasma
+models dominate instead, with about 10 µm.
+
+This comparison covers a small shift of all outer beams only. Repeat it for a larger shift or a
+missing beam, because the bubble then changes between the two pointings. Neither range includes
+an error of the absolute aims, which can change the response by a factor of 3 or more.
+
 The parameter ranges exclude errors in the form of the models, which are larger. For example,
-the parameter spread with the ablator plasma contains none of the six hot-spot shapes in the
+the parameter spread with the ablator plasma contains only one of the six hot-spot shapes in the
 table below.
 [`InnerLossError`](@ref) adds such an error to the computed inner-beam loss, and the residuals
 of the six shots determine its range. The error increases or decreases the loss of all inner
@@ -108,24 +120,24 @@ to the distance traveled by the shell. The table compares the measurements with 
 
 | Shot | Change from the first shot | Measured ``P_2`` (µm) | Bubble (µm) | Bubble and ablator (µm) |
 |---|---|---|---|---|
-| N171212 | 1.5 times the picket power | −16.0 ± 1.4 | −0.8 | −3.7 |
-| N180102 | 1.18 times the capsule radius | −16.9 ± 0.5 | 5.0 | −11.4 |
-| N180103 | half the gas fill | 17.8 ± 1.6 | 11.6 | 14.2 |
-| N180117 | split quads | 23.0 ± 1.2 | 15.4 | 16.0 |
-| N180705 | larger capsule, half the fill | −11.3 ± 1.0 | 8.1 | −5.0 |
-| N180917 | larger capsule, half the fill, split quads | 17.0 ± 3.6 | 15.8 | 4.3 |
+| N171212 | 1.5 times the picket power | −16.0 ± 1.4 | −1.6 | −4.4 |
+| N180102 | 1.18 times the capsule radius | −16.9 ± 0.5 | 4.5 | −11.9 |
+| N180103 | half the gas fill | 17.8 ± 1.6 | 13.5 | 16.1 |
+| N180117 | split quads | 23.0 ± 1.2 | 16.1 | 16.6 |
+| N180705 | larger capsule, half the fill | −11.3 ± 1.0 | 10.2 | −3.3 |
+| N180917 | larger capsule, half the fill, split quads | 17.0 ± 3.6 | 18.4 | 6.5 |
 
 The ablator plasma accounts for most of the capsule-radius effect and reduces the rms error
-from 14 to 9 µm. The remaining errors exceed the spread over the parameter ranges for all six
-shots, and N180917 agrees better without the ablator plasma. One outer quad fired early on
+from 14 to 8 µm. The remaining errors exceed the spread over the parameter ranges for all shots
+except N180103, and N180917 agrees better without the ablator plasma. One outer quad fired early on
 N180705 and one was missing on N180917, and the calculation includes neither fault. The
 improvement depends on the time average. With equal weights from 5.0 ns or later, which
 exclude the start of peak power, the ablator plasma increases the rms error.
 
 The second result is the ``P_2`` of N221204, a larger hohlraum with a measured round hot
 spot. The Izumi shots determine the average flux ``P_2`` for a round core, and the average for
-N221204 should agree with it. With the bubble model, the two values are −4.0% and −2.4% of
-``P_0``. With the ablator plasma, they are −1.7% and 3.5%. The rms difference from the
+N221204 should agree with it. With the bubble model, the two values are −4.8% and −2.4% of
+``P_0``. With the ablator plasma, they are −2.6% and 3.5%. The rms difference from the
 simulated history also increases, from 4.4% to 8.6% of ``P_0`` over 4.5 to 8.5 ns.
 
 The two models together therefore absorb too much inner power in the larger hohlraum. The

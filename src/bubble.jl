@@ -444,11 +444,11 @@ _keep_bubble(val, _) = val
            ne_tip = m.ne_tip, spot_shift = m.spot_shift,
            speed_exponent = m.speed_exponent, fill_exponent = m.fill_exponent,
            collision_exponent = m.collision_exponent,
-           profile = m.profile, reference, reference_picket)
+           profile = m.profile, wall = m.wall, reference, reference_picket)
 
 Returns a modified copy of `m` with updated calibration parameters, picket fluence ratio
 `picket_ratio`, scaling exponents, azimuthal localization, dome and refraction parameters,
-or wall `profile`. Updating `picket_ratio` or `collision_exponent` rescales the time from
+wall `profile`, or wall motion `wall`. Updating `picket_ratio` or `collision_exponent` rescales the time from
 `turn_on` to `collision` by the ratio of the new and stored `E^collision_exponent`. The
 stored value is preserved when both are unchanged, and `Inf` is always preserved. Passing an
 explicit `collision` sets it directly. The calibration arguments, `picket_ratio`, and
@@ -468,7 +468,8 @@ function remake(m::BubbleAbsorption; speed = _KeepBubble(), opacity = _KeepBubbl
                 spot_shift = _KeepBubble(), profile = _KeepBubble(),
                 reference = _KeepBubble(), reference_picket = _KeepBubble(),
                 speed_exponent::Real = m.speed_exponent, fill_exponent::Real = m.fill_exponent,
-                collision_exponent::Real = m.collision_exponent)
+                collision_exponent::Real = m.collision_exponent,
+                wall::Union{Nothing,WallMotion} = m.wall)
     s_in = _keep_bubble(speed, m.speed)
     τ_in = _keep_bubble(opacity, m.opacity)
     xs_in = _keep_bubble(stagnation, m.stagnation)
@@ -500,7 +501,7 @@ function remake(m::BubbleAbsorption; speed = _KeepBubble(), opacity = _KeepBubbl
                            m.density_exponent, m.depth_exponent, Float64(speed_exponent),
                            Float64(fill_exponent), Float64(collision_exponent), m.x_ref, xs,
                            m.stagnation_width, tc, m.ridge, m.ridge_width, m.ridge_rise,
-                           m.inner, m.footprint, m.ridge_components, m.wall, m.footprint_z,
+                           m.inner, m.footprint, m.ridge_components, wall, m.footprint_z,
                            m.edge, m.nr, m.nangle, m.ncone, aw,
                            pk, dw, ds, ne0, sh, ref, nothing)
     # The local fluence depends on these arguments, so changing one returns to the kernel sum.

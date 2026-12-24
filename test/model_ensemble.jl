@@ -185,3 +185,30 @@ end
     @test rs.nominal == p2(b0) && rs.effects.opacity[2] == p2(remake(b0; opacity = br.opacity[3])) - p2(b0)
     @test rs.effects.opacity[1] * rs.effects.opacity[2] < 0      # monotonic in the absorption
 end
+
+@testset "an ensemble of hohlraum walls" begin
+    wr = wall_parameter_ranges()
+    @test all(p -> p[1] <= p[2] <= p[3], wr) && wr.wall_fraction[3] == 1 == gold().emission_exponent
+    # The outer spots are near 3 mm, where the motion of the cylinder reduces the response of P2
+    # to the outer pointing and isotropic emission increases it.
+    τ, motion = 5.5, WallMotion(start = 1.05)
+    bubble = BubbleAbsorption(radius = 2.875, turn_on = 0.25, capsule_radius = 0.9)
+    aims = Dict(:inner23 => 3.1, :inner30 => 3.6, :outer44 => 5.7, :outer50 => 5.5)
+    quads = [remake(b; aim = (0.0, 0.0, sign(b.port[3]) * aims[b.group])) for b in nif_quads(power = 8.0)]
+    moved = [b.group in (:outer44, :outer50) ? remake(b; aim = 0.98 .* b.aim) : b for b in quads]
+    function build(θ)
+        wall = remake(motion; fraction = θ.wall_fraction)
+        target = moving_hohlraum(wall; radius = 2.875, length = 10.1, capsule_radius = 0.9, h = 0.6, capsule_h = 0.4,
+                                 wall = gold(; albedo = 0.8, emission_exponent = θ.emission_exponent))(τ)
+        return Scenario(target, quads; observe = :capsule, time = τ, lpi = remake(bubble; wall), albedo = :reference)
+    end
+    p2(s, beams) = (m = flux_moments(evaluate(s, beams); lmax = 2); 100 * m[3] / m[1])
+    r = ensemble_spread(s -> p2(s, moved) - p2(s, quads), ModelEnsemble(build, wr))
+    # The member with zero displacement equals a scenario with a fixed wall.
+    fixed = hohlraum(; radius = 2.875, length = 10.1, capsule_radius = 0.9, h = 0.6, capsule_h = 0.4,
+                     wall = gold(; albedo = 0.8, emission_exponent = 0.6))
+    s = Scenario(fixed, quads; observe = :capsule, time = τ, lpi = bubble, albedo = :reference)
+    @test r.nominal + r.effects.wall_fraction[1] ≈ p2(s, moved) - p2(s, quads) rtol = 1e-9
+    @test r.nominal < 0 && r.effects.wall_fraction[1] < 0 < r.effects.wall_fraction[2]
+    @test r.effects.emission_exponent[1] < 0 < r.effects.emission_exponent[2]
+end

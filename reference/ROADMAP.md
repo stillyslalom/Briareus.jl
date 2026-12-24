@@ -484,9 +484,12 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       pointing"). With a fixed wall and plausible aims, the response of P2 to the outer pointing
       agrees with published values within the uncertainty of the aims. `moving_hohlraum` at its
       full displacement reduces this response by a factor of about 4 in a cylinder, and
-      isotropic emission restores a third to two thirds of the loss. The next step is to include
-      the wall displacement and the exponent as members of a `ModelEnsemble`. A measured
-      angular distribution of the wall emission at peak power would reduce the spread;
+      isotropic emission restores a third to two thirds of the loss. `wall_parameter_ranges`
+      represents both in a `ModelEnsemble` ("The wall in the ensemble"). For 0.1 mm of the
+      outer cones, the wall causes a standard deviation of 1.4 to 1.8 µm in the change of core
+      P2, and the plasma models cause at most 0.5 µm. The same comparison for larger changes
+      and for a missing beam is open. A measured angular distribution of the wall emission at
+      peak power would reduce the spread;
     - published absolute aims for the shots of the review, because the response changes by a
       factor of 2 to 3 within the range of plausible aims.
 

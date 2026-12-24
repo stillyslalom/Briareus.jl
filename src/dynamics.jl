@@ -34,9 +34,13 @@ fixed aims, the motion shifts the outer spots toward the entrance holes, where t
 their flux on the capsule depends little on their height. At the full displacement, moving
 the outer cones by 0.1 mm changes the hot-spot P2 by at most about 2 µm for the published
 aims of a 6.2 mm hohlraum, whereas Berzak Hopkins et al. (LLNL-CONF-753728) report about
-5 µm. Use a fixed wall as well when a result depends on the outer pointing, and treat the
-difference as the uncertainty of the wall. The `emission_exponent` of a [`Material`](@ref)
-recovers part of the response.
+5 µm. The `emission_exponent` of a [`Material`](@ref) recovers part of the response. When a
+result depends on the outer pointing, vary both over the ranges of
+[`wall_parameter_ranges`](@ref).
+
+[`remake`](@ref)`(motion; speed, start, saturation, knee, fraction)` replaces the given
+fields. `fraction` multiplies the displacement at every time, and a `fraction` of 0 is a
+fixed wall.
 """
 struct WallMotion
     speed::Float64
@@ -51,6 +55,61 @@ struct WallMotion
 end
 WallMotion(; speed::Real = 0.185, start::Real = 0.8, saturation::Real = 0.45,
            knee::Real = 0.05) = WallMotion(speed, start, saturation, knee)
+
+function remake(w::WallMotion; speed::Real = w.speed, start::Real = w.start, saturation::Real = w.saturation,
+                knee::Real = w.knee, fraction::Real = 1.0)
+    0 <= fraction < Inf || throw(ArgumentError("fraction must be finite and not negative, got $fraction"))
+    # Scaling the three lengths scales the displacement exactly. A fixed wall has zero speed,
+    # because the saturation must be positive.
+    fraction == 0 && return WallMotion(0.0, start, saturation, knee)
+    return WallMotion(fraction * speed, start, fraction * saturation, fraction * knee)
+end
+
+"""
+    wall_parameter_ranges() -> NamedTuple
+
+Uncertainty ranges `(low, nominal, high)` of the radiating hohlraum wall for a
+[`ModelEnsemble`](@ref). `wall_fraction` is the `fraction` of [`remake`](@ref) for a
+[`WallMotion`](@ref), and `emission_exponent` is the keyword of [`Material`](@ref).
+
+| Parameter | Low | Nominal | High | Source of the range |
+|:--|--:|--:|--:|:--|
+| `wall_fraction` | 0 | 0.5 | 1 | engineering, from a fixed wall to the fitted `WallMotion` |
+| `emission_exponent` | 0 | 0.6 | 1 | engineering, from isotropic to Lambertian emission |
+
+- **Wall fraction.** The measured and simulated displacement of the wall corresponds to a
+  fraction near 1. As a displaced cylinder, however, the wall removes most of the response
+  of the capsule-flux P2 to the outer pointing, which contradicts the 5 µm per 0.1 mm of Berzak
+  Hopkins et al. (LLNL-CONF-753728). The fixed wall is the opposite limit. The range therefore
+  represents an error in the form of the model, and the nominal value is its center.
+- **Emission exponent.** Planar gold is "neither isotropic nor Lambertian" at 351 nm (Shang et
+  al., OSTI 1243037), and no published value was found for a hohlraum. Three NIF shots with
+  measured heights of the outer spots (Pak et al., OSTI 1378553) agree best with a value near
+  0.6, with an uncertainty that includes both limits. The nominal value differs from the
+  default of `Material`, which is Lambertian.
+
+A wall parameter changes the target, so `build` returns a [`Scenario`](@ref) instead of a
+laser–plasma model. Give the bubble the same motion, because its footprint is on the wall:
+
+```julia
+ranges = (; bubble_parameter_ranges(; radius = 2.875)..., wall_parameter_ranges()...)
+ensemble = ModelEnsemble(ranges; samples = 16) do θ
+    wall = remake(WallMotion(start = 1.05); fraction = θ.wall_fraction)
+    material = gold(; albedo = 0.8, emission_exponent = θ.emission_exponent)
+    target = moving_hohlraum(wall; radius = 2.875, wall = material, h = 0.4)(time)
+    lpi = remake(bubble; wall, θ.speed, θ.speed_exponent, θ.opacity, θ.stagnation)
+    Scenario(target, beams; observe = :capsule, time, lpi, albedo = :reference)
+end
+r = ensemble_spread(ensemble) do scenario
+    flux_moments(evaluate(scenario, moved)) .- flux_moments(evaluate(scenario, beams))
+end
+```
+
+Each member constructs view factors and a deposition operator, which requires a few seconds
+on a desktop for a mesh of 3,000 elements. The ranges exclude the uncertainty of the aims,
+which has a comparable effect on the response to a pointing change.
+"""
+wall_parameter_ranges() = (; wall_fraction = (0.0, 0.5, 1.0), emission_exponent = (0.0, 0.6, 1.0))
 
 "Wall displacement (mm) of `w` at time `t` (ns): ballistic, then stopping at `saturation`."
 wall_displacement(w::WallMotion, t) =
