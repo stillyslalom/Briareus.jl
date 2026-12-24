@@ -503,11 +503,15 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       the target, pulse, and quad splitting. A literature search found one direct measurement for a
       change of the pointing, the thin-wall signals of N180117, and the computed loss change agrees
       with them within about 1 in units of `change` ("Thin-wall signals and the split pointing").
-      The cones of that shot move only 0.2 mm, in opposite directions. The frustum pairs of
-      Baker et al. (2023) with shifts of 0.1 and 0.2 mm are the next test, and they need the
-      bubble on a conical wall and cross-beam transfer. Without absorption, the computed frustum
-      response is 1.1 to 4 times the published 7 to 12 µm per 0.1 mm. No public measurement or simulation of the
-      loss was found for shifts of several tenths of a millimeter in one direction;
+      The cones of that shot move only 0.2 mm, in opposite directions. For the frustum
+      pairs of Baker et al. (2023) with shifts of 0.1 and 0.2 mm, the bubble and transfer models
+      compute 14 to 16 µm per 0.1 mm with the full wall motion, against 7 to 12 µm measured
+      ("Frustum: pointing, wavelength, cone fraction, and wall angle"). No public measurement or
+      simulation of the loss was found for shifts of several tenths of a millimeter in one direction;
+    - the response of the frustum to the wall angle, which is half of the measured 45 µm, and to the
+      cone fraction, which is 2.4 to 2.6 instead of 3.5 µm per 0.01. The second value indicates
+      that the bubble absorbs too much inner power. The same comparison for the cylinders, 2.7 µm
+      per 0.01, uses only published data and is the next step;
     - published absolute aims for the shots of the review, because the response changes by a
       factor of 2 to 3 within the range of plausible aims.
 
@@ -677,6 +681,9 @@ The public examples are the pointing tutorials in `docs/literate/`.
     - Profiles: windows on cones and across breaks, fillets on a profile; the tentless
       membranes; NIF presets re-aimed when a hohlraum part's profile is switched in
       place (the frustraum pointing applies on load, New target and Insert only).
+    - Frustraum waist: the starter, `FRUSTRAUM_CONE_POINTING`, and the tutorial
+      `frustum_pointing.jl` combine the 23° walls with a waist radius of 4.88 mm. The figures and
+      wall area of the paper require 4.63 mm (`gui_cad.md`). A correction changes the derived aims.
     - Roles: several observed surfaces (decision 3, "later"; an observed capsule and a
       foil are reported together, and a CAD capsule keeps its place in the tree); roles on
       VisRad and CAD pieces (only hohlraum-part pieces have separate roles); an observed

@@ -12,7 +12,7 @@ using ..Briareus
 using ..Briareus: _BASECAMP, _data_table
 using LinearAlgebra
 
-export n221204_fig9, n220919_fig9, n210808_fig1, pre109_fig1, hybride_shots, n221204_fig10, n221204_pulse, zylstra2022_fig2, n221204_fig9_beams, n221204_cbet, hybride_cbet_iraum, young2020_radii, young2020_albedos, chen2020_leh, pre109_fig1a_wall, kritcher2024_capsule, kritcher2024_radius, izumi2021_bubble, izumi2021_absorption, izumi2021_wall_intensity, izumi2021_pulses, izumi2021_symcaps, berzakhopkins2018_symcaps, berzakhopkins2018_pulses, young2020_green, young2020_kernel, young2020_pulses, young2020_dropped_quads, kemp2026_sbs, basecamp_picket_fluence, hybride_mock_pointing
+export n221204_fig9, n220919_fig9, n210808_fig1, pre109_fig1, hybride_shots, n221204_fig10, n221204_pulse, zylstra2022_fig2, n221204_fig9_beams, n221204_cbet, hybride_cbet_iraum, young2020_radii, young2020_albedos, chen2020_leh, pre109_fig1a_wall, kritcher2024_capsule, kritcher2024_radius, izumi2021_bubble, izumi2021_absorption, izumi2021_wall_intensity, izumi2021_pulses, izumi2021_symcaps, berzakhopkins2018_symcaps, berzakhopkins2018_pulses, baker2023_symmetry, baker2023_pulse, young2020_green, young2020_kernel, young2020_pulses, young2020_dropped_quads, kemp2026_sbs, basecamp_picket_fluence, hybride_mock_pointing
 
 # ---- from cbet.jl
 
@@ -234,6 +234,13 @@ only, has 0.016, 0.030, and 0.067 on the same shots. A fit with the null in 1–
 measured hot-spot P2 sensitivity of about 50–75 µm per Å does not support (Ralph et al.,
 Nat. Commun. 15, 2975 (2024); Kritcher et al., PRE 109, 025204 (2024)).
 
+The frustum shots of Baker et al., Phys. Plasmas 30, 092708 (2023), are an independent test at
+small wavelength separation. Between 0 and 0.5 Å, the model computes a slope of 0.08 to 0.13 per Å
+at peak power. The measured changes of the hot-spot P2 with the wavelength and the cone fraction
+require 0.11 to 0.13 per Å ([`baker2023_symmetry`](@ref)). For the same beams at 0 Å,
+[`n221204_cbet`](@ref) transfers about three quarters of the inner power to the outer cones and has
+a slope of 0.19 to 0.22 per Å. Use it only near the separation of 2.75 Å of its calibration.
+
 `delay` (ns) shifts the time tables for a pulse whose rise comes `delay` later than
 N221204's, and a negative `delay` applies to an earlier rise. `leh_z` is as in
 [`n221204_cbet`](@ref).
@@ -428,6 +435,41 @@ Conference on Plasma Physics (2018), LLNL-CONF-753728, with their design changes
 reports no errors. No model of the package is fitted to these results.
 """
 berzakhopkins2018_symcaps() = _data_table("berzakhopkins2018_symcaps.csv")
+
+"""
+    baker2023_symmetry() -> NamedTuple
+
+Response of the hot-spot P2 to four design changes in the frustum-shaped hohlraum of Baker et
+al., Phys. Plasmas 30, 092708 (2023) (`data/baker2023_symmetry.csv`, sources in its header).
+The columns are `change`, `low`, and `high`, the limits of the published change in µm:
+
+- `"pointing"`: both outer cones 0.1 mm away from the waist;
+- `"wavelength"`: inner cones 1 Å (1ω) longer;
+- `"cone_fraction"`: 0.01 more inner cone fraction at peak power;
+- `"wall_angle"`: a wall angle of 25° instead of 23°.
+
+The 23° frustum has a half-length of 6.12 mm, entrance holes of 1.55 mm radius, and a capsule
+of 1.281 mm outer radius. Its waist radius is 4.63 mm in Figs. 3(a) and 4(a), and the quoted
+wall area of 270 mm² requires the same value. The radius of 4.88 mm in the text agrees with the
+25° frustum of Fig. 4(a). No model of the package is fitted to these results.
+"""
+baker2023_symmetry() = _data_table("baker2023_symmetry.csv")
+
+"""
+    baker2023_pulse() -> NamedTuple
+
+Laser power and radiation temperature of the frustum shot N210117, digitized from Fig. 8(a) of
+Baker et al., Phys. Plasmas 30, 092708 (2023) (`data/baker2023_fig8.csv`). The result is
+`(; power, time, Tr)`. `power` is a [`PulseShape`](@ref) with the total power (TW), and `Tr` is
+the radiation temperature (eV) at `time` (ns), from 1.3 to 8.4 ns. The paper plots the Dante
+flux, which is converted here with its peak temperature of 290 eV.
+"""
+function baker2023_pulse()
+    d = _data_table("baker2023_fig8.csv")
+    p, f = findall(==("power"), d.curve), findall(==("flux"), d.curve)
+    return (; power = PulseShape(d.t[p], d.value[p]), time = d.t[f],
+            Tr = 290 .* (d.value[f] ./ maximum(d.value[f])) .^ (1 / 4))
+end
 
 """
     berzakhopkins2018_pulses(shot) -> NamedTuple

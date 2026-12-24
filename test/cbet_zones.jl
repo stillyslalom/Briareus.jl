@@ -752,4 +752,10 @@ end
     cones(x) = [sum(b.power for b in x if b.group === g) for g in (:inner23, :inner30, :outer44, :outer50)]
     @test cones(apply_lpi(m, quads, 5.6)) ≈ cones(apply_lpi(m, peak, 5.6)) rtol = 0.05
     @test cones(apply_lpi(m, peak, 5.6))[1] > 1.8 * cones(peak)[1]
+    # The frustum of Baker et al. (2023), which is not in the fit: 38–44 µm per Å and 3.5 µm
+    # per 0.01 of cone fraction require a slope of 0.11–0.13 per Å between 0 and 0.5 Å.
+    frustum = apply(GroupPointing(nif_quads(); fields = (:z, :r)), [4.16, -1.09, 4.70, -1.16, 6.09, 0.0, 6.09, 0.0])
+    fraction(Δλ) = cfr(apply_lpi(hybride_cbet_iraum(leh_z = 6.12, delay = -0.5),
+                                 [remake(b; power = 470 * (isin(b) ? 0.33 / 16 : 0.67 / 32), dlambda = isin(b) ? Δλ / 3 : 0.0) for b in frustum], 5.0))
+    @test 0.09 < (fraction(0.5) - fraction(0.0)) / 0.5 < 0.14
 end

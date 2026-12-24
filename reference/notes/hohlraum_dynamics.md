@@ -3539,6 +3539,8 @@ change of the hot-spot P2 (µm) for β = 1, 0.6, and 0 and for both outer cones 
 - **The frustum response is too large** by a factor of 1.1 to 4 in every case. The former agreement
   resulted from the small factor. The calculation has no absorption, cross-beam transfer, or bubble
   on a conical wall, so it does not identify the cause (M).
+  > **Superseded.** The waist radius of 4.88 mm is incorrect for these shots. See "Frustum:
+  > pointing, wavelength, cone fraction, and wall angle".
 
 **The wall in the ensemble** (`examples/lpi_ensemble_check.jl wall 16`). The columns have the same
 meaning as in "The wall in the ensemble", and all values are in µm.
@@ -3583,3 +3585,69 @@ standard deviations over 16 members. The conclusions of "Small and large pointin
 | Mode 1, ring respaced | 0.09 ± 0.22 | 0.02 | 0.02 | 0.01 | 0.17 | 0.01 |
 
 The P2 of the reference is −3.5%, with a standard deviation of 2.1%.
+
+### Frustum: pointing, wavelength, cone fraction, and wall angle
+
+Baker et al., Phys. Plasmas 30, 092708 (2023) (OSTI 2222631), measured the response of the hot-spot
+P2 to four design changes in one platform. `examples/frustum_sensitivity.jl` computes the four
+responses (2026-12-24). No parameter is fitted to these shots.
+
+**Inputs.** The waist radius is 4.63 mm, from the figures and the quoted wall area ("Frustraum
+geometry" in `gui_cad.md`). The pulse and temperature are from N210117 (Fig. 8a, `baker2023_pulse`).
+The outer picket fluence is 0.78 to 0.99 of the calibration platform, computed for cone fractions of
+0.33 and 0.2, and 0.8 is used. The inner aims, 44.5° aims, cone fractions, and pulses of the symcaps
+are unpublished (assumed, L). `BubbleAbsorption` accepted a conical wall before this study, so the
+model did not change.
+
+**Results** in µm of hot-spot P2 with β = 0.6. The wall column is the fraction of `WallMotion`. The
+last four rows have 44.5° aims 0.26 mm farther out.
+
+| Model | Wall | Pointing, 0.1 mm outward | Wavelength, 1 Å | Cone fraction, 0.01 | Wall angle, 23° to 25° | P2 |
+|---|---|---|---|---|---|---|
+| Measured | | −12 to −7 | 38 to 44 | 3.5 | 38 to 52 | 3 and 30 |
+| No plasma effects | 0 | −14.5 | 0 | 1.6 | 17 | 99 |
+| No plasma effects | 0.5 | −13.8 | 0 | 2.4 | 18 | 68 |
+| No plasma effects | 1 | −11.4 | 0 | 3.1 | 18 | 33 |
+| Transfer | 0 | −17.1 | 26 | 1.6 | 20 | 89 |
+| Transfer | 0.5 | −17.0 | 39 | 2.3 | 21 | 53 |
+| Transfer | 1 | −15.0 | 51 | 3.1 | 21 | 14 |
+| Bubble | 1 | −12.9 | 0 | 2.5 | 25 | 10 |
+| Transfer and bubble | 0 | −18.2 | 22 | 1.2 | 25 | 77 |
+| Transfer and bubble | 0.5 | −18.1 | 33 | 1.8 | 27 | 36 |
+| Transfer and bubble | 1 | −16.2 | 44 | 2.4 | 27 | −7 |
+| No plasma effects | 1 | −9.1 | 0 | 3.4 | 13 | 15 |
+| Transfer | 1 | −12.5 | 56 | 3.3 | 16 | −5 |
+| Bubble | 1 | −10.6 | 0 | 2.7 | 21 | −11 |
+| Transfer and bubble | 1 | −13.6 | 47 | 2.6 | 23 | −29 |
+
+The mesh error is below 0.3 µm (h = 0.3 against 0.5 mm, wall at 0.3 mm).
+
+- **The wrong waist caused most of the former disagreement in the pointing (H).** The response with
+  4.88 mm was 21 to 29 µm. With 4.63 mm and the full wall motion, it is 9 to 16 µm. With transfer
+  and bubble it is 1.1 to 1.4 times the upper limit of the measurement, depending on the 44.5° aims.
+- **The full wall motion is preferred (M).** It improves the pointing and cone fraction for every
+  model. The absolute P2 changes by 65 to 85 µm between a fixed and a fully displaced wall. The full
+  displacement also agrees best with the absolute P2, except for transfer and bubble together, where
+  fractions of 0.5 and 1 bracket the measurement. The cylinders do not show this preference, so the
+  range of `wall_fraction` remains.
+- **The transfer model passes an independent test (M).** `hybride_cbet_iraum` computes 33 to 56 µm per
+  Å for wall fractions of 0.5 to 1, against 38 to 44. Its cone-fraction slope at peak power is 0.08 to
+  0.13 per Å, against 0.11 to 0.13 from the two measured coefficients. This ratio does not depend on
+  the conversion to µm. `n221204_cbet` transfers about three quarters of the inner power to the outer
+  cones at 0 Å and computes 0.19 to 0.22 per Å. It is not usable far from 2.75 Å.
+- **The computed effect of the cone fraction is too small with the bubble (M).** The bubble absorbs
+  part of the inner power and deposits it under the outer spots, which reduces the effect by 20 to
+  25%. The coefficient of 3.5 is an empirical fit for 14 shots without an error, so this is an
+  indication of too much loss, not a proof.
+- **The wall angle requires the bubble, and half of its effect is missing (M).** The bubble increases
+  the response from 13–18 to 21–25 µm, against 38 to 52. Baker et al. attribute 29 µm to less loss
+  and more transfer. A wavelength separation of 0.5 to 2 Å, which is unpublished for this pair,
+  reduces the computed response to 24–13 µm. The paper predicts that the direction of the wall plasma
+  increases the transfer, and the model has no dependence on this direction.
+- **The launch direction of the bubble has no effect (H).** A bubble that leaves the cone along its
+  normal, instead of radially, changes the responses to the pointing, cone fraction, and wall angle
+  by at most 0.2 µm, and the absolute P2 by 0.6 µm. The option was not added to the model.
+- **Limits.** The ablator plasma is not included, because it already absorbs too much in N221204. An
+  ensemble of 32 members varied the bubble, transfer, wall, and assumed aims. Apart from the choice of
+  `n221204_cbet`, the wall fraction causes the largest range in the pointing (3 to 4 µm) and the
+  absolute P2 (65 to 87 µm).

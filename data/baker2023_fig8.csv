@@ -1,0 +1,51 @@
+# Laser power and Dante flux of the layered frustum shot N210117 from K. L. Baker et al.,
+# Phys. Plasmas 30, 092708 (2023), doi:10.1063/5.0163396 (OSTI 2222631), Fig. 8(a), black and
+# green curves. Read from the page image at 600 dpi (100.4 px per ns, 1.81 px per TW, and
+# 603 px per 1e4 GW/sr).
+# - power: total laser power (TW), reading error about 5 TW, and 20 TW on the rise and fall.
+#   The integral is 1.58 MJ (1.6 MJ in Table I). The division between the cones is not
+#   published.
+# - flux: Dante flux (1e4 GW/sr), reading error about 0.02. The plotted curve starts at 1.3 ns.
+curve,t,value
+power,0.00,0
+power,0.20,34
+power,0.45,79
+power,0.90,80
+power,1.30,56
+power,1.65,46
+power,1.90,59
+power,2.20,104
+power,2.50,167
+power,2.70,203
+power,3.00,235
+power,3.20,300
+power,3.40,394
+power,3.60,464
+power,4.00,475
+power,4.50,461
+power,5.00,469
+power,5.40,473
+power,5.60,428
+power,5.80,361
+power,6.00,278
+power,6.20,184
+power,6.35,79
+power,6.50,0
+flux,1.30,0.120
+flux,2.00,0.127
+flux,2.50,0.200
+flux,3.00,0.370
+flux,3.30,0.530
+flux,3.70,0.800
+flux,4.00,0.965
+flux,4.40,1.100
+flux,4.80,1.180
+flux,5.30,1.230
+flux,5.70,1.255
+flux,6.10,1.190
+flux,6.40,1.030
+flux,6.70,0.800
+flux,7.00,0.650
+flux,7.50,0.460
+flux,8.00,0.330
+flux,8.40,0.250

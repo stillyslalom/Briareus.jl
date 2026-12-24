@@ -21,6 +21,7 @@
 # - Frustum: 12 µm per 0.1 mm (N200108 and N200217) and 7 µm, or 10-12 µm after a correction
 #   for the wavelengths (N200721 and N201018), Baker et al., Phys. Plasmas 30, 092708 (2023).
 #   The 50° aims in Fig. 3(b) are 5.99, 6.09, and 6.19 mm. The 44.5° aims are unpublished.
+#   `frustum_sensitivity.jl` includes the plasma models and three other design changes.
 # - Ignition picket: 10% of P0 from view factors, for a hohlraum that is 0.7 mm longer with
 #   outer aims 0.35 mm farther out, Milovich et al., OSTI 1763929.
 # - Height of the outer spots: three shots of one design whose spots differ in height, Pak et
@@ -96,8 +97,7 @@ function response_table()
              ("  and 44.5° beams 0.35 mm inward", (; cylinder..., aims = aims(5.173, 5.775, 5.65)), "5"),
              ("6.4 mm, mock HYBRID-E aims", (; half = 5.62, radius = 3.2, capsule = 1.1, leh = 1.55, aims = aims(5.7, 5.8, 5.62)), ""),
              ("frustum, waist radius 4.63 mm", (; frustum..., waist = 4.63, aims = aims(6.35, 6.09, 6.12)), "7-12"),
-             ("frustum, waist radius 4.88 mm", (; frustum..., waist = 4.88, aims = aims(6.35, 6.09, 6.12)), "7-12"),
-             ("  and equal 44.5° and 50° aims", (; frustum..., waist = 4.88, aims = aims(6.09, 6.09, 6.12)), "7-12"))
+             ("  and equal 44.5° and 50° aims", (; frustum..., waist = 4.63, aims = aims(6.09, 6.09, 6.12)), "7-12"))
     println("\nChange of the hot-spot P2 (µm) for both outer cones 0.1 mm toward the waist, for β = 1, 0.6, 0")
     @printf("%-34s %20s %20s %20s   %s\n", "wall displacement (mm)", "0", "0.225", "0.45", "published")
     for (name, kw, published) in cases

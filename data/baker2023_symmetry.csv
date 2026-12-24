@@ -1,0 +1,18 @@
+# Response of the hot-spot P2 to four design changes in a frustum-shaped hohlraum, from K. L.
+# Baker et al., Phys. Plasmas 30, 092708 (2023), doi:10.1063/5.0163396 (OSTI 2222631).
+# - pointing: both outer cones 0.1 mm away from the waist. N200217 and N200108 (0.2 mm) result
+#   in 12 um, and N200721 and N201018 (0.1 mm) in 7 um, or 10 to 12 um after a correction for
+#   the wavelengths. Both pairs are corrected for the cone fraction (Sec. III A 2).
+# - wavelength: inner cones 1 angstrom longer (1 omega), from a step of 0.5 angstrom between
+#   N200108 and N211017 (Sec. III A 1). The value is 44, and 38 to 40 after a correction for the
+#   wall material. The empirical model of the paper uses 38.
+# - cone_fraction: 0.01 more inner cone fraction at peak power. This value is a coefficient of
+#   the empirical model for 14 shots (Sec. III A 4), and the paper reports no error.
+# - wall_angle: 25 instead of 23 degrees, N210608 and N210724, corrected for the motion of the
+#   hot spot (Fig. 4b). The range is from the error bars.
+# Units of low and high: um for the stated change.
+change,low,high
+pointing,-12,-7
+wavelength,38,44
+cone_fraction,3.5,3.5
+wall_angle,38,52

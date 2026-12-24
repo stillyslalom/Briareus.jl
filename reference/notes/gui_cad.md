@@ -378,6 +378,12 @@ checked against the page image of Fig. 1.
   to fit at all). The drawing's ends are not resolved well enough to explain it. The
   starter uses the stated dimensions as an illustrative mock-up of the shape; its wall
   area is not the paper's.
+  > **Superseded (2026-12-24).** The quoted area is reproduced by a waist radius of 4.63 mm, not
+  > 4.88 mm. Figs. 3(a) and 4(a) at 600 dpi show 4.60 mm for the 23° walls, 4.86 mm for the 25°
+  > walls, and an end radius of 2.1 mm for both. The cones' area for 4.63 mm, 2.10 mm, and 23°
+  > is 274 mm². Fig. 5 lists a diameter of 9.26 mm, and the LLNL news gives 9.2 mm. The 9.76 mm
+  > of the text agrees with the 25° shots (H). The starter, `FRUSTRAUM_CONE_POINTING`, and
+  > `docs/literate/frustum_pointing.jl` still use 4.88 mm with 23°, as an illustrative mock-up.
 - **No published comparison used as a check.** Baker et al.'s APS DPP 2023 abstract
   (LLNL-PROC-851230, OSTI 2204932) gives the frustraum's wall area as ~25% smaller than
   a 6.4 × 11.3 mm cylinder's and its efficiency ~14% higher, while the 2023 paper gives
