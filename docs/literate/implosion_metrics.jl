@@ -275,14 +275,16 @@ shell_mass = 4π / 3 * (0.9^3 - 0.836^3) * 3.5
 kernel = displacement_kernel([hist.time; 10.0; 14.0], [hist.Tr; 150.0; 80.0];
                              radius = 0.9, mass = shell_mass)
 shape = swing_metrics(hist; kernels = (; shell = kernel)).response.shell
-total = sum((kernel.g[1:end-1] .+ kernel.g[2:end]) ./ 2 .* diff(kernel.t))
-@printf("a constant 1%% P2 of the flux: %.1f µm; this history: %+.1f µm\n", total, shape)
+weights = (kernel.g[1:end-1] .+ kernel.g[2:end]) ./ 2 .* diff(kernel.t)
+early = sum(weights[kernel.t[2:end] .<= 3.0])
+@printf("a constant 1%% P2 of the flux: %.1f µm; this history: %+.1f µm; weight before 3 ns: %.0f%%\n",
+        sum(weights), shape, 100early / sum(weights))
 
 # A constant pole-hot P2 of 1% produces an oblate shell with a P2 of several micrometers. The
-# result for this history depends mostly on the flux at the rise and in the first half of the
-# peak, because later flux has less time to act and early flux acts on a heavier shell. Use
-# the kernel for differences between similar implosions, since the omitted physics also
-# changes the absolute shape.
+# picket of this example is hot, so about a third of the weight is before 3 ns, and the
+# waist-hot picket causes much of the prolate result. The rocket model is least reliable at
+# these times, because it omits the shocks. Use the kernel for differences between similar
+# implosions, since the omitted physics also changes the absolute shape.
 
 # ## Inferring the errors from a measured velocity
 #

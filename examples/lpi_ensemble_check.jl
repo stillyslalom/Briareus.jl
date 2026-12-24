@@ -44,6 +44,9 @@ using Briareus: _interp
 
 const CASE = get(ARGS, 1, "izumi")
 const NSAMPLES = parse(Int, get(ARGS, 2, "24"))
+# The ranges of the inner-loss error, rounded up from the half-widths of the `izumi` case and of
+# the same case with the outer aims 0.12 to 0.25 mm nearer to the entrance holes
+const SHIFT_RANGE = (bubble = 0.9, ablator = 0.25)
 
 contains(lo, x, hi) = lo <= x <= hi ? "yes" : "no"
 
@@ -302,7 +305,7 @@ end
 #   target. The variants are 0.1 and 0.3. This conversion replaced a fit to the published
 #   sensitivity to the cone fraction after the first comparison (research notes, "Conversion
 #   from the flux P2 to the hot-spot P2"). It uses no result of this series.
-# - The ranges of the loss error are ±1.4 with the bubble and ±0.65 with the ablator plasma.
+# - The ranges of the loss error are from the Izumi shots (`SHIFT_RANGE`).
 # - The unpublished error of each P2 is 4 µm, from the scatter of repeated shots.
 #
 # `make` and `step` are the arguments of `izumi_symcaps`.
@@ -391,7 +394,7 @@ function midscale_check()
     until(f) = [(; m..., kernel = m.kernel_to(f)) for m in models]
     variants = (("shell to 0.1 radius", until(0.1)), ("shell to 0.3 radius", until(0.3)), ("aims move with the LEH", series(moved)),
                 ("aims of Zylstra", series(published)))
-    for (name, a, range) in (("bubble alone", 0.0, 1.4), ("with the ablator plasma", 1.0, 0.65))
+    for (name, a, range) in (("bubble alone", 0.0, SHIFT_RANGE.bubble), ("with the ablator plasma", 1.0, SHIFT_RANGE.ablator))
         θ = (; nominal..., ablator = a)
         x = cores(θ)
         @printf("\n%-24s%s   %.1f\n", name, row(x), rms(x))
@@ -546,7 +549,7 @@ function wall_check()
         return x
     end
     walls = wall_parameter_ranges()
-    for (name, a, range) in (("bubble", 0.0, 1.4), ("ablator", 1.0, 0.65))
+    for (name, a, range) in (("bubble", 0.0, SHIFT_RANGE.bubble), ("ablator", 1.0, SHIFT_RANGE.ablator))
         get(ARGS, 3, name) == name || continue
         plasma = (; symcap_ranges()..., loss_shift = (-range, 0.0, range))
         plasma = a > 0 ? (; plasma..., ablator = (0.7, 1.0, 1.4)) : plasma
@@ -604,7 +607,7 @@ function _n221204_spread()
     # The picket fluence of HYBRID-E relative to the calibration platform is known to 0.8–1.5.
     # The range of the loss error is from the `izumi` case and not from this shot.
     parameters = (; ranges..., picket_ratio = (0.8, 1.1, 1.5), clamp = (0.92, 1.0, 1.08), cbet = ["iraum", "n221204"],
-                  loss_shift = (-1.4, 0.0, 1.4))
+                  loss_shift = (-SHIFT_RANGE.bubble, 0.0, SHIFT_RANGE.bubble))
     t0 = time()
     function p2(lpi)
         h = drive_history(kl, M.beams_at, times; lpi, lmax = 2)
@@ -621,8 +624,8 @@ function _n221204_spread()
                 contains(r.lower[i], ref(τ), r.upper[i]))
     end
     E = r.effects.loss_shift
-    println("change of P2 (% of P0) for a loss shift of -1.4: ", join((@sprintf("%+.1f", x) for x in E[:, 1]), " "))
-    println("change of P2 (% of P0) for a loss shift of +1.4: ", join((@sprintf("%+.1f", x) for x in E[:, 2]), " "))
+    println("change of P2 (% of P0) for a loss shift of ", -SHIFT_RANGE.bubble, ": ",join((@sprintf("%+.1f", x) for x in E[:, 1]), " "))
+    println("change of P2 (% of P0) for a loss shift of +", SHIFT_RANGE.bubble, ": ",join((@sprintf("%+.1f", x) for x in E[:, 2]), " "))
     println("largest change (% of P0) of each parameter over the times:")
     for (name, E) in pairs(r.effects)
         k = argmax(abs.(E))
@@ -644,9 +647,9 @@ function _n221204_spread()
     # The loss error applies to the bubble and the ablator plasma together. Its range with
     # the ablator plasma is also from the `izumi` case.
     ablated(shift) = solved((nominal[1:end-1]..., InnerLossError((last(nominal).model, AblatorAbsorption(plasma)), shift)))
-    with, low, high = ablated(0.0), ablated(-0.65), ablated(0.65)
+    with, low, high = ablated(0.0), ablated(-SHIFT_RANGE.ablator), ablated(SHIFT_RANGE.ablator)
     ratio(h) = 100 .* h.moments[3, :] ./ h.moments[1, :]
-    println(" t (ns)  nominal   with the ablator plasma, and a loss shift of -0.65 and 0.65   Fig. 10")
+    println(" t (ns)  nominal   with the ablator plasma, and a loss shift of ∓", SHIFT_RANGE.ablator, "          Fig. 10")
     foreach((τ, a, b, c, d) -> @printf("%6.2f  %7.1f %12.1f %20.1f %8.1f %18.1f\n", τ, a, b, c, d, ref(τ)), fine, ratio(without), ratio(with),
             ratio(low), ratio(high))
     peak = findall(>=(4.5), fine)
@@ -662,9 +665,9 @@ function _n221204_spread()
             -kernel_integral(kernel, fine[main], ones(length(main)), fill(0.01, length(main))), kernel.t[end])
     @printf("mean flux P2 with the displacement kernel: Fig. 10 %.1f%%, nominal %.1f%%, with the ablator plasma %.1f%%\n",
             weighted(without, without.moments[1, main] .* ref.(fine[main]) ./ 100), weighted(without), weighted(with))
-    @printf("  nominal with a loss shift of -1.4 and 1.4: %.1f%% and %.1f%%\n",
-            (weighted(solved(build((; θ..., loss_shift = s)))) for s in (-1.4, 1.4))...)
-    @printf("  with the ablator plasma and a loss shift of -0.65 and 0.65: %.1f%% and %.1f%%\n", weighted(low), weighted(high))
+    @printf("  nominal with a loss shift of ∓%.1f: %.1f%% and %.1f%%\n", SHIFT_RANGE.bubble,
+            (weighted(solved(build((; θ..., loss_shift = s)))) for s in (-SHIFT_RANGE.bubble, SHIFT_RANGE.bubble))...)
+    @printf("  with the ablator plasma and a loss shift of ∓%.2f: %.1f%% and %.1f%%\n", SHIFT_RANGE.ablator, weighted(low), weighted(high))
 end
 
 CASE == "izumi" ? izumi_check() : CASE == "midscale" ? midscale_check() : CASE == "wall" ? wall_check() : CASE == "change" ? change_check() : CASE == "signal" ? signal_check() : CASE == "n221204" ? n221204_check() : error("unknown case $CASE")

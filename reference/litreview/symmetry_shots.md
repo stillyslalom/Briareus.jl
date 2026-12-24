@@ -154,10 +154,10 @@ The published scatter is a lower limit for the residual of any model.
   2018, and it is not known whether the fault affected them (L).
 - **Conversion.** Landen et al. equate 3 µm of core P2 to 0.01 of peak cone fraction (H). This
   agrees with the 2.7 µm of Callahan et al. (2018) in the calibration.
-- **Comparison with the models.** The Izumi base shot has 4.5 µm of core P2 per 1% of flux P2,
-  so 3–6 µm is about 1% of P0 (*derived*, L). The residuals of the six symcaps are 14.0 µm rms
-  with the bubble and 8.6 µm with the ablator plasma. Most of the range of `InnerLossError` is
-  therefore an error of the models and not a scatter between shots.
+- **Comparison with the models.** The rocket-model kernel results in 9 µm of shell P2 per 1% of
+  flux P2 for the Izumi base shot, so 3–6 µm is about 0.3–0.7% of P0 (*derived*, M). The
+  residuals of the six symcaps are 13.3 µm rms with the bubble and 4.2 µm with the ablator plasma.
+  The second value is comparable to the scatter between repeated shots.
 
 ## 4. Shots that lack an essential input
 

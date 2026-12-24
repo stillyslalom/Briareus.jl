@@ -6,8 +6,9 @@
 #
 # The configuration is public: the HYBRID-E cylinder with quads at `hybride_mock_pointing`
 # without a split, and the HYDRA cone powers of N221204 (PRE 109, 025204 (2024), Fig. 9). The
-# albedos are those at the reference temperature. The results are weighted in time by the
-# impulse P0 (bang - t), so a single phase of the pulse does not determine them.
+# albedos are those at the reference temperature. The results are means over time with the weight
+# of `displacement_kernel` for the measured radiation temperature of the shot, so a single phase
+# of the pulse does not determine them.
 #
 # One ensemble varies the bubble, the cross-beam transfer, the error of the inner loss, and the
 # wall together. The error of the inner loss has two parts (`InnerLossError`):
@@ -22,9 +23,17 @@ const NSAMPLES = parse(Int, get(ARGS, 1, "16"))
 const H = parse(Float64, get(ARGS, 2, "0.45"))
 const INNER = (:inner23, :inner30)
 const TIMES = 4.0:0.75:8.5
-const BANG = 9.53                                     # bang time of N221204 (ns)
 const R0 = 3.2
 const SHAPE = (; length = 11.24, leh_radius = 1.55, capsule_radius = 1.135)
+# The kernel for the Dante 1 temperature. The temperatures before 3.3 ns and after 9.3 ns, outside
+# the measurement, are estimates. The kernel has little weight at these times. The ablator is
+# 85 µm of diamond around 0.22 mg of fuel.
+const KERNEL = let pulse = n221204_pulse(), used = findall(i -> isfinite(pulse.dante1[i]) && pulse.t[i] <= 9.3, eachindex(pulse.t))
+    t, Tr = Float64.(pulse.t[used]), Float64.(pulse.dante1[used])
+    displacement_kernel([0.4; 1.0; 2.0; t; 9.5; 14.0], [100.0; 150.0; 140.0; Tr; 150.0; 80.0]; radius = SHAPE.capsule_radius,
+                        mass = 4π / 3 * (SHAPE.capsule_radius^3 - 1.05^3) * 3.5, fuel_mass = 0.22)
+end
+const WEIGHTS = KERNEL.(TIMES) ./ sum(KERNEL.(TIMES))
 const MOTION = WallMotion(start = 1.2, saturation = 0.38)      # as in examples/n221204.jl
 
 # ---- The reference and the changed pointings. `powered` sets the beam powers.
@@ -96,29 +105,30 @@ transfer(θ) = (c = TRANSFER[θ.cbet]; remake(c; outside = (; clamp = scaled(c.o
 absorption(θ) = remake(LINKED; wall = remake(MOTION; fraction = θ.wall_fraction), θ.speed, θ.speed_exponent, θ.opacity, θ.azimuthal_width,
                        θ.collision_exponent, θ.stagnation)
 
-# The real spherical-harmonic coefficients (l = 0 to 4) of the flux, weighted by the impulse
+# The real spherical-harmonic coefficients (l = 0 to 4) of the flux at each time
 function coefficients(s, lpi, beams, factor)
     sets = length(beams) == length(reference) ? s.full : s.incomplete
-    return sum(zip(TIMES, sets)) do (t, sc)
-        (BANG - t) .* flux_ylm(evaluate(remake(sc; lpi), powered(beams, factor, t)); lmax = 4)
-    end
+    return [flux_ylm(evaluate(remake(sc; lpi), powered(beams, factor, t)); lmax = 4) for (t, sc) in zip(TIMES, sets)]
 end
 
 # The shape of the reference, and for each case the change of the shape and of the drive (%)
 function results(θ)
     s = scenarios(θ.wall_fraction, θ.emission_exponent)
     lpi = (transfer(θ), InnerLossError(absorption(θ), θ.loss_shift; change = θ.loss_change, reference))
-    y0 = coefficients(s, lpi, reference, b -> 1.0)
+    history = coefficients(s, lpi, reference, b -> 1.0)
+    # The kernel applies to the flux relative to the mean flux of the reference at each time
+    weighted(ys) = sum(w .* y ./ first(h) for (w, y, h) in zip(WEIGHTS, ys, history))
+    y0 = weighted(history)
     out = 100 .* y0 ./ y0[1]
     for (_, beams, factor) in CASES
-        y = coefficients(s, lpi, beams, factor)
+        y = weighted(coefficients(s, lpi, beams, factor))
         append!(out, 100 .* (y ./ y[1] .- y0 ./ y0[1]), 100 * (y[1] / y0[1] - 1))
     end
     return out
 end
 
 const RANGES = bubble_parameter_ranges(; radius = R0)
-const PARAMETERS = (; RANGES..., clamp = (0.92, 1.0, 1.08), cbet = ["ray", "Gaussian", "n221204"], loss_shift = (-1.4, 0.0, 1.4),
+const PARAMETERS = (; RANGES..., clamp = (0.92, 1.0, 1.08), cbet = ["ray", "Gaussian", "n221204"], loss_shift = (-0.9, 0.0, 0.9),
                     loss_change = (-4.0, 0.0, 4.0), wall_parameter_ranges()...)
 const SOURCES = ("bubble" => keys(RANGES), "transfer" => (:clamp, :cbet), "shift" => (:loss_shift,), "change" => (:loss_change,),
                  "wall" => (:wall_fraction, :emission_exponent))

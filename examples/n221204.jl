@@ -570,7 +570,8 @@ end
 # average with that of Fig. 10 (HYDRA). It is also converted to a hot-spot P2 shift with the
 # transfer of −9.6 µm per % of flux P2 over 4.5–6.5 ns from `examples/izumi2018_trends.jl`
 # (research notes, "Both outer cones as the bubble footprint"; a sensitivity from another
-# platform, *L*). Briareus does not ship a hot-spot P2 kernel.
+# platform, *L*). `displacement_kernel` results in −10.3 µm per % for this capsule
+# (`examples/lpi_ensemble_check.jl n221204`).
 if metrics
     rise = pulse_rise((pt, total))
     println("\nimplosion metrics, drive window $(round(rise, digits = 2))–$(bang) ns (rise to bang)")

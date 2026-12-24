@@ -78,10 +78,11 @@ Uncertainty ranges `(low, nominal, high)` of the radiating hohlraum wall for a
 | `emission_exponent` | 0 | 0.6 | 1 | engineering, from isotropic to Lambertian emission |
 
 - **Wall fraction.** The measured and simulated displacement of the wall corresponds to a
-  fraction near 1. As a displaced cylinder, however, the wall removes most of the response
-  of the capsule-flux P2 to the outer pointing, which contradicts the 5 µm per 0.1 mm of Berzak
-  Hopkins et al. (LLNL-CONF-753728). The fixed wall is the opposite limit. The range therefore
-  represents an error in the form of the model, and the nominal value is its center.
+  fraction near 1. As a displaced cylinder, however, the wall reduces the response of the hot-spot
+  P2 to 0.1 mm of the outer pointing by 6 to 7 µm. The response then agrees with the 5 µm of Berzak
+  Hopkins et al. (LLNL-CONF-753728) only for one of two plausible sets of aims. The fixed wall
+  agrees with the other set and is the opposite limit. The range therefore represents an error in
+  the form of the model, and the nominal value is its center.
 - **Emission exponent.** Planar gold is "neither isotropic nor Lambertian" at 351 nm (Shang et
   al., OSTI 1243037), and no published value was found for a hohlraum. Three NIF shots with
   measured heights of the outer spots (Pak et al., OSTI 1378553) agree best with a value near

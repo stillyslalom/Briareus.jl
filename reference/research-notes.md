@@ -324,7 +324,8 @@ callout in the section states which).
 | `WallMotion` | 0.185 mm/ns from 0.8 ns, stopping 0.45 mm in | Hohlraum dynamics calibrated to published data |
 | `BubbleAbsorption` | speed 0.36 mm/ns, delay 0.25 ns, q 1.8, opacity 0.111 | Hohlraum dynamics calibrated to published data |
 | `ablator_plasma`, `AblatorAbsorption` | flux limit 0.15, wall speed 0.13 mm/ns, zones (360, 90), multiplier 1 (range 0.7–1.4); in no default | Ablator plasma and the capsule radius |
-| `InnerLossError` shift | range ±1.4 with the bubble, ±0.65 with the ablator plasma; in no default | Ablator plasma and the capsule radius, "Error in the form of the models" |
+| `displacement_kernel` | shell at 0.2 of the initial radius, knots every 0.1 ns, `RocketModel()`; −9.7 to −10.1 µm per % and per mm of radius | Ablator plasma and the capsule radius, "Conversion from the flux P2 to the hot-spot P2" |
+| `InnerLossError` shift | range ±0.9 with the bubble, ±0.25 with the ablator plasma; in no default | Ablator plasma and the capsule radius, "Conversion from the flux P2 to the hot-spot P2" |
 | `InnerLossError` change | range ±4 with the bubble, ±3 with the ablator plasma, both extrapolated; in no default | "Small and large pointing changes"; test in "Thin-wall signals and the split pointing" |
 | `plume_bubble` | opacity 0.219 mm⁻¹, `dome_width` 0.9 mm, 24 slices | Gold bubble validation, shaped walls, and alternate models |
 | `LipClosure` | 0.022 mm/ns at 100 eV, depth 0.24 mm, hold 0.4 ns | Computed LEH closure |

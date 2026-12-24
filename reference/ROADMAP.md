@@ -454,10 +454,17 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     ("Ablator plasma and the capsule radius (2026-12-23)"). Errors in the form of the models
     exceed the parameter uncertainty, and `InnerLossError` represents them. The six varied
     symcaps of Izumi et al. determine its range ("Error in the form of the models"). The check
-    below is met for the bubble model from 5.0 to 7.5 ns and for the time average of N221204.
-    It is not met before 5 ns, at 8.0 and 8.5 ns, or for the ablator plasma on N221204. The
-    time-averaged P2 of a new design without a tuning shot has a half-range of about 7% of P0.
+    below is met for the bubble model at five of the six times from 5.0 to 7.5 ns and for the
+    time average of N221204. It is not met before 5 ns, at 8.0 and 8.5 ns, or for the ablator
+    plasma on N221204. The time-averaged P2 of a new design without a tuning shot has a half-range
+    of about 5% of P0. `displacement_kernel` converts the flux P2 to µm without a fit to a shape
+    ("Conversion from the flux P2 to the hot-spot P2"), and the six symcaps then agree within
+    4.2 µm rms with the ablator plasma.
     *Remains:*
+    - the common offset of the absolute shape, about −29 µm for both symcap series with the ablator
+      plasma. It cancels in a change from a measured shot, and its cause is unknown;
+    - the hot-spot P2 of N171212 (1.5 times the picket), which changes less than measured although
+      its computed loss changes more than the thin-wall signals show;
     - the inner-power loss in the larger hohlraum of N221204, which is too large between 5.5
       and 7 ns with the bubble and ablator plasma together. The CBET model, HYDRA's bubble
       trajectory, and the picket ratio are excluded as causes ("N221204 with the inputs of
@@ -475,30 +482,31 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     - further shots with a measured shape and a published pulse, which would narrow the range
       of the loss error or show that it depends on the platform. A review found about 24
       (`reference/litreview/symmetry_shots.md`). The range contains the changes among five HDC
-      symcaps in a 6.2 mm hohlraum ("Test on the symcaps in a 6.2 mm hohlraum"), but a
-      calculation without absorption is as accurate there. HYBRID-B is the next test, because its
-      capsule radius and fill vary at a nearly constant cone fraction;
+      symcaps in a 6.2 mm hohlraum, with an rms error of 5.0 µm against 8.8 µm without absorption.
+      HYBRID-B is the next test, because its capsule radius and fill vary at a nearly constant
+      cone fraction;
     - the emitting wall in a pointing change ("Wall motion, emission angles, and the outer
       pointing"). With a fixed wall and plausible aims, the response of P2 to the outer pointing
       agrees with published values within the uncertainty of the aims. `moving_hohlraum` at its
       full displacement reduces this response by a factor of about 4 in a cylinder, and
       isotropic emission restores a third to two thirds of the loss. `wall_parameter_ranges`
       represents both in a `ModelEnsemble` ("The wall in the ensemble"). For 0.1 mm of the
-      outer cones, the wall causes a standard deviation of 1.4 to 1.8 µm in the change of core
+      outer cones, the wall causes a standard deviation of 1.8 to 2.2 µm in the change of core
       P2 of symcaps without cross-beam transfer, and less than 0.1% of P0 in the flux P2 of a
       HYBRID-E cylinder with transfer. A measured angular distribution of the wall emission at
       peak power would reduce the spread;
     - the error of the inner loss in a pointing change ("Small and large pointing changes",
       `examples/pointing_change.jl`). `change` of `InnerLossError` represents it in proportion to
       the computed change of the loss. It dominates the uncertainty of small and large shifts and
-      of a missing quad: 3.3% of P0 in P2 for 0.5 mm of the outer cones, against less than 1%
+      of a missing quad: 2.9% of P0 in P2 for 0.5 mm of the outer cones, against less than 1%
       from all other sources together. Its range is extrapolated from ten symcaps that vary
       the target, pulse, and quad splitting. A literature search found one direct measurement for a
       change of the pointing, the thin-wall signals of N180117, and the computed loss change agrees
       with them within about 1 in units of `change` ("Thin-wall signals and the split pointing").
       The cones of that shot move only 0.2 mm, in opposite directions. The frustum pairs of
       Baker et al. (2023) with shifts of 0.1 and 0.2 mm are the next test, and they need the
-      bubble on a conical wall and cross-beam transfer. No public measurement or simulation of the
+      bubble on a conical wall and cross-beam transfer. Without absorption, the computed frustum
+      response is 1.1 to 4 times the published 7 to 12 µm per 0.1 mm. No public measurement or simulation of the
       loss was found for shifts of several tenths of a millimeter in one direction;
     - published absolute aims for the shots of the review, because the response changes by a
       factor of 2 to 3 within the range of plausible aims.

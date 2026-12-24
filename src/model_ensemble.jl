@@ -174,7 +174,7 @@ Place cross-beam transfer before this model and not inside it, because an inner 
 gains power has no loss:
 
 ```julia
-ranges = (; bubble_parameter_ranges(; radius = 3.2)..., loss_shift = (-1.4, 0.0, 1.4),
+ranges = (; bubble_parameter_ranges(; radius = 3.2)..., loss_shift = (-0.9, 0.0, 0.9),
           loss_change = (-4.0, 0.0, 4.0))
 ensemble = ModelEnsemble(ranges; samples = 32) do θ
     linked = remake(bubble; Base.structdiff(θ, (; loss_shift = nothing, loss_change = nothing))...)
@@ -183,16 +183,17 @@ end
 ```
 
 The range of `shift` is *derived* in Briareus from the hot-spot ``P_2`` of six NIF gas-filled
-capsules relative to a seventh (Izumi et al., Phys. Plasmas 28, 022706 (2021)). For each shot,
-one value of `shift` reproduces the measurement. The half-width belongs to a uniform
-distribution with the rms of the six values. The recommended range is wider, because the aims
-of these shots are inferred from a published wall intensity. Outer aims 0.1 to 0.25 mm nearer
-to the entrance holes increase the two half-widths to 1.32 and 0.53.
+capsules relative to a seventh (Izumi et al., Phys. Plasmas 28, 022706 (2021)).
+[`displacement_kernel`](@ref) converts the computed flux to the shape. For each shot, one value
+of `shift` reproduces the measurement. The half-width belongs to a uniform distribution with the
+rms of the six values. The recommended range is wider, because the aims of these shots are
+inferred from a published wall intensity. Outer aims 0.12 to 0.25 mm nearer to the entrance holes
+increase the two half-widths to 0.79 and 0.22.
 
 | Model | Rms shift | Half-width | Range |
 |:--|--:|--:|--:|
-| [`BubbleAbsorption`](@ref) | 0.67 | 1.17 | ±1.4 |
-| [`BubbleAbsorption`](@ref) and [`AblatorAbsorption`](@ref) | 0.26 | 0.45 | ±0.65 |
+| [`BubbleAbsorption`](@ref) | 0.41 | 0.72 | ±0.9 |
+| [`BubbleAbsorption`](@ref) and [`AblatorAbsorption`](@ref) | 0.11 | 0.19 | ±0.25 |
 
 - **Changes from a reference.** The measurements are changes from a shot with a known shape.
   To predict the change to another target or pulse, evaluate the reference with a `shift` of
@@ -214,21 +215,21 @@ The range of `change` is an *engineering* extrapolation, because no suitable pub
 experiment with a large change of the pointing was found. The estimate uses the ten changes of
 hot-spot ``P_2`` in the two series above, which vary the pulse, capsule, gas fill, and quad
 splitting. For each shot, one value of `change` reproduces the measurement, and the half-width
-belongs to a uniform distribution with the rms of these values. The mean of the values is about
-one standard error or less from zero, so the data support an uncertainty and not a correction. The
+belongs to a uniform distribution with the rms of these values. The mean of the values is less
+than 1.5 standard errors from zero, so the data support an uncertainty and not a correction. The
 half-widths exclude the shots that no value reproduces.
 
 | Model | Shots with a solution | Rms change | Half-width | Range |
 |:--|--:|--:|--:|--:|
-| [`BubbleAbsorption`](@ref) | 8 of 10 | 2.3 | 4.0 | ±4 |
-| [`BubbleAbsorption`](@ref) and [`AblatorAbsorption`](@ref) | 9 of 10 | 1.6 | 2.7 | ±3 |
+| [`BubbleAbsorption`](@ref) | 8 of 10 | 2.1 | 3.6 | ±4 |
+| [`BubbleAbsorption`](@ref) and [`AblatorAbsorption`](@ref) | 10 of 10 | 1.8 | 3.1 | ±3 |
 
 The x-ray emission of the inner spots at the waist tests the computed loss without the hot-spot
 shape. It was measured through a thin wall on the first series and is approximately
 proportional to the cube of the intensity. NIF shot N180117 changes only the pointing: the two
 outer cones move 0.2 mm in opposite directions along the axis, and each quad is split by
 ±0.4 mm in azimuth. For this shot, the gated and time-integrated signals require a `change` of
-−0.8 ± 0.6 and 0.6 ± 0.6 with the ablator plasma, and the hot-spot shape requires 0.9. The
+−0.8 ± 0.6 and 0.6 ± 0.6 with the ablator plasma, and the hot-spot shape requires −0.1. The
 computed loss change therefore agrees with the measurement within about 1. This pair does not
 test a shift of several tenths of a millimeter in one direction, so the ranges above are not
 reduced.

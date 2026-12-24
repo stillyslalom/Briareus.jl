@@ -2573,6 +2573,9 @@ graphics of Izumi 2021 Fig. 5a (H). The pulse is read from the rendered Fig. 3a 
 M). The outer capsule radii are 0.908 and 1.068 mm, and the thicknesses are 64 and 68 µm.
 Izumi 2018 Fig. 6 gives +5.6 µm instead of 9.4 µm for the base shot.
 
+> **Superseded** (2026-12-24) by "Conversion from the flux P2 to the hot-spot P2". The value of k is
+> too small by a factor of about 2, so every hot-spot P2 change below is too small.
+
 **Conversion.** Izumi 2021 scale the core P2 with the distance traveled. The conversion is
 therefore M (k (F − F₀) + 9.4 µm), where M is the ratio of the capsule radii, F is the
 weighted flux P2 (%), and k follows from 2.7 µm per 1% cone fraction. F has the impulse weight
@@ -2633,7 +2636,7 @@ above and the multiplier).
 
 > **Superseded** for N180117 and N180917 by "Thin-wall signals and the split pointing", which
 > also moves the cones of these shots, and for the aims by "Outer aims and the response to the
-> outer pointing".
+> outer pointing". The current table is in "Conversion from the flux P2 to the hot-spot P2".
 
 | Shot | Change | Measured (µm) | Bubble alone | With ablator | Spread | Contained |
 |---|---|---|---|---|---|---|
@@ -2867,8 +2870,8 @@ drive or the wall. A shift of zero reproduces the enclosed model to the last bit
 bisection finds the shift that reproduces the measured core P2. The base shot has a shift of
 zero, so the values are errors of a change from a known design (*derived*, M).
 
-> **Superseded** for N180117, N180917, and the rms by "Thin-wall signals and the split pointing".
-> The ranges remain.
+> **Superseded** for N180117, N180917, and the rms by "Thin-wall signals and the split pointing", and
+> for all shifts and ranges by "Conversion from the flux P2 to the hot-spot P2".
 
 | Shot | Bubble alone | With ablator |
 |---|---|---|
@@ -2924,6 +2927,8 @@ a new design without a tuning shot, and it is not a consequence of the parameter
 common shift in both designs cancels most of the error and would understate it.
 
 ### Test on the symcaps in a 6.2 mm hohlraum
+
+> **Superseded** for the computed hot-spot P2 by "Conversion from the flux P2 to the hot-spot P2".
 
 **Data** (`berzakhopkins2018_symcaps`, `berzakhopkins2018_pulses`). Five HDC symcaps of Berzak
 Hopkins (LLNL-CONF-753728, OSTI 1762874, H) differ in fill, cone fraction, pulse length,
@@ -2982,6 +2987,9 @@ Fig. 5b does not show this slope, because the cone fraction changed in the same 
 subsection finds that the assumed aims cause most of the difference.
 
 ### Outer aims and the response to the outer pointing
+
+> **Superseded** for the computed hot-spot P2 and the responses by "Conversion from the flux P2 to
+> the hot-spot P2". The aims remain.
 
 **Aims of the calibration platform.** The outer aims used above (5.68 mm for 44.5° and 5.55 mm
 for 50°) were chosen to place the bubble at 3.0 mm. Fig. 4b of Izumi et al. (2021) shows the
@@ -3071,6 +3079,9 @@ and the entrance holes as Rev5 in the 5.75 × 9.43 mm hohlraum. The comparison i
 view factors but does not test them, because the result depends on the heights (M).
 
 ### Wall motion, emission angles, and the outer pointing
+
+> **Superseded** for the responses in µm, the rms errors, and the first two conclusions by "Conversion
+> from the flux P2 to the hot-spot P2". The comparison with Pak et al. already used −8.5 µm per %.
 
 This subsection tests whether the hohlraum wall can move as measured without the loss of the
 pointing response found above. It considers the time dependence of the drive, the angular
@@ -3188,6 +3199,9 @@ wide. The bulge either moved with the aims or remained in place.
 
 ### The wall in the ensemble
 
+> **Superseded** for all values in µm by "Conversion from the flux P2 to the hot-spot P2". The ranges
+> of the wall parameters remain.
+
 `wall_parameter_ranges` adds the wall to a `ModelEnsemble`. The fraction of the displacement of
 `WallMotion` is between 0 and 1 with a nominal value of 0.5, and β is between 0 and 1 with a
 nominal value of 0.6. Both ranges are engineering estimates (L), and they were fixed before the
@@ -3266,6 +3280,9 @@ parameter spread with the ablator plasma (24 samples) now contains one of the si
 instead of none.
 
 ### Small and large pointing changes
+
+> **Superseded** for the calibration tables, the range of `shift`, and the values of the study by
+> "Conversion from the flux P2 to the hot-spot P2". The ranges of `change` remain.
 
 **The error of a change.** `shift` of `InnerLossError` is common to both pointings and nearly
 cancels in their difference. A `shift` in the changed design only gives a standard deviation of
@@ -3349,6 +3366,9 @@ more than 0.02%.
 
 ### Thin-wall signals and the split pointing
 
+> **Superseded** for the computed P2, the half-widths, and the disagreement between the signals and P2
+> by "Conversion from the flux P2 to the hot-spot P2". The signals and the aims remain.
+
 A literature search (2026-12-24, `reference/litreview/symmetry_shots.md`, Sec. 5) looked for the
 inner-beam loss at two pointings. The only direct measurement found was already in the repository
 (`izumi2021_symcaps`). Izumi et al. (2018, 2021) recorded the emission of the inner spots above
@@ -3417,3 +3437,149 @@ plasma. The signals had no part in any calibration.
   does not extend to a shift of 0.5 mm in one direction (L).
 - **N180917 against N180705 is not usable.** The signals fall to 0.83 and 0.66 when the quads are
   split, whereas P2 increases by 28 µm. Both shots had a beam fault (H for the data).
+
+### Conversion from the flux P2 to the hot-spot P2
+
+The previous section found that the computed P2 changes were too small although the loss changes were
+approximately correct. The cause was the conversion from flux to shape (2026-12-24).
+
+**The error.** The former factor followed from 2.7 µm of hot-spot P2 per 0.01 of cone fraction.
+Izumi et al. (2021) and Landen et al. define this value for the cone fraction at *peak power* (H). The
+calculation increased the cone fraction during the whole main pulse from 2.75 ns, so its flux change
+was too large and the factor too small. The result was 3.8 µm per % for the base capsule.
+
+**The replacement.** `displacement_kernel` is the derivative of the shell radius of `rocket_implosion`
+with respect to the relative flux at each time, at the time when the shell is at 0.2 of its initial
+radius. The model reaches this radius at 7.8 ns for the base shot (measured bang time 7.8 ns),
+8.9 ns for the large capsule (8.5 ns), and 8.1 ns for the 6.2 mm series (8.1 ns). The examples also
+evaluate the flux at the radius of the converging ablation front. No measured shape is used.
+
+| Capsule | Integral (µm per %) | Per mm of radius | Mean radius of the front |
+|---|---|---|---|
+| Izumi, 0.908 mm | 9.0 | 9.9 | 0.89 r₀ |
+| Izumi, 1.068 mm | 10.8 | 10.1 | 0.91 r₀ |
+| 6.2 mm series, 0.98 mm | 9.5–9.8 | 9.7–9.9 | 0.85–0.86 r₀ |
+| N221204, 1.135 mm | 10.3 | 9.1 | |
+
+- **Weight in time.** The normalized kernel agrees with the former weight P0 (t_bang − t). The mean
+  times differ by 0.02 ns or less for the three symcap capsules. The mass that the shell loses
+  is therefore no cause of the error, and only the factor changes (M).
+- **Published values.** With the ablator plasma, 0.01 of the cone fraction at peak power results in
+  3.0 µm, against 2.7 µm (range 2.0–3.7) and about 3 µm. The result depends on the start of the
+  peak: 2.9, 2.5, and 2.1 µm for 4.0, 4.25, and 4.5 ns in a prototype with a coarser step. Pak et al.
+  (OSTI 1378553) use −8.5 µm per % for a radius of 0.8 mm, and the kernel results in −8 µm (M).
+- **Limits.** Each part of the shell is an independent rocket. The hot-spot kernel of Masse et al.
+  changes sign early in the pulse, and this kernel does not (H for the difference).
+
+**Symcaps** (`examples/lpi_ensemble_check.jl izumi`, 24 members, core P2 in µm).
+
+| Shot | Measured | Bubble | With ablator | Spread | Contained |
+|---|---|---|---|---|---|
+| N171212 (picket) | −16.0 ± 1.4 | −8.9 | −10.7 | −17.7 to −5.7 | yes |
+| N180102 (capsule) | −16.9 ± 0.5 | 1.5 | −23.0 | −27.3 to −19.4 | no |
+| N180103 (half fill) | 17.8 ± 1.6 | 16.0 | 19.2 | 17.5 to 21.7 | yes |
+| N180117 (split) | 23.0 ± 1.2 | 25.2 | 25.8 | 21.8 to 30.1 | yes |
+| N180705 (capsule and fill) | −11.3 ± 1.0 | 10.7 | −10.9 | −15.0 to −8.0 | yes |
+| N180917 (capsule, fill, and split) | 17.0 ± 3.6 | 30.6 | 11.5 | 0.9 to 19.8 | yes |
+
+| Quantity | No absorption | Bubble | With ablator |
+|---|---|---|---|
+| Rms error, Izumi (µm), before and after | 17.9, 16.8 | 14.1, 13.3 | 6.6, 4.2 |
+| Rms error, 6.2 mm (µm), after | 8.8 | 5.8 | 5.0 |
+| Rms error, 6.2 mm from N170427 (five shots, µm), after | | 6.2 | 2.4 |
+| Rms error, Izumi, with the shell at 0.1 and 0.3 r₀ (µm) | | 13.4, 13.5 | 5.7, 4.3 |
+| Rms error, 6.2 mm, with the shell at 0.1 and 0.3 r₀ (µm) | | 7.0, 4.8 | 6.7, 3.5 |
+| Half-width of `shift` | | 0.72 | 0.19 |
+| The same for outer aims of 5.68 and 5.55 mm | | 0.79 | 0.22 |
+| Rms `shift` required by the 6.2 mm series | | 0.17 | 0.13 |
+| Half-width of `change`, shots with a solution | | 3.6, 8 of 10 | 3.1, 10 of 10 |
+| Measured minus computed P2 without a reference shot (µm) | | −54 ± 8 | −29 ± 4 |
+
+- **The ablator plasma is necessary.** The bubble without it has nearly the former error, because it
+  does not reproduce the sign of the capsule-radius effect. With it, the residual is comparable
+  to the scatter of repeated shots (M).
+- **The signals and P2 now agree for three of the four shots without a beam fault.** P2 requires a
+  `change` of −0.1 (N180117), 0.0 (N180102), and −0.1 (N180103), and the thin-wall signals require
+  the same within their errors. N171212 is the exception, with 0.6 from P2 and −0.4 ± 0.2 from both
+  signals. Its P2 change is too small although its loss change is too large, so the loss does not
+  explain the error of this shot (M).
+- **The ranges of `shift` decrease** to ±0.9 with the bubble and ±0.25 with the ablator plasma. The
+  ranges of `change` remain ±4 and ±3 (L).
+- **The absolute shape has a common offset.** All seven shots need about 29 µm more negative P2 than the
+  model with the ablator plasma, in proportion to the capsule radius. A prototype resulted in −28
+  and −29 µm for the two series. A round core requires a mean flux P2 of −3.5%. The cause is
+  unknown. The foot, the entrance hole, and the wall albedo are candidates (M for the value).
+- **Two sets of aims remain a larger uncertainty than the plasma.** The aims of Zylstra result in an rms
+  error of 14.7 µm for the 6.2 mm series with the ablator plasma, against 5.0 µm (M).
+
+**N221204** (`n221204`). The change of the conversion does not remove the disagreement of the ablator
+plasma. A round core requires −5.3% with the bubble and −2.8% with the ablator plasma at the initial
+capsule radius. The computed means are −2.3% and 3.4%, and the mean of Fig. 10 is −3.9%. With
+±0.9, the spread contains Fig. 10 at five of the six times from 5.0 to 7.5 ns, instead of all six with
+±1.4. At 6.5 ns, the lower limit is −4.4% and Fig. 10 is −4.5%. The range was not widened,
+because this shot is a check (M).
+
+**Response to the outer pointing** (`examples/pointing_response.jl`, no absorption). The factor is
+−10 µm per % and per mm of initial radius, with the flux at 0.87 of that radius. Each cell shows the
+change of the hot-spot P2 (µm) for β = 1, 0.6, and 0 and for both outer cones 0.1 mm toward the waist.
+
+| Platform | Wall 0 mm | 0.225 mm | 0.45 mm | Published |
+|---|---|---|---|---|
+| 5.75 mm, fitted aims | 5.8, 6.6, 7.2 | 2.5, 3.8, 5.3 | −0.4, 1.2, 3.2 | |
+| 6.2 mm, fitted aims scaled | 4.2, 5.2, 6.2 | 1.4, 2.8, 4.4 | −1.0, 0.5, 2.5 | 5 |
+| 6.2 mm, aims of Zylstra | 8.2, 8.6, 8.7 | 4.8, 5.9, 6.9 | 1.6, 3.1, 4.8 | 5 |
+| 6.4 mm, mock HYBRID-E aims | 9.9, 10.2, 10.0 | 6.3, 7.3, 8.2 | 2.6, 4.2, 6.0 | |
+| Frustum, waist radius 4.63 mm | 27.8, 25.9, 22.7 | 22.2, 21.6, 20.1 | 13.1, 14.2, 14.8 | 7–12 |
+| Frustum, waist radius 4.88 mm | 29.0, 26.3, 22.3 | 28.2, 26.1, 22.8 | 23.0, 22.3, 20.6 | 7–12 |
+
+- **A moving wall is no longer excluded for the cylinders.** The scaled aims agree with the published
+  5 ± 1 µm for a displacement of 0 for most β and of 0.225 mm for β = 0. The aims of Zylstra agree at
+  0.225 mm for β ≥ 0.6 and at 0.45 mm for β = 0. The aims are unpublished, so the data do not
+  determine the displacement (L).
+- **The frustum response is too large** by a factor of 1.1 to 4 in every case. The former agreement
+  resulted from the small factor. The calculation has no absorption, cross-beam transfer, or bubble
+  on a conical wall, so it does not identify the cause (M).
+
+**The wall in the ensemble** (`examples/lpi_ensemble_check.jl wall 16`). The columns have the same
+meaning as in "The wall in the ensemble", and all values are in µm.
+
+| Model, series, and aims | Response, nominal | Response, wall std | Response, plasma std | Range | Published |
+|---|---|---|---|---|---|
+| Bubble, Izumi | 1.9 | 2.0 | 0.6 | −1.6 to 5.2 | |
+| Bubble, 6.2 mm scaled | 1.3 | 2.2 | 0.4 | −2.5 to 5.0 | 5 |
+| Bubble, 6.2 mm Zylstra | 7.1 | 2.0 | 0.4 | 3.2 to 10.5 | 5 |
+| With ablator, Izumi | 3.0 | 1.9 | 0.3 | −0.9 to 6.1 | |
+| With ablator, 6.2 mm scaled | 3.1 | 2.0 | 0.3 | −0.9 to 6.5 | 5 |
+| With ablator, 6.2 mm Zylstra | 8.7 | 1.8 | 0.3 | 5.1 to 11.6 | 5 |
+
+| Rms error of the changes, wall | Bubble: Izumi, scaled, Zylstra | With ablator: Izumi, scaled, Zylstra |
+|---|---|---|
+| Fixed, β = 1 | 13.4, 4.8, 11.4 | 4.4, 3.6, 14.2 |
+| Nominal | 11.3, 8.5, 6.4 | 7.8, 5.5, 9.0 |
+| Fraction 0 | 14.9, 3.7, 9.8 | 6.2, 3.1, 12.3 |
+| Fraction 1 | 8.8, 12.8, 5.9 | 17.7, 8.9, 5.7 |
+| β = 0 | 13.2, 6.0, 5.0 | 6.6, 3.5, 7.3 |
+| β = 1 | 9.7, 10.5, 6.8 | 10.4, 7.1, 9.4 |
+
+- **The four ranges for the 6.2 mm series agree with the published 5 ± 1 µm.** Two of them agree only at
+  their limits, the bubble with the scaled aims and the ablator plasma with the aims of Zylstra (L).
+- **A fixed wall fits the shapes best with the ablator plasma and the fitted aims.** The full
+  displacement increases the rms error of the Izumi series from 6.2 to 17.7 µm, mostly for the three
+  large capsules. The aims of Zylstra reverse this preference for the 6.2 mm series, so the ranges of
+  the wall parameters remain (M).
+
+**Pointing changes on the HYBRID-E cylinder** (`examples/pointing_change.jl 16 0.45`). The weight is now
+the kernel for the measured Dante 1 temperature of N221204, with estimated temperatures before 3.3 and
+after 9.3 ns, and `shift` has the range ±0.9. All values are in % of P0, and the ± values are
+standard deviations over 16 members. The conclusions of "Small and large pointing changes" remain.
+
+| Quantity | Change | Bubble | Transfer | `shift` | `change` | Wall |
+|---|---|---|---|---|---|---|
+| P2, outer cones 0.1 mm | −0.97 ± 0.89 | 0.06 | 0.24 | 0.04 | 0.76 | 0.08 |
+| P2, outer cones 0.5 mm | −5.06 ± 3.29 | 0.18 | 0.56 | 0.03 | 2.91 | 0.49 |
+| Drive, outer cones 0.5 mm | 3.57 ± 1.25 | 0.06 | 0.24 | 0.08 | 1.05 | 0.49 |
+| Mode 1, quad missing | 0.61 ± 0.25 | 0.03 | 0.01 | 0.01 | 0.20 | 0.04 |
+| Mode 1, ring at 8/7 power | 0.17 ± 0.25 | 0.02 | 0.02 | 0.00 | 0.20 | 0.02 |
+| Mode 1, ring respaced | 0.09 ± 0.22 | 0.02 | 0.02 | 0.01 | 0.17 | 0.01 |
+
+The P2 of the reference is −3.5%, with a standard deviation of 2.1%.
