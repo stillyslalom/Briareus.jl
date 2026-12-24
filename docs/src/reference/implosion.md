@@ -40,6 +40,11 @@ both implosion observables (peak shell velocity, mass logarithm, and remaining a
 fraction) and the capsule radius schedule for [`CapsuleAlbedo`](@ref) or
 [`moving_hohlraum`](@ref).
 
+[`displacement_kernel`](@ref) linearizes the same model. It converts the history of a flux mode
+to the mode of the shell radius in µm, without a fit to a measured shape. For three NIF
+gas-filled diamond capsules with initial radii of 0.9 to 1.07 mm, a constant flux ``P_2`` of 1%
+of ``P_0`` corresponds to a shell ``P_2`` of about −10 µm per mm of initial radius.
+
 ```@autodocs
 Modules = [Briareus]
 Pages = ["src/rocket.jl"]

@@ -7,11 +7,13 @@
 # plasma absorbs no light. The wall is at its initial position or moved in by 0.225 or 0.45 mm.
 # The last value is the saturation of `WallMotion`, and the aims do not move with the wall.
 #
-# The change of the flux P2 (% of P0) converts to hot-spot P2 (µm) with -3.82 µm per % of P0
-# for a capsule radius of 0.908 mm, and in proportion to the radius for other capsules. This
-# value follows from the 2.7 µm per 1% cone fraction of Callahan et al., Phys. Plasmas 25,
-# 056305 (2018), and the calculation without absorption in `lpi_ensemble_check.jl`. It uses no
-# measured response to the pointing.
+# The change of the flux P2 (% of P0) converts to hot-spot P2 (µm) with -10 µm per % of P0 and
+# per mm of the initial capsule radius. This value is the integral of `displacement_kernel` over
+# the pulse for the symcaps in `lpi_ensemble_check.jl` (9.7 to 10.1 for radii of 0.908 to
+# 1.068 mm). The flux is evaluated at 0.87 of the initial radius, the mean radius of the
+# ablation front with the kernel as the weight. No measured shape is used. Pak et al. (below)
+# use -8.5 µm per % for a radius of 0.8 mm. The mean displacement of `WallMotion` with the same
+# weight is 0.42 mm.
 #
 # Published values:
 # - Cylinder, 6.2 mm diameter: about 5 µm of P2 per 0.1 mm, Berzak Hopkins, LLNL-CONF-753728
@@ -100,10 +102,10 @@ function response_table()
     @printf("%-34s %20s %20s %20s   %s\n", "wall displacement (mm)", "0", "0.225", "0.45", "published")
     for (name, kw, published) in cases
         cells = map((0.0, 0.225, 0.45)) do move
-            beams, s, response = outer_scenario(; kw..., move)
+            beams, s, response = outer_scenario(; kw..., capsule = 0.87 * kw.capsule, move)
             d = map((1.0, 0.6, 0.0)) do β
                 M = response(β)
-                -3.82 * kw.capsule / 0.908 * (flux_p2(s, inward(beams, 0.1), M) - flux_p2(s, inward(beams, -0.1), M)) / 2
+                -10 * kw.capsule * (flux_p2(s, inward(beams, 0.1), M) - flux_p2(s, inward(beams, -0.1), M)) / 2
             end
             @sprintf("%+5.1f %+5.1f %+5.1f", d...)
         end

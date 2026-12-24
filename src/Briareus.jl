@@ -125,7 +125,7 @@ export HOTSPOT_VELOCITY_PER_PERCENT, mode1_vector, hotspot_velocity, ResponseKer
        shape_amplification, implosion_metrics, mode1_tolerance, asymmetry_cliff, mode_rke_fraction,
        swing_metrics, velocity_uncertainty, ntof_covariance, infer_velocity_errors, VelocityPenalty
 export CapsuleDrive, capsule_drive
-export RocketModel, RocketRadius, rocket_implosion
+export RocketModel, RocketRadius, rocket_implosion, displacement_kernel
 export PointingSummary, pointing_summary, shift_objective
 export PhasedScenario, Phase, PhasedPointing, PerPhase, in_phase, phase_beams
 export drive_ceiling, shift_modes, power_scales, phase_powers, power_scale_table, PowerScaleTable

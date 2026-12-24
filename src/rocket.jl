@@ -568,6 +568,81 @@ function rocket_implosion(d::CapsuleDrive; radius::Real = d.radius, kwargs...)
     return rocket_implosion(d.time, d.Tr; radius, kwargs...)
 end
 
+"""
+    displacement_kernel(times, Tr; radius, mass, end_radius = 0.2 * radius, step = 0.1,
+                        fuel_mass = 0.0, model = RocketModel(), dt = 0.01) -> ResponseKernel
+    displacement_kernel(history::NamedTuple; radius, mass, kwargs...) -> ResponseKernel
+    displacement_kernel(drive::CapsuleDrive; radius = drive.radius, mass, kwargs...) -> ResponseKernel
+
+Response of the shell shape to a flux asymmetry, in µm per % per ns, from the rocket model of
+[`rocket_implosion`](@ref). For a flux mode ``a_l(t)/a_0(t)`` in percent at the ablation
+front, the same mode of the shell radius is
+
+```math
+\\Delta R_l = \\int K(t) \\, \\frac{a_l(t)}{a_0(t)} \\, dt .
+```
+
+The kernel is the derivative of the shell radius with respect to the relative flux at each
+time. It is evaluated at the time when the unperturbed shell reaches `end_radius` (mm), which
+is close to the bang time. The kernel is negative, because additional flux drives the shell
+farther inward: a waist-hot flux (negative P2) produces a prolate shell (positive P2). An
+increase of the flux multiplies the ablation rate and the exhaust velocity as in
+`rocket_implosion` with `reference_Tr = Tr`. Early flux acts for a longer time, but on a
+heavier shell. The largest magnitude therefore occurs in the first half of the peak drive.
+
+`times` (ns) must extend to the time at which the shell reaches `end_radius`, so a history
+that ends with the laser pulse needs a low temperature for the coast. `step` (ns) is the
+spacing of the kernel table, and the other keywords are those of `rocket_implosion`. Pass the
+result to [`swing_metrics`](@ref) as an entry of `kernels`.
+
+The kernel is *derived* and has no parameter fitted to an implosion shape. It treats each
+element of the shell as an independent rocket. Lateral mass flow, shock propagation, and the
+stagnation pressure are not included. Published hydrodynamic kernels for the hot-spot P2
+change sign early in the pulse (Masse et al., Phys. Plasmas 26, 2019), and the displacement
+kernel does not. It therefore applies to the rise and the peak of the drive, and changes
+between similar implosions are more reliable than an absolute hot-spot shape. Evaluate the
+flux at the radius of the converging capsule, because the smoothing of a mode increases as
+the capsule radius decreases.
+"""
+function displacement_kernel(times::AbstractVector{<:Real}, Tr::AbstractVector{<:Real};
+                             radius::Real, mass::Real, end_radius::Real = 0.2 * radius,
+                             step::Real = 0.1, fuel_mass::Real = 0.0,
+                             model::RocketModel = RocketModel(), dt::Real = 0.01)
+    0 < end_radius < radius || throw(ArgumentError("end_radius must satisfy 0 < end_radius < radius"))
+    step > 0 || throw(ArgumentError("step must be positive"))
+    r_min = 0.5 * end_radius
+    base = rocket_implosion(times, Tr; radius, mass, fuel_mass, model, dt, r_min)
+    k = findfirst(<=(end_radius), base.radius)
+    k === nothing &&
+        throw(ArgumentError("the shell does not reach end_radius before the last time or before the ablator is consumed"))
+    f = (base.radius[k-1] - end_radius) / (base.radius[k-1] - base.radius[k])
+    t0, t1 = base.time[1], base.time[k-1] + f * (base.time[k] - base.time[k-1])
+    n = max(ceil(Int, (t1 - t0) / step - 1e-9), 1) + 1
+    knots = collect(range(t0, t1; length = n))
+    ts = sort!(unique!(vcat(collect(Float64, times), knots)))
+    T0 = [_interp(times, Tr, t) for t in ts]
+    # The radius at `t1` for the relative change `x` of the flux, linear between the knots
+    function final_radius(x)
+        T = [T0[i] * (1 + _interp(knots, x, ts[i]))^(1 / 4) for i in eachindex(ts)]
+        return rocket_implosion(ts, T; radius, mass, fuel_mass, model, dt, reference_Tr = T0,
+                                t_end = t1, r_min).radius[end]
+    end
+    g = ForwardDiff.gradient(final_radius, zeros(n))
+    # The gradient is the integral of the kernel with the hat function of each knot. Divide it
+    # by the integral of the hat function, and convert from mm per unit to µm per %.
+    h = (t1 - t0) / (n - 1)
+    return ResponseKernel(knots, [10 * g[i] / (i in (1, n) ? h / 2 : h) for i in 1:n])
+end
+
+function displacement_kernel(h::NamedTuple; kwargs...)
+    haskey(h, :time) && haskey(h, :Tr) ||
+        throw(ArgumentError("drive history NamedTuple must contain :time and :Tr fields"))
+    return displacement_kernel(h.time, h.Tr; kwargs...)
+end
+
+displacement_kernel(d::CapsuleDrive; radius::Real = d.radius, kwargs...) =
+    displacement_kernel(d.time, d.Tr; radius, kwargs...)
+
 RocketRadius(times::AbstractVector{<:Real}, Tr::AbstractVector{<:Real}; kwargs...) =
     rocket_implosion(times, Tr; kwargs...)
 RocketRadius(h::NamedTuple; kwargs...) = rocket_implosion(h; kwargs...)

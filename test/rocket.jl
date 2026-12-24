@@ -208,6 +208,46 @@
         @test isapprox(ForwardDiff.derivative(f_Cu, 12.25), fd(f_Cu, 12.25); rtol = 1e-6)
     end
 
+    @testset "displacement kernel" begin
+        integral(k) = sum((k.g[1:end-1] .+ k.g[2:end]) ./ 2 .* diff(k.t))
+        # A heavy shell that moves 0.1% of its radius has a constant acceleration a, so the
+        # kernel is -a (t_end - t) times the logarithmic derivative of the thrust.
+        m0 = RocketModel(:n240210_no_blowoff)
+        T, M, r0 = 280.0, 2000.0, 1.1
+        k = displacement_kernel([0.0, 20.0], [T, T]; radius = r0, mass = M, end_radius = 0.999r0, model = m0)
+        a = 4π * r0^2 * 1e-2 * m0.Cj * T^3 * 1e-3 * m0.Cu * sqrt(T) / M          # mm/ns²
+        @test isapprox(k.t[end], sqrt(2e-3 * r0 / a); rtol = 5e-3)
+        exact = -10 * a * (m0.drive_exponent / 4 + 1 / 8) .* (k.t[end] .- k.t)
+        @test maximum(abs.(k.g .- exact)) < 0.01 * abs(exact[1])
+
+        # An implosion with mass loss and blowoff: the integral is the derivative with respect
+        # to a scale factor of the whole flux.
+        ts = [0.0, 1.0, 4.0, 5.5, 7.5, 7.6, 12.0]
+        Tr = [0.0, 100.0, 140.0, 295.0, 300.0, 100.0, 80.0]
+        kw = (; radius = 1.13, mass = 4.0, fuel_mass = 0.22)
+        k = displacement_kernel(ts, Tr; kw...)
+        t1 = k.t[end]
+        R(; Tr = Tr, times = ts, kwargs...) = rocket_implosion(times, Tr; kw..., t_end = t1, kwargs...).radius[end]
+        @test isapprox(R(), 0.2 * 1.13; rtol = 1e-4)
+        ε = 1e-4
+        @test isapprox(integral(k), 10 * (R(flux_scale = 1 + ε) - R(flux_scale = 1 - ε)) / 2ε; rtol = 1e-4)
+        @test all(<=(0), k.g)
+
+        # A flux mode with a time dependence, against the trajectories with that perturbation
+        fine = collect(0.0:0.01:12.0)
+        T0 = [Briareus._interp(ts, Tr, t) for t in fine]
+        mode = sin.(fine) .* 0.5
+        run(s) = R(; times = fine, Tr = T0 .* (1 .+ s .* mode) .^ 0.25, reference_Tr = T0)
+        h = (; time = fine, moments = permutedims([ones(length(fine)) zeros(length(fine)) mode]))
+        response = swing_metrics(h; kernels = (; shell = k)).response.shell
+        @test isapprox(response, 1e3 * (run(ε) - run(-ε)) / 2ε; rtol = 5e-3)
+
+        @test displacement_kernel((; time = ts, Tr); kw...).g == k.g
+        @test_throws ArgumentError displacement_kernel(ts[1:5], Tr[1:5]; kw...)
+        @test_throws ArgumentError displacement_kernel(ts, Tr; kw..., end_radius = 2.0)
+        @test_throws ArgumentError displacement_kernel(ts, Tr; kw..., step = 0.0)
+    end
+
     @testset "RadiusSchedule, CapsuleDrive, and drive_history integration" begin
         ts = [0.0, 1.0, 4.0, 5.5, 8.0]
         Tr = [0.0, 100.0, 140.0, 295.0, 300.0]

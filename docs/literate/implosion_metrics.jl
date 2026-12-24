@@ -11,7 +11,8 @@
 #   or weighted over a [`drive_history`](@ref) with a Green's function
 #   ([`ResponseKernel`](@ref));
 # - piston-model yield factors ([`implosion_metrics`](@ref), [`mode1_tolerance`](@ref));
-# - P2 swing metrics over a pulse ([`swing_metrics`](@ref));
+# - P2 swing metrics over a pulse ([`swing_metrics`](@ref)) and the P2 of the shell from the
+#   rocket model ([`displacement_kernel`](@ref));
 # - a velocity budget for beam errors ([`velocity_uncertainty`](@ref)), its inverse from a
 #   measured velocity ([`infer_velocity_errors`](@ref)), and a velocity penalty for
 #   objectives ([`VelocityPenalty`](@ref)).
@@ -263,6 +264,25 @@ whole = swing_metrics(hist)
 # the hot-spot response changes sign before about 4.5 ns while the shell ρR response does
 # not. The same flux history can therefore produce an oblate hot spot and a prolate ρR.
 # Pass kernels for another platform as `kernels = (; hotspot = …, rhoR = …)`.
+#
+# [`displacement_kernel`](@ref) computes a kernel for the shell from the rocket model and
+# has no parameter fitted to a measured shape. It treats each part of the shell as an
+# independent rocket without shocks or lateral flow, so it does not reproduce the sign change
+# of the hot-spot kernel. The mass of the capsule below is for 64 µm of diamond, and two later
+# temperatures extend the history over the coast.
+
+shell_mass = 4π / 3 * (0.9^3 - 0.836^3) * 3.5
+kernel = displacement_kernel([hist.time; 10.0; 14.0], [hist.Tr; 150.0; 80.0];
+                             radius = 0.9, mass = shell_mass)
+shape = swing_metrics(hist; kernels = (; shell = kernel)).response.shell
+total = sum((kernel.g[1:end-1] .+ kernel.g[2:end]) ./ 2 .* diff(kernel.t))
+@printf("a constant 1%% P2 of the flux: %.1f µm; this history: %+.1f µm\n", total, shape)
+
+# A constant pole-hot P2 of 1% produces an oblate shell with a P2 of several micrometers. The
+# result for this history depends mostly on the flux at the rise and in the first half of the
+# peak, because later flux has less time to act and early flux acts on a heavier shell. Use
+# the kernel for differences between similar implosions, since the omitted physics also
+# changes the absolute shape.
 
 # ## Inferring the errors from a measured velocity
 #

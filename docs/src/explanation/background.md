@@ -231,8 +231,8 @@ as seen from the capsule. Raising the cone fraction places more power near the w
 drives P2 negative, and moving a ring's aim along the axis shifts its spots in latitude.
 With two rings per hemisphere, the cone fraction and the axial aims of the two rings
 suffice to null P2 and P4 together, as the first calculation on the home page does. On
-NIF, each percent of cone fraction changes the hot-spot P2 by about 2.7 µm (Callahan et
-al., Phys. Plasmas 25, 056305 (2018)).
+NIF, each percent of cone fraction at peak power changes the hot-spot P2 by about 2.7 µm
+(Callahan et al., Phys. Plasmas 25, 056305 (2018)).
 
 **In Briareus.** [`legendre_moments`](@ref) and [`ylm_moments`](@ref) integrate the
 harmonics over the exact solid angle of each facet as seen from the capsule center, since
