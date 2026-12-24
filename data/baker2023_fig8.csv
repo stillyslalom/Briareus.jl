@@ -3,7 +3,7 @@
 # green curves. Read from the page image at 600 dpi (100.4 px per ns, 1.81 px per TW, and
 # 603 px per 1e4 GW/sr).
 # - power: total laser power (TW), reading error about 5 TW, and 20 TW on the rise and fall.
-#   The integral is 1.58 MJ (1.6 MJ in Table I). The division between the cones is not
+#   The integral is 1.64 MJ (1.6 MJ in Table I). The division between the cones is not
 #   published.
 # - flux: Dante flux (1e4 GW/sr), reading error about 0.02. The plotted curve starts at 1.3 ns.
 curve,t,value

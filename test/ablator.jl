@@ -181,10 +181,10 @@ end
     @test Q["N170417"] == Q["N170702"]
     @test Q["N170731"].inner(5.0) / total("N170731", 5.0) ≈ 0.364 rtol = 1e-12
     @test_throws ArgumentError berzakhopkins2018_pulses("N170427")
-    # Table I of Baker et al. (2023) states an energy of 1.6 MJ and a bang time after 8 ns. The
-    # quoted wall area of 270 mm² requires the waist radius of the figures, 4.63 mm.
+    # Table I of Baker et al. (2023) states an energy of 1.6 MJ, rounded to 0.1 MJ. The quoted
+    # wall area of 270 mm² requires the waist radius of the figures, 4.63 mm.
     b = baker2023_pulse()
-    @test sum(b.power, 0.005:0.01:6.5) * 0.01 ≈ 1600 rtol = 0.02
+    @test sum(b.power, 0.005:0.01:6.5) * 0.01 ≈ 1600 atol = 50
     @test maximum(b.Tr) == 290 && last(b.time) > 8
     @test baker2023_symmetry().low[1] == -12
     waist, pole = 4.63, 2.10
