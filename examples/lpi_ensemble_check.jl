@@ -6,6 +6,7 @@
 #   julia --project=. -t auto examples/lpi_ensemble_check.jl midscale [samples]
 #   julia --project=. -t auto examples/lpi_ensemble_check.jl wall [samples] [bubble|ablator]
 #   julia --project=. -t auto examples/lpi_ensemble_check.jl change
+#   julia --project=. -t auto examples/lpi_ensemble_check.jl signal
 #   julia --project=. -t auto examples/lpi_ensemble_check.jl n221204 [samples]
 #
 # - `izumi`: the hot-spot P2 of the seven symcaps of Izumi et al., Phys. Plasmas 28, 022706
@@ -25,6 +26,8 @@
 #   response is no independent check of the wall ranges.
 # - `change`: the calibration of the error in proportion to the computed change of the inner loss
 #   (`change` of `InnerLossError`) on the shots of both series.
+# - `signal`: the same error from the x-ray emission of the inner spots, which was measured
+#   through a thin wall on the first series. No calibration uses these signals.
 # - `n221204`: the capsule-flux P2/P0 of N221204 against time from the HYDRA simulation of
 #   Kritcher et al., PRE 109, 025204 (2024), Fig. 10, which is a blind check of the
 #   package. The CBET model is fitted to Fig. 9b of the same simulation. The ensemble has no
@@ -176,11 +179,16 @@ function izumi_symcaps(make; step = 0.25)
     shots = izumi2021_symcaps()
     large = shots.capsule .> 1
     beams = pointed_quads(BASECAMP_AIMS)
+    # On the shots with a lower fluence, the 44.5° spots are 0.2 mm nearer to the waist and the 50°
+    # spots 0.2 mm farther from it. Each quad is also split by ±0.4 mm in azimuth. That split
+    # reduces the fluence and hardly changes P2, so the aims omit it.
+    aims = BASECAMP_AIMS
+    split = pointed_quads(merge(aims, Dict(:outer44 => aims[:outer44] .- (0.2, 0.0), :outer50 => aims[:outer50] .+ (0.2, 0.0))))
     # The measured capsules, their bang times, and the hot-spot scaling with the distance traveled
     capsules = ((; BASECAMP_CAPSULE..., scale = 1.0), (radius = 1.068, thickness = 0.068, bang = 8.5, scale = 1.068 / 0.908))
     scenarios = map(c -> make(BASECAMP, c, beams), capsules)
     models = map(eachindex(shots.shot)) do i
-        symcap(BASECAMP, capsules[1+large[i]], beams, scenarios[1+large[i]], P; fill = shots.fill[i], fluence = shots.fluence[i],
+        symcap(BASECAMP, capsules[1+large[i]], shots.fluence[i] < 1 ? split : beams, scenarios[1+large[i]], P; fill = shots.fill[i], fluence = shots.fluence[i],
                picket = shots.power[i], stop = 6.2, times = 2.75:step:6.0)       # the rise and the peak of the pulse
     end
     return shots, models
@@ -418,6 +426,68 @@ function change_check()
     end
 end
 
+# The value of `change` with which the models reproduce the x-ray signal of the inner spots
+# through the thin wall at the waist, and the value for the core P2 of the same shots. The signal
+# is the mean of I^3 over the window of the measurement (|z| = 0.4-1.6 mm, φ = 285-325°). The
+# exponent is from Izumi et al. (2021). The gated signal is at 5.35 ns, and the integrated signal
+# is a sum over the pulse. The errors of the ratio are the 23% comparison accuracy of the camera
+# (2021 paper) and 15% for the image plate, from the error bars in Fig. 6(b) of Izumi et al.,
+# Rev. Sci. Instrum. 89, 10K111 (2018). The first pair changes only the pointing.
+function signal_check()
+    shots, models = izumi_symcaps(symcap_scenario; step = 0.5)
+    isinner(b) = b.group in (:inner23, :inner30)
+    power(beams) = sum(b.power for b in beams if isinner(b))
+    grid = -4.0:2.0:6.0
+    # The first position on the grid where the interpolated curve `y` equals `target`, or NaN if
+    # no value on the grid reproduces the measurement
+    function crossing(y, target)
+        i = findfirst(i -> (y[i] - target) * (y[i+1] - target) <= 0, 1:length(y)-1)
+        return i === nothing ? NaN : grid[i] + step(grid) * (target - y[i]) / (y[i+1] - y[i])
+    end
+    for a in (0.0, 1.0)
+        θ = (; symcap_nominal()..., ablator = a)
+        k0 = p2_slope(models[1], θ)
+        plasma(s) = (b = s.bubble(; Base.structdiff(θ, (; ablator = nothing, loss_shift = nothing))...);
+                     a > 0 ? (b, AblatorAbsorption(s.plasma)) : b)
+        function observe(s, reference, change)
+            lpi = InnerLossError(plasma(s), 0.0; change, reference = reference.beams, reference_model = plasma(reference))
+            t = s.scenario.model.target
+            window = filter(eachindex(t.elem_area)) do e
+                x, y, z = t.elem_centroid[e]
+                hypot(x, y) > 2.7 && 0.4 <= abs(z) <= 1.6 && 285 <= mod(atand(y, x), 360) <= 325
+            end
+            function at(τ)
+                beams = powered(s.beams, s.pulses.inner(τ), s.pulses.outer(τ))
+                sources = apply_lpi(lpi, beams, τ)
+                E = lpi_deposit(lpi, s.scenario.deposition, sources, τ).element
+                m = s.scenario.moment_response * E
+                return (; transmission = power(sources) / power(beams), p0 = m[1], p2 = m[3],
+                        signal = sum(E[e]^3 / t.elem_area[e]^2 for e in window) / sum(t.elem_area[e] for e in window))
+            end
+            gated, r = at(5.35), map(at, s.times)
+            return (; gated.transmission, gated = gated.signal, integrated = sum(x.signal for x in r),
+                    p2 = impulse_p2(s.times, [x.p0 for x in r], [x.p2 for x in r], s.capsule.bang))
+        end
+        println("\n", a > 0 ? "bubble and ablator plasma" : "bubble", ": ratios of the thin-wall signals, and the change error for each measurement")
+        for (r, i) in ((1, 5), (1, 2), (1, 3), (1, 4), (1, 6), (1, 7), (6, 7))
+            s = models[i]
+            base = observe(models[r], models[r], 0.0)
+            x = map(c -> observe(s, models[r], c), grid)
+            zero = findfirst(iszero, grid)
+            @printf("%s/%s transmission at 5.35 ns %.2f, reference %.2f\n", shots.shot[i], shots.shot[r], x[zero].transmission, base.transmission)
+            for (name, data, u) in ((:gated, shots.gated, 0.23), (:integrated, shots.integrated, 0.15))
+                y, m = [getfield(v, name) / getfield(base, name) for v in x], data[i] / data[r]
+                @printf("  %-10s  measured %5.2f, computed %5.2f, change %5.2f (%5.2f to %5.2f)\n", name, m, y[zero],
+                        crossing(y, m), crossing(y, m * (1 - u)), crossing(y, m * (1 + u)))
+            end
+            # The Izumi changes scale with the capsule radius after the reference value is added.
+            y = [s.capsule.scale * k0 * (v.p2 - base.p2) for v in x]
+            m = r == 1 ? shots.p2[i] - s.capsule.scale * shots.p2[1] : shots.p2[i] - shots.p2[r]
+            @printf("  %-10s  measured %5.1f, computed %5.1f, change %5.2f\n", "P2 (µm)", m, y[zero], crossing(y, m))
+        end
+    end
+end
+
 # The changes of core P2 of both series and the response to both outer cones 0.1 mm toward the
 # waist, for an ensemble of the plasma and wall parameters. The reference is a fixed Lambertian
 # wall, as in the other cases. A third argument, `bubble` or `ablator`, selects one model.
@@ -566,4 +636,4 @@ function _n221204_spread()
     @printf("  with the ablator plasma and a loss shift of -0.65 and 0.65: %.1f%% and %.1f%%\n", weighted(low), weighted(high))
 end
 
-CASE == "izumi" ? izumi_check() : CASE == "midscale" ? midscale_check() : CASE == "wall" ? wall_check() : CASE == "change" ? change_check() : CASE == "n221204" ? n221204_check() : error("unknown case $CASE")
+CASE == "izumi" ? izumi_check() : CASE == "midscale" ? midscale_check() : CASE == "wall" ? wall_check() : CASE == "change" ? change_check() : CASE == "signal" ? signal_check() : CASE == "n221204" ? n221204_check() : error("unknown case $CASE")

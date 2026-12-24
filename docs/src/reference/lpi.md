@@ -110,12 +110,15 @@ error causes at most 0.2% of ``P_0`` in the ``P_2`` change, although it causes 2
 remains after the two corrections of the missing quad is smaller than its deviation.
 
 The range of `change` is an extrapolation from shots that vary the target, pulse, and quad
-splitting. A measured response to a large shift would replace it. The table excludes an error of
+splitting. A measured response to a large shift would replace it. For a pair of NIF shots that
+differ only in the outer pointing (Izumi et al., Phys. Plasmas 28, 022706 (2021)), the x-ray
+emission of the inner spots agrees with the computed loss change within about 1 in units of
+`change`. The outer cones of that pair move only 0.2 mm, in opposite directions. The table excludes an error of
 the absolute aims, which can change the ``P_2`` response by a factor of 3 or more.
 
 The parameter ranges exclude errors in the form of the models, which are larger. For example,
-the parameter spread with the ablator plasma contains only one of the six hot-spot shapes in the
-table below.
+the parameter spread with the ablator plasma contains only three of the six hot-spot shapes in
+the table below.
 [`InnerLossError`](@ref) adds such an error to the computed inner-beam loss, and the residuals
 of the six shots determine the range of its `shift`. The error increases or decreases the loss of
 all inner beams together, so include it in every ensemble that predicts a ``P_2``. To predict the
@@ -147,16 +150,16 @@ to the distance traveled by the shell. The table compares the measurements with 
 | N171212 | 1.5 times the picket power | −16.0 ± 1.4 | −1.6 | −4.4 |
 | N180102 | 1.18 times the capsule radius | −16.9 ± 0.5 | 4.5 | −11.9 |
 | N180103 | half the gas fill | 17.8 ± 1.6 | 13.5 | 16.1 |
-| N180117 | split quads | 23.0 ± 1.2 | 16.1 | 16.6 |
+| N180117 | split quads and cones | 23.0 ± 1.2 | 19.3 | 20.4 |
 | N180705 | larger capsule, half the fill | −11.3 ± 1.0 | 10.2 | −3.3 |
-| N180917 | larger capsule, half the fill, split quads | 17.0 ± 3.6 | 18.4 | 6.5 |
+| N180917 | larger capsule, half the fill, split quads and cones | 17.0 ± 3.6 | 22.7 | 11.6 |
 
 The ablator plasma accounts for most of the capsule-radius effect and reduces the rms error
-from 14 to 8 µm. The remaining errors exceed the spread over the parameter ranges for all shots
-except N180103, and N180917 agrees better without the ablator plasma. One outer quad fired early on
+from 14 to 7 µm. The remaining errors exceed the spread over the parameter ranges for N171212,
+N180102, and N180705. One outer quad fired early on
 N180705 and one was missing on N180917, and the calculation includes neither fault. The
-improvement depends on the time average. With equal weights from 5.0 ns or later, which
-exclude the start of peak power, the ablator plasma increases the rms error.
+improvement depends on the time average. With equal weights from 5.0 ns, which exclude the
+start of peak power, both rms errors are 14 µm.
 
 The second result is the ``P_2`` of N221204, a larger hohlraum with a measured round hot
 spot. The Izumi shots determine the average flux ``P_2`` for a round core, and the average for

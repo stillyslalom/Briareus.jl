@@ -470,8 +470,6 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       for the ablator plasma. The remaining candidates are the re-emission of the power absorbed
       in the ablator plasma and an offset of the flux P2 with another cause. The public data do
       not separate them;
-    - the symcap N180917 (large capsule, low fill, split quads), 13 µm too low with the
-      ablator plasma;
     - the P2 of N221204 at 2–4.5 ns, before the bubble absorbs much inner power, and at 8.0 and
       8.5 ns. The loss error does not cover these times;
     - further shots with a measured shape and a published pulse, which would narrow the range
@@ -495,8 +493,13 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       the computed change of the loss. It dominates the uncertainty of small and large shifts and
       of a missing quad: 3.3% of P0 in P2 for 0.5 mm of the outer cones, against less than 1%
       from all other sources together. Its range is extrapolated from ten symcaps that vary
-      the target, pulse, and quad splitting. A measured or simulated inner-beam loss for two
-      pointings that differ by several tenths of a millimeter would replace the extrapolation;
+      the target, pulse, and quad splitting. A literature search found one direct measurement for a
+      change of the pointing, the thin-wall signals of N180117, and the computed loss change agrees
+      with them within about 1 in units of `change` ("Thin-wall signals and the split pointing").
+      The cones of that shot move only 0.2 mm, in opposite directions. The frustum pairs of
+      Baker et al. (2023) with shifts of 0.1 and 0.2 mm are the next test, and they need the
+      bubble on a conical wall and cross-beam transfer. No public measurement or simulation of the
+      loss was found for shifts of several tenths of a millimeter in one direction;
     - published absolute aims for the shots of the review, because the response changes by a
       factor of 2 to 3 within the range of plausible aims.
 

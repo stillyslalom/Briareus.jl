@@ -174,7 +174,32 @@ The published scatter is a lower limit for the residual of any model.
 The shapes of Döppner et al., Moore et al., and Ralph et al. are **H**. The other entries are
 **M**.
 
-## 5. Sources not found or not read
+## 5. Changes of the pointing
+
+This search (2026-12-24) looked for a measured or simulated inner-beam loss at two pointings, to
+replace the extrapolated range of `change` in `InnerLossError`.
+
+| Source | Change of the outer pointing | Result |
+|---|---|---|
+| Izumi et al., Phys. Plasmas 28, 022706 (2021), OSTI 1773252, N180117 against the base shot | quads split by ±400 µm in azimuth, 44.5° cone 200 µm toward the waist, 50° cone 200 µm away from it | thin-wall signal of the inner spots 1.22 times the base (camera) and 1.60 times (image plate), P2 +13.6 µm (H) |
+| Same, N180917 against N180705 | the same, with a larger capsule and half the fill | signals 0.83 and 0.66 times, P2 +28.3 µm (H). A quad fired early on one shot, and a quad was missing on the other |
+| Baker et al., Phys. Plasmas 30, 092708 (2023), doi:10.1063/5.0163396, OSTI 2222631, N200217 and N200108, frustum | both outer cones 200 µm along the axis | P2 24 µm after a correction for the cone fraction (H) |
+| Same, N200721 and N201018 | 100 µm | P2 7 µm, or 10–12 µm after a wavelength correction (H) |
+| Same, N210608 and N210724 | wall angle 25° instead of 23°, equivalent to 130 µm and 5° of spot angle | P2 +45 µm (H). The authors explain 16 µm with the spots and assign 29 µm to less inner-beam loss and more cross-beam transfer |
+| Amendt et al. (2014), OSTI 1809149, N130502 and N131011, rugby, 1.2 mg/cm³ | both outer cones 500 µm toward the waist, quads split in azimuth by 400 (unit not legible in the extracted text) | core P2/P0 from −71 to +6% (H). Neon was added to the fill |
+| Peterson et al. (2014), LLNL-JRNL-654185, OSTI 1149542, simulation | one outer or inner quad missing | drive 97.5% and 100.6%, outer case 4.5% peak to valley (M). The absorption is fixed |
+
+- **The thin-wall signals are the only direct measurement found.** They are the emission above
+  about 7 keV of the inner spots at the waist and scale approximately as the intensity cubed (H
+  for the statement in the 2021 paper). The camera has a comparison accuracy of 23% (H).
+- **The frustum pairs are a weak limit on the loss.** View factors without absorption result in
+  6 to 13 µm per 100 µm, depending on the wall displacement, which contains both measurements.
+- **The largest shift is not usable.** The rugby pair changes the shift, quad splitting, and fill
+  together, at a gas density 4 times the calibration.
+- **I-Raum.** The abstract of Robey et al. (2018) states that the pocket increases the time for the
+  inner beams by about 1 ns. The full text was not available.
+
+## 6. Sources not found or not read
 
 - The full texts of Divol et al. (2017), Le Pape et al. (2016), and the I-Raum papers were not
   available. Divol et al. may contain the cone fraction of N160221 that Sec. 2.1 needs (L).
@@ -183,7 +208,9 @@ The shapes of Döppner et al., Moore et al., and Ralph et al. are **H**. The oth
 - Theses and conference slides were barely searched, and double-shell, wetted-foam, and 2ω
   series were not searched.
 
-## 6. Use
+- The meeting abstracts of the APS Division of Plasma Physics were not accessible.
+
+## 7. Use
 
 The midscale series is digitized (`data/berzakhopkins2018_fig6.csv`), and the comparison is in
 the research notes, "Test on the symcaps in a 6.2 mm hohlraum". Both ranges of

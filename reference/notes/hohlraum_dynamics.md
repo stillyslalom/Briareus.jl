@@ -2631,6 +2631,10 @@ transmits 61%. The rest includes the helium and window plasma, which the package
 **Seven symcaps** (`examples/lpi_ensemble_check.jl izumi`, 24 members with the bubble ranges
 above and the multiplier).
 
+> **Superseded** for N180117 and N180917 by "Thin-wall signals and the split pointing", which
+> also moves the cones of these shots, and for the aims by "Outer aims and the response to the
+> outer pointing".
+
 | Shot | Change | Measured (µm) | Bubble alone | With ablator | Spread | Contained |
 |---|---|---|---|---|---|---|
 | N170427 | base | 9.4 ± 2.3 | reference | reference | | |
@@ -2863,6 +2867,9 @@ drive or the wall. A shift of zero reproduces the enclosed model to the last bit
 bisection finds the shift that reproduces the measured core P2. The base shot has a shift of
 zero, so the values are errors of a change from a known design (*derived*, M).
 
+> **Superseded** for N180117, N180917, and the rms by "Thin-wall signals and the split pointing".
+> The ranges remain.
+
 | Shot | Bubble alone | With ablator |
 |---|---|---|
 | N171212 | −0.88 | −0.54 |
@@ -2994,6 +3001,8 @@ fluence of the platform increases by 1.4%, which changes the bubble speed at a g
 **Effect on the symcaps.** The fit uses no measured shape. It was made after the first
 comparison, so the corrected results are not predictions in the sense of the previous
 subsection. The table shows the rms error of the changes of core P2 (µm).
+
+> **Superseded** for the Izumi shots by "Thin-wall signals and the split pointing".
 
 | Series and aims | No absorption | Bubble | With ablator |
 |---|---|---|---|
@@ -3204,6 +3213,9 @@ waist. All values are in µm.
 The next table shows the rms error of the changes (µm) for one value of each wall parameter, with
 the other parameters at their nominal values.
 
+> **Superseded** for the Izumi column by "Thin-wall signals and the split pointing". The values
+> decrease by at most 0.3 µm with the bubble and by 0.7 to 1.1 µm with the ablator plasma.
+
 | Wall | Bubble: Izumi, scaled, Zylstra | With ablator: Izumi, scaled, Zylstra |
 |---|---|---|
 | Fixed, β = 1 | 14.8, 6.2, 3.1 | 9.3, 4.5, 5.3 |
@@ -3264,6 +3276,9 @@ of each inner beam's loss, with a smooth limit at a change of 3.
 **Calibration** (`examples/lpi_ensemble_check.jl change`, fixed Lambertian wall, time step 0.5 ns).
 The table shows the value of `change` that reproduces the measured change of core P2 from the first
 shot of each series. The 6.2 mm series uses the scaled aims.
+
+> **Superseded** for N180117 (1.14 and 0.86), N180917 (−0.46 and none), and the Izumi statistics by
+> "Thin-wall signals and the split pointing". The ranges remain.
 
 | Shot | Bubble | With ablator |
 |---|---|---|
@@ -3331,3 +3346,74 @@ more than 0.02%.
   hole, so a spot is on the wall opposite its port. A first version moved the aims in the direction
   of the gap in port azimuth, which widened the gap between the spots and nearly doubled mode 1
   of the ring at 8/7 power (H).
+
+### Thin-wall signals and the split pointing
+
+A literature search (2026-12-24, `reference/litreview/symmetry_shots.md`, Sec. 5) looked for the
+inner-beam loss at two pointings. The only direct measurement found was already in the repository
+(`izumi2021_symcaps`). Izumi et al. (2018, 2021) recorded the emission of the inner spots above
+about 7 keV through an 8 µm wall. N180117 differs from the base shot only in the outer pointing.
+
+**Correction of the split pointing.** On N180117 and N180917, the 44.5° cone moved 0.2 mm toward
+the waist and the 50° cone 0.2 mm away from it, and the pairs of beams in each quad moved by
+±0.4 mm in azimuth (2021 paper, Sec. II, H). All earlier calculations of these two shots reduced
+the fluence but used the aims of the base shot. `lpi_ensemble_check.jl` now moves the cones. The
+wall intensity with these aims has a flat maximum of 0.64 to 0.67 at 2.75 to 3.0 mm, as the dashed
+curve in Fig. 4b (about 0.65, not traced). The opposite direction results in 0.90 (H for the
+direction). The split in azimuth is omitted, because it hardly changes P2.
+
+The correction raises the core P2 of both shots. It replaces the values for these two shots, and the
+statistics that include them, in "Ablator plasma and the capsule radius", "Error in the form of the
+models", "Outer aims and the response to the outer pointing", "The wall in the ensemble", and
+"Small and large pointing changes".
+
+| Quantity | Before | Corrected | Measured |
+|---|---|---|---|
+| N180117, bubble and with ablator (µm) | 16.1, 16.6 | 19.3, 20.4 | 23.0 ± 1.2 |
+| N180917, bubble and with ablator (µm) | 18.4, 6.5 | 22.7, 11.6 | 17.0 ± 3.6 |
+| Rms error of six shots: no absorption, bubble, with ablator (µm) | 18.4, 14.1, 7.9 | 17.9, 14.1, 6.6 | |
+| Shapes within the parameter spread with ablator | 1 of 6 | 3 of 6 | |
+| Half-width of `shift`: bubble, with ablator | 1.21, 0.55 | 1.17, 0.45 | |
+| The same for outer aims of 5.68 and 5.55 mm | 1.45, 0.65 | 1.32, 0.53 | |
+| Half-width of `change`: bubble, with ablator | 4.10, 2.87 | 3.95, 2.74 | |
+| Rms error with equal weights from 5.0 ns: bubble, with ablator (µm) | 12.9, 14.7 | 14.5, 14.3 | |
+| Izumi rms error with the nominal wall: bubble, with ablator (µm) | 14.5, 9.6 | 14.3, 8.6 | |
+
+The recommended ranges of `shift` (±1.4 and ±0.65) and `change` (±4 and ±3) contain the corrected
+half-widths and remain, so no result for N221204 or `pointing_change.jl` changes. The deficit of
+N180917 with the ablator plasma falls from 10.5 to 5.4 µm and is comparable to the measurement error
+plus the effect of the missing quad.
+
+**Signals** (`examples/lpi_ensemble_check.jl signal`). The computed signal is the mean of I³ over
+the window of the 2018 paper (|z| = 0.4–1.6 mm, φ = 285–325°). The exponent is from the 2021 paper
+(M). The error of a ratio is 23% for the camera at 5.35 ns (2021 paper, H) and 15% for the
+time-integrated image plate, from the error bars of Fig. 6(b) in the 2018 paper (*derived*, M). The
+last three columns show the value of `change` that each measurement requires, with the ablator
+plasma. The signals had no part in any calibration.
+
+| Shot | Camera, measured and computed | Image plate, measured and computed | Camera | Image plate | Core P2 |
+|---|---|---|---|---|---|
+| N180117 (split) | 1.22, 1.60 | 1.60, 1.35 | −0.8 ± 0.6 | 0.6 ± 0.6 | 0.9 |
+| N171212 (picket) | 0.55, 0.26 | 0.78, 0.56 | −0.4 ± 0.2 | −0.4 ± 0.2 | 1.3 |
+| N180102 (capsule) | 0.40, 0.28 | 0.45, 0.64 | −0.4 ± 0.3 | 0.9 ± 0.3 | 0.7 |
+| N180103 (half fill) | 1.88, 1.55 | 1.52, 1.32 | 0.4 ± 0.6 | 0.5 ± 0.6 | 0.4 |
+| N180705 (capsule and fill) | 1.57, 0.49 | 2.53, 0.87 | none | none | 3.1 |
+| N180917 (capsule, fill, and split) | 1.30, 1.37 | 1.66, 1.18 | −0.3 (−1.2 to 0.5) | 2.9 ± 1.4 | none |
+
+- **The loss change of the split pointing is approximately correct.** The two signals require
+  values of opposite sign, and their mean is −0.1. The bubble without the ablator plasma results in
+  −0.7 and 0.7. A `change` of 3 would result in signals about 4 and 2.5 times the base, which the
+  data exclude (M).
+- **The signals and P2 disagree systematically.** For the four shots without a beam fault, the
+  signals require a mean of 0.1 with an rms of 0.6, and P2 requires 0.4 to 1.3, all positive. The
+  computed P2 change is therefore too small by a factor of 1.4 to 2.1 although the loss change is
+  approximately correct. An error of the flux conversion, of the re-emission of the absorbed power,
+  or of the time average is possible. The 6.2 mm series does not show this pattern (L).
+- **The bubble without the ablator plasma fails for the capsule radius.** It leaves both signals
+  of N180102 unchanged, against measured ratios of 0.40 and 0.45 (H).
+- **The range of `change` is not reduced.** The four shots with the ablator plasma would result in
+  ±1.0 from the signals and ±1.5 from P2. The range of ±3 rests on N180705, which had an early
+  quad, and N170926. The two spots of the split move in opposite directions by 0.2 mm, so the test
+  does not extend to a shift of 0.5 mm in one direction (L).
+- **N180917 against N180705 is not usable.** The signals fall to 0.83 and 0.66 when the quads are
+  split, whereas P2 increases by 28 µm. Both shots had a beam fault (H for the data).
