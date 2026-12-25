@@ -3982,6 +3982,9 @@ plasma.
 - **The ranges of `shift` remain,** ±0.9 with the bubble and ±0.3 with the ablator plasma. N171212 changes
   still less than measured, −7.7 against −16.0 µm, and is now outside its spread.
 
+> **Superseded (2026-12-25)** for the frustum table below and its three conclusions by "Frustum: timing of
+> the transfer and unpublished aims". The rows without transfer remain, except for the cone fraction.
+
 **Frustum** (`examples/frustum_sensitivity.jl`), in µm of hot-spot P2.
 
 | Model | Wall | Pointing | Wavelength | Cone fraction | Wall angle | P2 |
@@ -4085,6 +4088,70 @@ The albedo at the time of the run replaces the reference albedo.
 | Split quads, l = 2 departure, 5.6 | 0.28 | +0.8, 0.0 | +0.3, −0.3 | 0 | 0.0 | 0.8 | 0.6 |
 | Split quads, l = 2 departure, 6.1 | 2.3 | −0.1, −0.1 | 0.0 | 0 | ±0.1 | 0.8 | 0.7 |
 
-- **A pointing study at one time needs the albedo of that time (H).** Use `uniform_drive_history` or a
-  `drive_history` with `history_state`. `albedo = :reference` is adequate only for the comparison
-  of numerical methods.
+### Frustum: timing of the transfer and unpublished aims
+
+The computed response of the frustum to the outer pointing is about twice the measurement of Baker et
+al. (2023). This section tests whether the unpublished inputs explain the difference (2026-12-25).
+
+**Error in the timing of the transfer model.** The saturation of `hybride_cbet_iraum` changes at the start
+of the final rise. The study shifted this change by −0.5 ns relative to N221204, which placed it at
+3.4 to 3.6 ns. The final rise of the frustum pulse starts at 3.06 ns, and the final rise of N221204 starts
+at 4.11 ns on the delivered pulse (`pulse_rise`). The correct shift is −1.1 ns. With the former
+value, the high saturation limit of the foot applied up to a power of 460 TW. The computed slope of the
+cone fraction was then 0.30 per Å at 3.4 ns, against 0.09 to 0.12 per Å after the change. Shifts of −1.1 to
+−1.8 ns differ by at most 0.7 µm in the pointing and 2.5 µm per Å in the wavelength.
+
+**Time steps.** Steps of 0.8 ns omitted a part of the change of the cone fraction at peak power, which
+starts at 3.4 ns. With steps of 0.4 ns, this response increases by 16 to 20%. The other responses change
+by at most 2 µm.
+
+**Results** (`examples/frustum_sensitivity.jl`), in µm of hot-spot P2.
+
+| Model | Wall | Pointing | Wavelength | Cone fraction | Wall angle | P2 |
+|---|---|---|---|---|---|---|
+| Measured | | −12 to −7 | 38 to 44 | 3.5 | 38 to 52 | 3 and 30 |
+| No plasma effects | 0.5 | −18.6 | 0 | 3.3 | 25 | 65 |
+| No plasma effects | 1 | −15.2 | 0 | 4.4 | 23 | 18 |
+| Transfer | 0.5 | −21.7 | 42 | 3.3 | 27 | 50 |
+| Transfer | 1 | −18.7 | 55 | 4.3 | 26 | 0 |
+| Bubble | 0.5 | −20.3 | 0 | 2.7 | 32 | 44 |
+| Bubble | 1 | −17.0 | 0 | 3.6 | 32 | −9 |
+| Transfer and bubble | 0 | −23.6 | 24 | 1.8 | 32 | 85 |
+| Transfer and bubble | 0.5 | −23.0 | 36 | 2.7 | 34 | 31 |
+| Transfer and bubble | 1 | −20.1 | 47 | 3.5 | 34 | −25 |
+| Transfer and bubble, 44.5° aims farther out | 1 | −16.8 | 52 | 3.8 | 28 | −53 |
+
+**Joint sample of the unpublished inputs.** The sample has 31 members with transfer and bubble. It varies
+the inner aims by ±0.5 mm in z and ±0.3 mm in r, the 44.5° aims by 0 to 0.4 mm away from the waist, and
+the outer aims by ±0.2 mm in r. It also varies the cone fraction from 0.25 to 0.4 and the wall fraction
+from 0.4 to 1.
+
+| Quantity | Range of the sample | Measured |
+|---|---|---|
+| Pointing (µm for 0.1 mm) | −26.7 to −13.0 | −12 to −7 |
+| Wavelength (µm per Å) | 29 to 51 | 38 to 44 |
+| Cone fraction (µm per 0.01) | 2.2 to 4.0 | 3.5 |
+| Wall angle (µm for 2°) | 16 to 46 | 38 to 52 |
+| Ratio of the pointing to the cone fraction | 3.5 to 12 | 2.0 to 3.4 |
+| Ratio of the wall angle to the pointing | 1.3 to 1.8 | 3.2 to 7.4 |
+
+- **The wavelength and cone fraction now agree (M).** With transfer and bubble, wall fractions of 0.5
+  and 1 result in 36 and 47 µm per Å and in 2.7 and 3.5 µm per 0.01. These values bracket or agree with
+  the measurements. The transfer model is not fitted to these shots.
+- **The aims do not explain the pointing (H for the model, M for the ranges).** No member agrees with the
+  measured pointing. The aims that reduce the pointing also reduce the response to the wall angle, with
+  a correlation of −0.92. The members with a wall-angle response of 33 µm or more have a pointing response
+  of −21 to −27 µm.
+- **The two outer responses have opposite errors (H).** A larger wall angle moves the outer spots toward the
+  waist, so the model computes nearly proportional responses. The measured ratio is at least 1.7 times
+  the largest ratio of the sample. This result does not depend on the conversion to µm. A correction of
+  the kernel, aims, or wall fraction therefore cannot correct both responses.
+- **A missing effect of the wall plasma is the probable cause of the wall-angle error (L).** Baker et al.
+  attribute 29 of 45 µm to a slower bubble and a larger transfer from the changed plasma flow. The model
+  includes the slower bubble but no dependence of the transfer on the flow direction.
+- **The 44.5° cone causes most of the pointing response (H).** Without plasma effects, it contributes
+  11 of 15 µm for equal displacements of both cones. The transfer adds 3 µm, mainly from the 50° cone
+  before the final rise. No data exist for the dependence of the transfer on the pointing.
+- **For a design with a conical wall, the computed response to the outer pointing is probably too large by
+  a factor of 1.4 to 3 (M).** The symcaps in cylinders do not show this error: the published 5 µm per
+  0.1 mm is within the range of the wall ensemble.

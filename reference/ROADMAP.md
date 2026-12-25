@@ -514,14 +514,17 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       with them within about 1 in units of `change` ("Thin-wall signals and the split pointing").
       The cones of that shot move only 0.2 mm, in opposite directions. For the frustum
       pairs of Baker et al. (2023) with shifts of 0.1 and 0.2 mm, the bubble and transfer models
-      compute 19 to 25 µm per 0.1 mm for wall fractions of 0.5 and 1, against 7 to 12 µm measured
-      ("Wall albedo against time in the shape studies"). The ratio of this response to the cone
-      fraction is also 2 to 5 times too large, so the conversion to µm is not the only cause.
-      The aims are unpublished. No public measurement or
+      compute 17 to 23 µm per 0.1 mm for wall fractions of 0.5 and 1, against 7 to 12 µm measured.
+      No combination of plausible aims, cone fractions, and wall fractions agrees with the measurement
+      ("Frustum: timing of the transfer and unpublished aims"). No public measurement or
       simulation of the loss was found for shifts of several tenths of a millimeter in one direction;
-    - the response to the cone fraction, which is 2.2 to 3.2 instead of 3.5 µm per 0.01 for the frustum
-      and 2.9 to 4.3 µm for the BigFoot cylinders, against 1.9 to 2.8 µm measured and 2.9 to 3.1 µm in
-      HYDRA. One multiplier of the absorption therefore cannot correct both platforms. The wall
+    - the response of the frustum to the wall angle, which is 28 to 34 µm against 38 to 52 µm
+      measured. Its ratio to the pointing response is too small by a factor of 1.7 or more for all
+      sampled inputs. The probable cause is the direction of the wall plasma, on which the
+      cross-beam transfer does not depend in the model;
+    - the response to the cone fraction, which agrees for the frustum (2.7 to 3.8 µm per 0.01
+      against 3.5) and is too large for the BigFoot cylinders (2.9 to 4.3 µm, against 1.9 to 2.8 µm
+      measured and 2.9 to 3.1 µm in HYDRA). The wall
       motion increases the BigFoot response by 25 to 50%, and a LASNEX simulation supports about 0.6
       of the full displacement. A separate displacement of the inner spots reduces the slope by only 3
       to 14% ("Displacement of the inner spots"). Inner aims 0.5 to 1 mm farther from the waist than

@@ -35,8 +35,8 @@ const PULSE = baker2023_pulse()
 # around gas with 4 mg/cm³.
 const KERNEL = displacement_kernel([0.2; 0.8; PULSE.time; 10.0; 14.0], [100.0; 165.0; PULSE.Tr; 150.0; 80.0]; radius = CAPSULE,
                                    mass = 4π / 3 * (CAPSULE^3 - 1.2^3) * 3.5, fuel_mass = 0.029)
-const TIMES = 2.4:0.8:5.6
-const WEIGHTS = [sum(KERNEL, t-0.375:0.05:t+0.4) * 0.05 for t in TIMES]        # µm per %
+const TIMES = 2.2:0.4:5.8
+const WEIGHTS = [sum(KERNEL, t-0.175:0.05:t+0.2) * 0.05 for t in TIMES]        # µm per %
 
 # ---- The beams
 
@@ -86,9 +86,11 @@ end
 
 # ---- The models
 
-# The schedules of the transfer model are 0.5 ns earlier, because the main rise is at 3.4 ns.
-# The picket fluence is 0.8 of the calibration platform (`picket_fluence`, cone fraction 0.33).
-transfer(beams) = with_overlap(hybride_cbet_iraum(leh_z = HALF, delay = -0.5), GaussianOverlap(; reference = beams))
+# The schedules of the transfer model are 1.1 ns earlier than for N221204. The saturation changes at
+# the start of the final rise, which is at 3.04 ns here and at 4.11 ns in the delivered pulse of
+# N221204 (`pulse_rise`). The picket fluence is 0.8 of the calibration platform (`picket_fluence`,
+# cone fraction 0.33).
+transfer(beams) = with_overlap(hybride_cbet_iraum(leh_z = HALF, delay = -1.1), GaussianOverlap(; reference = beams))
 bubble(angle, wall) = BubbleAbsorption(; profile = profile(angle), turn_on = 0.2, capsule_radius = CAPSULE, picket_ratio = 0.8, wall)
 const MODELS = ("no plasma effects" => (beams, angle, wall) -> nothing,
                 "transfer" => (beams, angle, wall) -> transfer(beams),

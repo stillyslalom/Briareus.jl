@@ -235,8 +235,8 @@ measured hot-spot P2 sensitivity of about 50–75 µm per Å does not support (R
 Nat. Commun. 15, 2975 (2024); Kritcher et al., PRE 109, 025204 (2024)).
 
 The frustum shots of Baker et al., Phys. Plasmas 30, 092708 (2023), are an independent test at
-small wavelength separation. Between 0 and 0.5 Å, the model computes a slope of 0.08 to 0.13 per Å
-at peak power. The measured changes of the hot-spot P2 with the wavelength and the cone fraction
+small wavelength separation. Between 0 and 0.5 Å, the model computes a slope of 0.09 to 0.13 per Å
+at peak power with a `delay` of −1.1 ns. The measured changes of the hot-spot P2 with the wavelength and the cone fraction
 require 0.11 to 0.13 per Å ([`baker2023_symmetry`](@ref)). For the same beams at 0 Å,
 [`n221204_cbet`](@ref) transfers about three quarters of the inner power to the outer cones and has
 a slope of 0.19 to 0.22 per Å. Use it only near the separation of 2.75 Å of its calibration.
