@@ -82,7 +82,7 @@ departure from a reference design under the same model.
 The radiating hohlraum wall is also uncertain. [`wall_parameter_ranges`](@ref) provides ranges
 for its inward displacement and for the angular distribution of its emission. For a 0.1 mm shift
 of the outer cones on two NIF gas-filled capsule platforms without cross-beam transfer, the wall
-causes a standard deviation of 1.8–2.2 µm in the hot-spot ``P_2`` change. On a cylinder with the
+causes a standard deviation of 1.8–2.3 µm in the hot-spot ``P_2`` change. On a cylinder with the
 HYBRID-E dimensions and cross-beam transfer, the wall contributes less than 0.1% of ``P_0``,
 because the transfer to the inner beams causes much of the response.
 

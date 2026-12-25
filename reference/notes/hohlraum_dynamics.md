@@ -3869,6 +3869,20 @@ per % from 2 to 6 ns. All responses increase by about 5%, and the conclusions re
 | Transfer and bubble | 1 | −17.0 | 46 | 2.5 | 28 | −7 |
 | Transfer and bubble, 44.5° aims farther out | 1 | −14.3 | 50 | 2.7 | 24 | −29 |
 
+**The wall in the ensemble** (`examples/lpi_ensemble_check.jl wall 16`). The table shows the response of
+the hot-spot P2 to 0.1 mm of the outer cones in µm. The standard deviation from the wall is 1.8 to
+2.3 µm, against 1.8 to 2.2 µm before. The case requires more than 8 GB of memory, so run the two
+models in sequence.
+
+| Model, series, and aims | Nominal | Wall std | Plasma std | Range | Published |
+|---|---|---|---|---|---|
+| Bubble, Izumi | 1.9 | 2.0 | 0.6 | −1.5 to 5.2 | |
+| Bubble, 6.2 mm scaled | 1.5 | 2.3 | 0.5 | −2.5 to 5.3 | 5 |
+| Bubble, 6.2 mm Zylstra | 7.5 | 2.1 | 0.4 | 3.4 to 11.0 | 5 |
+| With ablator, Izumi | 3.0 | 1.9 | 0.3 | −0.9 to 6.2 | |
+| With ablator, 6.2 mm scaled | 3.3 | 2.1 | 0.4 | −0.9 to 6.8 | 5 |
+| With ablator, 6.2 mm Zylstra | 9.1 | 1.8 | 0.3 | 5.4 to 12.2 | 5 |
+
 **Pointing changes on the HYBRID-E cylinder** (`examples/pointing_change.jl 16 0.45`). The P2 change is
 −0.99 ± 0.90% for 0.1 mm of the outer cones and −5.10 ± 3.40% for 0.5 mm. The former values are −0.97 ±
 0.89% and −5.06 ± 3.29%. The mode 1 of the three cases with a missing quad changes by 0.01%.
