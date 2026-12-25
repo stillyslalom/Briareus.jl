@@ -78,10 +78,10 @@ const NIF_CONE_POINTING = Dict(:inner23 => (-1.09, 3.09), :inner30 => (-0.60, 3.
 # pointing: derived"; the tutorial docs/literate/frustum_pointing.jl). The spot centroid
 # of each cone lies at the fractional wall height of the cylinder pointing where the
 # entrance hole allows it, with its aim at the axial distance of the cylinder aim from the
-# hole. The inner cones and the 44.5° cone stop where their clearance from the rim of the
-# hole falls to the smallest clearance of the cylinder pointing (0.066 mm).
+# hole. The inner cones stop where their clearance from the rim of the hole falls to the
+# smallest clearance of the cylinder pointing (0.066 mm).
 const FRUSTRAUM_CONE_POINTING = Dict(:inner23 => (-1.09, 4.16), :inner30 => (-1.16, 4.70),
-                                     :outer44 => (-0.25, 6.27), :outer50 => (-0.07, 6.08))
+                                     :outer44 => (-0.06, 6.27), :outer50 => (0.15, 6.08))
 
 """
     BeamTable(beams = Beam{Float64}[]; preset = :custom)

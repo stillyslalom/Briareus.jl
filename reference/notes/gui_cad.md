@@ -384,6 +384,15 @@ checked against the page image of Fig. 1.
   > is 274 mm². Fig. 5 lists a diameter of 9.26 mm, and the LLNL news gives 9.2 mm. The 9.76 mm
   > of the text agrees with the 25° shots (H). The starter, `FRUSTRAUM_CONE_POINTING`, and
   > `docs/literate/frustum_pointing.jl` still use 4.88 mm with 23°, as an illustrative mock-up.
+  >
+  > **Corrected (2026-12-25).** The area of 274 mm² above is incorrect. It combined the two radii
+  > with an angle of exactly 23°, but 4.63 mm and 2.10 mm over 6.12 mm correspond to 22.46°. The
+  > cone area is 280 mm², 4% more than the quoted 270 mm². With 4.88 mm and 23°, it is 299 mm²
+  > (11% more). The area therefore supports the smaller waist but does not determine it. The
+  > evidence for 4.63 mm is the 9.26 mm of Fig. 5 and the two drawings (H). The end radius of
+  > 2.10 mm is read from the figure (M). An angle of exactly 23° requires 2.03 mm. The starter,
+  > `FRUSTRAUM_CONE_POINTING`, the tutorial, and `examples/lpi_sensitivity.jl` now use 4.63 mm and
+  > 2.10 mm. See "Frustraum cone pointing: derived" for the new aims.
 - **No published comparison used as a check.** Baker et al.'s APS DPP 2023 abstract
   (LLNL-PROC-851230, OSTI 2204932) gives the frustraum's wall area as ~25% smaller than
   a 6.4 × 11.3 mm cylinder's and its efficiency ~14% higher, while the 2023 paper gives
@@ -438,6 +447,15 @@ checked against the page image of Fig. 1.
 > aims except the 50° offset, −0.07 mm, and `FRUSTRAUM_CONE_POINTING` has that value.
 > The fractions from cylinder to frustraum are −0.191 → −0.372, −0.044 → −0.154,
 > 0.454 → 0.445, and 0.517 → 0.518, so the 44.5° cone is 0.009 short (0.05 mm).
+>
+> **Rederived with the correct waist (2026-12-25).** The numbers above and below are for a waist
+> radius of 4.88 mm and end radius of 2.282 mm. With 4.63 mm and 2.10 mm, the inner aims and the
+> outer heights are unchanged, the 44.5° offset is −0.06 mm (was −0.25), and the 50° offset is
+> +0.15 mm (was −0.07). The narrower wall intercepts the outer beams at a larger height, so their
+> lines move toward the port. The fractions from cylinder to frustraum are −0.191 → −0.329,
+> −0.044 → −0.110, 0.454 → 0.455, and 0.517 → 0.517. The 44.5° cone therefore no longer stops
+> at the clearance limit. The keep-out clearances are 0.066, 0.069, 0.194, and 0.111 mm. The check
+> against Baker et al. is unchanged, because it uses only the heights.
 
 BriareusGUI's NIF presets in a frustraum part's entrance holes (`FRUSTRAUM_CONE_POINTING`,
 `preset_pointing`); derivation `examples/frustraum_pointing.jl`, test
@@ -535,6 +553,15 @@ targets (h = 0.2 mm) and the derived table are unchanged. No value here is fitte
 > quad (23.5°), and the nominal ray trace deposits 2.0e-9 TW on the caps. The capsule
 > Tr is 274.9 and 250.7 eV, P2/P0 is −0.155 and −0.083, and P4/P0 is +0.000 and −0.022.
 > P2 vanishes at inner fractions of 0.082 and 0.060, with dP2/df about −0.62 and −0.30.
+>
+> **Remeasured with the correct waist (2026-12-25).** The frustraum values above and below are for
+> a waist radius of 4.88 mm. With 4.63 mm, the wall and cap area is 292.6 mm². The operator differs
+> from the ray trace by +2.8e-5, +0.8e-5, −3.0e-5, and +2.4e-5 of the half-length. The keep-out and
+> `clearance` results are 0.0655 / 0.0680, 0.0692 / 0.0713, 0.1935 / 0.1915, and 0.1111 / 0.1099 mm.
+> The source fractions (wall and caps, LEHs, capsule) are 0.649, 0.171, and 0.180. The wall Tr is
+> 247.1 eV, the capsule Tr is 254.5 eV, P2/P0 is −0.074, and P4/P0 is −0.024. P2 vanishes at an
+> inner fraction of 0.144, and the mean dP2/df from 0 to 0.5 is −0.39 (cylinder: −0.61). The
+> case-to-capsule ratio at the waist is 3.6.
 
 - **Operator against the ray trace.** The `DepositionOperator` fractions used in the
   bisection differ from the ray trace (nspot = 121, ncone = 13) by −1.9e-5, +3.7e-5,

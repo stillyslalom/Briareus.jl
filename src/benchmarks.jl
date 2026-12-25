@@ -486,9 +486,11 @@ The columns are `change`, `low`, and `high`, the limits of the published change 
 - `"wall_angle"`: a wall angle of 25° instead of 23°.
 
 The 23° frustum has a half-length of 6.12 mm, entrance holes of 1.55 mm radius, and a capsule
-of 1.281 mm outer radius. Its waist radius is 4.63 mm in Figs. 3(a) and 4(a), and the quoted
-wall area of 270 mm² requires the same value. The radius of 4.88 mm in the text agrees with the
-25° frustum of Fig. 4(a). No model of the package is fitted to these results.
+of 1.281 mm outer radius. Its waist radius is 4.63 mm in Figs. 3(a), 4(a), and 5. With the end
+radius of 2.10 mm in the figures, the cone area is 280 mm², and the quoted wall area is 270 mm².
+The waist radius of 4.88 mm in the text agrees with the 25° frustum of Fig. 4(a), and it
+increases the cone area of the 23° frustum to 299 mm². No model of the package is fitted to
+these results.
 """
 baker2023_symmetry() = _data_table("baker2023_symmetry.csv")
 

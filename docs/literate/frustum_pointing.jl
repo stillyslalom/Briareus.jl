@@ -32,13 +32,15 @@ set_theme!(fontsize = 15, linewidth = 2.5)
 # ## Two hohlraums
 #
 # The cylinder is 10.1 mm long and 5.75 mm in diameter, with laser entrance holes (LEHs)
-# of 1.55 mm radius and a capsule of 0.9 mm radius. The frustraum uses the dimensions
-# stated by Baker et al. (2023). It is 12.24 mm long and 9.76 mm in diameter at the
-# waist, with 23° wall angles and holes 3.1 mm in diameter. Its capsule has a 1.2 mm
+# of 1.55 mm radius and a capsule of 0.9 mm radius. The frustraum uses the dimensions of
+# the shots with 23° walls in Baker et al. (2023). It is 12.24 mm long and 9.26 mm in
+# diameter at the waist, and its holes are 3.1 mm in diameter. Its capsule has a 1.2 mm
 # inner radius and an 81 µm shell, which gives a 1.281 mm outer radius.
 #
-# The paper does not state the direction from which the wall angle is measured. If the
-# angle is measured from the axis, the end radius is 4.88 − 6.12 tan 23° = 2.282 mm.
+# The paper lists the waist diameter of 9.26 mm in its Fig. 5, and the end radius of
+# 2.10 mm is read from Fig. 3(a). These radii correspond to a wall angle of 22.5° from the
+# axis, which agrees with the stated 23° within the accuracy of the figure. The text also
+# states a diameter of 9.76 mm, which matches the frustraum with 25° walls in Fig. 4(a).
 # [`frustraum_profile`](@ref) returns the profile, and `hohlraum` meshes each wall
 # frustum on the exact conical surface. Both hohlraums are meshed at 0.2 mm and use the
 # default gold wall and ablator capsule. The output below lists the element count and
@@ -46,7 +48,7 @@ set_theme!(fontsize = 15, linewidth = 2.5)
 
 const Lc, Lf = 10.1, 12.24
 cyl = hohlraum(length = Lc, radius = 2.875, leh_radius = 1.55, capsule_radius = 0.9, h = 0.2)
-profile = frustraum_profile(length = Lf, waist_radius = 4.88, end_radius = 2.282)
+profile = frustraum_profile(length = Lf, waist_radius = 4.63, end_radius = 2.10)
 fr = hohlraum(; profile, leh_radius = 1.55, capsule_radius = 1.281, h = 0.2)
 wall_area(t) = sum(t.elem_area[elements(t, :wall, :cap_top, :cap_bottom)])
 @printf("cylinder:  %5d elements, wall and caps %.1f mm²\n", nelements(cyl), wall_area(cyl))
@@ -159,12 +161,11 @@ for c in CONES
             limited[c] ? "yes" : "no")
 end
 
-# The outer aims move up by the half-length difference and keep almost the same line
-# through the hole. The inner cones cannot reach the cylinder fractions. On the
-# frustraum, the 23.5° beams run nearly parallel to the 23° upper wall, so they cross the
-# waist and are absorbed in the lower half. Holding the cylinder fraction would require
-# a crossing ``r_0`` near the rim. Both inner cones therefore stop at the margin, and the
-# 44.5° cone stops there as well.
+# The outer aims move up by the half-length difference, and their lines through the hole
+# shift by at most 0.15 mm. The inner cones cannot reach the cylinder fractions. On the
+# frustraum, the 23.5° beams run nearly parallel to the upper wall, so they cross the
+# waist and are absorbed in the lower half. Matching the cylinder fraction would require
+# a crossing ``r_0`` near the rim. Both inner cones therefore stop at the margin.
 #
 # The figure below compares the two pointings, with each cone drawn in its port plane.
 # Each line traces the axis of one quad in the cone from above the hole to the wall, and
@@ -237,11 +238,10 @@ for k in check
             k.fo.fraction - k.ff.fraction, k.ff.wall_share)
 end
 
-# The 50° cone reaches the cylinder fraction to within 0.001, and the 44.5° cone comes
-# within 0.009 of it, or 0.05 mm along the wall. The inner spots lie 0.11 and 0.18 of
-# the half-length farther past the waist than on the cylinder. The operator agrees with
-# the ray trace to within 1.2×10⁻⁴ of the half-length, and every cone deposits all of
-# its power on the wall.
+# Both outer cones reach the cylinder fraction to within 0.001. The 23.5° and 30° spots
+# lie 0.14 and 0.07 of the half-length farther past the waist than on the cylinder. The
+# operator agrees with the ray trace to within 3×10⁻⁵ of the half-length, and every cone
+# deposits all of its power on the wall.
 #
 # The derived 50° aim height, ``z`` = 6.08 mm, lies within the 5.99–6.19 mm range that
 # Baker et al. (2023, Fig. 3(b)) report for the 50° pointing on their frustraum shots.
@@ -308,10 +308,10 @@ fig
 
 # The outer centroids match, but the footprint shape depends on the angle at which the
 # beams strike the wall. A beam with cone angle θ strikes the cylinder wall at 90° − θ
-# from the wall normal. On the frustraum, the upper wall leans 23° over the outer beams,
-# which therefore strike it at 90° − θ + 23°. For the 50° cone this angle is 63°,
+# from the wall normal. On the frustraum, the upper wall leans 22.5° over the outer beams,
+# which therefore strike it at 90° − θ + 22.5°. For the 50° cone this angle is about 62°,
 # compared with 40° on the cylinder, so the outer footprints are broader and lower. The
-# inner beams strike the lower wall at 90° − θ − 23°, which is 43° for the 23.5° cone
+# inner beams strike the lower wall at 90° − θ − 22.5°, which is 44° for the 23.5° cone
 # compared with 66°, so the inner footprints are narrower.
 #
 # ## Drive and capsule symmetry
@@ -360,10 +360,10 @@ for (name, d) in (("cylinder", dc), ("frustraum", df))
             maximum(abs.(lin .- a)) / a[1])
 end
 
-# The frustraum spreads the same laser power over 44% more wall and cap area, so its
-# radiation temperature is lower, by 20 eV on the wall. Its LEHs are the same size, and
-# at the lower temperature a smaller share of the source escapes through them, 16%
-# compared with 25%. The larger frustraum capsule absorbs 17% of the source, compared
+# The frustraum spreads the same laser power over 33% more wall and cap area, so its
+# radiation temperature is lower, by 17 eV on the wall. Its LEHs are the same size, and
+# at the lower temperature a smaller share of the source escapes through them, 17%
+# compared with 25%. The larger frustraum capsule absorbs 18% of the source, compared
 # with 12%. At equal quad powers, both hohlraums are waist-hot, with negative P2, and
 # the frustraum asymmetry is half as large.
 #
@@ -401,12 +401,13 @@ fig
 
 @printf("P2 = 0 at an inner fraction of %.3f (cylinder) and %.3f (frustraum)\n", sc.f0, sf.f0)
 
-# With the carried-over pointing, P2 vanishes at similar splits on the two hohlraums, at
-# inner fractions of 0.082 and 0.060. The rule therefore shifts the balance between the
-# cones only slightly. Away from that split, the frustraum P2 changes about
-# half as fast with the split. This slower change is consistent with the larger
-# case-to-capsule ratio at the frustraum waist, 3.8 compared with 3.2, which smooths the
-# drive more.
+# With the carried-over pointing, P2 vanishes at an inner fraction of 0.082 on the cylinder
+# and 0.144 on the frustraum. Without inner-cone power, the two hohlraums have nearly the
+# same P2, as the matched outer spot heights suggest. The frustraum P2 changes about two
+# thirds as fast with the split, so it vanishes at a larger inner fraction. The slower
+# change is consistent with the larger case-to-capsule
+# ratio at the frustraum waist, 3.6 compared with 3.2, which smooths the drive more, and
+# with inner spots that lie farther from the waist.
 #
 # The frustraum P4 is more negative at every split, and the cone powers alone cannot
 # remove it. These splits come from a static hohlraum whose walls do not move, and every
@@ -418,10 +419,10 @@ fig
 #
 # - **The derivation.** The table of frustraum aims is the pointing that the desktop
 #   application uses for its frustraum starter, a derived engineering default. The 50°
-#   and 44.5° cones are carried over to within 0.009 of the half-length. The inner cones
-#   and the 44.5° cone stop at the cylinder clearance margin, 0.0655 mm.
+#   and 44.5° cones are carried over to within 0.001 of the half-length. The inner cones
+#   stop at the cylinder clearance margin, 0.0655 mm.
 # - **Deposition against the ray trace.** The deposition operator used in the bisection
-#   matches each cone fraction from the converged ray trace to within 1.2×10⁻⁴ of the
+#   matches each cone fraction from the converged ray trace to within 3×10⁻⁵ of the
 #   half-length. The ray trace uses 121 × 121 spot points and 16 f-cone directions. Every
 #   cone deposits its full power on the wall to within 10⁻⁶.
 # - **Clearance by two methods.** The keep-out on the exact hole rim and

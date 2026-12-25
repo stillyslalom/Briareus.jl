@@ -130,10 +130,10 @@ end
     # Spots against the intended positions (research notes, "Frustraum cone pointing"):
     # each cone's wall-deposition centroid height over the half-length, by ray trace
     # (nspot = 121), on the frustraum starter's geometry and on the 10.1 mm cylinder the
-    # example pointing is for. The 50° cone sits at the cylinder's fraction; the 44.5° and
-    # inner cones stop at the cylinder pointing's smallest clearance from the hole's rim.
+    # example pointing is for. The outer cones match the cylinder fractions. The inner cones
+    # stop at the smallest clearance of the cylinder pointing from the rim of the hole.
     cyl = hohlraum(length = 10.1, radius = 2.875, leh_radius = 1.55, capsule_radius = 0.9, h = 0.2)
-    fr = hohlraum(profile = frustraum_profile(length = 12.24, waist_radius = 4.88, end_radius = 2.282),
+    fr = hohlraum(profile = frustraum_profile(length = 12.24, waist_radius = 4.63, end_radius = 2.10),
                   leh_radius = 1.55, capsule_radius = 1.281, h = 0.2)
     function fraction(t, bs, c, halfL)
         d = raytrace_deposition(t, [b for b in bs if b.group === c && b.port[3] > 0]; nspot = 121)
@@ -145,10 +145,10 @@ end
     fc = Dict(c => fraction(cyl, cone, c, 5.05) for c in cones)
     ff = Dict(c => fraction(fr, fz, c, 6.12) for c in cones)
     @test all(ff[c][2] > 1 - 1e-6 for c in cones)              # every cone's power on the wall
-    @test abs(ff[:outer50][1] - fc[:outer50][1]) < 1e-3       # 0.5180 against 0.5172
-    @test abs(ff[:outer44][1] - fc[:outer44][1]) < 1e-2       # 0.4450 against 0.4537
-    # the inner cones land farther past the waist than on the cylinder (the hole limits them)
-    @test isapprox(ff[:inner23][1], -0.3721; atol = 2e-3) && isapprox(ff[:inner30][1], -0.1542; atol = 2e-3)
+    @test abs(ff[:outer50][1] - fc[:outer50][1]) < 1e-3       # 0.5172 against 0.5172
+    @test abs(ff[:outer44][1] - fc[:outer44][1]) < 2e-3       # 0.4545 against 0.4537
+    # The inner spots are farther past the waist than on the cylinder (the hole limits them).
+    @test isapprox(ff[:inner23][1], -0.3287; atol = 2e-3) && isapprox(ff[:inner30][1], -0.1095; atol = 2e-3)
     # The clearance from the entrance holes is positive for every quad and every beam of the
     # presets, and the clamped cones are at the smallest clearance of the cylinder pointing,
     # 0.0656 mm for its 23.5° cone. The presets were clamped on the exact minimum over the
@@ -159,7 +159,7 @@ end
     cf = aperture_clearance(kf, fz)
     @test isapprox(m, 0.0656; atol = 1e-4) && minimum(cf) ≥ m - 1e-6
     @test m - 2e-4 ≤ minimum(aperture_clearance(ApertureKeepOut(cyl), cone)) ≤ m
-    @test all(abs(minimum(cf[[b.group === c for b in fz]]) - m) < 5e-3 for c in (:inner23, :inner30, :outer44))
+    @test all(abs(minimum(cf[[b.group === c for b in fz]]) - m) < 5e-3 for c in (:inner23, :inner30))
     @test minimum(aperture_clearance(kf, preset_beams(:nif_beams; target = s2.target))) > 0
 end
 

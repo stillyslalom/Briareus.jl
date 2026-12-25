@@ -54,15 +54,16 @@ Return the parts of starter `kind` (one of [`STARTERS`](@ref)), placed in the fr
   plane of the open end and facing into the halfraum. Radiation that misses the sample
   escapes through the open end.
 - `:frustraum`: a `:hohlraum` part `frustraum` with the frustraum profile (length
-  12.24 mm, waist radius 4.88 mm, end radius 2.282 mm, entrance holes of 1.55 mm radius).
-  The capsule sphere `capsule` sits at its center with the observed role, with radius
-  1.281 mm and otherwise the same settings as the hohlraum starter capsule. The length,
-  waist, and holes are the stated dimensions of the NIF frustraum of Baker et al., Phys.
-  Plasmas 30, 092708 (2023). The end radius is derived from its 23° wall angle, measured
-  from the axis, and the capsule radius is its 1.2 mm inner radius plus the ~81 µm shell.
-  The starter is an illustrative mock-up, and its wall area differs from the paper's
-  value. The NIF presets aim in its holes with a pointing derived for this starter
-  ([`preset_pointing`](@ref)), not with the platform pointing.
+  12.24 mm, waist radius 4.63 mm, end radius 2.10 mm, entrance holes of 1.55 mm radius).
+  The capsule sphere `capsule` is placed at its center with the observed role, with radius
+  1.281 mm and otherwise the same settings as the hohlraum starter capsule. The dimensions
+  are those of the NIF frustraum with 23° walls of Baker et al., Phys. Plasmas 30, 092708
+  (2023). The length and holes are stated in the text, the waist diameter of 9.26 mm is
+  listed in Fig. 5, and the end radius is read from Fig. 3(a). The capsule radius is the
+  1.2 mm inner radius plus the ~81 µm shell. The cone area is 280 mm², and the paper
+  states 270 mm². The starter is an illustrative mock-up. The NIF presets aim in its holes
+  with a pointing derived for this starter ([`preset_pointing`](@ref)), not with the
+  platform pointing.
 
 The two halfraum starters are mock-ups at an illustrative scale.
 """
@@ -89,7 +90,7 @@ function starter_parts(kind::Symbol; frame::Symbol = :tcc, taken = (), capsule_h
         h = unique_name(:frustraum)
         c = unique_name(:capsule)
         return [PartSpec(:hohlraum; name = h, frame,
-                         values = Dict(:profile => 1.0, :length => 12.24, :radius => 4.88, :end_radius => 2.282,
+                         values = Dict(:profile => 1.0, :length => 12.24, :radius => 4.63, :end_radius => 2.10,
                                        :leh_radius => 1.55)),
                 PartSpec(:sphere; name = c, frame = h, observed = true,
                          values = Dict(:r1 => 1.281, :albedo => 0.3, :conversion => 0.3, :capsule_mesh => 1.0))]

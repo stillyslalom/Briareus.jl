@@ -2500,6 +2500,13 @@ from the unsplit pointing under the same model.
 | Split, departure, 5.6 | 0.23 | +0.6, 0.0 | ±0.3 | +0.3, +0.2 | 0 | 0 | 0.0 | +0.7 to +1.2 | 0.6 |
 | Split, departure, 6.1 | 1.83 | −0.1, −0.1 | 0.0 | −0.4, +0.8 | ±0.7 | 0 | ±0.1 | −0.4 to +1.2 | 0.7 |
 
+> **Frustraum rows superseded (2026-12-25).** They are for a waist radius of 4.88 mm and the aims
+> derived with it. With 4.63 mm and the new aims ("Frustraum cone pointing: derived" in
+> `gui_cad.md`), P2 is −8.5% at 5.6 ns and −0.6% at 7.5 ns, and the std is 1.2% and 0.8%. At
+> 5.6 ns the opacity changes P2 by −1.9 and +1.6%, and the speed by ±0.7%. At 7.5 ns the changes
+> are −1.5 and +0.6% for the opacity and −0.6 and +0.3% for the speed. The rerun also includes the
+> changes of the models since the table was computed.
+
 - The azimuthal width changes P2 by at most 0.1% of P0 in every case, and it changes the
   departures by at most 0.05%. This includes the case with one 50° quad missing, whose
   departures are 0.9–1.1% (l = 1) and 0.4–0.5% (l = 2) with a standard deviation of
@@ -3596,8 +3603,8 @@ Baker et al., Phys. Plasmas 30, 092708 (2023) (OSTI 2222631), measured the respo
 P2 to four design changes in one platform. `examples/frustum_sensitivity.jl` computes the four
 responses (2026-12-24). No parameter is fitted to these shots.
 
-**Inputs.** The waist radius is 4.63 mm, from the figures and the quoted wall area ("Frustraum
-geometry" in `gui_cad.md`). The pulse and temperature are from N210117 (Fig. 8a, `baker2023_pulse`).
+**Inputs.** The waist radius is 4.63 mm, from the figures ("Frustraum geometry" in `gui_cad.md`,
+with the correction of 2026-12-25 for the wall area). The pulse and temperature are from N210117 (Fig. 8a, `baker2023_pulse`).
 The outer picket fluence is 0.78 to 0.99 of the calibration platform, computed for cone fractions of
 0.33 and 0.2, and 0.8 is used. The inner aims, 44.5° aims, cone fractions, and pulses of the symcaps
 are unpublished (assumed, L). `BubbleAbsorption` accepted a conical wall before this study, so the

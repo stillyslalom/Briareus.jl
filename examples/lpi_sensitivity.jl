@@ -30,16 +30,16 @@ CASE in ("cylinder", "split", "outage", "frustraum") || error("unknown case $CAS
 
 const UNSPLIT = Dict(k => (; v.z, v.r, s = 0.0) for (k, v) in Benchmarks.HYBRIDE_MOCK_POINTING)
 const FRUSTRAUM = Dict(:inner23 => (4.16, -1.09), :inner30 => (4.70, -1.16),
-                       :outer44 => (6.27, -0.25), :outer50 => (6.08, -0.07))     # (z, r), mm
+                       :outer44 => (6.27, -0.06), :outer50 => (6.08, 0.15))     # (z, r), mm
 powered(bs) = [remake(b; dlambda = b.group in (:inner23, :inner30) ? 2.75 / 3 : 0.0)
                for b in n221204_fig9_beams(bs, n221204_fig9(), TIME)]
 
 # The target, the mesh of the picket map, the design, and the reference design from which
 # the departure is computed under the same model
 if CASE == "frustraum"
-    profile = frustraum_profile(length = 12.24, waist_radius = 4.88, end_radius = 2.282)
+    profile = frustraum_profile(length = 12.24, waist_radius = 4.63, end_radius = 2.10)
     shape = (; profile, leh_radius = 1.55, capsule_radius = 1.281)
-    half, radius = 6.12, 4.88
+    half, radius = 6.12, 4.63
     quads = nif_quads()
     φ(b) = port_angles(b)[2]
     aim(b) = ((z, r) = FRUSTRAUM[b.group]; (r * cosd(φ(b)), r * sind(φ(b)), sign(b.port[3]) * z))

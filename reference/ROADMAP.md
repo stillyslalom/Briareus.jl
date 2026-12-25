@@ -692,9 +692,6 @@ The public examples are the pointing tutorials in `docs/literate/`.
     - Profiles: windows on cones and across breaks, fillets on a profile; the tentless
       membranes; NIF presets re-aimed when a hohlraum part's profile is switched in
       place (the frustraum pointing applies on load, New target and Insert only).
-    - Frustraum waist: the starter, `FRUSTRAUM_CONE_POINTING`, and the tutorial
-      `frustum_pointing.jl` combine the 23° walls with a waist radius of 4.88 mm. The figures and
-      wall area of the paper require 4.63 mm (`gui_cad.md`). A correction changes the derived aims.
     - Roles: several observed surfaces (decision 3, "later"; an observed capsule and a
       foil are reported together, and a CAD capsule keeps its place in the tree); roles on
       VisRad and CAD pieces (only hohlraum-part pieces have separate roles); an observed

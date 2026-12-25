@@ -13,7 +13,7 @@
 #
 # No parameter is fitted to the frustum shots. Published inputs:
 # - the waist radius of 4.63 mm (23 degrees) and 4.88 mm (25 degrees), and the end radius of
-#   2.10 mm, from Figs. 3(a) and 4(a) and the quoted wall area;
+#   2.10 mm, from Figs. 3(a) and 4(a);
 # - the 50° aims of 5.99 to 6.19 mm in Fig. 3(b), with their center at 6.09 mm;
 # - the total power and radiation temperature of N210117. The symcaps have unpublished pulses of
 #   the same shape.
