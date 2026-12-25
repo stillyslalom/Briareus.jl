@@ -266,10 +266,11 @@ whole = swing_metrics(hist)
 # Pass kernels for another platform as `kernels = (; hotspot = …, rhoR = …)`.
 #
 # [`displacement_kernel`](@ref) computes a kernel for the shell from the rocket model and
-# has no parameter fitted to a measured shape. It treats each part of the shell as an
-# independent rocket without shocks or lateral flow, so it does not reproduce the sign change
-# of the hot-spot kernel. The mass of the capsule below is for 64 µm of diamond, and two later
-# temperatures extend the history over the coast.
+# has no parameter fitted to a measured shape. It includes the lateral motion of the shell
+# elements, because the ablation pressure is normal to the perturbed surface. The kernel
+# describes the shell in flight, so it does not reproduce the sign change of the hot-spot
+# kernel. The mass of the capsule below is for 64 µm of diamond, and two later temperatures
+# extend the history over the coast.
 
 shell_mass = 4π / 3 * (0.9^3 - 0.836^3) * 3.5
 kernel = displacement_kernel([hist.time; 10.0; 14.0], [hist.Tr; 150.0; 80.0];
@@ -281,10 +282,11 @@ early = sum(weights[kernel.t[2:end] .<= 3.0])
         sum(weights), shape, 100early / sum(weights))
 
 # A constant pole-hot P2 of 1% produces an oblate shell with a P2 of several micrometers. The
-# picket of this example is hot, so about a third of the weight is before 3 ns, and the
-# waist-hot picket causes much of the prolate result. The rocket model is least reliable at
-# these times, because it omits the shocks. Use the kernel for differences between similar
-# implosions, since the omitted physics also changes the absolute shape.
+# picket of this example is hot, so about 40% of the weight is before 3 ns, and the waist-hot
+# picket causes much of the prolate result. For the first shock of a plastic capsule, the
+# kernel agrees with the simulated shell P2 of 6.3 µm in Pak et al. (OSTI 1378553) within
+# about 1 µm. The stagnation reverses the effect of the picket on the hot spot, which the
+# kernel does not include. Use the kernel for differences between similar implosions.
 
 # ## Inferring the errors from a measured velocity
 #

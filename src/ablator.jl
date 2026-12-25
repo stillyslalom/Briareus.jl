@@ -497,7 +497,7 @@ pointing, because a beam aimed closer to the waist passes closer to the capsule.
 Use the model to compare capsules of different sizes in one hohlraum. For the seven
 gas-filled capsules of Izumi et al., Phys. Plasmas 28, 022706 (2021), it reduces the rms error
 of the hot-spot ``P_2`` from 13 to 4 µm relative to the bubble model without it. The computed
-shift for the 1.18 times larger capsule is −32 µm, against −26 µm measured and −8 µm without
+shift for the 1.18 times larger capsule is −33 µm, against −26 µm measured and −8 µm without
 the model.
 
 Do not use the model for an absolute ``P_2`` or to compare hohlraums of different sizes. In

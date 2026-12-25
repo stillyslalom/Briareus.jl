@@ -9,11 +9,11 @@
 #
 # The change of the flux P2 (% of P0) converts to hot-spot P2 (µm) with -10 µm per % of P0 and
 # per mm of the initial capsule radius. This value is the integral of `displacement_kernel` over
-# the pulse for the symcaps in `lpi_ensemble_check.jl` (9.7 to 10.1 for radii of 0.908 to
+# the pulse for the symcaps in `lpi_ensemble_check.jl` (10.1 to 10.6 for radii of 0.908 to
 # 1.068 mm). The flux is evaluated at 0.87 of the initial radius, the mean radius of the
-# ablation front with the kernel as the weight. No measured shape is used. Pak et al. (below)
-# use -8.5 µm per % for a radius of 0.8 mm. The mean displacement of `WallMotion` with the same
-# weight is 0.42 mm.
+# ablation front with the kernel as the weight. No measured shape is used. The simulations of
+# Pak et al. (below) result in -8.5 µm per % for a plastic capsule with a radius of 1.125 mm.
+# The mean displacement of `WallMotion` with the same weight is 0.42 mm.
 #
 # Published values:
 # - Cylinder, 6.2 mm diameter: about 5 µm of P2 per 0.1 mm, Berzak Hopkins, LLNL-CONF-753728

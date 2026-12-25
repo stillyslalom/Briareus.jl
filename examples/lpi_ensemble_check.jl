@@ -36,7 +36,8 @@
 # - `bigfoot`: the hot-spot P2 against the cone fraction in hohlraums of 5.75 and 5.40 mm diameter,
 #   Baker et al., Phys. Rev. Lett. 121, 135001 (2018). No parameter is fitted to these shots.
 # - `kernel`: a test of `displacement_kernel` without a hohlraum model. The flux histories of
-#   published HYDRA simulations are converted to a shell P2 and compared with their hot spots.
+#   published HYDRA simulations are converted to the P2 of the shell in flight, and compared with
+#   published values for the shell and the hot spot.
 #
 # The `izumi` case also calibrates the range of `InnerLossError`, the error in the form of the
 # models. The symcaps are therefore no check of this range, except with each shot left out in
@@ -52,7 +53,7 @@ const CASE = get(ARGS, 1, "izumi")
 const NSAMPLES = parse(Int, get(ARGS, 2, "24"))
 # The ranges of the inner-loss error, rounded up from the half-widths of the `izumi` case and of
 # the same case with the outer aims 0.12 to 0.25 mm nearer to the entrance holes
-const SHIFT_RANGE = (bubble = 0.9, ablator = 0.25)
+const SHIFT_RANGE = (bubble = 0.9, ablator = 0.3)
 
 contains(lo, x, hi) = lo <= x <= hi ? "yes" : "no"
 

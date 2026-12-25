@@ -25,7 +25,7 @@
 # - an inner cone fraction of 0.33 at all times, the reference value of the paper.
 #
 # `displacement_kernel` converts the flux P2 to µm. It is integrated from 2 to 6 ns, and the
-# changes of the flux outside this interval are neglected (15% of the kernel).
+# changes of the flux outside this interval are neglected (21% of the kernel).
 using Briareus, Briareus.Benchmarks, Printf
 
 const INNER = (:inner23, :inner30)

@@ -3440,6 +3440,10 @@ plasma. The signals had no part in any calibration.
 
 ### Conversion from the flux P2 to the hot-spot P2
 
+> **Superseded (2026-12-25)** for the kernel, its integrals, the ranges of `shift`, and the statistics
+> of the two symcap series by "Lateral motion of the shell in `displacement_kernel`". The conclusions
+> remain, except the statement that the kernel omits only the sign change of the hot-spot kernel.
+
 The previous section found that the computed P2 changes were too small although the loss changes were
 approximately correct. The cause was the conversion from flux to shape (2026-12-24).
 
@@ -3689,10 +3693,17 @@ suggestion (2026-12-24). No parameter is fitted to these shots.
 - **The wall motion increases the slope (H for the model).** The best case, a fixed wall with the bubble
   and ablator plasma, exceeds HYDRA by 4 to 22%. The full wall motion exceeds HYDRA by about 55% and
   the measurement by a factor of about 2. The uniform cylinder may displace the inner spots too much.
+  > **Superseded (2026-12-25):** the last sentence is not supported. See "Displacement of the inner
+  > spots".
 - **The flux history agrees with HYDRA in its trend (M).** For the 5.40 mm hohlraum at a cone fraction
   of 0.31, the model with the ablator plasma and full wall motion computes −6% of P0 near 3.3 ns, zero
   at 4.6 ns, and 11% at 6.2 ns. HYDRA computes −11%, zero at 5.1 ns, and 10.5% for N170109. Without the
   wall motion and plasma, the model remains far too negative.
+
+> **Superseded (2026-12-25)** for the conversion to µm and its consequences by "Lateral motion of the
+> shell in `displacement_kernel`". The kernel now computes 5 to 35 µm for the seven shots, and about
+> half of the difference from the hot spots is the difference between the shell and the hot spot. The
+> kernel does not overestimate all changes by a common factor, so the factor of 0.6 has no basis.
 
 **Conversion to µm** (`examples/lpi_ensemble_check.jl kernel`). This test uses no hohlraum model. The
 flux P2 of published HYDRA simulations is integrated with `displacement_kernel`. The temperature is
@@ -3738,3 +3749,126 @@ are from Fig. 10 of Kritcher et al. (2024), and their hot spots are measured.
   1. The measured values are 7, 14, and 19 µm.
 - **The frustum results are consistent with the same range (L).** A subtraction of about 24 µm, scaled
   with the capsule radius, moves the preferred wall fraction from 1 to between 0.5 and 1.
+
+### Displacement of the inner spots
+
+The BigFoot section suggested that a uniform `WallMotion` displaces the inner spots too much. Published
+wall positions and a calculation test this suggestion (2026-12-25). The result is negative, and no
+model was added.
+
+- **HYDRA computes more displacement under the inner beams, not less (M).** In `pre109_fig1a_wall` at
+  6 ns, the wall of N221204 moves 0.34 to 0.41 mm at the waist and about 0.6 mm at heights of 1.3 to
+  1.9 mm. Rays that cross the plasma make the second value a lower bound.
+- **The inner beams stop farther inward late in the pulse (M).** Images through a thin-wall patch show
+  the upper and lower inner spots of a 5.75 mm hohlraum as one band at 5.36 ns and as separate bands
+  after about 5.8 ns (Izumi et al., Rev. Sci. Instrum. 89, 10K111, 2018, OSTI 1545514). The authors
+  attribute the separation to the collision of the ablator and wall plasmas.
+- **A separate displacement reduces the BigFoot slope by only 3 to 14% (M).** The computed slope with
+  the full wall motion is too large by a factor of about 2, so this displacement is not the cause.
+
+### Lateral motion of the shell in `displacement_kernel`
+
+The BigFoot section suggested that the kernel overestimates changes of the shape by a common factor.
+Published simulations of the shell do not support this suggestion (2026-12-25). They show a different
+error, which was the missing response to the flux before peak drive.
+
+**The error.** The former kernel treated each element of the shell as an independent rocket. The
+ablation pressure is normal to the perturbed surface, so the elements also move laterally and their
+area changes. For a displacement ξ of mode l, an inward acceleration a, and a lateral displacement
+r φ ∂Pₗ/∂θ, the added equations are d(r² dφ/dt)/dt = a ξ and an element area of r² [1 − l(l+1) φ]. The
+exact test is a rigid displacement of the shell (l = 1), which must remain constant. In the former
+equations, a displacement of 1 changed to −0.12 at a radius of 0.5 mm and to −1.15 at 0.2 mm. With
+the lateral motion, it remains 1 within 1e-6 (H). No parameter was added or fitted.
+
+**Published simulations of the shell.**
+
+| Case | Published | Former kernel | New kernel |
+|---|---|---|---|
+| Pak et al., first shock (µm of shell P2 per % of flux P2) | 0.74 in 2D, 0.56 thin shell | about 0 | 0.64 to 0.86 |
+| Pak et al., peak drive (µm per %) | 8.5 | 8.1 to 8.6 | 8.1 to 8.6 |
+| Masse et al., N150105 at 155, 205, and 270 µm (µm) | −6.7, −7.0, −6.0 | | −16.6, −14.0, −10.1 |
+| Masse et al., N150607 at 240 and 180 µm (µm) | 12.5, 11.0 | | 20.4, 24.1 |
+
+- **The High Foot case supports the kernel (M).** Pak et al. (OSTI 1378553) simulate a plastic capsule
+  with a radius of 1.125 mm. The comparison uses the temperature of N140520 times 0.9 to 1.0, which is
+  assumed (L).
+- **The two implosions of Masse et al. do not (M).** The kernel result is 1.6 to 2.5 times their shell
+  P2. A separate one-dimensional Lagrangian calculation with a linear perturbation computes −12 to
+  −13 µm for N150105, so it also exceeds the published value. The published response is about 2.6
+  times smaller than a momentum balance on the published trajectory. The cause is unknown.
+- **The stagnation is a separate step (M).** The same Lagrangian calculation reproduces the sign change
+  of the hot-spot response to early flux in Masse et al. The kernel describes only the shell in
+  flight. The calculation is not part of the package.
+
+**Flux histories of HYDRA** (`examples/lpi_ensemble_check.jl kernel`). The shell references are the
+simulated hot spots plus the simulated difference between shell and hot spot (Haan et al., OSTI
+1410040), or measurements on surrogate shots (Ruof et al., Phys. Plasmas 33, 052706, 2026, OSTI
+3367476, Table IV). The last column is the constant flux P2 that would remove the difference from the
+shell.
+
+| Shot | µm per % | Shell from the flux (µm) | Shell (µm) | Hot spot (µm) | Required flux P2 (%) |
+|---|---|---|---|---|---|
+| N170109 | −9.8 | 10.6 | −1.0 | −8.0 | 1.2 |
+| N161023 | −9.3 | 5.4 | −2.0 | −7.0 | 0.8 |
+| N151020 | −10.8 | 15.0 | 1.5 | −11.5 | 1.2 |
+| N140520 | −11.5 | 21.7 | 22.5 | −4.0 | −0.1 |
+| N210808 | −12.9 | 35.1 | 9.1 | −2.3 | 2.0 |
+| N220919 | −12.6 | 13.8 | | −10.8 | |
+| N221204 | −12.6 | 35.3 | 21.7 | 0.3 | 1.1 |
+
+- **About half of the former offset is the difference between shell and hot spot (M).** The computed
+  shell exceeds the hot spot by 26 ± 9 µm and the shell reference by 12 ± 9 µm. The remainder
+  corresponds to 1.0 ± 0.7% of flux P2. The digitizing error is 0.5%, and Haan et al. do not state
+  the radius at which the flux is evaluated.
+- **The sign of the shell-to-hot-spot difference is not universal (M).** The shell is more prolate by 5 to
+  27 µm for the High Foot, layered CH, HDC, and BigFoot designs. For the beryllium shot N170227, the
+  simulated hot spot is more prolate by 5 µm.
+
+**Symcaps.** The case `izumi` starts at 2.75 ns, so it omits the flux of the picket. A separate
+calculation from 0.2 ns with a wall albedo of 0.8 or an albedo that increases with time from 0.35
+adds at most 3.4 µm to the shell P2 of a shot. It changes the P2 relative to the first shot by at most
+1.4 µm. The later start is therefore sufficient, and the picket flux does not account for the error of
+N171212 (M).
+
+| Quantity | Former kernel | New kernel |
+|---|---|---|
+| Izumi, rms error: no absorption, bubble, with ablator (µm) | 16.8, 13.3, 4.2 | 16.6, 13.0, 4.4 |
+| N171212 with ablator, −16.0 µm measured (µm) | −10.7 | −10.7 |
+| Response to 0.01 of cone fraction with ablator (µm) | 3.0 | 3.0 |
+| Measured minus computed P2 with ablator (µm) | −29 ± 4 | −29 ± 4 |
+| Half-width of `shift`: bubble, with ablator | 0.72, 0.19 | 0.70, 0.20 |
+| Half-width of `change`: bubble, with ablator | 3.6, 3.1 | 3.6, 3.3 |
+| 6.2 mm, rms error: no absorption, bubble, with ablator (µm) | 8.8, 5.8, 5.0 | 10.6, 6.3, 6.1 |
+| 6.2 mm from N170427: bubble, with ablator (µm) | 6.2, 2.4 | 8.1, 3.5 |
+| BigFoot 5.75 mm, slope with ablator for wall fractions of 0, 0.5, and 1 (µm per 0.01) | 3.17, 4.12, 4.76 | 3.18, 4.13, 4.77 |
+| BigFoot 5.40 mm, the same | 3.57, 4.27, 4.54 | 3.64, 4.36, 4.63 |
+| N221204, mean flux P2: Fig. 10, bubble, with ablator (%) | −3.9, −2.3, 3.4 | −4.1, −2.6, 3.2 |
+
+- **The hohlraum results change little (M).** The kernel integral over the pulse of the 5.75 mm series
+  increases by 1%. For the 6.2 mm series, it increases by 3 to 5%, all of it before 5 ns.
+- **The error of the 6.2 mm series increases (M).** The two shots with a longer pulse are 2 to 3 µm more
+  prolate. This change is smaller than the assumed error of 4 µm per shot.
+- **The slope of BigFoot does not have its cause in the kernel (M).** The kernel integral at peak drive
+  agrees with Pak et al. and does not change. The excess slope increases with the wall fraction, so
+  the response of the flux to the wall motion is the more probable cause.
+
+**Correction of the half-widths.** The former half-widths for outer aims of 5.68 and 5.55 mm, 0.79 and
+0.22, could not be reproduced. The former kernel results in 0.66 and 0.26, and the new kernel in 0.66
+and 0.27. The range of `shift` with the ablator plasma is therefore ±0.3 instead of ±0.25. The range
+of ±0.9 with the bubble remains.
+
+**Frustum** (`examples/frustum_sensitivity.jl`). The kernel integral is −15.3 µm per %, and −12.1 µm
+per % from 2 to 6 ns. All responses increase by about 5%, and the conclusions remain.
+
+| Model | Wall | Pointing | Wavelength | Cone fraction | Wall angle | P2 |
+|---|---|---|---|---|---|---|
+| Measured | | −12 to −7 | 38 to 44 | 3.5 | 38 to 52 | 3 and 30 |
+| Bubble | 1 | −13.4 | 0 | 2.5 | 26 | 12 |
+| Transfer | 1 | −15.8 | 54 | 3.1 | 22 | 14 |
+| Transfer and bubble | 0.5 | −19.0 | 35 | 1.9 | 28 | 38 |
+| Transfer and bubble | 1 | −17.0 | 46 | 2.5 | 28 | −7 |
+| Transfer and bubble, 44.5° aims farther out | 1 | −14.3 | 50 | 2.7 | 24 | −29 |
+
+**Pointing changes on the HYBRID-E cylinder** (`examples/pointing_change.jl 16 0.45`). The P2 change is
+−0.99 ± 0.90% for 0.1 mm of the outer cones and −5.10 ± 3.40% for 0.5 mm. The former values are −0.97 ±
+0.89% and −5.06 ± 3.29%. The mode 1 of the three cases with a missing quad changes by 0.01%.

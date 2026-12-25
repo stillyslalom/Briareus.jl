@@ -187,13 +187,13 @@ capsules relative to a seventh (Izumi et al., Phys. Plasmas 28, 022706 (2021)).
 [`displacement_kernel`](@ref) converts the computed flux to the shape. For each shot, one value
 of `shift` reproduces the measurement. The half-width belongs to a uniform distribution with the
 rms of the six values. The recommended range is wider, because the aims of these shots are
-inferred from a published wall intensity. Outer aims 0.12 to 0.25 mm nearer to the entrance holes
-increase the two half-widths to 0.79 and 0.22.
+inferred from a published wall intensity. With outer aims 0.12 to 0.25 mm nearer to the entrance
+holes, the two half-widths are 0.66 and 0.27.
 
 | Model | Rms shift | Half-width | Range |
 |:--|--:|--:|--:|
-| [`BubbleAbsorption`](@ref) | 0.41 | 0.72 | ±0.9 |
-| [`BubbleAbsorption`](@ref) and [`AblatorAbsorption`](@ref) | 0.11 | 0.19 | ±0.25 |
+| [`BubbleAbsorption`](@ref) | 0.41 | 0.70 | ±0.9 |
+| [`BubbleAbsorption`](@ref) and [`AblatorAbsorption`](@ref) | 0.11 | 0.20 | ±0.3 |
 
 - **Changes from a reference.** The measurements are changes from a shot with a known shape.
   To predict the change to another target or pulse, evaluate the reference with a `shift` of
@@ -222,7 +222,7 @@ half-widths exclude the shots that no value reproduces.
 | Model | Shots with a solution | Rms change | Half-width | Range |
 |:--|--:|--:|--:|--:|
 | [`BubbleAbsorption`](@ref) | 8 of 10 | 2.1 | 3.6 | ±4 |
-| [`BubbleAbsorption`](@ref) and [`AblatorAbsorption`](@ref) | 10 of 10 | 1.8 | 3.1 | ±3 |
+| [`BubbleAbsorption`](@ref) and [`AblatorAbsorption`](@ref) | 10 of 10 | 1.9 | 3.3 | ±3 |
 
 The x-ray emission of the inner spots at the waist tests the computed loss without the hot-spot
 shape. It was measured through a thin wall on the first series and is approximately

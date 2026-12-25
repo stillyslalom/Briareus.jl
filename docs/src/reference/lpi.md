@@ -98,10 +98,10 @@ common loss error, and wall.
 | Change of the pointing | ``P_2`` | Drive | Mode 1 | Mode 1 deviation |
 |---|---|---|---|---|
 | Outer cones 0.1 mm toward the waist | −1.0 ± 0.9 | 0.7 ± 0.4 | 0 | 0 |
-| Outer cones 0.5 mm toward the waist | −5.1 ± 3.3 | 3.6 ± 1.3 | 0 | 0 |
-| One upper 50° quad missing | −0.2 ± 0.2 | −2.0 ± 0.1 | 0.61 | 0.25 |
-| The same, other seven quads at 8/7 power | −0.1 ± 0.2 | 0.1 ± 0.1 | 0.17 | 0.25 |
-| The same, and the seven quads respaced | 0.1 ± 0.3 | −0.1 ± 0.1 | 0.09 | 0.22 |
+| Outer cones 0.5 mm toward the waist | −5.1 ± 3.4 | 3.6 ± 1.3 | 0 | 0 |
+| One upper 50° quad missing | −0.2 ± 0.2 | −2.0 ± 0.1 | 0.62 | 0.24 |
+| The same, other seven quads at 8/7 power | −0.1 ± 0.2 | 0.0 ± 0.1 | 0.18 | 0.24 |
+| The same, and the seven quads respaced | 0.1 ± 0.3 | −0.1 ± 0.1 | 0.10 | 0.21 |
 
 The mode-1 columns show the root sum of squares of the three coefficients relative to the mean
 coefficient. The loss change causes most of the deviation in every row. The common loss
@@ -131,9 +131,9 @@ calibration. The simulated capsule-flux ``P_2`` history of Kritcher et al., Phys
 025204 (2024), is within the spread over 42 members at five of the six times from 5.0 to 7.5 ns,
 and it is 0.1% of ``P_0`` below the lower limit at 6.5 ns. The spread does not contain the history
 before 5 ns or after 7.5 ns, when the inner beams lose little power or almost all of it. The
-mean of the simulated history with the weight of [`displacement_kernel`](@ref) is −3.9% of
-``P_0``. The nominal model has −2.3%, and the limits of the loss error change this value to
-−6.5% and 2.5%.
+mean of the simulated history with the weight of [`displacement_kernel`](@ref) is −4.1% of
+``P_0``. The nominal model has −2.6%, and the limits of the loss error change this value to
+−6.6% and 2.2%.
 
 The plasma ablated from the capsule also absorbs and refracts the inner beams, and the
 effect increases with the capsule radius. [`ablator_plasma`](@ref) computes this plasma for a
@@ -149,11 +149,11 @@ to a measured shape. The table compares the measurements with both models.
 | Shot | Change from the first shot | Measured ``P_2`` (µm) | Bubble (µm) | Bubble and ablator (µm) |
 |---|---|---|---|---|
 | N171212 | 1.5 times the picket power | −16.0 ± 1.4 | −8.9 | −10.7 |
-| N180102 | 1.18 times the capsule radius | −16.9 ± 0.5 | 1.5 | −23.0 |
-| N180103 | half the gas fill | 17.8 ± 1.6 | 16.0 | 19.2 |
+| N180102 | 1.18 times the capsule radius | −16.9 ± 0.5 | 1.0 | −23.3 |
+| N180103 | half the gas fill | 17.8 ± 1.6 | 16.0 | 19.3 |
 | N180117 | split quads and cones | 23.0 ± 1.2 | 25.2 | 25.8 |
-| N180705 | larger capsule, half the fill | −11.3 ± 1.0 | 10.7 | −10.9 |
-| N180917 | larger capsule, half the fill, split quads and cones | 17.0 ± 3.6 | 30.6 | 11.5 |
+| N180705 | larger capsule, half the fill | −11.3 ± 1.0 | 10.2 | −11.3 |
+| N180917 | larger capsule, half the fill, split quads and cones | 17.0 ± 3.6 | 30.2 | 11.1 |
 
 The ablator plasma accounts for the sign of the capsule-radius effect and reduces the rms error
 from 13 to 4 µm. The error of N180102 exceeds the spread over the parameter ranges, and the other
@@ -164,35 +164,37 @@ of 0.2.
 
 The conversion was checked against two published values. A change of 1% in the cone fraction at
 peak power changes the computed ``P_2`` of the first shot by 3.0 µm, against 2.7 µm (Callahan et
-al., Phys. Plasmas 25, 056305 (2018)). The kernel integral of −10 µm per % and per mm of capsule
-radius corresponds to −8 µm per % for a capsule radius of 0.8 mm, against −8.5 µm per % in Pak
-et al. (OSTI 1378553). The absolute shape has a common error. The measured ``P_2`` of all seven
+al., Phys. Plasmas 25, 056305 (2018)). At peak drive, the kernel for the plastic capsule of Pak et
+al. (OSTI 1378553) is −8.1 to −8.6 µm per % of flux ``P_2``, against −8.5 µm per % in their
+simulations. The absolute shape has a common error. The measured ``P_2`` of all seven
 shots is about 29 µm more negative than the computed value with the ablator plasma and a fixed
 wall, so apply the conversion only to changes from a shot with a known shape.
 
-About half of this error is in the conversion. For the flux histories of two HYDRA simulations with
-the same capsule radius (Haan et al., LLNL-TR-741418 (2017)), the kernel computes a ``P_2`` that is
-12 to 15 µm more prolate than the simulated hot spot. The inward motion of the wall, which the table
-does not include, has the correct sign and magnitude for the remainder.
+About half of this error is in the conversion, which computes the shape of the shell in flight. For
+the flux histories of two HYDRA simulations with the same capsule radius (Haan et al.,
+LLNL-TR-741418 (2017)), the computed shell ``P_2`` exceeds the simulated hot-spot ``P_2`` by 12 and
+19 µm. The difference between the simulated shell and hot spot accounts for 5 to 7 µm of these
+values. The inward motion of the wall, which the table does not include, has the correct sign and
+magnitude for the remainder.
 
 The cone-fraction scan of Baker et al., Phys. Rev. Lett. 121, 135001 (2018), is a further test with
 no fitted parameter. The measured ``P_2`` increases by 1.9 to 2.8 µm per 0.01 of the cone fraction,
 and the HYDRA simulations of the paper compute 2.9 to 3.1 µm. With the bubble and ablator plasma,
-the computed values are 3.2 to 3.6 µm for a fixed wall and 4.5 to 4.8 µm for the full
-[`WallMotion`](@ref). Without plasma effects, they are 3.5 to 5.6 µm. The models therefore
+the computed values are 3.2 to 3.6 µm for a fixed wall and 4.6 to 4.8 µm for the full
+[`WallMotion`](@ref). Without plasma effects, they are 3.5 to 5.7 µm. The models therefore
 overestimate the response of a cylinder to the cone fraction.
 
 The second result is the ``P_2`` of N221204, a larger hohlraum with a measured round hot
 spot. The Izumi shots determine the mean flux ``P_2`` for a round core, and the mean for N221204
 should agree with it. Both means have the weight of [`displacement_kernel`](@ref), and the flux
 is evaluated at the initial capsule radius. With the bubble model, the two values are −5.3% and
-−2.3% of ``P_0``. With the ablator plasma, they are −2.8% and 3.4%. The rms difference from the
+−2.6% of ``P_0``. With the ablator plasma, they are −2.9% and 3.2%. The rms difference from the
 simulated history also increases, from 4.4% to 8.6% of ``P_0`` over 4.5 to 8.5 ns.
 
 The two models together therefore absorb too much inner power in the larger hohlraum. The
 error occurs mainly between 5.5 and 7 ns, and it remains with the simulated cone powers and
 bubble trajectory as inputs. The loss error calibrated with the ablator plasma does not cover
-the difference, because it changes the mean of N221204 only to 2.2–4.7%. No default includes the
+the difference, because it changes the mean of N221204 only to 1.7–4.7%. No default includes the
 ablator plasma. Use it to compare capsule sizes in one hohlraum, and do not use it for an
 absolute ``P_2`` or to compare hohlraums of different sizes.
 
