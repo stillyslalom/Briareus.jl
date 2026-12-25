@@ -221,11 +221,11 @@
         @test maximum(abs.(k.g .- exact)) < 0.01 * abs(exact[1])
 
         # An implosion with mass loss and blowoff: the integral is the derivative with respect
-        # to a scale factor of the whole flux.
+        # to a scale factor of the whole flux for l = 0.
         ts = [0.0, 1.0, 4.0, 5.5, 7.5, 7.6, 12.0]
         Tr = [0.0, 100.0, 140.0, 295.0, 300.0, 100.0, 80.0]
         kw = (; radius = 1.13, mass = 4.0, fuel_mass = 0.22)
-        k = displacement_kernel(ts, Tr; kw...)
+        k = displacement_kernel(ts, Tr; kw..., l = 0)
         t1 = k.t[end]
         R(; Tr = Tr, times = ts, kwargs...) = rocket_implosion(times, Tr; kw..., t_end = t1, kwargs...).radius[end]
         @test isapprox(R(), 0.2 * 1.13; rtol = 1e-4)
@@ -242,7 +242,43 @@
         response = swing_metrics(h; kernels = (; shell = k)).response.shell
         @test isapprox(response, 1e3 * (run(ε) - run(-ε)) / 2ε; rtol = 5e-3)
 
-        @test displacement_kernel((; time = ts, Tr); kw...).g == k.g
+        # A rigid displacement of the shell (l = 1) is an exact solution, because the ablation
+        # pressure is normal to the surface.
+        shift = ForwardDiff.Dual{Nothing}(0.0, 1.0)
+        D = typeof(shift)
+        function displaced(model, φ)
+            y = Briareus.SVector{6,D}(4.0, 0, 0, 1.13 + shift, φ * shift, 0)
+            return Briareus._integrate_rocket(y, 1, ts, Tr, Briareus._RocketNoRef(), D(0.22), 1.0, one(D), model, 0.01, t1, 0.05).radius
+        end
+        for model in (RocketModel(), m0)
+            @test maximum(abs.(ForwardDiff.partials.(displaced(model, 1 / 1.13), 1) .- 1)) < 1e-6
+        end
+        # The solution depends on the lateral motion.
+        @test abs(ForwardDiff.partials(displaced(RocketModel(), 0.0)[end], 1) - 1) > 0.5
+
+        # The lateral motion increases the response to early flux, and the response during the
+        # last nanosecond does not depend on the mode.
+        k2 = displacement_kernel(ts, Tr; kw...)
+        weight(k, a, b) = Briareus._kernel_integral([a, b], ones(2), k, (a, b))
+        @test k2.t == k.t
+        @test all(<=(0), k2.g)
+        @test weight(k2, 0.0, 4.0) < 1.1 * weight(k, 0.0, 4.0) < 0
+        @test isapprox(weight(k2, t1 - 1, t1), weight(k, t1 - 1, t1); rtol = 0.02)
+
+        # High Foot capsule of Pak et al. (OSTI 1378553): their 2D simulation computes a shell P2
+        # of 6.3 µm at a radius of 200 µm for a flux P2 of -8.5% during the first shock, and
+        # their thin-shell model computes 4.8 µm. The peak contributes 8.5 µm per % of flux P2.
+        # With 0.95 of the temperature of N140520, the shell has mass left at this radius.
+        h = haan2017_flux("N140520")
+        layer(r, d, ρ) = 4π / 3 * (r^3 - (r - d)^3) * ρ
+        ice = layer(0.93, 0.069, 0.25)
+        k3 = displacement_kernel([h.time; 40.0], 0.95 .* [h.Tr; 100.0]; radius = 1.125, mass = layer(1.125, 0.195, 1.05) + ice,
+                                 fuel_mass = ice, end_radius = 0.2)
+        @test 4.8 < -8.5 * weight(k3, 0.5, 8.0) < 8.0
+        @test isapprox(weight(k3, 12.5, k3.t[end]), -8.5; rtol = 0.15)
+
+        @test displacement_kernel((; time = ts, Tr); kw..., l = 0).g == k.g
+        @test_throws ArgumentError displacement_kernel(ts, Tr; kw..., l = -1)
         @test_throws ArgumentError displacement_kernel(ts[1:5], Tr[1:5]; kw...)
         @test_throws ArgumentError displacement_kernel(ts, Tr; kw..., end_radius = 2.0)
         @test_throws ArgumentError displacement_kernel(ts, Tr; kw..., step = 0.0)

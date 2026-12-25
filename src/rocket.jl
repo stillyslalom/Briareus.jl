@@ -262,66 +262,68 @@ end
     return T(j), T(us)
 end
 
-# Right-hand side of Eqs. A7-A8 for state y = (Mr, Mb, Vsh, ra).
-@inline function _rocket_rhs(t::Float64, Mr::T, Mb::T, Vsh::T, ra::T,
+# Right-hand side of Eqs. A7-A8 for the state y = (Mr, Mb, Vsh, ra).
+#
+# A state with six components also has the lateral motion of a perturbation with the mode l
+# (`mode`), whose radial displacement ξ is the partial part of ra. The tangential displacement
+# of an element is ra φ ∂Yₗ/∂θ, and the last component is ω = ra² dφ/dt. The two additions to
+# the equations are:
+# - The mass and thrust are proportional to the area ra² (1 - l(l+1) φ).
+# - The ablation pressure is normal to the tilted surface, so its tangential component results
+#   in dω/dt = (dVsh/dt) ξ.
+# A rigid displacement of the shell (l = 1, φ = ξ/ra, ω = 1e-3 Vsh ξ) is an exact solution. The
+# transit length of the blowoff is a property of the whole shell and is not perturbed.
+@inline function _rocket_rhs(t::Float64, y::SVector{N,T}, mode::Int,
                              ts::Vector{Float64}, Tr::AbstractVector, ref,
                              flux_T_scale, flux_j_factor, scale_factor::Float64,
                              inv_sound_ratio::Float64, fuel_mass::T, r_min::Float64,
-                             m::RocketModel, ::Type{T}) where {T}
+                             m::RocketModel) where {N,T}
+    Mr, Mb, Vsh, ra = y[1], y[2], y[3], y[4]
     j, us = _rocket_flux_and_exhaust(t, ts, Tr, ref, flux_T_scale, flux_j_factor,
                                      scale_factor, m, T)
     active = ForwardDiff.value(Mr) > ForwardDiff.value(fuel_mass) &&
              ForwardDiff.value(ra) > r_min && ForwardDiff.value(j) > 0
     dMr = active ? -T(4π) * ra^2 * j : zero(T)
+    N == 6 && (dMr *= 1 - mode * (mode + 1) * y[5])
+    transit = N == 6 ? T(ForwardDiff.value(ra)) : ra
     eta_pos = ForwardDiff.value(m.eta) > 0
     dMb = if !eta_pos
         zero(T)
     else
         cs = us * inv_sound_ratio
         outflow = (ForwardDiff.value(cs) > 0 && ForwardDiff.value(ra) > 0) ?
-                  Mb * (T(1e-3) * cs) / (m.eta * ra) : zero(T)
+                  Mb * (T(1e-3) * cs) / (m.eta * transit) : zero(T)
         -dMr - outflow
     end
     denom = Mr + Mb
     dVsh = (active && ForwardDiff.value(denom) > 0) ? (-dMr * us) / denom : zero(T)
     dra = -T(1e-3) * Vsh
-    return dMr, dMb, dVsh, dra
+    if N == 6
+        r = ForwardDiff.value(ra)
+        dω = T(1e-3) * ForwardDiff.value(dVsh) * (ra - r)
+        return SVector{N,T}(dMr, dMb, dVsh, dra, r > 0 ? y[6] / r^2 : zero(T), dω)
+    else
+        return SVector{N,T}(dMr, dMb, dVsh, dra)
+    end
 end
 
-# Single classical RK4 step of size h on state (Mr, Mb, Vsh, ra).
-@inline function _rocket_rk4_step(t::Float64, h::Float64, Mr::T, Mb::T, Vsh::T, ra::T,
-                                  ts::Vector{Float64}, Tr::AbstractVector, ref,
-                                  flux_T_scale, flux_j_factor, scale_factor::Float64,
-                                  inv_sound_ratio::Float64, fuel_mass::T, r_min::Float64,
-                                  m::RocketModel, ::Type{T}) where {T}
+# Single classical RK4 step of size h
+@inline function _rocket_rk4_step(t::Float64, h::Float64, y::SVector, args...)
     half = 0.5 * h
-    k1 = _rocket_rhs(t, Mr, Mb, Vsh, ra, ts, Tr, ref, flux_T_scale, flux_j_factor,
-                     scale_factor, inv_sound_ratio, fuel_mass, r_min, m, T)
-    k2 = _rocket_rhs(t + half, Mr + half * k1[1], Mb + half * k1[2],
-                     Vsh + half * k1[3], ra + half * k1[4],
-                     ts, Tr, ref, flux_T_scale, flux_j_factor, scale_factor,
-                     inv_sound_ratio, fuel_mass, r_min, m, T)
-    k3 = _rocket_rhs(t + half, Mr + half * k2[1], Mb + half * k2[2],
-                     Vsh + half * k2[3], ra + half * k2[4],
-                     ts, Tr, ref, flux_T_scale, flux_j_factor, scale_factor,
-                     inv_sound_ratio, fuel_mass, r_min, m, T)
-    k4 = _rocket_rhs(t + h, Mr + h * k3[1], Mb + h * k3[2],
-                     Vsh + h * k3[3], ra + h * k3[4],
-                     ts, Tr, ref, flux_T_scale, flux_j_factor, scale_factor,
-                     inv_sound_ratio, fuel_mass, r_min, m, T)
-    s = h / 6
-    Mr_n = Mr + s * (k1[1] + 2k2[1] + 2k3[1] + k4[1])
-    Mb_n = ForwardDiff.value(m.eta) > 0 ? Mb + s * (k1[2] + 2k2[2] + 2k3[2] + k4[2]) : zero(T)
-    Vsh_n = Vsh + s * (k1[3] + 2k2[3] + 2k3[3] + k4[3])
-    ra_n = ra + s * (k1[4] + 2k2[4] + 2k3[4] + k4[4])
-    return Mr_n, Mb_n, Vsh_n, ra_n
+    k1 = _rocket_rhs(t, y, args...)
+    k2 = _rocket_rhs(t + half, y + half * k1, args...)
+    k3 = _rocket_rhs(t + half, y + half * k2, args...)
+    k4 = _rocket_rhs(t + h, y + h * k3, args...)
+    return y + (h / 6) * (k1 + 2k2 + 2k3 + k4)
 end
 
-# Type-stable RK4 integration barrier.
-function _integrate_rocket(ts::Vector{Float64}, Tr::AbstractVector, ref,
-                           r0::T, mass::T, fuel_mass::T, scale::Float64,
+# Type-stable RK4 integration barrier. The initial state `y` has four components, or six for the
+# lateral motion of a mode.
+function _integrate_rocket(y::SVector{N,T}, mode::Int, ts::Vector{Float64}, Tr::AbstractVector,
+                           ref, fuel_mass::T, scale::Float64,
                            flux_scale, m::RocketModel, dt::Float64, t1::Float64,
-                           r_min::Float64, ::Type{T}) where {T<:Real}
+                           r_min::Float64) where {N,T<:Real}
+    mass, r0 = y[1], y[4]
     t0 = ts[1]
     nsteps = max(ceil(Int, (t1 - t0) / dt - 1e-9), 1)
     h = (t1 - t0) / nsteps
@@ -339,18 +341,10 @@ function _integrate_rocket(ts::Vector{Float64}, Tr::AbstractVector, ref,
     Mb_v = Vector{T}(undef, nsteps + 1)
     us_v = Vector{T}(undef, nsteps + 1)
 
-    Mr = mass
-    Mb = zero(T)
-    Vsh = zero(T)
-    ra = r0
-
     _, us0 = _rocket_flux_and_exhaust(t0, ts, Tr, ref, flux_T_scale, flux_j_factor,
                                       scale_factor, m, T)
     time[1] = t0
-    radius[1] = ra
-    velocity[1] = Vsh
-    Mr_v[1] = Mr
-    Mb_v[1] = Mb
+    Mr_v[1], Mb_v[1], velocity[1], radius[1] = y[1], y[2], y[3], y[4]
     us_v[1] = us0
 
     nrec = 1
@@ -363,7 +357,7 @@ function _integrate_rocket(ts::Vector{Float64}, Tr::AbstractVector, ref,
             _, us_est = _rocket_flux_and_exhaust(tk + 0.5 * h, ts, Tr, ref, flux_T_scale,
                                                  flux_j_factor, scale_factor, m, T)
             cs_val = Float64(ForwardDiff.value(us_est)) * inv_sound_ratio
-            ra_val = Float64(ForwardDiff.value(ra))
+            ra_val = Float64(ForwardDiff.value(y[4]))
             if cs_val > 0 && ra_val > 0
                 tb_val = eta_val * ra_val / (1e-3 * cs_val)
                 if h > 0.5 * tb_val
@@ -372,64 +366,48 @@ function _integrate_rocket(ts::Vector{Float64}, Tr::AbstractVector, ref,
             end
         end
 
-        Mr_n, Mb_n, Vsh_n, ra_n = Mr, Mb, Vsh, ra
-        if nsub == 1
-            Mr_n, Mb_n, Vsh_n, ra_n = _rocket_rk4_step(tk, h, Mr_n, Mb_n, Vsh_n, ra_n,
-                                                       ts, Tr, ref, flux_T_scale,
-                                                       flux_j_factor, scale_factor,
-                                                       inv_sound_ratio, fuel_mass, r_min,
-                                                       m, T)
-        else
-            hs = h / nsub
-            for j in 0:(nsub - 1)
-                Mr_n, Mb_n, Vsh_n, ra_n = _rocket_rk4_step(tk + j * hs, hs, Mr_n, Mb_n,
-                                                           Vsh_n, ra_n, ts, Tr, ref,
-                                                           flux_T_scale, flux_j_factor,
-                                                           scale_factor, inv_sound_ratio,
-                                                           fuel_mass, r_min, m, T)
-            end
+        y_n = y
+        hs = h / nsub
+        for j in 0:(nsub - 1)
+            y_n = _rocket_rk4_step(tk + j * hs, hs, y_n, mode, ts, Tr, ref, flux_T_scale,
+                                   flux_j_factor, scale_factor, inv_sound_ratio, fuel_mass,
+                                   r_min, m)
         end
 
         # Stop cleanly at ablator burnthrough (Mr == fuel_mass) or minimum radius (ra == r_min).
-        Mr_val = Float64(ForwardDiff.value(Mr_n))
-        ra_val = Float64(ForwardDiff.value(ra_n))
+        Mr_val = Float64(ForwardDiff.value(y_n[1]))
+        ra_val = Float64(ForwardDiff.value(y_n[4]))
         hit_mass = Mr_val <= fuel_val
         hit_rad = ra_val <= r_min
         if hit_mass || hit_rad
-            Mr_p = Float64(ForwardDiff.value(Mr))
-            ra_p = Float64(ForwardDiff.value(ra))
+            Mr_p = Float64(ForwardDiff.value(y[1]))
+            ra_p = Float64(ForwardDiff.value(y[4]))
             α_m = hit_mass && Mr_p > Mr_val ? clamp((Mr_p - fuel_val) / (Mr_p - Mr_val), 0.0, 1.0) : 1.0
             α_r = hit_rad && ra_p > ra_val ? clamp((ra_p - r_min) / (ra_p - ra_val), 0.0, 1.0) : 1.0
             α = min(α_m, α_r)
             t_stop = tk + α * h
-            Mr_s = Mr + α * (Mr_n - Mr)
-            Mb_s = max(Mb + α * (Mb_n - Mb), zero(T))
-            Vsh_s = Vsh + α * (Vsh_n - Vsh)
-            ra_s = ra + α * (ra_n - ra)
+            y_s = y + α * (y_n - y)
             if t_stop > time[nrec]
                 nrec += 1
                 _, us_s = _rocket_flux_and_exhaust(t_stop, ts, Tr, ref, flux_T_scale,
                                                    flux_j_factor, scale_factor, m, T)
                 time[nrec] = t_stop
-                radius[nrec] = ra_s
-                velocity[nrec] = Vsh_s
-                Mr_v[nrec] = Mr_s
-                Mb_v[nrec] = Mb_s
+                radius[nrec] = y_s[4]
+                velocity[nrec] = y_s[3]
+                Mr_v[nrec] = y_s[1]
+                Mb_v[nrec] = max(y_s[2], zero(T))
                 us_v[nrec] = us_s
             end
             break
         end
 
-        Mr, Mb, Vsh, ra = Mr_n, max(Mb_n, zero(T)), Vsh_n, ra_n
+        y = Base.setindex(y_n, max(y_n[2], zero(T)), 2)
         tn = k == nsteps ? t1 : t0 + k * h
         _, us_n = _rocket_flux_and_exhaust(tn, ts, Tr, ref, flux_T_scale, flux_j_factor,
                                            scale_factor, m, T)
         nrec += 1
         time[nrec] = tn
-        radius[nrec] = ra
-        velocity[nrec] = Vsh
-        Mr_v[nrec] = Mr
-        Mb_v[nrec] = Mb
+        Mr_v[nrec], Mb_v[nrec], velocity[nrec], radius[nrec] = y[1], y[2], y[3], y[4]
         us_v[nrec] = us_n
     end
 
@@ -554,8 +532,8 @@ function rocket_implosion(times::AbstractVector{<:Real}, Tr::AbstractVector{<:Re
     T = promote_type(Float64, eltype(Tr), _ref_eltype(ref), typeof(radius), typeof(mass),
                      typeof(fuel_mass), typeof(flux_scale), typeof(model.Cj),
                      typeof(model.Cu), typeof(model.eta))
-    return _integrate_rocket(ts, Tr, ref, T(radius), T(mass), T(fuel_mass), Float64(scale),
-                             T(flux_scale), model, Float64(dt), t1, rmin, T)
+    return _integrate_rocket(SVector{4,T}(mass, 0, 0, radius), 0, ts, Tr, ref, T(fuel_mass),
+                             Float64(scale), T(flux_scale), model, Float64(dt), t1, rmin)
 end
 
 function rocket_implosion(h::NamedTuple; kwargs...)
@@ -569,7 +547,7 @@ function rocket_implosion(d::CapsuleDrive; radius::Real = d.radius, kwargs...)
 end
 
 """
-    displacement_kernel(times, Tr; radius, mass, end_radius = 0.2 * radius, step = 0.1,
+    displacement_kernel(times, Tr; radius, mass, l = 2, end_radius = 0.2 * radius, step = 0.1,
                         fuel_mass = 0.0, model = RocketModel(), dt = 0.01) -> ResponseKernel
     displacement_kernel(history::NamedTuple; radius, mass, kwargs...) -> ResponseKernel
     displacement_kernel(drive::CapsuleDrive; radius = drive.radius, mass, kwargs...) -> ResponseKernel
@@ -590,31 +568,53 @@ increase of the flux multiplies the ablation rate and the exhaust velocity as in
 `rocket_implosion` with `reference_Tr = Tr`. Early flux acts for a longer time, but on a
 heavier shell. The largest magnitude therefore occurs in the first half of the peak drive.
 
+The shell elements also move laterally, because the ablation pressure is normal to the perturbed
+surface. For a displacement ``\\xi`` of the mode `l` and an inward acceleration ``a``, the lateral
+displacement ``r \\varphi \\, \\partial P_l / \\partial \\theta`` and the element area ``A`` are
+
+```math
+\\frac{d}{dt} \\left( r^2 \\frac{d\\varphi}{dt} \\right) = a \\xi, \\qquad
+A = r^2 \\left[ 1 - l(l + 1) \\varphi \\right] .
+```
+
+This motion increases the response to early flux, and a rigid displacement of the shell (`l = 1`)
+remains constant during the implosion. With `l = 0`, the kernel is the response of a spherical
+shell to a uniform change of the flux.
+
 `times` (ns) must extend to the time at which the shell reaches `end_radius`, so a history
 that ends with the laser pulse needs a low temperature for the coast. `step` (ns) is the
 spacing of the kernel table, and the other keywords are those of `rocket_implosion`. Pass the
 result to [`swing_metrics`](@ref) as an entry of `kernels`.
 
-The kernel is *derived* and has no parameter fitted to an implosion shape. It treats each
-element of the shell as an independent rocket. Lateral mass flow, shock propagation, and the
-stagnation pressure are not included. Published hydrodynamic kernels for the hot-spot P2
-change sign early in the pulse (Masse et al., Phys. Plasmas 26, 2019), and the displacement
-kernel does not. It therefore applies to the rise and the peak of the drive.
+The kernel is *derived* and has no parameter fitted to an implosion shape. The two-dimensional
+simulations of Pak et al. (OSTI 1378553) test its two phases for a plastic capsule with a
+radius of 1.125 mm. A flux P2 of −8.5% during the first shock results in a shell P2 of 6.3 µm at
+a radius of 200 µm, and the kernel computes 5 to 7 µm. At peak drive, their response is
+−8.5 µm per %, and the kernel computes −8.1 to −8.6 µm per %. The simulations of Masse et al.
+(Phys. Plasmas 26, 2019) do not agree with the kernel. The computed shell P2 of their two
+implosions is 1.6 to 2.5 times the direct simulation, and the cause is unknown.
 
-Do not interpret the result as an absolute hot-spot shape. For the published flux histories of
-seven HYDRA simulations, the kernel computes a P2 that is more prolate than the simulated or
-measured hot spot by 20 µm on average, with a standard deviation of 7 µm. The difference is 12
-to 15 µm for capsules with an outer radius of 0.9 mm. The directly simulated shell P2 of two
-other implosions is 0.4 to 0.65 of the kernel result. Changes between similar implosions are more
-reliable, but the kernel can overestimate them by up to a factor of about 2.
+The result describes the shell in flight and not the hot spot. The hot-spot P2 changes sign for
+flux early in the pulse (Masse et al.), because the stagnation reverses the phase of a
+perturbation from the foot. In published HYDRA simulations of four NIF implosion designs (Haan
+et al., LLNL-TR-741418, 2017), the hot-spot P2 is 5 to 27 µm more negative than the shell P2.
+
+Do not interpret the result as an absolute shape. For the published flux histories of six HYDRA
+simulations, the computed shell P2 exceeds the published shell P2 by 12 µm on average, with a
+standard deviation of 9 µm. This difference corresponds to an error of 1% in the flux P2. A
+constant error cancels in the change between similar implosions, but an error of the response
+does not. The perturbation is linear, and the finite shell thickness and the ablative
+stabilization of short wavelengths are not included, so use the kernel for low modes.
 
 Evaluate the flux at the radius of the converging capsule, because the smoothing of a mode
 increases as the capsule radius decreases.
 """
 function displacement_kernel(times::AbstractVector{<:Real}, Tr::AbstractVector{<:Real};
-                             radius::Real, mass::Real, end_radius::Real = 0.2 * radius,
+                             radius::Real, mass::Real, l::Integer = 2,
+                             end_radius::Real = 0.2 * radius,
                              step::Real = 0.1, fuel_mass::Real = 0.0,
                              model::RocketModel = RocketModel(), dt::Real = 0.01)
+    l >= 0 || throw(ArgumentError("l must not be negative"))
     0 < end_radius < radius || throw(ArgumentError("end_radius must satisfy 0 < end_radius < radius"))
     step > 0 || throw(ArgumentError("step must be positive"))
     r_min = 0.5 * end_radius
@@ -628,11 +628,13 @@ function displacement_kernel(times::AbstractVector{<:Real}, Tr::AbstractVector{<
     knots = collect(range(t0, t1; length = n))
     ts = sort!(unique!(vcat(collect(Float64, times), knots)))
     T0 = [_interp(times, Tr, t) for t in ts]
-    # The radius at `t1` for the relative change `x` of the flux, linear between the knots
+    # The radius at `t1` for the relative amplitude `x` of the flux mode, linear between the knots
     function final_radius(x)
         T = [T0[i] * (1 + _interp(knots, x, ts[i]))^(1 / 4) for i in eachindex(ts)]
-        return rocket_implosion(ts, T; radius, mass, fuel_mass, model, dt, reference_Tr = T0,
-                                t_end = t1, r_min).radius[end]
+        S = eltype(T)
+        y = l == 0 ? SVector{4,S}(mass, 0, 0, radius) : SVector{6,S}(mass, 0, 0, radius, 0, 0)
+        return _integrate_rocket(y, Int(l), ts, T, _RocketVecRef(ts, T0), S(fuel_mass), 1.0, one(S),
+                                 model, Float64(dt), t1, Float64(r_min)).radius[end]
     end
     g = ForwardDiff.gradient(final_radius, zeros(n))
     # The gradient is the integral of the kernel with the hat function of each knot. Divide it

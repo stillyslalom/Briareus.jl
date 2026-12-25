@@ -737,7 +737,7 @@ function bigfoot_check()
     end
 end
 
-# ---- Flux P2 of HYDRA simulations and the hot-spot P2
+# ---- Flux P2 of HYDRA simulations and the P2 of the shell and the hot spot
 
 function kernel_check()
     HDC, CH = 3.5, 1.05                                     # densities, g/cm³ = mg/mm³
@@ -748,15 +748,22 @@ function kernel_check()
     hybride = ([0.3, 1.0, 2.2, 3.2, 3.9, 4.4, 5.0, 5.5, 6.0, 7.0, 8.3, 9.0, 9.6, 10.5, 14.0],
                [60.0, 125, 115, 140, 170, 200, 245, 270, 285, 298, 312, 295, 240, 180, 90])
     report(shot) = (h = haan2017_flux(shot); keep = findall(!isnan, h.p2); ((h.time, h.Tr), h.time[keep], h.p2[keep], h.hot_spot))
-    cases = [("N170109", report("N170109")..., 7.25, 0.908, layer(0.908, 0.064, HDC), layer(0.844, 0.040, 0.25)),
-             ("N161023", report("N161023")..., 7.74, 0.908, layer(0.908, 0.064, HDC), layer(0.844, 0.050, 0.25)),
-             ("N151020", report("N151020")..., 14.97, 1.105, layer(1.105, 0.177, CH), layer(0.928, 0.069, 0.25)),
-             ("N140520", report("N140520")..., 16.0, 1.125, layer(1.125, 0.177, CH), layer(0.948, 0.069, 0.25)),
-             ("N210808", hybride, f.t, 100 .* f.n210808, -2.3, 9.3, 1.135, layer(1.135, 0.080, HDC), 0.22),
-             ("N220919", hybride, f.t, 100 .* f.n220919, -10.8, 9.4, 1.135, layer(1.135, 0.085, HDC), 0.22),
-             ("N221204", hybride, f.t, 100 .* f.n221204, 0.3, 9.4, 1.135, layer(1.135, 0.085, HDC), 0.22)]
-    println("shot       scale of Tr   shell at bang time from the flux (µm)   hot spot (µm)")
-    offset = map(cases) do (shot, (time, Tr), t, p2, hot_spot, bang, radius, mass, fuel_mass)
+    # The kernel computes the P2 of the shell in flight, which exceeds the hot-spot P2. The shell of
+    # the first four shots is the simulated hot spot plus the simulated difference between shell
+    # and hot spot. This difference is 13 µm for N151020 (Haan et al., Sec. 4.1). For the others,
+    # it is from the radiography shot of the same campaign (N161120, N160816, and N131118 in
+    # Figs. 4.13, 4.11, and 4.7). The shells of N210808 and N221204 were measured on their
+    # surrogates N220618 and N240304 (Ruof et al., Phys. Plasmas 33, 052706, 2026, Table IV).
+    cases = [("N170109", report("N170109")..., -8 + 7, 7.25, 0.908, layer(0.908, 0.064, HDC), layer(0.844, 0.040, 0.25)),
+             ("N161023", report("N161023")..., -7 + 5, 7.74, 0.908, layer(0.908, 0.064, HDC), layer(0.844, 0.050, 0.25)),
+             ("N151020", report("N151020")..., -11.5 + 13, 14.97, 1.105, layer(1.105, 0.177, CH), layer(0.928, 0.069, 0.25)),
+             ("N140520", report("N140520")..., -4 + 26.5, 16.0, 1.125, layer(1.125, 0.177, CH), layer(0.948, 0.069, 0.25)),
+             ("N210808", hybride, f.t, 100 .* f.n210808, -2.3, 9.1, 9.3, 1.135, layer(1.135, 0.080, HDC), 0.22),
+             ("N220919", hybride, f.t, 100 .* f.n220919, -10.8, NaN, 9.4, 1.135, layer(1.135, 0.085, HDC), 0.22),
+             ("N221204", hybride, f.t, 100 .* f.n221204, 0.3, 21.7, 9.4, 1.135, layer(1.135, 0.085, HDC), 0.22)]
+    # The last column is the constant flux P2 that would remove the difference from the shell.
+    println("shot       scale of Tr   µm per %   shell from the flux (µm)   shell (µm)   hot spot (µm)   required flux P2 (%)")
+    difference = map(cases) do (shot, (time, Tr), t, p2, hot_spot, reference, bang, radius, mass, fuel_mass)
         # The temperature is scaled so that the shell reaches 0.2 of its radius at bang time.
         kernels = map(0.8:0.01:1.25) do x
             try
@@ -768,11 +775,15 @@ function kernel_check()
         x, kernel = argmin(k -> abs(last(k[2].t) - bang), filter(!isnothing, kernels))
         ts = max(0.5, first(t)):0.01:min(last(kernel.t), last(t))
         shell = sum(kernel(τ) * _interp(t, p2, τ) for τ in ts) * step(ts)
-        @printf("%s %10.2f %24.1f %28.1f\n", shot, x, shell, hot_spot)
-        hot_spot - shell
+        gain = sum(kernel(τ) for τ in ts) * step(ts)
+        @printf("%s %10.2f %12.1f %18.1f %18.1f %13.1f %18.1f\n", shot, x, gain, shell, reference, hot_spot, (reference - shell) / gain)
+        (; shell = shell - reference, hot_spot = shell - hot_spot, flux = (reference - shell) / gain)
     end
-    mean = sum(offset) / length(offset)
-    @printf("hot spot minus shell: %.1f µm, standard deviation %.1f µm\n", mean, sqrt(sum(abs2, offset .- mean) / (length(offset) - 1)))
+    for (name, key, unit) in (("computed shell minus shell", :shell, " µm"), ("computed shell minus hot spot", :hot_spot, " µm"), ("required flux P2", :flux, "%"))
+        x = filter(isfinite, getproperty.(difference, key))
+        mean = sum(x) / length(x)
+        println(name, @sprintf(": %.1f%s, standard deviation %.1f%s", mean, unit, sqrt(sum(abs2, x .- mean) / (length(x) - 1)), unit))
+    end
 end
 
 const CASES = Dict("izumi" => izumi_check, "midscale" => midscale_check, "wall" => wall_check, "change" => change_check,
