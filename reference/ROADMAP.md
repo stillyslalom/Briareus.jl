@@ -499,9 +499,10 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
       full displacement reduces this response by a factor of about 4 in a cylinder, and
       isotropic emission restores a third to two thirds of the loss. `wall_parameter_ranges`
       represents both in a `ModelEnsemble` ("The wall in the ensemble"). For 0.1 mm of the
-      outer cones, the wall causes a standard deviation of 1.8 to 2.3 µm in the change of core
-      P2 of symcaps without cross-beam transfer, and less than 0.1% of P0 in the flux P2 of a
-      HYBRID-E cylinder with transfer. A measured angular distribution of the wall emission at
+      outer cones, the wall causes a standard deviation of 1.5 to 1.9 µm in the change of core
+      P2 of symcaps without cross-beam transfer, and about 0.1% of P0 in the flux P2 of a
+      HYBRID-E cylinder with transfer. The symcaps with the ablator plasma prefer a smaller
+      displacement than the LASNEX simulation of BigFoot. A measured angular distribution of the wall emission at
       peak power would reduce the spread;
     - the error of the inner loss in a pointing change ("Small and large pointing changes",
       `examples/pointing_change.jl`). `change` of `InnerLossError` represents it in proportion to

@@ -4030,6 +4030,35 @@ mode 1 by 0.01%.
 table contained the view factors of its scenarios. The tables now contain only the responses. The results
 of `signal` and `bigfoot` are identical, and the case requires about 4 GB.
 
+The table shows the response of the hot-spot P2 to 0.1 mm of the outer cones in µm.
+
+| Model, series, and aims | Nominal | Wall std | Plasma std | Range | Published |
+|---|---|---|---|---|---|
+| Bubble, Izumi | 1.9 | 1.8 | 0.6 | −1.1 to 4.9 | |
+| Bubble, 6.2 mm scaled | 1.5 | 1.9 | 0.4 | −1.7 to 4.5 | 5 |
+| Bubble, 6.2 mm Zylstra | 6.4 | 1.7 | 0.3 | 3.1 to 9.2 | 5 |
+| With ablator, Izumi | 3.0 | 1.6 | 0.3 | −0.4 to 5.8 | |
+| With ablator, 6.2 mm scaled | 2.9 | 1.7 | 0.3 | −0.6 to 5.8 | 5 |
+| With ablator, 6.2 mm Zylstra | 7.8 | 1.5 | 0.3 | 4.7 to 10.2 | 5 |
+
+The next table shows the rms error of the hot-spot P2 changes in µm for wall fractions with the nominal
+emission exponent of 0.6. The fixed Lambertian wall is the model of `izumi` and `midscale`, but the time
+steps here are longer.
+
+| Model and series | Fixed Lambertian | 0 | 0.5 | 1 |
+|---|---|---|---|---|
+| Bubble, Izumi | 13.5 | 14.9 | 11.9 | 10.0 |
+| Bubble, 6.2 mm scaled | 3.9 | 2.9 | 6.9 | 10.6 |
+| With ablator, Izumi | 5.6 | 7.3 | 8.1 | 16.5 |
+| With ablator, 6.2 mm scaled | 2.6 | 2.1 | 4.2 | 7.2 |
+
+- **The wall remains the largest source for the pointing response (M).** Its standard deviation decreases
+  from 1.8 to 2.3 µm to 1.5 to 1.9 µm. Every range with a published value contains it.
+- **The symcaps with the ablator plasma prefer a small wall fraction (M).** The best fractions for the
+  6.2 mm series with the aims of Zylstra are larger, so this preference depends on the aims. It is in
+  conflict with the LASNEX result of about 0.6 for BigFoot. The ranges of the ensemble contain
+  all measurements, and the range of the wall fraction therefore does not change.
+
 **Error of the loss in a pointing change** (`change` and `signal`).
 
 | Quantity | Former albedos | Computed albedo |
