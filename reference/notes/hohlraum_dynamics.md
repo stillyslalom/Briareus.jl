@@ -3916,7 +3916,7 @@ fitted parameter.
 | Check | Result | Confidence |
 |---|---|---|
 | Closed sphere, constant power, self-similar solution | temperature within 0.1% from 1 ns | H |
-| Mesh `drive_history` of BigFoot, 5.75 mm | wall albedo within 0.003 and temperature within 8 eV from 2.5 ns | H |
+| Mesh `drive_history` of BigFoot, 5.75 mm | wall albedo within 0.006 and temperature within 8 eV from 2.5 ns | H |
 | N170827, dynamic model of Young et al. (2020) | within 0.035 at 4 to 4.5 ns and 0.02 from 5 ns; 0.05 to 0.16 too high before 4 ns | M |
 
 | Albedo at (ns) | 2.5 | 3 | 4 | 5 | 6 | 7 | 8.5 |
