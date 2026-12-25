@@ -94,16 +94,18 @@ Uncertainty ranges `(low, nominal, high)` of the radiating hohlraum wall for a
   default of `Material`, which is Lambertian.
 
 A wall parameter changes the target, so `build` returns a [`Scenario`](@ref) instead of a
-laser–plasma model. Give the bubble the same motion, because its footprint is on the wall:
+laser–plasma model. Give the bubble the same motion, because its footprint is on the wall. The
+wall albedo at `time` is from [`uniform_drive_history`](@ref) for the laser power `power(t)`:
 
 ```julia
+h = uniform_drive_history(hohlraum(radius = 2.875, wall = nif_gold()), power, 0.02:0.02:time)
 ranges = (; bubble_parameter_ranges(; radius = 2.875)..., wall_parameter_ranges()...)
 ensemble = ModelEnsemble(ranges; samples = 16) do θ
     wall = remake(WallMotion(start = 1.05); fraction = θ.wall_fraction)
-    material = gold(; albedo = 0.8, emission_exponent = θ.emission_exponent)
+    material = gold(; albedo = last(h.wall_albedo), emission_exponent = θ.emission_exponent)
     target = moving_hohlraum(wall; radius = 2.875, wall = material, h = 0.4)(time)
     lpi = remake(bubble; wall, θ.speed, θ.speed_exponent, θ.opacity, θ.stagnation)
-    Scenario(target, beams; observe = :capsule, time, lpi, albedo = :reference)
+    Scenario(target, beams; observe = :capsule, time, lpi)
 end
 r = ensemble_spread(ensemble) do scenario
     flux_moments(evaluate(scenario, moved)) .- flux_moments(evaluate(scenario, beams))

@@ -304,6 +304,53 @@ end
     @test on.Tr[k1] < off.Tr[k1] - 5
     @test on.Tr[k2] - on.Tr[k1] > off.Tr[k2] - off.Tr[k1] + 5
     @test abs(on.Tr[k2] - off.Tr[k2]) < abs(on.Tr[k1] - off.Tr[k1])
+
+    # The uniform-flux history has nearly the same temperature. The beams heat the capsule,
+    # so its component is the source.
+    laser = [on.laser[:capsule][k] for k in eachindex(times)]
+    u = uniform_drive_history(t, τ -> laser[findfirst(==(τ), times)], times; wall = :capsule)
+    @test u.time == times
+    @test all(isapprox.(u.Tr, on.wall_Tr; rtol = 0.02))
+end
+
+@testset "uniform drive history" begin
+    # Closed sphere with constant power P: for the loss c T^p t^q, the solution at late times is
+    # T ∝ t^k with k = -q / (4 + p), and the effective time is t / (1 + k a / b) with a = 4 + p
+    # and b = 1 + q.
+    c, p, q = 0.32, -0.7, -0.38
+    sphere = Target(Component(:s, sphere_mesh(2.0; ntheta = 8, nphi = 12, outward = false),
+                              Material(:Au; albedo = WallLossAlbedo(; range = (-Inf, 1.0), t0 = 1e-4), conversion = 0.7)))
+    P = 100.0
+    h = uniform_drive_history(sphere, τ -> P, [0.001; 0.01:0.01:8.0]; wall = :s)
+    k = -q / (4 + p)
+    source = 0.7 * P / sum(sphere.elem_area)
+    T(t) = 100 * (source / (c * Briareus.SIGMA_SB * 100^4 * (t / (1 + k * (4 + p) / (1 + q)))^q))^(1 / (4 + p))
+    @test all(isapprox(h.Tr[i], T(h.time[i]); rtol = 1e-3) for i in eachindex(h.time) if h.time[i] >= 1)
+    @test all(isapprox.(h.flux .* (1 .- h.wall_albedo), source; rtol = 1e-12))
+
+    # Constant albedos: the balance of the power with the wall, capsule, and holes
+    t = hohlraum(; h = 0.8, capsule_h = 0.4, wall = gold(albedo = 0.8, conversion = 0.9))
+    area(names...) = sum(t.elem_area[elements(t, names...)])
+    walls = [c.name for c in t.components if c.kind === :surface && c.name !== :capsule]
+    holes = [c.name for c in t.components if c.kind === :aperture]
+    αc = Briareus.albedo(t.components[Briareus.component_index(t, :capsule)].material.albedo, 0.0)
+    H = 0.9 * 300 / (0.2 * area(walls...) + (1 - αc) * area(:capsule) + area(holes...))
+    b = uniform_drive_history(t, τ -> τ < 1 ? 0.0 : 300.0, [0.5, 1.5])
+    @test b.flux[1] == 0
+    @test b.flux[2] ≈ H rtol = 1e-12
+    @test b.wall_albedo ≈ [0.8, 0.8] rtol = 1e-14
+
+    # The wall albedo of the dynamic view-factor model of Young et al., Phys. Plasmas 27, 082702
+    # (2020), for N170827 during the main pulse. The loss is not fitted to it.
+    pulses, young = young2020_pulses(), young2020_albedos()
+    n170827 = hohlraum(; length = 11.3, radius = 3.1, leh_radius = 1.82, capsule_radius = 0.98, h = 0.8, capsule_h = 0.4,
+                       wall = gold(albedo = WallLossAlbedo(), conversion = 0.9))
+    g = uniform_drive_history(n170827, τ -> 64 * pulses.inner(τ) + 128 * pulses.outer(τ), 0.25:0.05:7.5)
+    at(x, y, τ) = y[argmin(abs.(x .- τ))]
+    @test all(abs(at(g.time, g.wall_albedo, τ) - at(young.t, young.wall, τ)) < 0.045 for τ in 4.0:0.5:7.5)
+    @test_throws ArgumentError uniform_drive_history(t, τ -> 1.0, [1.0, 1.0])
+    @test_throws ArgumentError uniform_drive_history(t, τ -> -1.0, [1.0])
+    @test_throws ArgumentError uniform_drive_history(t, τ -> 1.0, [1.0]; wall = :leh_top)
 end
 
 @testset "wall re-emission" begin

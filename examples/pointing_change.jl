@@ -6,9 +6,9 @@
 #
 # The configuration is public: the HYBRID-E cylinder with quads at `hybride_mock_pointing`
 # without a split, and the HYDRA cone powers of N221204 (PRE 109, 025204 (2024), Fig. 9). The
-# albedos are those at the reference temperature. The results are means over time with the weight
-# of `displacement_kernel` for the measured radiation temperature of the shot, so a single phase
-# of the pulse does not determine them.
+# wall albedo against time is from `uniform_drive_history` with the delivered power of the shot.
+# The results are means over time with the weight of `displacement_kernel` for the measured
+# radiation temperature of the shot, so a single phase of the pulse does not determine them.
 #
 # One ensemble varies the bubble, the cross-beam transfer, the error of the inner loss, and the
 # wall together. The error of the inner loss has two parts (`InnerLossError`):
@@ -83,17 +83,21 @@ const TRANSFER = Dict("ray" => ray_bypass(IRAUM, RayBypass(; reference)), "Gauss
 
 # The scenarios at all times for a wall fraction in steps of 0.25 and three emission exponents.
 # The wall has almost stopped at 4 ns, so one displacement applies to all times.
+const ALBEDO = let pulse = n221204_pulse(), used = findall(t -> t > 0, pulse.t)
+    h = uniform_drive_history(hohlraum(; SHAPE..., radius = R0, wall = nif_uranium()), t -> max(pulse.power[findfirst(==(t), pulse.t)], 0.0), pulse.t[used])
+    TabulatedAlbedo(h.time, h.wall_albedo)
+end
 const FRACTIONS, EXPONENTS = 0:0.25:1, (0.0, 0.6, 1.0)
 nearest(x, values) = values[argmin(abs.(values .- x))]
 const FACTORS, SCENARIOS = Dict{Float64,Any}(), Dict{Tuple{Float64,Float64},Any}()
 function scenarios(fraction, exponent)
     f, β = nearest(fraction, FRACTIONS), nearest(exponent, EXPONENTS)
     return get!(SCENARIOS, (f, β)) do
-        build = moving_hohlraum(remake(MOTION; fraction = f); radius = R0, SHAPE..., wall = nif_uranium(emission_exponent = β), h = H, capsule_h = 0.3)
+        build = moving_hohlraum(remake(MOTION; fraction = f); radius = R0, SHAPE..., wall = nif_uranium(albedo = ALBEDO, emission_exponent = β), h = H, capsule_h = 0.3)
         target = build(6.0)
         model = haskey(FACTORS, f) ? RadiationModel(target, FACTORS[f]) : RadiationModel(target)
         FACTORS[f] = model.F
-        s = Scenario(target, reference; observe = :capsule, time = first(TIMES), albedo = :reference, model)
+        s = Scenario(target, reference; observe = :capsule, time = first(TIMES), model)
         full = [remake(s; time = t) for t in TIMES]
         keep = findall(b -> b.name != GONE, reference)
         return (; full, incomplete = [subset(x, keep) for x in full])

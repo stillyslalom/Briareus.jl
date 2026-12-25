@@ -459,8 +459,10 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     plasma on N221204. The time-averaged P2 of a new design without a tuning shot has a half-range
     of about 5% of P0. `displacement_kernel` converts the flux P2 to µm without a fit to a shape
     ("Conversion from the flux P2 to the hot-spot P2"), and the six symcaps then agree within
-    4.4 µm rms with the ablator plasma. The kernel includes the lateral motion of the shell, which
+    4.7 µm rms with the ablator plasma. The kernel includes the lateral motion of the shell, which
     causes the response to early flux ("Lateral motion of the shell in `displacement_kernel`").
+    The wall albedo of the shape studies follows from the pulse of each shot with
+    `uniform_drive_history` ("Wall albedo against time in the shape studies").
     *Remains:*
     - the conversion of the flux P2 to an absolute shape. For six HYDRA flux histories,
       `displacement_kernel` computes a shell that is 12 ± 9 µm more prolate than the published
@@ -488,7 +490,7 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     - further shots with a measured shape and a published pulse, which would narrow the range
       of the loss error or show that it depends on the platform. A review found about 24
       (`reference/litreview/symmetry_shots.md`). The range contains the changes among five HDC
-      symcaps in a 6.2 mm hohlraum, with an rms error of 6.1 µm against 10.6 µm without absorption.
+      symcaps in a 6.2 mm hohlraum, with an rms error of 3.7 µm against 7.4 µm without absorption.
       HYBRID-B is the next test, because its capsule radius and fill vary at a nearly constant
       cone fraction;
     - the emitting wall in a pointing change ("Wall motion, emission angles, and the outer
@@ -504,25 +506,26 @@ Items 10–15 follow the 2026-10-22 literature review against Kritcher et al. 20
     - the error of the inner loss in a pointing change ("Small and large pointing changes",
       `examples/pointing_change.jl`). `change` of `InnerLossError` represents it in proportion to
       the computed change of the loss. It dominates the uncertainty of small and large shifts and
-      of a missing quad: 3.0% of P0 in P2 for 0.5 mm of the outer cones, against less than 1%
+      of a missing quad: 4.0% of P0 in P2 for 0.5 mm of the outer cones, against about 1%
       from all other sources together. Its range is extrapolated from ten symcaps that vary
       the target, pulse, and quad splitting. A literature search found one direct measurement for a
       change of the pointing, the thin-wall signals of N180117, and the computed loss change agrees
       with them within about 1 in units of `change` ("Thin-wall signals and the split pointing").
       The cones of that shot move only 0.2 mm, in opposite directions. For the frustum
       pairs of Baker et al. (2023) with shifts of 0.1 and 0.2 mm, the bubble and transfer models
-      compute 14 to 17 µm per 0.1 mm with the full wall motion, against 7 to 12 µm measured
-      ("Frustum: pointing, wavelength, cone fraction, and wall angle"). No public measurement or
+      compute 19 to 25 µm per 0.1 mm for wall fractions of 0.5 and 1, against 7 to 12 µm measured
+      ("Wall albedo against time in the shape studies"). The ratio of this response to the cone
+      fraction is also 2 to 5 times too large, so the conversion to µm is not the only cause.
+      The aims are unpublished. No public measurement or
       simulation of the loss was found for shifts of several tenths of a millimeter in one direction;
-    - the response of the frustum to the wall angle, which is half of the measured 45 µm, and to the
-      cone fraction, which is 2.5 to 2.7 instead of 3.5 µm per 0.01. The BigFoot cylinders have the
-      opposite error: 3.2 to 4.8 µm computed against 1.9 to 2.8 µm measured and 2.9 to 3.1 µm in
-      HYDRA. One multiplier of the absorption therefore cannot correct both platforms;
-    - the response of the flux to the wall motion. The full displacement of `WallMotion` increases the
-      cylinder response to the cone fraction by 30 to 60%, and the slope of the BigFoot cylinders is
-      then about twice the measurement. A separate displacement of the inner spots reduces this slope
-      by only 3 to 14% ("Displacement of the inner spots"). The kernel is an improbable cause, because
-      its integral at peak drive agrees with the simulations of Pak et al.;
+    - the response to the cone fraction, which is 2.2 to 3.2 instead of 3.5 µm per 0.01 for the frustum
+      and 2.9 to 4.3 µm for the BigFoot cylinders, against 1.9 to 2.8 µm measured and 2.9 to 3.1 µm in
+      HYDRA. One multiplier of the absorption therefore cannot correct both platforms. The wall
+      motion increases the BigFoot response by 25 to 50%, and a LASNEX simulation supports about 0.6
+      of the full displacement. A separate displacement of the inner spots reduces the slope by only 3
+      to 14% ("Displacement of the inner spots"). Inner aims 0.5 to 1 mm farther from the waist than
+      assumed would account for the excess over HYDRA. The kernel is an improbable cause, because its
+      integral at peak drive agrees with the simulations of Pak et al.;
     - published absolute aims for the shots of the review, because the response changes by a
       factor of 2 to 3 within the range of plausible aims.
 

@@ -3893,3 +3893,169 @@ models in sequence.
 **Pointing changes on the HYBRID-E cylinder** (`examples/pointing_change.jl 16 0.45`). The P2 change is
 −0.99 ± 0.90% for 0.1 mm of the outer cones and −5.10 ± 3.40% for 0.5 mm. The former values are −0.97 ±
 0.89% and −5.06 ± 3.29%. The mode 1 of the three cases with a missing quad changes by 0.01%.
+
+> **Superseded (2026-12-25)** for the tables of symcaps, BigFoot, the frustum, the wall ensemble, and
+> the pointing changes by "Wall albedo against time in the shape studies". The kernel and its tests
+> remain.
+
+### Wall albedo against time in the shape studies
+
+The computed effect of the cone fraction was too large for BigFoot and too small for the frustum. This
+section examines the inputs of the flux model that control this effect (2026-12-25).
+
+**Inconsistent albedos.** The studies used different wall albedos for the same physics. The symcaps
+and BigFoot used a constant value of 0.8 for the capsule flux and a table by estimate, from 0.7 at 2.5 ns
+to 0.89 at 6.5 ns, for the ablation temperature. The frustum used 0.916, the DU loss at the
+reference temperature of 250 eV and 4.5 ns. The HYBRID-E pointing study used 0.91 to 0.93 in the same
+way. The warning of `Scenario` about this choice was disabled with `albedo = :reference`.
+
+**One source for all studies.** `uniform_drive_history` solves the power balance of a hohlraum
+with a uniform flux and the wall loss of `drive_history` at the effective time. It has no
+fitted parameter.
+
+| Check | Result | Confidence |
+|---|---|---|
+| Closed sphere, constant power, self-similar solution | temperature within 0.1% from 1 ns | H |
+| Mesh `drive_history` of BigFoot, 5.75 mm | wall albedo within 0.003 and temperature within 8 eV from 2.5 ns | H |
+| N170827, dynamic model of Young et al. (2020) | within 0.035 at 4 to 4.5 ns and 0.02 from 5 ns; 0.05 to 0.16 too high before 4 ns | M |
+
+| Albedo at (ns) | 2.5 | 3 | 4 | 5 | 6 | 7 | 8.5 |
+|---|---|---|---|---|---|---|---|
+| BigFoot, 5.75 mm | 0.77 | 0.77 | 0.83 | 0.87 | | | |
+| Frustum, DU | 0.78 | 0.81 | 0.85 | 0.89 | 0.92 | | |
+| N221204, DU | | | 0.81 | 0.82 | 0.87 | 0.90 | 0.92 |
+
+**Static decomposition of the BigFoot slope.** The values are the change of the flux P2 in % for 0.01
+of the cone fraction, without plasma effects, for an albedo of 0.8 and β = 0.6.
+
+| Case | 5.75 mm | 5.40 mm |
+|---|---|---|
+| Fixed wall | −0.45 | −0.56 |
+| Wall displaced by 0.42 mm | −0.68 | −0.72 |
+| The same, outer spots at the initial height | −0.59 | −0.65 |
+| Displaced wall with an albedo of 0.9 | −0.50 | −0.54 |
+
+The motion of the outer spots toward the entrance holes causes 35 to 45% of the increase.
+The smaller case radius causes the rest. An albedo of 0.9 instead of 0.8 reduces the slope by 25 to
+26%, so the albedo is as important as the wall motion.
+
+**BigFoot** (`examples/lpi_ensemble_check.jl bigfoot`), slope in µm per 0.01, with the bubble and ablator
+plasma.
+
+| Case | 5.75 mm | 5.40 mm |
+|---|---|---|
+| Measured, two analyses | 2.35, 2.79 | 2.21, 1.90 |
+| HYDRA (Baker et al.) | 3.06 | 2.92 |
+| Former constant albedo, wall fraction 0, 0.5, 1 | 3.18, 4.13, 4.77 | 3.64, 4.36, 4.63 |
+| Computed albedo, wall fraction 0, 0.5, 1 | 2.91, 3.76, 4.33 | 3.34, 3.99, 4.23 |
+| Albedo of Young et al. for N170827, wall fraction 0.5 | 4.10 | 4.31 |
+| Computed albedo, 0.5, inner aims 0.5 mm nearer to the waist | 3.9 | 4.2 |
+| Computed albedo, 0.5, inner aims 0.5 and 1 mm farther from it | 3.4, 2.7 | 3.3, 2.5 |
+| Computed albedo, 0.5, inner radii of Jones et al. (2003) | 3.5 | 3.5 |
+| Computed albedo, 0.5, outer aims 0.2 mm toward the waist | 3.4 | 3.6 |
+
+- **The computed albedo removes about a tenth of the slope (M).** With half of the wall motion, the
+  excess over HYDRA decreases from 35 to 23% (5.75 mm) and from 49 to 37% (5.40 mm).
+- **The wall fraction of 0.5 has independent support (M).** Fig. 1(b) of Berger et al. (OSTI 1545352)
+  shows the outer rays of a LASNEX simulation of N180128 at 5 ns. They end 0.32 mm inside the initial
+  wall on average. Scaled to the 5.75 mm hohlraum, this is 0.28 mm, or 0.6 of the full displacement.
+- **The inner aims can account for the remaining excess (L).** They are unpublished. Aims 0.5 to 1 mm
+  farther from the waist result in the slope of HYDRA at both diameters. This is an explanation by an
+  unknown input, not a result, and the aims were not changed.
+- **Cross-beam transfer is excluded (M).** Berger et al. did not use it for BigFoot and state that it is
+  small. The dependence on the diameter is not significant, because the three cone fractions
+  at 5.40 mm have a range of only 0.05.
+
+**Symcaps** (`izumi 12` and `midscale 12`), rms errors in µm. No parameter was adjusted.
+
+| Quantity | Former albedos | Computed albedo |
+|---|---|---|
+| Izumi: no absorption, bubble, with ablator | 16.6, 13.0, 4.4 | 16.7, 13.2, 4.7 |
+| Response to 0.01 of cone fraction with ablator (2.7 published) | 3.0 | 2.5 |
+| Measured minus computed P2 with ablator | −29 ± 4 | −30 ± 4 |
+| Half-width of `shift`: bubble, with ablator | 0.70, 0.20 | 0.84, 0.26 |
+| 6.2 mm: no absorption, bubble, with ablator | 10.6, 6.3, 6.1 | 7.4, 4.6, 3.7 |
+| 6.2 mm from N170427: bubble, with ablator | 8.1, 3.5 | 9.0, 6.1 |
+
+- **The independent 6.2 mm series improves (M).** The error of its changes decreases by 27 to 39%,
+  depending on the model. The Izumi series hardly changes. The prediction across the two series becomes worse.
+- **The ranges of `shift` remain,** ±0.9 with the bubble and ±0.3 with the ablator plasma. N171212 changes
+  still less than measured, −7.7 against −16.0 µm, and is now outside its spread.
+
+**Frustum** (`examples/frustum_sensitivity.jl`), in µm of hot-spot P2.
+
+| Model | Wall | Pointing | Wavelength | Cone fraction | Wall angle | P2 |
+|---|---|---|---|---|---|---|
+| Measured | | −12 to −7 | 38 to 44 | 3.5 | 38 to 52 | 3 and 30 |
+| No plasma effects | 0.5 | −18.6 | 0 | 2.9 | 25 | 65 |
+| Bubble | 1 | −17.0 | 0 | 3.0 | 32 | −9 |
+| Transfer | 1 | −21.0 | 72 | 3.7 | 27 | −11 |
+| Transfer and bubble | 0.5 | −25.0 | 48 | 2.2 | 36 | 23 |
+| Transfer and bubble | 1 | −22.4 | 63 | 3.0 | 35 | −36 |
+| Transfer and bubble, 44.5° aims farther out | 1 | −18.9 | 69 | 3.2 | 29 | −65 |
+
+- **The cone fraction and wall angle improve (M).** The response to the wall angle was 28 µm and
+  is now 35 to 36 µm, near the lower limit of the measurement. The cone fraction with transfer, bubble,
+  and full wall motion is 3.0 instead of 2.5 µm.
+- **The pointing becomes worse (M).** It is 1.9 to 2.1 times the upper limit of the measurement with
+  transfer and bubble, against 1.4 to 1.6 before. The albedo of 0.916 had hidden a part of this error.
+  The response to the wavelength is also too large with the full wall motion.
+- **No common factor corrects the frustum (H).** The measured ratio of the pointing to the cone fraction
+  is 2.0 to 3.4, and the computed ratio is 5.9 to 11 with transfer and bubble for wall fractions of 0.5
+  and 1. This ratio does not depend on the conversion to µm.
+
+**Pointing changes on the HYBRID-E cylinder** (`examples/pointing_change.jl 16 0.45`), in % of P0. The ±
+values are standard deviations over 16 members, and the next columns are the parts of the sources.
+
+| Quantity | Former albedo | Computed albedo | Bubble | Transfer | `shift` | `change` | Wall |
+|---|---|---|---|---|---|---|---|
+| P2, outer cones 0.1 mm | −0.99 ± 0.90 | −1.27 ± 1.17 | 0.08 | 0.34 | 0.06 | 1.00 | 0.11 |
+| P2, outer cones 0.5 mm | −5.10 ± 3.40 | −6.36 ± 4.47 | 0.24 | 0.79 | 0.08 | 3.97 | 0.62 |
+| Drive, outer cones 0.5 mm | 3.57 ± 1.25 | 4.62 ± 1.75 | 0.07 | 0.35 | 0.08 | 1.51 | 0.58 |
+| Mode 1, quad missing | 0.61 ± 0.25 | 0.73 ± 0.30 | 0.03 | 0.02 | 0.02 | 0.24 | 0.04 |
+| Mode 1, ring at 8/7 power | 0.17 ± 0.25 | 0.25 ± 0.30 | 0.03 | 0.03 | 0.01 | 0.24 | 0.03 |
+| Mode 1, ring respaced | 0.09 ± 0.22 | 0.13 ± 0.26 | 0.02 | 0.02 | 0.02 | 0.21 | 0.02 |
+
+The former values of mode 1 and the drive are from the table with the former kernel, which changes
+mode 1 by 0.01%.
+
+- **The reference albedo understates every response to the pointing (M).** The P2 and drive responses
+  increase by 25 to 29%, and the mode 1 of a missing quad by 20%. The uncertainty increases in
+  proportion, so the relative uncertainty and the ranking of the sources remain.
+- **A pointing study at one time needs the albedo of that time (H).** Use `uniform_drive_history` or a
+  `drive_history` with `history_state`. `albedo = :reference` is adequate only for the comparison
+  of numerical methods.
+
+**The wall in the ensemble** (`wall`). The case exceeded the memory of a 15 GB machine, because each
+table contained the view factors of its scenarios. The tables now contain only the responses. The results
+of `signal` and `bigfoot` are identical, and the case requires about 4 GB.
+
+**Error of the loss in a pointing change** (`change` and `signal`).
+
+| Quantity | Former albedos | Computed albedo |
+|---|---|---|
+| Half-width of `change`: bubble, with ablator | 3.6, 3.3 | 3.5, 2.2 |
+| `change` of N180117 from the gated signal: bubble, with ablator | | −0.7 ± 0.6, −0.8 ± 0.6 |
+| `change` of N180117 from the integrated signal: bubble, with ablator | | 0.7 ± 0.7, 0.6 ± 0.6 |
+
+The ranges of `change` remain ±4 with the bubble and ±3 with the ablator plasma. The two signals of
+N180117, which changes only the pointing, agree with the computed loss within about 1 in units of
+`change`, as before.
+
+**Sensitivities at one time** (`examples/lpi_sensitivity.jl`), as changes of the capsule-flux P2 in % of P0.
+The albedo at the time of the run replaces the reference albedo.
+
+| Case, time (ns) | P2 | Opacity | Speed | Stagnation | Clamp | std | Former std |
+|---|---|---|---|---|---|---|---|
+| Cylinder, 5.6 | −16.4 | −3.9, +3.4 | −1.9, +1.9 | 0 | ±0.8 | 2.6 | 2.0 |
+| Cylinder, 6.1 | −7.4 | −4.1, +3.1 | −2.0, +2.0 | 0 | ±0.4 | 2.6 | 2.1 |
+| Cylinder, 7.5 | +3.3 | −1.8, +0.6 | −0.5, +0.3 | −1.2, +0.5 | 0 | 1.0 | 0.9 |
+| Frustraum, 5.6 | −9.0 | −2.5, +2.2 | −1.0, +0.9 | 0 | ±0.5 | 1.6 | 1.2 |
+| Frustraum, 7.5 | +0.4 | −1.7, +0.7 | −0.7, +0.4 | −0.6, +0.1 | 0 | 0.9 | 0.8 |
+| Split quads, 5.6 | −16.1 | −3.2, +2.9 | −1.6, +1.6 | 0 | ±0.7 | 2.7 | 2.1 |
+| Split quads, l = 2 departure, 5.6 | 0.28 | +0.8, 0.0 | +0.3, −0.3 | 0 | 0.0 | 0.8 | 0.6 |
+| Split quads, l = 2 departure, 6.1 | 2.3 | −0.1, −0.1 | 0.0 | 0 | ±0.1 | 0.8 | 0.7 |
+
+- **A pointing study at one time needs the albedo of that time (H).** Use `uniform_drive_history` or a
+  `drive_history` with `history_state`. `albedo = :reference` is adequate only for the comparison
+  of numerical methods.

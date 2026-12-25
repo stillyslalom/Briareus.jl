@@ -59,6 +59,7 @@ or a [`BurnthroughAlbedo`](@ref) whose `before` is one. The loss is then taken a
 reference temperature (250 eV by default). Mid-pulse, this overstated the drive against
 a drive history by up to 1.64 times on a public mock-up. `albedo = :reference` marks the
 reference temperature as intended and builds the same scenario without the warning.
+[`uniform_drive_history`](@ref) estimates the wall albedo of a pulse without a drive history.
 
 Objectives need only the moments of the observed flux, so the response is stored
 contracted with the Legendre (`lmax = 12`) and real-harmonic (`lmax = 6`) weights. Each

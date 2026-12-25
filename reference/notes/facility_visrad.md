@@ -2252,6 +2252,14 @@ halfraum or a hohlraum of another length they keep the same offsets from its hol
 (`preset_pointing`; reference/assemblies-design.md, "Item 5 as built"). That carry-over
 is an engineering default for illustrative designs (**L**), not a pointing rule.
 
+**Likely origin of the inner z values (2026-12-25).** Jones et al., UCRL-CONF-200909 (2003)
+(OSTI 15013708), describe an early NIF ignition design in which the 23.5° beams are focused at
+z = ±3.08 mm and r = 1.42 mm and the 30° beams at z = 3.63 mm and r = 0.77 mm, with the outer
+cones at the center of the entrance holes (**H** for these values). The z values agree with the example
+aims within 0.01 mm. The radii are larger by factors of 1.30 and 1.28, and the outer aims differ. The
+agreement in z suggests that this design or a successor is the origin of the example (**L**). The
+aims remain an illustrative example.
+
 **Quick start, re-posed** *derived*. The previous quick start optimized z, r and power
 per cone (12 parameters) against P2, P4 and the mean flux only: a flat valley, stopped at
 the 200-iteration limit (objective 1.9e-8, outer44 r at −0.98 against its −1 bound,

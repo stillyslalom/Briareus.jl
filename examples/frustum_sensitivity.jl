@@ -57,14 +57,21 @@ longer(beams, Δλ) = [b.group in INNER ? remake(b; dlambda = Δλ / 3) : b for 
 const WAIST = Dict(23 => 4.63, 25 => 4.88)
 const DISPLACEMENTS = 0.0:0.15:0.45
 profile(angle, d = 0.0) = frustraum_profile(length = 2HALF, waist_radius = WAIST[angle] - d, end_radius = 2.10 - d)
+target(angle, d = 0.0; albedo = du_wall_loss()) =
+    hohlraum(; profile = profile(angle, d), leh_radius = 1.55, capsule_radius = 0.87 * CAPSULE, capsule_h = 0.25,
+             wall = nif_uranium(; albedo, emission_exponent = 0.6), h = 0.5)
+# The wall albedo against time is from the power balance of the hohlraum with 23 degrees and the wall
+# loss of depleted uranium. The scenarios are at each time of `TIMES`.
+const ALBEDO = let h = uniform_drive_history(target(23), PULSE.power, 0.02:0.02:last(TIMES)+0.1)
+    TabulatedAlbedo(h.time, h.wall_albedo)
+end
 const SCENARIOS = Dict(k => begin
-    target = hohlraum(; profile = profile(k...), leh_radius = 1.55, capsule_radius = 0.87 * CAPSULE, capsule_h = 0.25,
-                      wall = nif_uranium(emission_exponent = 0.6), h = 0.5)
-    Scenario(target, pointed(AIMS); observe = :capsule, radiation = true, time = 4.5, albedo = :reference)
+    s = Scenario(target(k...; albedo = ALBEDO), pointed(AIMS); observe = :capsule, radiation = true, time = first(TIMES))
+    Dict(t => remake(s; time = t) for t in TIMES)
 end for k in Iterators.product(keys(WAIST), DISPLACEMENTS))
 
-function flux_p2(angle, d, beams)
-    p2(x) = (s = SCENARIOS[(angle, x)]; m = s.moment_response * deposit(s.deposition, beams).element; 100 * m[3] / m[1])
+function flux_p2(angle, d, beams, t)
+    p2(x) = (s = SCENARIOS[(angle, x)][t]; m = s.moment_response * deposit(s.deposition, beams).element; 100 * m[3] / m[1])
     k = clamp(searchsortedlast(DISPLACEMENTS, d), 1, length(DISPLACEMENTS) - 1)
     a = (d - DISPLACEMENTS[k]) / step(DISPLACEMENTS)
     return (1 - a) * p2(DISPLACEMENTS[k]) + a * p2(DISPLACEMENTS[k+1])
@@ -73,7 +80,7 @@ end
 "Hot-spot P2 (µm) for the beams, wall angle, and laser–plasma model."
 function core_p2(beams, angle, lpi, wall; kw...)
     return sum(zip(TIMES, WEIGHTS)) do (t, w)
-        w * flux_p2(angle, min(wall_displacement(wall, t), 0.45), apply_lpi(lpi, powered(beams, t; kw...), t))
+        w * flux_p2(angle, min(wall_displacement(wall, t), 0.45), apply_lpi(lpi, powered(beams, t; kw...), t), t)
     end
 end
 

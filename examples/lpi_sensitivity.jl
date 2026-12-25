@@ -17,9 +17,9 @@
 # wall mesh in mm (0.4).
 #
 # The cone powers are HYDRA's for N221204 at the time of the run (PRE 109, 025204 (2024),
-# Fig. 9), with Δλ = 2.75 Å at 1ω. The albedos are those at the reference temperature. The
-# changes from the nominal model are meaningful, but the absolute P2 is not a prediction of
-# a shot.
+# Fig. 9), with Δλ = 2.75 Å at 1ω. The wall albedo at this time is from
+# `uniform_drive_history`. The changes from the nominal model are meaningful, but the absolute P2
+# is not a prediction of a shot.
 using Briareus, Briareus.Benchmarks, Printf, Random
 
 const CASE = get(ARGS, 1, "cylinder")
@@ -54,9 +54,14 @@ else
     design = CASE == "split" ? powered(hybride_mock_pointing(setup)) :
              CASE == "outage" ? [b for b in reference if b.quad != gone] : reference
 end
-target = hohlraum(; shape..., wall = nif_uranium(), h = H, capsule_h = 0.25)
+# The wall albedo at the time of the run, from the delivered power of N221204
+albedo = let pulse = n221204_pulse(), used = findall(t -> 0 < t <= TIME, pulse.t), power = max.(pulse.power[used], 0.0)
+    times = pulse.t[used]
+    last(uniform_drive_history(hohlraum(; shape..., wall = nif_uranium()), t -> power[findfirst(==(t), times)], times).wall_albedo)
+end
+target = hohlraum(; shape..., wall = nif_uranium(; albedo), h = H, capsule_h = 0.25)
 fine = hohlraum(; shape..., h = 0.25, capsule_h = 0.6)
-s = Scenario(target, reference; observe = :capsule, time = TIME, albedo = :reference)
+s = Scenario(target, reference; observe = :capsule, time = TIME)
 # The operator of an incomplete design has the ports of the remaining beams.
 sd = length(design) == length(reference) ? s :
      subset(s, findall(b -> b.quad != gone, reference))

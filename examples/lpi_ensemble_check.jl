@@ -80,92 +80,96 @@ end
 # 16 inner and 32 outer quads with the total power (TW) of each cone
 powered(beams, pin, pout) = [remake(b; power = b.group in (:inner23, :inner30) ? pin / 16 : pout / 32) for b in beams]
 
-# The albedos are constant, so a scenario at each time equals a step of a drive history.
 capsule_mesh(capsule) = (; capsule_radius = capsule.radius, capsule_h = 0.165 * capsule.radius)
-function symcap_scenario(hohl, capsule, beams)
-    t = hohlraum(; hohl..., capsule_mesh(capsule)..., wall = gold(albedo = 0.8, conversion = 0.9), h = 0.4)
-    return Scenario(t, powered(beams, 133.2, 266.8); observe = :capsule, radiation = true, time = 5.5)
-end
+symcap_target(hohl, capsule; kwargs...) = hohlraum(; hohl..., capsule_mesh(capsule)..., wall = gold(; conversion = 0.9, kwargs...), h = 0.4)
 
-# P0 and P2 of the capsule flux for the beams `sources` after the losses, `apply_lpi(lpi, beams, τ)`
-p0_p2(s::Scenario, lpi, sources, τ, θ) = (m = s.moment_response * lpi_deposit(lpi, s.deposition, sources, τ).element; m[[1, 3]])
-
-# A scenario for each displacement of the wall and a flux response for each emission exponent.
-# The moments for other values are interpolated, linearly in the displacement and
-# quadratically in the exponent, so that a member of the ensemble needs no view factors.
+# A target and a deposition operator for each displacement of the wall, and the response of P0 and
+# P2 of the capsule flux to the deposited power for each emission exponent and wall albedo. The
+# moments for other values are interpolated linearly in the displacement and with a polynomial
+# in the exponent and albedo, so a member of the ensemble needs no view factors. The interpolated
+# quantity is the response multiplied by `power_loss`, which is nearly independent of the albedo.
+# The view factors are not stored, because they would require several gigabytes.
 struct WallTable
     displacement::Vector{Float64}
     exponent::Vector{Float64}
-    scenarios::Vector{Scenario}
-    responses::Matrix{Matrix{Float64}}      # P0 and P2, displacement × exponent
+    albedo::Vector{Float64}
+    targets::Vector{Target}
+    operators::Vector{DepositionOperator}
+    responses::Array{Matrix{Float64},3}      # displacement × exponent × albedo
 end
 const WALL_MOTION = WallMotion(start = 1.05)           # the turn-on of the outer beams plus 0.8 ns
-function WallTable(hohl, capsule, beams)
-    displacement, exponent = [0.0, 0.15, 0.3, 0.45], [0.0, 0.5, 1.0]
-    scenarios = map(d -> symcap_scenario((; hohl..., radius = hohl.radius - d), capsule, beams), displacement)
-    responses = map(Iterators.product(eachindex(displacement), exponent)) do (i, β)
-        s = scenarios[i]
-        t = hohlraum(; hohl..., radius = hohl.radius - displacement[i], capsule_mesh(capsule)...,
-                     wall = gold(albedo = 0.8, conversion = 0.9, emission_exponent = β), h = 0.4)
-        flux_response(RadiationModel(t, s.model.F), s.observed; time = 5.5, weights = s.moment_weights[[1, 3], :])
+power_loss(albedo) = 1 - albedo + 0.12                 # to the wall, and approximately to the holes and capsule
+function WallTable(hohl, capsule, beams; displacement, exponent, albedo = [0.72, 0.82, 0.92])
+    target(d; kwargs...) = symcap_target((; hohl..., radius = hohl.radius - d), capsule; kwargs...)
+    targets = Target[target(d; albedo = 0.8) for d in displacement]
+    responses = Array{Matrix{Float64},3}(undef, length(displacement), length(exponent), length(albedo))
+    for (i, t) in enumerate(targets)
+        F, observed = RadiationModel(t).F, elements(t, :capsule)
+        weights = legendre_weights(t, observed; lmax = 2)[[1, 3], :]
+        for (j, β) in enumerate(exponent), (k, α) in enumerate(albedo)
+            model = RadiationModel(target(displacement[i]; albedo = α, emission_exponent = β), F)
+            responses[i, j, k] = power_loss(α) .* flux_response(model, observed; weights)
+        end
     end
-    return WallTable(displacement, exponent, scenarios, responses)
+    return WallTable(displacement, exponent, albedo, targets, [DepositionOperator(t, beams) for t in targets], responses)
 end
-function p0_p2(w::WallTable, lpi, sources, τ, θ)
-    d, x, β = wall_displacement(remake(WALL_MOTION; fraction = θ.wall_fraction), τ), w.exponent, θ.emission_exponent
+fixed_wall(hohl, capsule, beams) = WallTable(hohl, capsule, beams; displacement = [0.0], exponent = [1.0])
+moving_wall(hohl, capsule, beams) = WallTable(hohl, capsule, beams; displacement = [0.0, 0.15, 0.3, 0.45], exponent = [0.0, 0.5, 1.0])
+
+lagrange(x, v) = [prod((v - x[k]) / (x[j] - x[k]) for k in eachindex(x) if k != j; init = 1.0) for j in eachindex(x)]
+# P0 and P2 of the capsule flux for the wall albedo `α` and the beams `sources` after the losses,
+# `apply_lpi(lpi, beams, τ)`
+function p0_p2(w::WallTable, lpi, sources, τ, θ, α)
+    moments(k) = (E = lpi_deposit(lpi, w.operators[k], sources, τ).element;
+                  sum(a * b .* (w.responses[k, i, j] * E) for (i, a) in enumerate(x), (j, b) in enumerate(y)) ./ power_loss(α))
+    y = lagrange(w.albedo, α)
+    x = lagrange(w.exponent, length(w.exponent) == 1 ? only(w.exponent) : θ.emission_exponent)
+    length(w.displacement) == 1 && return moments(1)
+    d = wall_displacement(remake(WALL_MOTION; fraction = θ.wall_fraction), τ)
     i = clamp(searchsortedlast(w.displacement, d), 1, length(w.displacement) - 1)
     f = (d - w.displacement[i]) / (w.displacement[i+1] - w.displacement[i])
-    lagrange = [prod((β - x[k]) / (x[j] - x[k]) for k in 1:3 if k != j) for j in 1:3]
-    return sum(((i, 1 - f), (i + 1, f))) do (k, u)
-        u == 0 && return zeros(2)
-        E = lpi_deposit(lpi, w.scenarios[k].deposition, sources, τ).element
-        u .* sum(lagrange[j] .* (w.responses[k, j] * E) for j in 1:3)
-    end
+    return sum(u .* moments(k) for (k, u) in ((i, 1 - f), (i + 1, f)) if u != 0)
 end
 
-# The scenarios or wall tables that `make` constructs for a converging capsule. The moments are
-# linear in the radius of the ablation front between the fractions of the initial radius.
-struct CapsuleTable{S}
+# The wall tables that `make` constructs for a converging capsule. The moments are linear in the
+# radius of the ablation front between the fractions of the initial radius.
+struct CapsuleTable
     fraction::Vector{Float64}
-    tables::Vector{S}
+    tables::Vector{WallTable}
 end
 function CapsuleTable(make, hohl, capsule, beams)
     fraction = [1.0, 0.7, 0.4]
     return CapsuleTable(fraction, [make(hohl, (; capsule..., radius = f * capsule.radius), beams) for f in fraction])
 end
-function p0_p2(c::CapsuleTable, lpi, sources, τ, θ, fraction)
+function p0_p2(c::CapsuleTable, lpi, sources, τ, θ, α, fraction)
     x = clamp(fraction, c.fraction[end], 1.0)
     i = findlast(f -> x < f, c.fraction[1:end-1])
-    i === nothing && return p0_p2(c.tables[1], lpi, sources, τ, θ)
+    i === nothing && return p0_p2(c.tables[1], lpi, sources, τ, θ, α)
     u = (c.fraction[i] - x) / (c.fraction[i] - c.fraction[i+1])
-    return (1 - u) .* p0_p2(c.tables[i], lpi, sources, τ, θ) .+ u .* p0_p2(c.tables[i+1], lpi, sources, τ, θ)
+    return (1 - u) .* p0_p2(c.tables[i], lpi, sources, τ, θ, α) .+ u .* p0_p2(c.tables[i+1], lpi, sources, τ, θ, α)
 end
 
 # A symcap with its bubble, its ablator plasma, and the kernel from the flux P2 to the shell P2.
 # `pulses` contains the cone powers (TW), `fluence` and `picket` are the picket fluence and
 # power relative to the calibration platform, and `stop` is the end of the pulse (ns). The
 # argument of `kernel_to` is the final shell radius relative to the initial capsule radius.
-function symcap(hohl, capsule, beams, scenario, pulses; fill, fluence, picket = 1.0, stop, times)
-    # Radiation temperature (eV) for the ablation rate, from the balance of the converted
-    # power and the losses to the wall, the entrance holes, and the capsule. The wall albedo
-    # against time is an engineering estimate.
-    holes = 2π * hohl.leh_radius^2
-    wall = 2π * hohl.radius * (hohl.length + hohl.radius) - holes
-    function temperature(t)
-        α = _interp([0.0, 1.0, 2.5, 4.0, 5.0, 6.5, 9.0], [0.3, 0.55, 0.7, 0.8, 0.85, 0.89, 0.9], t)
-        flux = 0.9 * (pulses.inner(t) + pulses.outer(t)) / ((1 - α) * wall + holes + 0.49 * 4π * capsule.radius^2)
-        return (max(flux, 1e-4) * 1e14 / 1.0285e5)^0.25
-    end
+function symcap(hohl, capsule, beams, table, pulses; fill, fluence, picket = 1.0, stop, times)
+    # The radiation temperature for the ablation rate and the wall albedo for the capsule flux
+    # are from one power balance with the wall loss of gold. The floor of the temperature
+    # applies after the pulse.
+    power(t) = (pulses.inner(t) + pulses.outer(t)) * (t < 1.6 ? picket : 1.0)
+    history = uniform_drive_history(symcap_target(hohl, capsule; albedo = WallLossAlbedo()), power, 0.02:0.02:14.0)
+    drive(t) = max(_interp(history.time, history.Tr, t), 20.0)
+    albedo(t) = _interp(history.time, history.wall_albedo, t)
     bubble(; kwargs...) = BubbleAbsorption(; radius = hohl.radius, turn_on = 0.25, fill, picket_ratio = fluence,
                                            capsule_radius = capsule.radius, kwargs...)
-    drive(t) = temperature(t) * (t < 1.6 ? picket^0.25 : 1.0)
     ts = 0.25:0.05:stop
     # The light that passes the bubble heats the ablator plasma.
     plasma = ablator_plasma(ts, drive.(ts), t -> powered(beams, pulses.inner(t), pulses.outer(t)); capsule.radius, capsule.thickness,
                             wall_radius = hohl.radius, fill, lpi = bubble())
     whole = 0.25:0.05:14.0                              # with the coast after the pulse
     kernel_to(f) = displacement_kernel(whole, drive.(whole); capsule.radius, plasma.implosion.mass, end_radius = f * capsule.radius)
-    return (; capsule, beams, scenario, pulses, bubble, plasma, times, kernel = kernel_to(0.2), kernel_to)
+    return (; capsule, beams, table, pulses, albedo, bubble, plasma, times, kernel = kernel_to(0.2), kernel_to)
 end
 
 # The bubble of a symcap, with or without its ablator plasma, for the parameters `θ`
@@ -186,7 +190,7 @@ function flux_history(s, θ; lpi = InnerLossError(symcap_plasma(s, θ), θ.loss_
     m = map(s.times) do τ
         Δ = total(τ) > half ? extra * total(τ) : 0.0
         beams = powered(s.beams, s.pulses.inner(τ) + Δ, s.pulses.outer(τ) - Δ)
-        p0_p2(s.scenario, lpi, apply_lpi(lpi, beams, τ), τ, θ, converging ? radius_fraction(s.plasma.implosion, τ) : 1.0)
+        p0_p2(s.table, lpi, apply_lpi(lpi, beams, τ), τ, θ, s.albedo(τ), converging ? radius_fraction(s.plasma.implosion, τ) : 1.0)
     end
     return first.(m), last.(m)
 end
@@ -211,8 +215,8 @@ function loss_shift(core, measured; limit = 6.0)
     return (lo + hi) / 2
 end
 
-# The seven shots with the scenarios that `make` constructs, `symcap_scenario` or `WallTable`,
-# and with the time step `step` (ns)
+# The seven shots with the tables that `make` constructs, `fixed_wall` or `moving_wall`, and with
+# the time step `step` (ns)
 function izumi_symcaps(make; step = 0.25)
     P = izumi2021_pulses()
     shots = izumi2021_symcaps()
@@ -224,16 +228,16 @@ function izumi_symcaps(make; step = 0.25)
     aims = BASECAMP_AIMS
     split = pointed_quads(merge(aims, Dict(:outer44 => aims[:outer44] .- (0.2, 0.0), :outer50 => aims[:outer50] .+ (0.2, 0.0))))
     capsules = (BASECAMP_CAPSULE, (radius = 1.068, thickness = 0.068))
-    scenarios = map(c -> CapsuleTable(make, BASECAMP, c, beams), capsules)
+    tables = map(c -> CapsuleTable(make, BASECAMP, c, beams), capsules)
     models = map(eachindex(shots.shot)) do i
-        symcap(BASECAMP, capsules[1+large[i]], shots.fluence[i] < 1 ? split : beams, scenarios[1+large[i]], P; fill = shots.fill[i], fluence = shots.fluence[i],
+        symcap(BASECAMP, capsules[1+large[i]], shots.fluence[i] < 1 ? split : beams, tables[1+large[i]], P; fill = shots.fill[i], fluence = shots.fluence[i],
                picket = shots.power[i], stop = 6.2, times = 2.75:step:6.0)       # the rise and the peak of the pulse
     end
     return shots, models
 end
 
 function izumi_check()
-    shots, models = izumi_symcaps(symcap_scenario)
+    shots, models = izumi_symcaps(fixed_wall)
     # Core P2 (µm) of the seven shots. The first shot is the reference, with its measured P2
     # and without an error of the inner loss. The error is therefore the error of a change.
     core(θ, i, base) = core_p2(shell_p2(models[i], θ), models[i], base, models[1], shots.p2[1])
@@ -335,13 +339,13 @@ function midscale_symcaps(make; step = 0.25)
     base_fluence = picket_fluence(fluence_operator(BASECAMP, BASECAMP_CAPSULE, base_beams), powered(base_beams, 0.0, picket(base_pulses)))
     base = symcap(BASECAMP, BASECAMP_CAPSULE, base_beams, CapsuleTable(make, BASECAMP, BASECAMP_CAPSULE, base_beams), base_pulses;
                   fill = 0.3, fluence = 1.0, stop = 6.2, times = 2.75:step:6.0)
-    # The deposition operator serves every aim, so one scenario and one operator are sufficient.
+    # The deposition operator serves every aim, so one table and one operator are sufficient.
     first_beams = pointed_quads(scaled)
-    scenario, operator = CapsuleTable(make, hohl, capsule, first_beams), fluence_operator(hohl, capsule, first_beams)
+    table, operator = CapsuleTable(make, hohl, capsule, first_beams), fluence_operator(hohl, capsule, first_beams)
     function design(beams, P, fill)
         f = picket_fluence(operator, powered(beams, 0.0, picket(P)))
         times = filter(t -> total(P, t) > 50, 2.75:step:7.75)
-        s = symcap(hohl, capsule, beams, scenario, P; fill, fluence = f.mean / base_fluence.mean, stop = last(times) + 0.05, times)
+        s = symcap(hohl, capsule, beams, table, P; fill, fluence = f.mean / base_fluence.mean, stop = last(times) + 0.05, times)
         return (; s..., fluence = f.mean / base_fluence.mean)
     end
     series(aims) = [design(pointed_quads(shifted(aims, i)), pulses[i], shots.fill[i]) for i in 1:n]
@@ -349,7 +353,7 @@ function midscale_symcaps(make; step = 0.25)
 end
 
 function midscale_check()
-    (; shots, n, hohl, capsule, scaled, moved, published, pulses, total, picket, base, design, series) = midscale_symcaps(symcap_scenario)
+    (; shots, n, hohl, capsule, scaled, moved, published, pulses, total, picket, base, design, series) = midscale_symcaps(fixed_wall)
     u = 4.0
     models = series(scaled)
     # Core P2 (µm) of the five shots as changes from the first one
@@ -434,8 +438,8 @@ end
 # with which the models reproduce the measured change of each shot in both series. A change of 0
 # is the model without an error.
 function change_check()
-    izumi, first_series = izumi_symcaps(symcap_scenario; step = 0.5)
-    m = midscale_symcaps(symcap_scenario; step = 0.5)
+    izumi, first_series = izumi_symcaps(fixed_wall; step = 0.5)
+    m = midscale_symcaps(fixed_wall; step = 0.5)
     series = (("Izumi", izumi.shot, izumi.p2, first_series), ("6.2 mm", m.shots.shot, m.shots.p2, m.series(m.scaled)))
     for a in (0.0, 1.0)
         θ = (; symcap_nominal()..., ablator = a)
@@ -477,7 +481,7 @@ end
 # (2021 paper) and 15% for the image plate, from the error bars in Fig. 6(b) of Izumi et al.,
 # Rev. Sci. Instrum. 89, 10K111 (2018). The first pair changes only the pointing.
 function signal_check()
-    shots, models = izumi_symcaps(symcap_scenario; step = 0.5)
+    shots, models = izumi_symcaps(fixed_wall; step = 0.5)
     isinner(b) = b.group in (:inner23, :inner30)
     power(beams) = sum(b.power for b in beams if isinner(b))
     grid = -4.0:2.0:6.0
@@ -492,8 +496,8 @@ function signal_check()
         function observe(s, reference, change)
             lpi = InnerLossError(symcap_plasma(s, θ), 0.0; change, reference = reference.beams, reference_model = symcap_plasma(reference, θ))
             # The wall signals use the initial capsule radius.
-            scenario = s.scenario.tables[1]
-            t = scenario.model.target
+            table = s.table.tables[1]
+            t, operator = only(table.targets), only(table.operators)
             window = filter(eachindex(t.elem_area)) do e
                 x, y, z = t.elem_centroid[e]
                 hypot(x, y) > 2.7 && 0.4 <= abs(z) <= 1.6 && 285 <= mod(atand(y, x), 360) <= 325
@@ -501,7 +505,7 @@ function signal_check()
             function at(τ)
                 beams = powered(s.beams, s.pulses.inner(τ), s.pulses.outer(τ))
                 sources = apply_lpi(lpi, beams, τ)
-                E = lpi_deposit(lpi, scenario.deposition, sources, τ).element
+                E = lpi_deposit(lpi, operator, sources, τ).element
                 return (; transmission = power(sources) / power(beams),
                         signal = sum(E[e]^3 / t.elem_area[e]^2 for e in window) / sum(t.elem_area[e] for e in window))
             end
@@ -531,8 +535,8 @@ end
 # waist, for an ensemble of the plasma and wall parameters. The reference is a fixed Lambertian
 # wall, as in the other cases. A third argument, `bubble` or `ablator`, selects one model.
 function wall_check()
-    izumi, first_series = izumi_symcaps(WallTable; step = 0.5)
-    m = midscale_symcaps(WallTable; step = 0.5)
+    izumi, first_series = izumi_symcaps(moving_wall; step = 0.5)
+    m = midscale_symcaps(moving_wall; step = 0.5)
     outer(aims, d) = merge(aims, Dict(k => (aims[k][1] - d, aims[k][2]) for k in (:outer44, :outer50)))
     b = first_series[1]
     near = (; b..., beams = pointed_quads(outer(BASECAMP_AIMS, 0.1)))
@@ -707,7 +711,7 @@ function bigfoot_case(diameter)
     s = hohl.radius / BASECAMP.radius
     inner(k) = (BASECAMP_AIMS[k][1], BASECAMP_AIMS[k][2] * s)
     beams = pointed_quads(Dict(:outer50 => (5.46, 0.0), :outer44 => (4.88, 0.0), :inner30 => inner(:inner30), :inner23 => inner(:inner23)))
-    table = CapsuleTable(WallTable, hohl, BASECAMP_CAPSULE, beams)
+    table = CapsuleTable(moving_wall, hohl, BASECAMP_CAPSULE, beams)
     # The relative picket fluence of 0.6 is an estimate between 0.5 and 0.9.
     return cf -> symcap(hohl, BASECAMP_CAPSULE, beams, table, pulses(cf); fill = 0.3, fluence = 0.6, stop = last(time) - 0.02,
                         times = 2.5:0.25:(last(time) - 0.1))

@@ -953,6 +953,94 @@ function _by_part(t::Target, d::AbstractDict)
 end
 
 """
+    uniform_drive_history(target, power, times; wall = (:wall,)) -> NamedTuple
+
+Drive history of `target` for a uniform x-ray flux, without view factors or laser deposition.
+`power(t)` is the laser power (TW) that the components `wall` absorb, and the increasing
+`times` (ns) must resolve the pulse. At each time, the function solves the power balance
+
+    η(t) P(t) = H [Σ (1 - αᵢ) Aᵢ + A_holes]
+
+for the incident flux `H`. The sum includes every surface component `i` with its area `Aᵢ` and
+albedo `αᵢ`, and `A_holes` is the total area of the apertures. The conversion `η` is the
+area-weighted mean over `wall`. The loss of a [`WallLossAlbedo`](@ref) depends on the temperature
+history as in [`drive_history`](@ref) with `wall_release = false`. The returned fields are:
+
+- `time` — the times (ns);
+- `flux`, `Tr` — the incident flux (TW/mm²) and its radiation temperature (eV);
+- `wall_albedo` — the area-weighted mean albedo of `wall`.
+
+This history is the limit of `drive_history` for an enclosure with a uniform flux, such as a
+closed sphere. Use it for the wall albedo of a linear model, for example a [`Scenario`](@ref) at
+several times of a pulse, or for the temperature of a rocket model. The geometry is constant, and
+stored wall energy is not re-emitted when the power decreases. Thin foils, closing gaps, and
+conversions that depend on the laser intensity are not supported.
+
+```julia
+h = uniform_drive_history(hohlraum(wall = nif_gold()), t -> 400.0, 0.1:0.02:5.0)
+wall = nif_gold(albedo = TabulatedAlbedo(h.time, h.wall_albedo))
+s = Scenario(hohlraum(; wall), nif_quads(); observe = :capsule, time = 4.0)
+```
+"""
+uniform_drive_history(t::Target, power, times; wall = (:wall,)) =
+    _uniform_history(t, Float64[power(τ) for τ in times], collect(Float64, times),
+                     wall isa _Name ? [_sym(wall)] : Symbol[_sym(n) for n in wall])
+
+function _uniform_history(t::Target, power::Vector{Float64}, times::Vector{Float64}, wall::Vector{Symbol})
+    issorted(times; lt = <=) || throw(ArgumentError("times must increase"))
+    all(p -> p >= 0, power) || throw(ArgumentError("the laser power must not be negative"))
+    area(ci) = sum(e -> t.elem_area[e], t.comp_elems[ci]; init = 0.0)
+    surfaces = [ci for (ci, c) in enumerate(t.components) if c.kind === :surface]
+    any(c -> _transmits(c.material.albedo), t.components) &&
+        throw(ArgumentError("thin foils and closing gaps are not supported"))
+    models = AlbedoModel[t.components[ci].material.albedo for ci in surfaces]
+    areas = Float64[area(ci) for ci in surfaces]
+    holes = sum(area(ci) for (ci, c) in enumerate(t.components) if c.kind === :aperture; init = 0.0)
+    heated = Set(ci for name in wall for ci in part_pieces(t, name))
+    on = Bool[ci in heated for ci in surfaces]
+    any(on) || throw(ArgumentError("wall must contain a surface component"))
+    any(_intensity_dependent(t.components[ci].material.conversion) for ci in heated) &&
+        throw(ArgumentError("the conversion must not depend on the laser intensity"))
+    mean_on(x) = sum(x[k] * areas[k] for k in eachindex(x) if on[k]) / sum(areas[on])
+    η(τ) = mean_on([on[k] ? conversion_efficiency(t.components[ci].material.conversion, τ) : 0.0 for (k, ci) in enumerate(surfaces)])
+    lossy(k) = models[k] isa WallLossAlbedo
+
+    n = length(times)
+    flux, Tr, wall_albedo = zeros(n), zeros(n), zeros(n)
+    I, rate = zeros(length(models)), zeros(length(models))       # the wall-energy integral and its integrand
+    for i in 1:n
+        τ = times[i]
+        Δ = i == 1 ? 0.0 : τ - times[i-1]
+        hist = [i == 1 ? _WallHistory(0.0, max(τ, 0.0)) : _WallHistory(I[k] + Δ * rate[k] / 2, Δ / 2) for k in eachindex(models)]
+        α(k, T) = Float64(lossy(k) ? albedo(models[k], _effective_time(models[k], hist[k], T), T) : albedo(models[k], τ, T))
+        loss(T) = SIGMA_SB * T^4 * (holes + sum((1 - α(k, T)) * areas[k] for k in eachindex(models)))
+        source = η(τ) * power[i]
+        T = 0.0
+        if source > 0
+            # The loss increases with the temperature, so bisection finds the only root.
+            lo, hi = 0.0, 100.0
+            while loss(hi) < source
+                hi *= 2
+                hi < 1e6 || throw(ArgumentError("the target does not lose x-ray power"))
+            end
+            for _ in 1:60
+                T = (lo + hi) / 2
+                loss(T) < source ? (lo = T) : (hi = T)
+            end
+        end
+        Tr[i], flux[i] = T, SIGMA_SB * T^4
+        wall_albedo[i] = mean_on([α(k, T) for k in eachindex(models)])
+        for k in eachindex(models)
+            lossy(k) || continue
+            r = _loss_rate(models[k], T)
+            I[k] = i == 1 ? max(τ, 0.0) * r : I[k] + Δ * (rate[k] + r) / 2
+            rate[k] = r
+        end
+    end
+    return (; time = times, flux, Tr, wall_albedo)
+end
+
+"""
     energy_budget(history; from = nothing, to = nothing) -> NamedTuple
 
 Energies (kJ = TW·ns) of a `drive_history`, the trapezoidal integrals of its power

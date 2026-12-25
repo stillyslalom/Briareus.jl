@@ -22,7 +22,8 @@ re-emits stored energy when the drive falls. The history can include wall motion
 ([`WallMotion`](@ref)), entrance holes that close as prescribed ([`GapClosure`](@ref))
 or as computed ([`LipClosure`](@ref)), and a capsule that absorbs on a shrinking radius
 ([`CapsuleAlbedo`](@ref)). [`dante1`](@ref) and [`dante_unfold`](@ref) record the drive
-as the Dante instrument would.
+as the Dante instrument would. [`uniform_drive_history`](@ref) estimates the wall albedo and
+radiation temperature against time for a uniform flux, without view factors.
 
 [`retune_drive`](@ref) finds the power histories that maintain a drive quantity through
 time under per-key power limits. The quantity is the capsule modes
